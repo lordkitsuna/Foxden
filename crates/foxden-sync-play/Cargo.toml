@@ -1,0 +1,15 @@
+[package]
+name = "foxden-sync-play"
+description = "SyncPlay groups: the play queue and the state machine that keeps members in step (L1, no I/O, ADR 0064)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+foxden-core = { path = "../foxden-core" }
+uuid = { workspace = true }

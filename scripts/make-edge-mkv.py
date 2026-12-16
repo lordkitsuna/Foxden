@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes a small hand-built Matroska file for the jf-probe tests: the
+"""Writes a small hand-built Matroska file for the foxden-probe tests: the
 cases ffmpeg's own muxer never writes (header elements after the clusters,
 reached only through the SeekHead; an unknown-size segment; skipped tracks
 and chapters; language and target-type tags). Text tracks only, so ffprobe

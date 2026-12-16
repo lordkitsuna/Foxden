@@ -1569,6 +1569,423 @@ dependencies = [
 ]
 
 [[package]]
+name = "foxden-api"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "form_urlencoded",
+ "foxden-auth",
+ "foxden-core",
+ "foxden-db",
+ "foxden-gpu",
+ "foxden-images",
+ "foxden-library",
+ "foxden-media",
+ "foxden-model",
+ "foxden-naming",
+ "foxden-probe",
+ "foxden-providers",
+ "foxden-sync-play",
+ "foxden-test-database",
+ "foxden-test-ldap",
+ "foxden-test-oidc",
+ "getrandom 0.3.4",
+ "hex",
+ "hmac",
+ "if-addrs",
+ "image",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "foxden-ass"
+version = "0.1.0"
+dependencies = [
+ "cosmic-text",
+ "fontconfig-parser",
+ "foxden-ass",
+ "tiny-skia",
+ "ttf-parser",
+]
+
+[[package]]
+name = "foxden-audio"
+version = "0.1.0"
+dependencies = [
+ "flacenc",
+ "opus-pure",
+ "oxideav-aac",
+ "oxideav-ac3",
+ "oxideav-core",
+ "oxideav-dts",
+ "symphonia",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "foxden-auth"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "chrono",
+ "foxden-core",
+ "foxden-db",
+ "foxden-test-database",
+ "foxden-test-ldap",
+ "foxden-test-oidc",
+ "getrandom 0.3.4",
+ "hex",
+ "ldap3",
+ "pbkdf2",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "md-5 0.11.0",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-db"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "foxden-core",
+ "foxden-test-database",
+ "futures-util",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-gpu"
+version = "0.1.0"
+dependencies = [
+ "cros-codecs",
+ "foxden-placebo-sys",
+ "md-5 0.11.0",
+ "parking_lot",
+ "thiserror 2.0.21",
+ "vulkanalia",
+]
+
+[[package]]
+name = "foxden-images"
+version = "0.1.0"
+dependencies = [
+ "fast_image_resize",
+ "foxden-core",
+ "image",
+ "jpegxl-rs",
+ "jxl-encoder",
+ "libwebp-sys",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "foxden-import"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "foxden-core",
+ "foxden-db",
+ "foxden-library",
+ "foxden-test-database",
+ "rusqlite",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-library"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "criterion",
+ "foxden-core",
+ "foxden-db",
+ "foxden-images",
+ "foxden-naming",
+ "foxden-probe",
+ "foxden-test-database",
+ "image",
+ "notify",
+ "quick-xml",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-media"
+version = "0.1.0"
+dependencies = [
+ "chardetng",
+ "chrono",
+ "encoding_rs",
+ "foxden-ass",
+ "foxden-audio",
+ "foxden-core",
+ "foxden-gpu",
+ "foxden-images",
+ "foxden-probe",
+ "image",
+ "regex",
+ "rustix",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-model"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-naming"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "foxden-core",
+ "regex",
+]
+
+[[package]]
+name = "foxden-placebo-sys"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "pkg-config",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "foxden-probe"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "foxden-core",
+ "quick-xml",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "foxden-providers"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "foxden-core",
+ "foxden-images",
+ "foxden-library",
+ "image",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "foxden-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "clap",
+ "example-notifier",
+ "foxden-api",
+ "foxden-auth",
+ "foxden-core",
+ "foxden-db",
+ "foxden-gpu",
+ "foxden-images",
+ "foxden-import",
+ "foxden-library",
+ "foxden-sync-play",
+ "foxden-test-database",
+ "foxden-test-ldap",
+ "foxden-test-oidc",
+ "foxden-web",
+ "futures-util",
+ "hyper",
+ "hyper-util",
+ "image",
+ "rustls",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-sync-play"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "foxden-core",
+ "uuid",
+]
+
+[[package]]
+name = "foxden-test-database"
+version = "0.1.0"
+dependencies = [
+ "foxden-test-database-macros",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "foxden-test-database-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "foxden-test-ldap"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "ldap3_proto",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "foxden-test-oidc"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "foxden-web"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "console_error_panic_hook",
+ "form_urlencoded",
+ "foxden-ass",
+ "foxden-model",
+ "futures-util",
+ "hmac",
+ "hydration_context",
+ "leptos",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2289,423 +2706,6 @@ name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
-
-[[package]]
-name = "jf-api"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "chrono",
- "form_urlencoded",
- "getrandom 0.3.4",
- "hex",
- "hmac",
- "if-addrs",
- "image",
- "jf-auth",
- "jf-core",
- "jf-db",
- "jf-gpu",
- "jf-images",
- "jf-library",
- "jf-media",
- "jf-model",
- "jf-naming",
- "jf-probe",
- "jf-providers",
- "jf-sync-play",
- "jf-test-database",
- "jf-test-ldap",
- "jf-test-oidc",
- "reqwest",
- "rustix",
- "rustls",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "toml",
- "tower",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "jf-ass"
-version = "0.1.0"
-dependencies = [
- "cosmic-text",
- "fontconfig-parser",
- "jf-ass",
- "tiny-skia",
- "ttf-parser",
-]
-
-[[package]]
-name = "jf-audio"
-version = "0.1.0"
-dependencies = [
- "flacenc",
- "opus-pure",
- "oxideav-aac",
- "oxideav-ac3",
- "oxideav-core",
- "oxideav-dts",
- "symphonia",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "jf-auth"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "chrono",
- "getrandom 0.3.4",
- "hex",
- "jf-core",
- "jf-db",
- "jf-test-database",
- "jf-test-ldap",
- "jf-test-oidc",
- "ldap3",
- "pbkdf2",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "sqlx",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "jf-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "md-5 0.11.0",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "jf-db"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures-util",
- "jf-core",
- "jf-test-database",
- "serde_json",
- "sha2 0.11.1",
- "sqlx",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "jf-gpu"
-version = "0.1.0"
-dependencies = [
- "cros-codecs",
- "jf-placebo-sys",
- "md-5 0.11.0",
- "parking_lot",
- "thiserror 2.0.21",
- "vulkanalia",
-]
-
-[[package]]
-name = "jf-images"
-version = "0.1.0"
-dependencies = [
- "fast_image_resize",
- "image",
- "jf-core",
- "jpegxl-rs",
- "jxl-encoder",
- "libwebp-sys",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "jf-import"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "jf-core",
- "jf-db",
- "jf-library",
- "jf-test-database",
- "rusqlite",
- "serde_json",
- "sqlx",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "jf-library"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "criterion",
- "image",
- "jf-core",
- "jf-db",
- "jf-images",
- "jf-naming",
- "jf-probe",
- "jf-test-database",
- "notify",
- "quick-xml",
- "regex",
- "serde",
- "serde_json",
- "sqlx",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "jf-media"
-version = "0.1.0"
-dependencies = [
- "chardetng",
- "chrono",
- "encoding_rs",
- "image",
- "jf-ass",
- "jf-audio",
- "jf-core",
- "jf-gpu",
- "jf-images",
- "jf-probe",
- "regex",
- "rustix",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "jf-model"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "jf-naming"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "jf-core",
- "regex",
-]
-
-[[package]]
-name = "jf-placebo-sys"
-version = "0.1.0"
-dependencies = [
- "bindgen",
- "pkg-config",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "jf-probe"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "flate2",
- "jf-core",
- "quick-xml",
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "jf-providers"
-version = "0.1.0"
-dependencies = [
- "axum",
- "chrono",
- "image",
- "jf-core",
- "jf-images",
- "jf-library",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "jf-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "clap",
- "example-notifier",
- "futures-util",
- "hyper",
- "hyper-util",
- "image",
- "jf-api",
- "jf-auth",
- "jf-core",
- "jf-db",
- "jf-gpu",
- "jf-images",
- "jf-import",
- "jf-library",
- "jf-sync-play",
- "jf-test-database",
- "jf-test-ldap",
- "jf-test-oidc",
- "jf-web",
- "rustls",
- "serde_json",
- "sqlx",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "jf-sync-play"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "jf-core",
- "uuid",
-]
-
-[[package]]
-name = "jf-test-database"
-version = "0.1.0"
-dependencies = [
- "jf-test-database-macros",
- "sqlx",
- "tokio",
-]
-
-[[package]]
-name = "jf-test-database-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "jf-test-ldap"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "ldap3_proto",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "jf-test-oidc"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "jf-web"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "chrono",
- "console_error_panic_hook",
- "form_urlencoded",
- "futures-util",
- "hmac",
- "hydration_context",
- "jf-ass",
- "jf-model",
- "leptos",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "uuid",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
 
 [[package]]
 name = "jni"

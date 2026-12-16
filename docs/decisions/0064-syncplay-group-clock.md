@@ -18,7 +18,7 @@ The user decided (2026-12-11): the group keeps playing on its own
 clock, and a member who stalls, lags, joins late or reconnects catches
 up alone.
 
-- `jf-sync-play` (L1, no I/O) holds the groups' state machine. Requests
+- `foxden-sync-play` (L1, no I/O) holds the groups' state machine. Requests
   and a timer tick go in with the current time; the messages to send
   come out.
 - Deliberate pause, unpause, seek, stop and queue changes apply to the

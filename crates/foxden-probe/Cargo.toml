@@ -1,0 +1,22 @@
+[package]
+name = "foxden-probe"
+description = "Native media probing, replaces ffprobe (L1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+flate2 = { workspace = true }
+foxden-core = { path = "../foxden-core" }
+quick-xml = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

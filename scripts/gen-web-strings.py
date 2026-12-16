@@ -3,16 +3,16 @@
 
 jellyfin-web (GPL-2.0-or-later) keeps one JSON file per language in
 src/strings/. The web client uses only the keys listed in
-crates/jf-web/strings/keys.txt; this writes those keys of every language
-to crates/jf-web/strings/<language>.json (names normalized as
+crates/foxden-web/strings/keys.txt; this writes those keys of every language
+to crates/foxden-web/strings/<language>.json (names normalized as
 jellyfin-web's `normalizeLocaleName`: `_` to `-`, lower case; languages
 without any of the keys are left out) and the table that embeds them,
-crates/jf-web/src/translation_table.rs, with the display language choices
+crates/foxden-web/src/translation_table.rs, with the display language choices
 of jellyfin-web's display settings (their values and native names, from
 src/components/displaySettings/displaySettings.template.html).
 
 Strings of our own, which jellyfin-web has no key for (keys starting
-with `Rs`), are kept in English in crates/jf-web/strings/own/en-us.json
+with `Rs`), are kept in English in crates/foxden-web/strings/own/en-us.json
 and merged into en-us.json; other languages fall back to English.
 
 Usage: scripts/gen-web-strings.py <jellyfin-web checkout at v10.11.11>
@@ -25,8 +25,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "crates" / "jf-web" / "strings"
-TABLE = ROOT / "crates" / "jf-web" / "src" / "translation_table.rs"
+OUT = ROOT / "crates" / "foxden-web" / "strings"
+TABLE = ROOT / "crates" / "foxden-web" / "src" / "translation_table.rs"
 
 
 def main():

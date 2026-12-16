@@ -21,10 +21,10 @@ is keyed by the same `CustomDataKey` scheme.
 - Require a database that Jellyfin 10.11 has already migrated (its
   `__EFMigrationsHistory`); older layouts (`library.db`, `users.db`)
   are refused with the advice to start Jellyfin 10.11 once.
-- A new L3 crate `jf-import` (after `jf-providers`) reads the source
+- A new L3 crate `foxden-import` (after `foxden-providers`) reads the source
   (rusqlite with bundled SQLite, so hosts need no libsqlite3) and writes
-  through jf-db. Config XML becomes our TOML files in jf-api's
-  `config_store`, which owns their types; `jf-server import` wires both.
+  through foxden-db. Config XML becomes our TOML files in foxden-api's
+  `config_store`, which owns their types; `foxden-server import` wires both.
 - Paths are rewritten through `PathMap`: Jellyfin's virtual prefixes
   (`%AppDataPath%`, `%MetadataPath%`) and the source install's folders
   first, then any `--map old=new` given for media roots that moved.
@@ -37,7 +37,7 @@ is keyed by the same `CustomDataKey` scheme.
 
 ## Consequences
 
-A user moves by stopping Jellyfin, running `jf-server import` on its
+A user moves by stopping Jellyfin, running `foxden-server import` on its
 folder and starting jellyfin-rs; clients keep their tokens and ids.
 Anything we do not model (plugin item types, plugin configuration,
 Live TV tuner state) is reported and skipped, not guessed.

@@ -14,7 +14,7 @@ compressed header (the hardware parses it).
 
 ## Decision
 
-- `jf_gpu::vp9`: our own uncompressed header parser (`HeaderParser`,
+- `foxden_gpu::vp9`: our own uncompressed header parser (`HeaderParser`,
   6.2 and 7.2 of the VP9 specification: colour config, frame sizes from
   references, loop filter deltas and segmentation features carried over
   frames, `setup_past_independence`, tile columns) and superframe split
@@ -31,7 +31,7 @@ compressed header (the hardware parses it).
   shown again do not count) has the same size, was shown and was not
   intra-only, and the frame is an inter frame and not error resilient
   (libvpx's rule; every fixture decodes bit-exact with it).
-- `jf_gpu::Vp9Decoder`: no parameters object (VP9 has none), the frame's
+- `foxden_gpu::Vp9Decoder`: no parameters object (VP9 has none), the frame's
   own bytes uploaded (offsets of the compressed header and tiles from
   the header sizes), the session sized from the frame; a frame of
   another size than the decoder's needs a new decoder (a key frame

@@ -166,7 +166,7 @@ user linked to an entry of another name (local `erin`, directory
 
 ## Signing in through OpenID Connect
 
-The server (jf-auth `OidcClient`, `start_oidc_sign_in`,
+The server (foxden-auth `OidcClient`, `start_oidc_sign_in`,
 `finish_oidc_sign_in`) uses the authorization code flow with PKCE
 (S256), `state` and `nonce`:
 
@@ -239,10 +239,10 @@ Anonymous routes (`/rs/SignIn`) let a web client drive the flow:
 
 The web client's sign-in page shows "Sign in with {name}" per provider;
 the button posts to `web/login/oidc/{id}`, which keeps `Binding` in the
-`jf_oidc` cookie (`HttpOnly`, `SameSite=Lax`, ten minutes) and the
+`foxden_oidc` cookie (`HttpOnly`, `SameSite=Lax`, ten minutes) and the
 device id cookie, then sends the browser on. The provider returns to
 `web/login/oidc/callback`, which finishes, stores the token cookie as a
-password sign-in does and forgets `jf_oidc`. A provider error, a missing
+password sign-in does and forgets `foxden_oidc`. A provider error, a missing
 cookie or a refusal shows the sign-in page with a message.
 
 ### Linking one's own account
@@ -276,7 +276,7 @@ In the web client, Settings, Sign-in (`/web/settings/sign-in`) lists the
 enabled providers with Link (and a current-password field) or, when
 linked, the permanent id linked and Unlink (not offered when the
 provider keeps the password); links to disabled providers are listed
-too. Link goes to the provider as a sign-in does (a `jf_oidc_link`
+too. Link goes to the provider as a sign-in does (a `foxden_oidc_link`
 cookie marks it, so a failure returns to this page), and the callback
 returns to the page.
 

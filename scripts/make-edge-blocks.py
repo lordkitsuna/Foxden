@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes a small hand-built Matroska file for the jf-probe demuxer tests:
+"""Writes a small hand-built Matroska file for the foxden-probe demuxer tests:
 block forms ffmpeg's muxer never writes. Xiph, EBML and fixed lacing on a
 PCM track; header stripping and zlib compression on text tracks; block
 groups with references and durations; Cues for seeking; and a second

@@ -21,4 +21,4 @@ clears the mark. It is an extension under ADR 0005: switchable
 ## Consequences
 
 Watch history stays true. Stock clients cannot set or see the mark; only
-jf-web offers the menu entry. One more table and one more query filter.
+foxden-web offers the menu entry. One more table and one more query filter.

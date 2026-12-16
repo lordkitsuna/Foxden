@@ -31,7 +31,7 @@ IMAGE = "docker.io/jellyfin/jellyfin:10.11.11"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "testdata", "media")
 OUT = os.path.join(ROOT, "testdata", "jellyfin-10.11")
-CONTAINER = f"jf-fixture-{os.getpid()}"
+CONTAINER = f"foxden-fixture-{os.getpid()}"
 CLIENT = 'MediaBrowser Client="fixture", Device="fixture", DeviceId="fixture-device", Version="1.0"'
 
 # (path under media/, file in testdata/media)
@@ -344,7 +344,7 @@ def main():
         shutil.rmtree(OUT)
     media = os.path.join(OUT, "media")
     make_media(media)
-    work = tempfile.mkdtemp(prefix="jf-fixture-")
+    work = tempfile.mkdtemp(prefix="foxden-fixture-")
     config = os.path.join(work, "config")
     cache = os.path.join(work, "cache")
     os.makedirs(config)

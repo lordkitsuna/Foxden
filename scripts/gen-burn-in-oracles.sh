@@ -2,7 +2,7 @@
 # Writes what jellyfin-ffmpeg's `subtitles=` filter hands libass for each
 # text subtitle file in testdata/subtitles/burn-in/: the demuxer and text
 # decoder's ASS script, as `-c:s ass` writes it (times in centiseconds),
-# into <file>.ass next to it. jf-media's burn_in_script test compares its
+# into <file>.ass next to it. foxden-media's burn_in_script test compares its
 # conversion with them. A file named *.cp1252.srt is read with
 # `-sub_charenc CP1252`, as Jellyfin passes a sidecar's character set.
 #

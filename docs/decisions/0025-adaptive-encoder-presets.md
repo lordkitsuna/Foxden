@@ -69,7 +69,7 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
 - 2026-12-07 (P12.3a7b): preset changes during playback are built
   behind `AdaptivePresetDuringPlayback` (off) and
   `AdaptivePresetHoldSeconds` (60), for HLS VOD x264 encodes with no
-  configured preset (jf-media `PlaybackSteps`). Judged on each segment
+  configured preset (foxden-media `PlaybackSteps`). Judged on each segment
   request: one step slower after the hold when the encode runs at 1.5 ×
   the margin (or was throttled far ahead) with no more encodes than at
   its start and the next preset not known to fall short, and only with

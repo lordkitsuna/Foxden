@@ -1,0 +1,279 @@
+//! Server binary: wiring, startup, scheduled tasks (L5).
+
+mod import_options;
+mod logging;
+mod shutdown_signal;
+mod startup_options;
+mod task_supervisor;
+
+use std::env;
+use std::ffi::OsString;
+use std::net::Ipv4Addr;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use anyhow::Context;
+use clap::Parser;
+use std::sync::Arc;
+
+use foxden_api::AppState;
+use foxden_api::ConfigStore;
+use foxden_api::ServerEnvironment;
+use foxden_core::ServerIdentity;
+use foxden_core::ServerPaths;
+use foxden_db::Database;
+use foxden_library::scan::MonitorSettings;
+#[cfg(unix)]
+use foxden_server::SocketFile;
+use tokio::net::TcpListener;
+#[cfg(unix)]
+use tokio::net::UnixListener;
+use tokio_util::sync::CancellationToken;
+
+use crate::import_options::ImportOptions;
+use crate::logging::LogPruning;
+use crate::startup_options::StartupOptions;
+use crate::task_supervisor::TaskSupervisor;
+
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
+
+fn main() -> anyhow::Result<()> {
+    let arguments: Vec<OsString> = env::args_os().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "import")
+    {
+        return ImportOptions::parse_from(&arguments[1..]).run();
+    }
+    let restart = tokio::runtime::Runtime::new()
+        .context("starting the async runtime")?
+        .block_on(run())?;
+    if restart { restart_process() } else { Ok(()) }
+}
+
+/// Restores the backup `POST /Backup/Restore` asked for, before anything
+/// runs (ADR 0029); the configuration is then read again.
+async fn reopen_after_restore(
+    paths: &ServerPaths,
+    database: &Database,
+    config: ConfigStore,
+) -> anyhow::Result<ConfigStore> {
+    if foxden_api::restore_pending_backup(paths, database).await {
+        ConfigStore::open(&paths.config_dir).context("loading the restored configuration")
+    } else {
+        Ok(config)
+    }
+}
+
+/// The logger prunes old files itself unless the log archive takes them.
+fn log_pruning(config: &ConfigStore) -> LogPruning {
+    if config.extensions().log_archive {
+        LogPruning::Never
+    } else {
+        let days = config.server().log_file_retention_days;
+        LogPruning::KeepFiles(usize::try_from(days).unwrap_or(1))
+    }
+}
+
+/// Runs the server until it stops; returns whether a restart was asked for
+/// (`/System/Restart`). Logs, listeners and the database are closed when it
+/// returns.
+async fn run() -> anyhow::Result<bool> {
+    let options = StartupOptions::parse();
+    let paths = ServerPaths::new(
+        &options.data_dir(),
+        options.config_dir.as_deref(),
+        options.cache_dir.as_deref(),
+        options.log_dir.as_deref(),
+        &options.web_dir,
+    );
+    paths.create_dirs().context("creating server folders")?;
+    let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
+    let _log_guard = logging::init(&paths.log_dir, log_pruning(&config))?;
+    tracing::info!(?paths, "starting");
+    if config.network().enable_https {
+        tracing::warn!(
+            "EnableHttps is set but this server does not do TLS; put a reverse proxy in front (docs/deployment.md)"
+        );
+    }
+
+    let database = Database::connect(&options.database_url, options.pool_options())
+        .await
+        .context("connecting to PostgreSQL and migrating")?;
+    tracing::info!("database ready");
+    let config = reopen_after_restore(&paths, &database, config).await?;
+
+    let port =
+        u16::try_from(config.network().internal_http_port).context("HTTP port out of range")?;
+    let bind = options
+        .bind
+        .unwrap_or_else(|| SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)));
+    let listener = TcpListener::bind(bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    tracing::info!(%bind, "listening");
+    #[cfg(unix)]
+    let unix_socket = bind_unix_socket(&options, &paths)?;
+    let mut supervisor = TaskSupervisor::new();
+    let shutdown = supervisor.shutdown_token();
+    spawn_signal_watch(&mut supervisor);
+    let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
+    spawn_library_scans(&mut supervisor, &state);
+    spawn_server_notifications(&mut supervisor, &state);
+
+    let environment = Arc::clone(&state.environment);
+    let app = foxden_server::app(state, &paths.web_dir);
+    #[cfg(unix)]
+    let (unix_listener, _socket_file) = unix_socket.unzip();
+    foxden_server::serve(
+        app,
+        listener,
+        #[cfg(unix)]
+        unix_listener,
+        &shutdown,
+        SHUTDOWN_GRACE,
+    )
+    .await?;
+
+    supervisor.shutdown(SHUTDOWN_GRACE).await;
+    database.close().await;
+    let restart = environment.restart_requested();
+    tracing::info!(restart, "stopped");
+    Ok(restart)
+}
+
+/// Starts the server again in place: the same executable, arguments and
+/// environment (Jellyfin restarts its host in-process).
+fn restart_process() -> anyhow::Result<()> {
+    let executable = std::env::current_exe().context("finding the server executable")?;
+    let mut command = std::process::Command::new(executable);
+    command.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        let error = command.exec();
+        Err(error).context("restarting the server")
+    }
+    #[cfg(not(unix))]
+    {
+        command.spawn().context("restarting the server")?;
+        Ok(())
+    }
+}
+
+/// Binds the Unix socket when it is enabled.
+#[cfg(unix)]
+fn bind_unix_socket(
+    options: &StartupOptions,
+    paths: &ServerPaths,
+) -> anyhow::Result<Option<(UnixListener, SocketFile)>> {
+    let Some(settings) = options.unix_socket()? else {
+        return Ok(None);
+    };
+    let (listener, file) = settings
+        .bind(&paths.config_dir)
+        .context("binding the Unix socket")?;
+    tracing::info!(path = %file.path().display(), "listening on a Unix socket");
+    Ok(Some((listener, file)))
+}
+
+/// The shared request state: configuration, database, server id (in
+/// Jellyfin's `DataPath`) and startup environment.
+fn app_state(
+    options: &StartupOptions,
+    paths: &ServerPaths,
+    config: ConfigStore,
+    database: Database,
+    shutdown: CancellationToken,
+) -> anyhow::Result<AppState> {
+    let identity = ServerIdentity::load_or_create(&paths.internal_data_dir())
+        .context("loading the server id")?;
+    let mut environment = ServerEnvironment::new(paths.clone(), shutdown);
+    environment.published_server_url = options.published_server_url();
+    environment.package_name.clone_from(&options.package_name);
+    let mut state = AppState::new(
+        Arc::new(config),
+        database,
+        Arc::new(identity),
+        Arc::new(environment),
+    );
+    // Runs `ffmpeg -version` once, before the server takes requests.
+    state.find_ffmpeg(options.ffmpeg.as_deref());
+    state.probe_gpu();
+    state.empty_transcode_folder();
+    Ok(state)
+}
+
+/// Starts the task that turns SIGINT/SIGTERM into a shutdown.
+/// Runs library scans on request (the "Scan Media Library" task asks on
+/// its schedule) and the real-time monitor that requests them.
+fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
+    let scans = Arc::clone(&state.scans);
+    supervisor.spawn("library-scans", |token| async move {
+        scans.run(None, token).await;
+        Ok(())
+    });
+    let config = Arc::clone(&state.config);
+    let settings = MonitorSettings {
+        delay: Arc::new(move || {
+            let seconds = config.server().library_monitor_delay;
+            Duration::from_secs(u64::try_from(seconds).unwrap_or(0))
+        }),
+        refresh: Duration::from_secs(60),
+    };
+    let database = state.database.clone();
+    let scans = Arc::clone(&state.scans);
+    supervisor.spawn("library-monitor", |token| async move {
+        foxden_library::scan::run_library_monitor(database, scans, settings, token).await;
+        Ok(())
+    });
+}
+
+/// Sends the server's own WebSocket messages (changes, progress, stop),
+/// stops idle or long-paused playback and answers client discovery.
+fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState) {
+    let notifying = state.clone();
+    supervisor.spawn("server-notifications", |token| async move {
+        foxden_api::run_server_notifications(notifying, token).await;
+        Ok(())
+    });
+    let scheduling = state.clone();
+    supervisor.spawn("scheduled-tasks", |token| async move {
+        foxden_api::run_scheduled_tasks(scheduling, token).await;
+        Ok(())
+    });
+    let posting = state.clone();
+    supervisor.spawn("webhooks", |token| async move {
+        foxden_api::run_webhooks(posting, token).await;
+        Ok(())
+    });
+    let checking = state.clone();
+    supervisor.spawn("playback-checks", |token| async move {
+        Box::pin(foxden_api::run_playback_checks(checking, token)).await;
+        Ok(())
+    });
+    let syncing = state.clone();
+    supervisor.spawn("sync-play", |token| async move {
+        foxden_api::run_sync_play(syncing, token).await;
+        Ok(())
+    });
+    let discovering = state.clone();
+    supervisor.spawn("auto-discovery", |token| async move {
+        foxden_api::run_auto_discovery(discovering, token).await;
+        Ok(())
+    });
+}
+
+fn spawn_signal_watch(supervisor: &mut TaskSupervisor) {
+    // Cancels the root token: a task's own token is a child, and cancelling
+    // a child does not reach its parent.
+    let root = supervisor.shutdown_token();
+    supervisor.spawn("shutdown-signal", |token| async move {
+        tokio::select! {
+            () = shutdown_signal::shutdown_signal() => root.cancel(),
+            () = token.cancelled() => {}
+        }
+        Ok(())
+    });
+}

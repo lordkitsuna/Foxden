@@ -7198,3 +7198,18 @@ the letter bar took three lines (one scrolling row now).
   agents, the Vulkan application name, the encoder speeds header and
   the rustpiped task keys (`Foxden.Rustpiped.*`) follow; the docs say
   Foxden.
+
+## P23.R2: the crates are foxden-*
+
+- Every crate `jf-*` is now `foxden-*` (`foxden-core`, `foxden_api`,
+  `#[foxden_test_database::test]`), with the layer check, scripts,
+  docs and the web bundle (`foxden_web.js`, `foxden_web_bg.wasm`).
+- Our cookies and browser storage keys (`foxden_token`,
+  `foxden_language`, `foxden-music`, ...) and the test databases
+  (`foxden_test_*`) follow; nothing reads the old ones (ADR 0069).
+  foxden-test-database's stale-template sweep matches the new prefix
+  (its `LIKE 'foxden\_test\_%'`; with the old pattern every process
+  missed the new template and raced to build it).
+- Kept: the Jellyfin wire types `JfGuid` and `JfDateTime` (modules
+  `jf_guid`, `jf_date_time`) and the dev container names in
+  docs/dev-environment.md.

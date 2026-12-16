@@ -2,8 +2,8 @@
 //!
 //! Dependencies only point down; no cycles. The allowed-dependency table is
 //! derived strictly from the PLAN 3.1 table, with one explicit refinement:
-//! the plan says `jf-model` is used only by `jf-api` and `jf-web`, so
-//! `jf-server`'s "everything" excludes `jf-model`.
+//! the plan says `foxden-model` is used only by `foxden-api` and `foxden-web`, so
+//! `foxden-server`'s "everything" excludes `foxden-model`.
 
 use std::collections::BTreeSet;
 
@@ -35,158 +35,162 @@ const LAYERS: &[Layer] = &[
     // An example plugin: an outside program, using the public API only.
     row("example-notifier", "example", &[]),
     // Test support, used as dev-dependencies only.
-    row("jf-test-database", "test", &["jf-test-database-macros"]),
-    row("jf-test-database-macros", "test", &[]),
-    row("jf-test-ldap", "test", &[]),
-    row("jf-test-oidc", "test", &[]),
-    row("jf-model", "L0", &[]),
-    row("jf-core", "L0", &[]),
-    row("jf-naming", "L1", &["jf-core"]),
-    row("jf-probe", "L1", &["jf-core"]),
-    row("jf-images", "L1", &["jf-core"]),
-    row("jf-audio", "L1", &["jf-core"]),
-    row("jf-sync-play", "L1", &["jf-core"]),
-    row("jf-placebo-sys", "L1", &[]),
-    row("jf-gpu", "L1", &["jf-core", "jf-placebo-sys"]),
-    row("jf-ass", "L1", &[]),
-    row("jf-db", "L2", &["jf-core"]),
     row(
-        "jf-auth",
+        "foxden-test-database",
+        "test",
+        &["foxden-test-database-macros"],
+    ),
+    row("foxden-test-database-macros", "test", &[]),
+    row("foxden-test-ldap", "test", &[]),
+    row("foxden-test-oidc", "test", &[]),
+    row("foxden-model", "L0", &[]),
+    row("foxden-core", "L0", &[]),
+    row("foxden-naming", "L1", &["foxden-core"]),
+    row("foxden-probe", "L1", &["foxden-core"]),
+    row("foxden-images", "L1", &["foxden-core"]),
+    row("foxden-audio", "L1", &["foxden-core"]),
+    row("foxden-sync-play", "L1", &["foxden-core"]),
+    row("foxden-placebo-sys", "L1", &[]),
+    row("foxden-gpu", "L1", &["foxden-core", "foxden-placebo-sys"]),
+    row("foxden-ass", "L1", &[]),
+    row("foxden-db", "L2", &["foxden-core"]),
+    row(
+        "foxden-auth",
         "L3",
         &[
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
         ],
     ),
     row(
-        "jf-library",
+        "foxden-library",
         "L3",
         &[
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
         ],
     ),
     row(
-        "jf-media",
+        "foxden-media",
         "L3",
         &[
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
-            "jf-library",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
+            "foxden-library",
         ],
     ),
     row(
-        "jf-providers",
+        "foxden-providers",
         "L3",
         &[
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
-            "jf-library",
-            "jf-media",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
+            "foxden-library",
+            "foxden-media",
         ],
     ),
     row(
-        "jf-import",
+        "foxden-import",
         "L3",
         &[
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
-            "jf-library",
-            "jf-media",
-            "jf-providers",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
+            "foxden-library",
+            "foxden-media",
+            "foxden-providers",
         ],
     ),
     row(
-        "jf-api",
+        "foxden-api",
         "L4",
         &[
-            "jf-model",
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
-            "jf-library",
-            "jf-media",
-            "jf-providers",
+            "foxden-model",
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
+            "foxden-library",
+            "foxden-media",
+            "foxden-providers",
         ],
     ),
     row(
-        "jf-server",
+        "foxden-server",
         "L5",
         &[
-            // "everything" minus jf-model (plan: jf-model is only for
-            // jf-api and jf-web).
-            "jf-core",
-            "jf-naming",
-            "jf-probe",
-            "jf-images",
-            "jf-audio",
-            "jf-sync-play",
-            "jf-placebo-sys",
-            "jf-gpu",
-            "jf-ass",
-            "jf-db",
-            "jf-auth",
-            "jf-library",
-            "jf-media",
-            "jf-providers",
-            "jf-import",
-            "jf-api",
-            "jf-web",
+            // "everything" minus foxden-model (plan: foxden-model is only for
+            // foxden-api and foxden-web).
+            "foxden-core",
+            "foxden-naming",
+            "foxden-probe",
+            "foxden-images",
+            "foxden-audio",
+            "foxden-sync-play",
+            "foxden-placebo-sys",
+            "foxden-gpu",
+            "foxden-ass",
+            "foxden-db",
+            "foxden-auth",
+            "foxden-library",
+            "foxden-media",
+            "foxden-providers",
+            "foxden-import",
+            "foxden-api",
+            "foxden-web",
         ],
     ),
-    row("jf-web", "web", &["jf-model", "jf-ass"]),
+    row("foxden-web", "web", &["foxden-model", "foxden-ass"]),
 ];
 
 /// A workspace crate and its internal (path) dependencies.
@@ -322,56 +326,75 @@ mod tests {
         // xtask is exempt (registry deps only, no path deps), so a real
         // graph never lists it; it is not part of the check.
         let graph = vec![
-            crate_of("jf-model", &[]),
-            crate_of("jf-core", &[]),
-            crate_of("jf-naming", &["jf-core"]),
-            crate_of("jf-db", &["jf-core"]),
-            crate_of("jf-auth", &["jf-core", "jf-db", "jf-naming"]),
-            crate_of("jf-library", &["jf-core", "jf-db", "jf-auth"]),
+            crate_of("foxden-model", &[]),
+            crate_of("foxden-core", &[]),
+            crate_of("foxden-naming", &["foxden-core"]),
+            crate_of("foxden-db", &["foxden-core"]),
             crate_of(
-                "jf-api",
-                &["jf-model", "jf-core", "jf-library", "jf-providers"],
+                "foxden-auth",
+                &["foxden-core", "foxden-db", "foxden-naming"],
             ),
             crate_of(
-                "jf-server",
-                &["jf-api", "jf-core", "jf-library", "jf-media"],
+                "foxden-library",
+                &["foxden-core", "foxden-db", "foxden-auth"],
             ),
-            crate_of("jf-web", &["jf-model"]),
+            crate_of(
+                "foxden-api",
+                &[
+                    "foxden-model",
+                    "foxden-core",
+                    "foxden-library",
+                    "foxden-providers",
+                ],
+            ),
+            crate_of(
+                "foxden-server",
+                &[
+                    "foxden-api",
+                    "foxden-core",
+                    "foxden-library",
+                    "foxden-media",
+                ],
+            ),
+            crate_of("foxden-web", &["foxden-model"]),
         ];
         assert!(check(&graph).is_empty());
     }
 
     #[test]
-    fn jf_core_to_jf_db_fails() {
-        let graph = vec![crate_of("jf-core", &["jf-db"])];
-        assert_eq!(names(&check(&graph)), set(&["jf-core -> jf-db"]));
+    fn foxden_core_to_jf_db_fails() {
+        let graph = vec![crate_of("foxden-core", &["foxden-db"])];
+        assert_eq!(names(&check(&graph)), set(&["foxden-core -> foxden-db"]));
     }
 
     #[test]
-    fn jf_library_to_jf_model_fails() {
-        let graph = vec![crate_of("jf-library", &["jf-model"])];
-        assert_eq!(names(&check(&graph)), set(&["jf-library -> jf-model"]));
+    fn foxden_library_to_jf_model_fails() {
+        let graph = vec![crate_of("foxden-library", &["foxden-model"])];
+        assert_eq!(
+            names(&check(&graph)),
+            set(&["foxden-library -> foxden-model"])
+        );
     }
 
     #[test]
-    fn jf_auth_to_jf_media_fails_l3_order() {
-        let graph = vec![crate_of("jf-auth", &["jf-media"])];
-        assert_eq!(names(&check(&graph)), set(&["jf-auth -> jf-media"]));
+    fn foxden_auth_to_jf_media_fails_l3_order() {
+        let graph = vec![crate_of("foxden-auth", &["foxden-media"])];
+        assert_eq!(names(&check(&graph)), set(&["foxden-auth -> foxden-media"]));
     }
 
     #[test]
     fn unknown_crate_fails() {
-        let graph = vec![crate_of("jf-unknown", &[])];
+        let graph = vec![crate_of("foxden-unknown", &[])];
         let violations = check(&graph);
         assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].crate_name, "jf-unknown");
+        assert_eq!(violations[0].crate_name, "foxden-unknown");
         assert_eq!(violations[0].message, "not in layer table");
     }
 
     #[test]
-    fn jf_api_to_everything_it_may_use_passes() {
-        let layer = layer_of("jf-api").expect("jf-api in table");
-        let graph = vec![crate_of("jf-api", layer.allowed)];
+    fn foxden_api_to_everything_it_may_use_passes() {
+        let layer = layer_of("foxden-api").expect("foxden-api in table");
+        let graph = vec![crate_of("foxden-api", layer.allowed)];
         assert!(check(&graph).is_empty());
     }
 }

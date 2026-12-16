@@ -26,5 +26,5 @@ Supersedes the web client part of ADR 0001.
 ## Consequences
 
 Fast first paint and small downloads; two build targets (server and
-WASM); `jf-web` gains a server-side dependency on the API's services
+WASM); `foxden-web` gains a server-side dependency on the API's services
 behind its `ssr` feature.

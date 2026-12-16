@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates the jf-probe fixtures: tiny clips (each under 200 KB) in
+# Generates the foxden-probe fixtures: tiny clips (each under 200 KB) in
 # testdata/media/, each with the ffprobe output Jellyfin would read
 # (`-show_streams -show_chapters -show_format`) next to it as
 # <name>.ffprobe.json. The probe tests compare our output with it.

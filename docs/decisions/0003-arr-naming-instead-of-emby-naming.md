@@ -11,7 +11,7 @@ clients; only the API shape does.
 
 ## Decision
 
-`jf-naming` is built around the *arr layout, not ported from Emby.Naming:
+`foxden-naming` is built around the *arr layout, not ported from Emby.Naming:
 pair sidecars (NFO, artwork, subtitles) with videos as the *arr Kodi
 metadata writes them; recognise extras folders; and, only when no NFO
 exists, parse names with a small parser for the user's Sonarr/Radarr

@@ -1,8 +1,8 @@
 //! `codec-status`: regenerate (or `--check`) `docs/codec-status.md`.
 //!
 //! The document comes from the conformance harness (ADR 0040), so it is
-//! produced by the `codec_status` module of jf-media's integration tests,
-//! as `api-coverage` is by jf-api's. Both need jellyfin-ffmpeg
+//! produced by the `codec_status` module of foxden-media's integration tests,
+//! as `api-coverage` is by foxden-api's. Both need jellyfin-ffmpeg
 //! (`JELLYFIN_FFMPEG_DIR`); without it the test skips and nothing is
 //! written.
 
@@ -21,7 +21,7 @@ pub fn run(mode: Mode) -> Result<i32> {
         "test",
         "--quiet",
         "-p",
-        "jf-media",
+        "foxden-media",
         "--test",
         "integration",
         "--",

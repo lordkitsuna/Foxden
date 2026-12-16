@@ -16,7 +16,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   tower-http 0.7.1 ServeDir: no append_index;
   append_index_html_on_directories defaults true.
 - axum reads `Bytes`/`Json` bodies only up to 2 MB unless told
-  otherwise; `jf_api::api_router` sets Kestrel's 30 000 000 bytes
+  otherwise; `foxden_api::api_router` sets Kestrel's 30 000 000 bytes
   (`DefaultBodyLimit`), which Jellyfin keeps (base64 image uploads).
   A handler that reads a raw `Body` applies its own cap.
 - `/health` takes a pooled connection (`Database::check_connection`),
@@ -33,9 +33,9 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   (docs/reverse-proxy.md).
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
   tests may unwrap); too-many-lines-threshold = 100 (advisory); catch_unwind disallowed.
-- Workspace deps in use: form_urlencoded (jf-api), cargo_metadata (xtask), anyhow, serde, serde_json,
-  thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
-  hello world); sqlx (jf-db), tokio-util (jf-server).
+- Workspace deps in use: form_urlencoded (foxden-api), cargo_metadata (xtask), anyhow, serde, serde_json,
+  thiserror, chrono, uuid (foxden-model); axum/tower-http/tokio/leptos (P0.2
+  hello world); sqlx (foxden-db), tokio-util (foxden-server).
 - `cargo deny check licenses` warns "unmatched license allowance
   Unicode-DFS-2016" (pre-existing, check still exits ok).
 - NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
@@ -80,7 +80,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - HDR10+ (`Hdr10PlusPresentFlag`) comes from the first frame's side data
   (`-show_frames`), which the probe result does not carry yet.
 - .NET `OrdinalIgnoreCase` uppercases one character at a time (simple
-  mapping): `ß` never equals `SS`. Use `jf_core::ordinal_ignore_case`, not
+  mapping): `ß` never equals `SS`. Use `foxden_core::ordinal_ignore_case`, not
   Unicode case folding, wherever Jellyfin compares ignoring case.
 - `TimeSpan.FromSeconds(double)` truncates to ticks (.NET Core 3.0+), and
   `Math.Round` rounds half to even.
@@ -92,7 +92,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - Jellyfin's `iTunMOVI` reader processes a key's values only when the
   next `<key>` starts, and every processed key replaces `People`. We
   process every key and add the credits up (ADR 0012).
-- Data fixes against Jellyfin (ADR 0012), all in jf-probe's normalizer:
+- Data fixes against Jellyfin (ADR 0012), all in foxden-probe's normalizer:
   iTunMOVI keys, WTV premiere date from `WM/MediaOriginalBroadcastDateTime`
   (Jellyfin parsed the release year), whitelisted artists replaced by the
   first delimiter (Jellyfin's `|` left a "|" artist), nine-digit
@@ -139,7 +139,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   future write time (clock skew) is re-read on every scan.
 
 
-## Browse queries (jf-db `ItemQuery`)
+## Browse queries (foxden-db `ItemQuery`)
 - `restrictions: None` sees everything, users' own libraries (P20.9)
   included: it is for the server's own work. A route building a query
   for a request sets `Some(ContentRestrictions::for_viewer(user))`, so a
@@ -150,7 +150,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `user_data.likes` is not read by queries. Unrated items are neither
   liked nor disliked.
 - Genres, studios, tags and artists match on `item_values.clean_value`
-  (`jf_core::clean_name`), and ids of by-name items (Genre, Studio,
+  (`foxden_core::clean_name`), and ids of by-name items (Genre, Studio,
   MusicArtist) through the item's `clean_name`. Test fixtures that insert
   `item_values` by hand must set `clean_value`.
 - Library access applies strictly only to queries with no parent and no
@@ -166,8 +166,8 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - `ratings.json` holds two `gb` systems (identical); Jellyfin's dictionary
   keeps the last one at the first one's position
   (`localization::rating_system` uses the last).
-- Item list endpoint tests live in `jf-api/tests` and use
-  `jf_api::api_router` (jf-server may not depend on jf-model, which the
+- Item list endpoint tests live in `foxden-api/tests` and use
+  `foxden_api::api_router` (foxden-server may not depend on foxden-model, which the
   shape checks need).
 
 ## User data (`UserDataManager`)
@@ -194,7 +194,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   by `scan::refresh_by_name_items` from the names in use and deleted
   when unused and unlocked. Ids come from `<data>/metadata/<Genre|
   MusicGenre|Studio|artists|People/<letter>>/<name>`
-  (`jf_core::by_name_path`), ignoring case with
+  (`foxden_core::by_name_path`), ignoring case with
   `EnableNormalizedItemByNameIds`. Existing ones are never rewritten, so
   an unchanged rescan still writes nothing.
 - Music genres are the genres of songs, albums, artists and music
@@ -210,20 +210,20 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   cloud cluster used C, the laptop's Podman image `en_US.utf8`, which
   puts `crime` before `Crime`.
 
-## Database tests: `#[jf_test_database::test]`, not `#[sqlx::test]`
+## Database tests: `#[foxden_test_database::test]`, not `#[sqlx::test]`
 
 `#[sqlx::test]` migrates a new database for every test and draws every
 test's connections from one 20-connection pool per test program, with a
 30-second acquire timeout. With 16 tests at once the setups queued and
-tests failed with `PoolTimedOut` (jf-server worst: about 23 s a test
-that takes 1 s alone). `#[jf_test_database::test]` on
+tests failed with `PoolTimedOut` (foxden-server worst: about 23 s a test
+that takes 1 s alone). `#[foxden_test_database::test]` on
 `async fn name(pool: PgPool)` migrates once into
-`jf_test_template_<migrations hash>` (under an advisory lock), copies it
+`foxden_test_template_<migrations hash>` (under an advisory lock), copies it
 per test (`CREATE DATABASE ... TEMPLATE`), gives each test its own pool
 of 5, and drops the database afterwards, also after a panic. A new
 migration makes a new template; older ones, and databases of test
 processes that died on this machine, are dropped the next time a
-template is made. jf-server's tests went from about 90 s to 23 s.
+template is made. foxden-server's tests went from about 90 s to 23 s.
 
 ## Backup tests need 5 GB free in the temporary folder
 
@@ -236,7 +236,7 @@ folder. Where that is a small tmpfs, old build output there makes
 ## Counting SQL statements in tests
 
 `tests/integration/common/query_counter.rs::count_queries` counts sqlx's
-`sqlx::query` tracing events. It relies on `#[jf_test_database::test]`'s
+`sqlx::query` tracing events. It relies on `#[foxden_test_database::test]`'s
 current-thread runtime (a thread-local subscriber); a multi-thread
 runtime would miss statements run on other workers. Compare a request
 before and after doubling the data, not a page of 1 against a page of
@@ -252,14 +252,14 @@ equal to a fresh one in Rust (image carry-over needs it). Comparisons in
 SQL were never affected.
 
 ## JPEG XL builds (ADR 0008)
-- jf-images has three builds: `jxl-libjxl` (the server's default),
+- foxden-images has three builds: `jxl-libjxl` (the server's default),
   `jxl-rust`, and neither; both features together are a compile error, so
   never use `--all-features`. After changing JPEG XL code run
   `scripts/check-jxl-variants` (clippy and tests of each, the AGPL licence
   check of the Rust build).
 - `OutputFormat::Jxl` always exists; `OutputFormat::is_available` says
   whether this build writes it, and `choose` never picks it otherwise.
-- `jf_images::jxl_backend()` describes the build's backend for
+- `foxden_images::jxl_backend()` describes the build's backend for
   `/rs/System/About` and the About page. A `jxl-rust` build must offer
   its source (AGPL-3.0 network clause): build it with `FOXDEN_SOURCE_URL`
   set to where the server's source is published; without it the About
@@ -296,8 +296,8 @@ SQL were never affected.
   rest, locked fields stay); only `ReplaceAllMetadata` uses
   `replace_local_metadata`, which starts from the NFO and the path and so
   clears what neither has (still sparing locked fields and locked items).
-- Local providers (`LocalMetadataProvider`, jf-library; registered in
-  jf-providers `MetadataProviders`) run in `LocalMetadataReaderOrder`
+- Local providers (`LocalMetadataProvider`, foxden-library; registered in
+  foxden-providers `MetadataProviders`) run in `LocalMetadataReaderOrder`
   (listed names first, the rest by `order()`, then registration), and
   the first whose `read` returns metadata wins; later ones are not
   merged in (Jellyfin `break`s). A change to any provider's file makes
@@ -326,7 +326,7 @@ SQL were never affected.
   clears them (overview, genres, dates, ratings, preferred language);
   taglines, studios, production locations, locked fields, artists, air
   days and people change only when sent. A null `Name`, `Tags` or
-  `ProviderIds` makes Jellyfin fail or store a nameless item: jf-api
+  `ProviderIds` makes Jellyfin fail or store a nameless item: foxden-api
   keeps the stored values. `AspectRatio` and `Video3DFormat` are not
   stored, so they are ignored (and were never sent).
 - Edits are saved in the database only. A later scan merges a changed
@@ -340,7 +340,7 @@ SQL were never affected.
   scores read its new ratings from the database.
 
 - `MetadataEditor`'s `ExternalIdInfos` are Jellyfin's 19 built-in
-  `IExternalId`s (jf-providers `MetadataProviders::external_ids`); their
+  `IExternalId`s (foxden-providers `MetadataProviders::external_ids`); their
   order follows the source paths, Jellyfin's assembly type order
   (inferred, not observed). They only name id fields; nothing is fetched.
 - `ContentType` overrides are stored in `ServerConfiguration.ContentTypes`
@@ -375,7 +375,7 @@ SQL were never affected.
   URL, a failed fetch or a body that is not an image is a 500, as
   Jellyfin's `HttpClient` throws.
 
-## Device profiles (jf-media)
+## Device profiles (foxden-media)
 - Jellyfin's `ContainerHelper` overloads differ on empty values: the
   `string` input one answers an empty input with "only if it is an
   exclusion list" even for an empty profile list; the span one lets an
@@ -389,17 +389,17 @@ SQL were never affected.
   (`TranscodingContainer`, `TranscodingSubProtocol`) and reads those
   fields back; a source fresh from the library has them empty (`http`),
   which makes some branches dead (the HLS codec lists on the audio direct
-  stream path). jf-media returns them as `StreamInfo::source_transcoding`
+  stream path). foxden-media returns them as `StreamInfo::source_transcoding`
   instead of mutating.
 - `GetTranscodeReasonsFromDirectPlayProfile` reports
   `VideoCodecNotSupported` for an audio file when no profile takes its
-  container; jf-media counts a stream the item lacks as supported.
+  container; foxden-media counts a stream the item lacks as supported.
 - `MediaStream.SupportsExternalStream` is computed by `MediaSourceManager`
   for every stream (external, text or PGS), so the subtitle checks that
   read it next to `IsTextSubtitleStream` add nothing; `Score` comes from
   the user's subtitle preferences per request (`MediaSource::subtitle_scores`).
   ffprobe's `dvd_subtitle`/`dvb_subtitle` names count as text in
-  `IsTextFormat`; jf-probe's normaliser renames them `DVDSUB`/`DVBSUB`
+  `IsTextFormat`; foxden-probe's normaliser renames them `DVDSUB`/`DVBSUB`
   (and `PGSSUB`) as Jellyfin's does, so decisions never see them.
 - `BuildVideoItem` assigns `TranscodeReasons` only after the direct play
   block, so the reasons `BuildStreamVideoItem` adds during a direct stream
@@ -407,14 +407,14 @@ SQL were never affected.
   VideoItem` also writes the transcoding channel limit onto the target
   audio stream (later reads in the same build see the capped count; it
   shows in PlaybackInfo), and qualifies the copied track's `audiochannels`
-  option with the video codec. jf-media keeps all three
+  option with the video codec. foxden-media keeps all three
   (`StreamInfo::capped_source_channels`).
 - Condition values parse as .NET does: `int`/`double` with white space,
   signs and (doubles) group separators; enum values by name ignoring case
   or by number. An unparsable value fails the condition; a comparison the
   type has no meaning for is an error (Jellyfin throws).
 
-## Peak bitrate (jf-probe, ADR 0019)
+## Peak bitrate (foxden-probe, ADR 0019)
 
 - `ProbeResult::peak_bitrate`: the highest bitrate over any 5 whole
   seconds (`PEAK_WINDOW_SECONDS`) of the timeline, all video and audio
@@ -430,10 +430,10 @@ SQL were never affected.
 - Checked against ffprobe's packet sizes per second on generated files
   (constant and bursty x264 + AAC, MP4 and Matroska): within 1.3%.
 
-## Keyframes (jf-probe, ADR 0019)
+## Keyframes (foxden-probe, ADR 0019)
 
 - `ProbeResult::keyframes`: the first video track's keyframe times in
-  ticks and the file's duration (`jf_core::KeyframeData`, sorted, no
+  ticks and the file's duration (`foxden_core::KeyframeData`, sorted, no
   duplicates, none outside the file); `None` without a duration (a
   Matroska file written to a pipe has none), for other containers and
   for ffprobe fallbacks.
@@ -450,7 +450,7 @@ SQL were never affected.
   every video fixture, including irregular keyframes with B-frames and a
   Matroska file whose `Cues` were voided.
 
-## Matroska demuxer (jf-probe `MatroskaDemuxer`)
+## Matroska demuxer (foxden-probe `MatroskaDemuxer`)
 
 - Packet times are ffmpeg's: cluster timestamp divided by
   `TrackTimestampScale`, plus the block's offset, less the codec delay, in
@@ -472,7 +472,7 @@ SQL were never affected.
   write them after the clusters. Until P11.2a it did not, and keyframes
   came from the block walk for every file.
 
-## MP4 demuxer (jf-probe `Mp4Demuxer`)
+## MP4 demuxer (foxden-probe `Mp4Demuxer`)
 
 - Samples come from the sample tables in decode order, in the track's
   time units, moved by the first edit (empty edits before it less its
@@ -488,7 +488,7 @@ SQL were never affected.
 - Only the first `stsd` entry and single edit lists are handled;
   fragmented files (`moof`) have no samples here.
 
-## fMP4 sample entries (jf-media `VideoSampleEntry`)
+## fMP4 sample entries (foxden-media `VideoSampleEntry`)
 
 - Built from Matroska streams as ffmpeg's mov muxer writes them
   (`mov_write_video_tag`), checked byte for byte against ffmpeg remuxes
@@ -523,7 +523,7 @@ SQL were never affected.
   gives (it leaves the first `depth` frames unknown; ours step back by a
   frame duration).
 
-## fMP4 writer (jf-media `InitSegment`, `MediaSegment`)
+## fMP4 writer (foxden-media `InitSegment`, `MediaSegment`)
 
 - Shaped as ffmpeg's HLS fMP4 muxer: `ftyp` iso5 (512; iso5, iso6, mp41),
   `moov` with empty sample tables and `mvex`/`trex`; media segments are
@@ -543,7 +543,7 @@ SQL were never affected.
   sizes, CRC-32, and decoding every frame); it is skipped when
   jellyfin-ffmpeg is missing (`JELLYFIN_FFMPEG_DIR`).
 
-## Segment cutting (jf-media `RemuxSource`)
+## Segment cutting (foxden-media `RemuxSource`)
 
 - Every segment request opens the file on its own, so everything that
   must agree between segments is measured from the file's start
@@ -562,7 +562,7 @@ SQL were never affected.
   so the next segment's first decode times continue exactly (closed
   GOPs, constant frame rate).
 
-## MPEG-TS segments (jf-media `TsPackager`, `TsWriter`)
+## MPEG-TS segments (foxden-media `TsPackager`, `TsWriter`)
 
 - Laid out as ffmpeg's HLS mpegts output: PAT, PMT on PID 0x1000 (with
   ISO 639 language descriptors), streams from PID 0x100, one PES per
@@ -585,7 +585,7 @@ SQL were never affected.
   the same for the sources and ffmpeg's own segments (a frame rate
   artefact of the null muxer), so the tests decode with ffprobe.
 
-## Encoding job state (jf-media `EncodingJob`, `stream_copy`)
+## Encoding job state (foxden-media `EncodingJob`, `stream_copy`)
 
 - `EncodingRequest` holds every `BaseEncodingJobOptions`,
   `StreamingRequestDto`, `VideoRequestDto` and HLS field with the
@@ -606,7 +606,7 @@ SQL were never affected.
   first is taken: DTS and TrueHD last for six channels or more, AC-3 and
   E-AC-3 last below; HEVC and AV1 last unless their encoding is allowed.
 
-## HLS master playlist (jf-media `MasterPlaylist`, jf-api `dynamic_hls_routes`)
+## HLS master playlist (foxden-media `MasterPlaylist`, foxden-api `dynamic_hls_routes`)
 
 - `MimeTypes.GetMimeType("x.m3u8")` is `application/vnd.apple.mpegurl`:
   Jellyfin's own table maps `application/x-mpegURL` to `.m3u8` only for
@@ -630,7 +630,7 @@ SQL were never affected.
   segment and hid the gap. A browser check of playback should look at
   `videoWidth`, not only `currentTime`.
 
-## HLS segments (jf-api `hls_segment`, `HlsJobs`)
+## HLS segments (foxden-api `hls_segment`, `HlsJobs`)
 
 - A route segment holding two parameters (`{segmentId}.{container}`)
   cannot be mounted in axum as written: `ApiRoute::mount_path` mounts it
@@ -644,7 +644,7 @@ SQL were never affected.
 - Segment work runs on a blocking thread under the playback's slot lock;
   never hold that lock on an async thread.
 
-## Subtitle parsing (jf-media `subtitles`)
+## Subtitle parsing (foxden-media `subtitles`)
 
 - The libse loaders are ported line by line from SubtitleEdit 4.0.12
   (`git clone --branch 4.0.12 https://github.com/SubtitleEdit/subtitleedit`,
@@ -657,10 +657,10 @@ SQL were never affected.
   port counts chars, which differs only for astral characters, and such
   lines never pass the time code check.
 
-## External subtitle and audio files (jf-naming `external_path_parser`)
+## External subtitle and audio files (foxden-naming `external_path_parser`)
 
 - Jellyfin's own reading of sidecar names (`ExternalPathParser`) decides
-  the external streams' fields; jf-naming's `SubtitleSidecar` is the *arr
+  the external streams' fields; foxden-naming's `SubtitleSidecar` is the *arr
   naming and is not used for them. Tokens are read from the end: default
   and forced flags match anywhere in a token (`.defaulted` counts), the
   hearing-impaired flags (`cc`, `hi`, `sdh`) only whole; `hi` is Hindi
@@ -673,7 +673,7 @@ SQL were never affected.
 - Jellyfin 10.11 numbers external streams before the file's own: an
   embedded stream's `Index` is its ffprobe index only when there are no
   sidecars. Anything that opens a file by stream must go through
-  `jf_media::file_position::file_position` (`FindIndex`: the position
+  `foxden_media::file_position::file_position` (`FindIndex`: the position
   among streams with the same `path`): the remux does, and the subtitle
   cache names tracks by file position (the scan's probe index), not by
   `Index` as Jellyfin's cache does.
@@ -703,13 +703,13 @@ SQL were never affected.
   (`List<string>.Sort()`); P11.5c2b sorts ordinally ignoring case,
   which can only number sidecars differently.
 
-## Subtitle extraction (jf-media `subtitle_extraction`)
+## Subtitle extraction (foxden-media `subtitle_extraction`)
 
 - Compare with ffmpeg run as Jellyfin runs it (no `-copyts`):
   `scripts/gen-subtitle-oracles.sh`. Running `ffmpeg -copyts` or
   `-c:s copy` per track by hand gives other times.
 - ffprobe leaves the start and duration of these Matroska text tracks to
-  the file (`TIMING_GAPS` in jf-probe's fixture test); the extraction
+  the file (`TIMING_GAPS` in foxden-probe's fixture test); the extraction
   uses the format start time, which matches.
 - The ASS oracle files are ffmpeg's output before `SetAssFont`; the test
   applies it to them.
@@ -758,20 +758,20 @@ SQL were never affected.
 - `ConfigStore::encoding()` reads `encoding.toml` when present and never
   writes it: the DTO's defaults are not Jellyfin's `EncodingOptions`
   defaults, which Phase 12 sets.
-- Case-insensitive routing (`RoutePaths`, applied in jf-server's request
-  rewrite, not in jf-api's router or its tests) handles segments with a
+- Case-insensitive routing (`RoutePaths`, applied in foxden-server's request
+  rewrite, not in foxden-api's router or its tests) handles segments with a
   literal start and a parameter (`Stream.{routeFormat}`,
   `stream.{container}`): the HLS subtitle playlist's relative
-  `stream.vtt` URLs depend on it. jf-api tests check the rewrite with
-  `jf_api::api_route_paths().canonicalize(...)`.
+  `stream.vtt` URLs depend on it. foxden-api tests check the rewrite with
+  `foxden_api::api_route_paths().canonicalize(...)`.
 - `select_streams` on the demuxers drops the other streams' queued
   packets too; Matroska still reads each skipped block's header (its
   track number is inside the block), so a filtered pass costs a small
   read per block, not none.
 
-## Media backends (jf-media `backend_chain`, P12.1)
+## Media backends (foxden-media `backend_chain`, P12.1)
 
-- Every HLS job goes through `AppState::backends().select(job)` (jf-api
+- Every HLS job goes through `AppState::backends().select(job)` (foxden-api
   `stream_routes::choose_backend`): the native remux first, ffmpeg last
   unless `transcoding.toml` says `FallbackPolicy = "Fail"`. Each decline
   is logged at debug with its reason, so "why ffmpeg?" is answerable.
@@ -779,9 +779,9 @@ SQL were never affected.
   fallback off (PLAN section 1).
 - Progressive stream requests (`/Videos/{id}/stream` without `static`)
   never remux natively; they wait for the ffmpeg runner (P12.2).
-- ffmpeg is found once at startup (`AppState::find_ffmpeg`, jf-media
+- ffmpeg is found once at startup (`AppState::find_ffmpeg`, foxden-media
   `FfmpegBinary::find`): the first configured source is the only one
-  tried, as in Jellyfin. jf-api tests start with a pretend ffmpeg
+  tried, as in Jellyfin. foxden-api tests start with a pretend ffmpeg
   (`common::with_ffmpeg_found`); `common::fixture_without_ffmpeg` is the
   server that found none.
 - PlaybackInfo reads its own `TranscodingUrl` back into an encoding job
@@ -791,7 +791,7 @@ SQL were never affected.
   none there either).
 
 
-## ffmpeg jobs (jf-media `TranscodeManager`, P12.2)
+## ffmpeg jobs (foxden-media `TranscodeManager`, P12.2)
 
 - `AppState::transcodes` holds every ffmpeg job; `start` returns once the
   output (or `wait_for`) exists, with one active request counted for the
@@ -843,7 +843,7 @@ SQL were never affected.
 - The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
   encode run out, several seconds at startup).
 
-## ffmpeg arguments (jf-media `audio_arguments`, `video_arguments`, `command_line`, P12.3)
+## ffmpeg arguments (foxden-media `audio_arguments`, `video_arguments`, `command_line`, P12.3)
 
 - Arguments are lists of words (`Vec<String>`), never one string to
   split: Jellyfin's `-af "…"` quotes become one word without quotes.
@@ -902,13 +902,13 @@ SQL were never affected.
   crediting it fails on `item_people`'s foreign key. Nothing re-keys
   people yet. Tests whose fixtures make person ids from another folder
   than the server's delete `people` before saving credits.
-- Flaky under load (seen 2026-12-15): jf-api's
+- Flaky under load (seen 2026-12-15): foxden-api's
   `playback_report_routes::playback_moves_on_between_reports` (the
   paused position read after a fixed 1.3 s sleep) and
   `rustpiped_sync::opened_videos_show_their_detail` (the opened video's
   detail not yet fetched) failed once in the full checks; both pass
   alone.
-- Flaky under load (seen 2026-12-15): jf-api's
+- Flaky under load (seen 2026-12-15): foxden-api's
   `query_counts::list_endpoints_run_the_same_queries_for_more_items`
   counted 0 statements for a request once in the full checks; it
   passes alone. Suspect tracing's cached callsite interest racing the
@@ -917,11 +917,11 @@ SQL were never affected.
   three): recursive `/Items` with many `fields` ran 45 statements for
   29 items and 50 for 59, so some statement depends on the items or
   their random ids; not yet looked into.
-- Flaky under load (seen 2026-12-15): jf-media's
+- Flaky under load (seen 2026-12-15): foxden-media's
   `transcode_manager::a_finished_encode_teaches_its_speed` found the
   learned speed not yet kept on disk once in the full checks; it
   passes alone.
-- Flaky under load (seen 2026-12-09): jf-api's
+- Flaky under load (seen 2026-12-09): foxden-api's
   `progressive_transcodes::adaptive_presets_start_slower_and_learn`
   waits 5 s for the encoder speed to be learned and failed once while
   GPU and ffmpeg tests ran alongside the full checks; it passes alone.
@@ -934,14 +934,14 @@ SQL were never affected.
 - The ffmpeg CLI starts every input at its own first time: a `.sup`
   whose first display set is at 0.5 s shows it at 0 s against a lavfi
   source. Tests start such files with an empty display set at 0.
-- Flaky (seen 2026-12-08): jf-api's `burn_in::picture_subtitles_are_burnt_in`
+- Flaky (seen 2026-12-08): foxden-api's `burn_in::picture_subtitles_are_burnt_in`
   fails in a full `cargo test --workspace` run on the 2-core container
   (the sidecar's second event drawn two frames, 1/6 s, earlier than the
-  embedded track's) but passes in jf-api's own test program. Suspect an
+  embedded track's) but passes in foxden-api's own test program. Suspect an
   HLS restart with `-ss` under load treating the sidecar PGS input's
   times differently from the embedded one; not yet looked into.
 - Text subtitle burn-in (P12.4b2): `subtitles=f='<file>'[:charenc=<set>]:fontsdir='<folder>'`
-  goes last in the `-vf` chain. jf-api `burn_in_files::prepare` runs
+  goes last in the `-vf` chain. foxden-api `burn_in_files::prepare` runs
   before every ffmpeg start (HLS restarts too): it extracts the media's
   attachments natively (`attachment_extraction`, Matroska only, images
   left out, leaf names only; failures are logged, where Jellyfin fails
@@ -976,7 +976,7 @@ SQL were never affected.
   the subtitle stream ends, the last PGS picture stays on every later
   frame. Tests on short clips judge frames up to just after the last
   event only. Tests asserting `-threads` must derive it from
-  `jf_media::cpu_cores`, not from the machine they were written on.
+  `foxden_media::cpu_cores`, not from the machine they were written on.
 - Software tone mapping (`IsSwTonemapAvailable`, P12.4a) does not look at
   `EnableTonemapping` (that switch is for hardware): every software
   encode of an HDR source of 10 bits or more is tone mapped when the
@@ -1005,7 +1005,7 @@ SQL were never affected.
   tests check tags and command lines, not the record in the output; a
   test source with the record is made with `scripts/add-dovi-record.py`.
 
-## HLS through ffmpeg (jf-api `hls_transcode`, P12.3a4)
+## HLS through ffmpeg (foxden-api `hls_transcode`, P12.3a4)
 
 - Master and variant playlists are the same for both backends; only the
   segment route branches (`hls_segment::segment` → `hls_transcode` when
@@ -1048,7 +1048,7 @@ SQL were never affected.
   faster than real time, so a jump of a few segments may be waited for
   instead of restarting (Jellyfin's rule, not a bug). The seek test uses
   a 10-minute source and jumps to segment 290.
-- Segment-parallel groups (ADR 0024, jf-media `segment_workers`): a
+- Segment-parallel groups (ADR 0024, foxden-media `segment_workers`): a
   chunk must start and end exactly on the segment grid. With
   `-noaccurate_seek` a chunk starts at the keyframe before its boundary
   (0.4 s early on a 12-frame MPEG-2 GOP), its whole `force_key_frames`
@@ -1119,7 +1119,7 @@ SQL were never affected.
   flags enum's `A, B` unencoded to the variant URL, and the space makes
   the URL invalid for strict clients.
 
-## Web client islands (jf-web, Leptos 0.8, P15.3)
+## Web client islands (foxden-web, Leptos 0.8, P15.3)
 
 - Server rendering needs an islands `SsrSharedContext` on the owner, and
   the page's views must be built inside that owner (`page_shell::render`
@@ -1137,7 +1137,7 @@ SQL were never affected.
   source, so rebuild the package (`cargo xtask web-build`) with the
   server.
 - `leptos` without features compiles (the workspace's host builds turn on
-  `ssr` through jf-server); island props need `serde` as a normal
+  `ssr` through foxden-server); island props need `serde` as a normal
   dependency, since the macro derives through it.
 - Pages link relative to `<base href="{BaseUrl}/">` (`web/item/x`,
   `Items/x/Images/...`), and an island's `fetch("Sessions/Playing")`
@@ -1158,8 +1158,8 @@ SQL were never affected.
   they are after routing: they hold the page route's path parameters,
   and the API router extends them with its own (as for nested routers),
   so an API route's `Path` extractor sees one parameter too many and
-  answers 500. jf-server keeps a copy from before routing
-  (`jf_web::keep_api_extensions`, `ApiExtensions`), which `Caller`
+  answers 500. foxden-server keeps a copy from before routing
+  (`foxden_web::keep_api_extensions`, `ApiExtensions`), which `Caller`
   passes on.
 - HLS transcodes restarted for a seek (`-ss ... -noaccurate_seek
   -copyts`) start their first segment at the keyframe before the seek,
@@ -1177,7 +1177,7 @@ SQL were never affected.
 - An island's typed view sits inside the server page's: the player
   island (P15.9c) pushed `item_page`'s view type past rustc's default
   query depth in the release build only (debug and clippy built), hence
-  `#![recursion_limit = "256"]` in jf-web. `.into_any()` inside the
+  `#![recursion_limit = "256"]` in foxden-web. `.into_any()` inside the
   island also fixes it but costs about 70 KB of WASM; on the page side
   it does not help.
 - Jellyfin marks an item shorter than `MinResumeDurationSeconds` (300 s)
@@ -1293,7 +1293,7 @@ SQL were never affected.
   fail with "aac too complex" at the first packet; no SBR/PS), so
   `SymphoniaDecoder` declines other AudioSpecificConfigs up front and
   those streams stay on ffmpeg. MP4's `esds` holds the config inside the
-  sample entry; jf-media's `remux_track::entry_config` cuts it out.
+  sample entry; foxden-media's `remux_track::entry_config` cuts it out.
 - From MP4, jellyfin-ffmpeg applies the edit list and drops AAC's 1024
   priming frames; our decode keeps them (lag 1024 in the harness). The
   native transcode path (P17.7) must trim by the edit list.
@@ -1357,7 +1357,7 @@ SQL were never affected.
   the cloud, 24.8 dB on the laptop). Regenerate it on the machine that
   runs the checks when only such digits move.
 
-## Burn-in scripts (jf-media `BurnInScript`, P17.6c)
+## Burn-in scripts (foxden-media `BurnInScript`, P17.6c)
 - ffmpeg's SubRip path has quirks the burn-in script keeps, all checked
   against `-c:s ass` (testdata/subtitles/burn-in): empty lines inside a
   cue are skipped by the demuxer, but a line of spaces ends the
@@ -1371,7 +1371,7 @@ SQL were never affected.
 - ffmpeg's `ass` encoder writes the end as the rounded start plus the
   rounded duration; libass itself gets milliseconds.
 
-## ASS burn-in rendering (jf-ass `raster`, ADR 0058)
+## ASS burn-in rendering (foxden-ass `raster`, ADR 0058)
 - cosmic-text panics ("no default font found") when it shapes with no
   fonts at all: `RasterFonts` draws nothing then, and `has_fonts`
   tells the caller to leave the job to ffmpeg.
@@ -1393,10 +1393,10 @@ SQL were never affected.
 - HLS playbacks made natively are keyed by their burnt-in subtitle
   (`HlsJobKey::burnt_subtitle`): without it, switching subtitles in the
   same play session kept serving the transcode opened for the first.
-- jf-media's GPU test clip runs at 10 fps: cue times there must sit on
+- foxden-media's GPU test clip runs at 10 fps: cue times there must sit on
   multiples of 100 ms to test inclusive starts and exclusive ends.
 
-## GPU pipeline (jf-gpu, Phase 16, ADR 0041)
+## GPU pipeline (foxden-gpu, Phase 16, ADR 0041)
 - A pointer put into a Vulkan create info must point into something that
   outlives the call. `for extension in CONST_ARRAY` copies each element
   into the loop variable, so `extension.name.as_ptr()` dangles (every
@@ -1414,7 +1414,7 @@ SQL were never affected.
 - RADV (Mesa 26.3) on an RDNA3 APU: H.264 to 4096x4096, level 5.2;
   HEVC, AV1 and VP9 to 8192x4352, level 6.1; decode has no
   query-result-status support, encode does.
-- libplacebo (`jf-placebo-sys`): `pl_log_create` is a macro for the
+- libplacebo (`foxden-placebo-sys`): `pl_log_create` is a macro for the
   symbol `pl_log_create_<PL_API_VER>`, so linking against another
   version fails on purpose; bindgen binds the real name and `build.rs`
   re-exports it. Macros that expand to other macros or calls
@@ -1538,7 +1538,7 @@ SQL were never affected.
   `VK_KHR_video_decode_vp9`.
 - cros-codecs' VP9 parser (0.0.6) panics on empty and short packets and
   unchecked superframe sizes, and misreads segmentation feature values
-  (sign extension); jf-gpu parses VP9 headers itself (ADR 0053).
+  (sign extension); foxden-gpu parses VP9 headers itself (ADR 0053).
 - libvpx-vp9 through ffmpeg: alt-ref (hidden) frames need two passes
   (`-auto-alt-ref` is ignored in one pass); two tile columns need a
   width over 448; `-noautoscale` is an output option (before the output
@@ -1607,11 +1607,11 @@ SQL were never affected.
   pictures without aligning their offsets to 256 bytes. Mesa MR 47259
   ("radv/video_enc: align recon pics on pre-VCN4", Cc mesa-stable)
   aligns them; built from that MR, RADV encodes the repro clean at
-  every QP and ffmpeg's `testsrc2` case clean, and jf-gpu's and
-  jf-media's GPU tests pass. Open until a released Mesa carries it:
+  every QP and ffmpeg's `testsrc2` case clean, and foxden-gpu's and
+  foxden-media's GPU tests pass. Open until a released Mesa carries it:
   PLAN P16.9d.
 
-## Channel mixing (jf-audio `ChannelMixer`, P17.7a)
+## Channel mixing (foxden-audio `ChannelMixer`, P17.7a)
 - swresample mixes float audio in f32 with the double matrix rounded to
   f32, summing an output's inputs in input order; but 5.1 (back or
   side) and 7.1 to stereo with a symmetric matrix (equal centre and LFE
@@ -1631,7 +1631,7 @@ SQL were never affected.
   HLS Jellyfin passes `-ac` even after a downmix `pan`, where it changes
   nothing.
 
-## Resampling (jf-audio `Resampler`, P17.7b)
+## Resampling (foxden-audio `Resampler`, P17.7b)
 - jellyfin-ffmpeg resamples float audio with x86 SIMD that sums the
   taps in another order than swresample's C code: compare with the C
   path (`-cpuflags 0`) for bit-exactness, with a tolerance otherwise
@@ -1644,7 +1644,7 @@ SQL were never affected.
   `val += (v2 - val) * inv_src_incr * frac` takes a float difference,
   multiplies in double and rounds back to float.
 
-## Audio transcoding (jf-media `AudioTranscode`, P17.7d)
+## Audio transcoding (foxden-media `AudioTranscode`, P17.7d)
 - ffmpeg mixes in two places: the `-af` filters (`pan`, `volume`) first,
   then swresample's rematrix for `-ac` together with `-ar`. swresample
   resamples before it rematrixes when `out_ch / in_ch - 1 <
@@ -1683,7 +1683,7 @@ SQL were never affected.
   `seek_time` may return a negative time; both demuxers then start at
   the first packet.
 
-## HLS segments with encoded audio (jf-media `AudioSegments`, P17.7e)
+## HLS segments with encoded audio (foxden-media `AudioSegments`, P17.7e)
 - Every segment request decodes and encodes on its own, yet the joined
   segments must equal one continuous encode. The frames lie on one grid
   for the whole file: frame k starts at output sample k·1024 from the
@@ -1709,7 +1709,7 @@ SQL were never affected.
   the start (7 dB in a block), so a test relative to it hides damage
   there; the AAC case has an absolute floor too.
 
-## Importing Jellyfin (jf-import, Phase 18)
+## Importing Jellyfin (foxden-import, Phase 18)
 - `jellyfin.db` (EF Core on SQLite), as Jellyfin 10.11.11 writes it:
   GUIDs are uppercase "D" text (`2CC01668-0B93-...`), dates are UTC text
   `yyyy-MM-dd HH:mm:ss.FFFFFFF` with trailing zeros dropped
@@ -1742,7 +1742,7 @@ SQL were never affected.
   element or `xsi:nil="true"` (`<EncoderPreset xsi:nil="true" />`), and
   every property is written. Without the target type a one-item list
   and a one-property object look the same, so
-  `jf_library::metadata::from_xml` reads by the type and guesses only
+  `foxden_library::metadata::from_xml` reads by the type and guesses only
   for `deserialize_any` (lists when the items are primitives, several,
   or objects).
 - Files Jellyfin writes only when saved (`branding.xml`, `metadata.xml`,
@@ -1773,7 +1773,7 @@ SQL were never affected.
   `ViewType` are not shown), sorting from `ItemDisplayPreferences`, and
   a missing part is the constructor's defaults.
 - Session tokens (`Devices.AccessToken`) are stored hashed here
-  (`jf_db::token_hash`); hashing them on import keeps clients signed in.
+  (`foxden_db::token_hash`); hashing them on import keeps clients signed in.
   API keys are stored as issued, as Jellyfin does.
 - Jellyfin's item tree differs from ours: a library's items hang under
   a `Folder` item for each media folder (a child of the root, and the
@@ -1791,7 +1791,7 @@ SQL were never affected.
   `ProductionLocations`) are `|`-joined and may end in a stray `|`
   (`"Fixture Studio|"`); empty parts are dropped.
 - `Peoples.Id` is a random GUID, not the person's item id; credits take
-  the id of the `Person` item of the same name (`jf_core::person_id`
+  the id of the `Person` item of the same name (`foxden_core::person_id`
   when there is none). Directors' roles are stored as `""`.
 - Jellyfin stores user data once per key of `GetUserDataKeys` (several
   rows per item); the key a scan here computes is always one of them,
@@ -1860,7 +1860,7 @@ SQL were never affected.
   sees is decided by owner, shares and open access.
 
 
-## Trickplay frame pass (jf-media `sample_point`, ADR 0062, P19.1b)
+## Trickplay frame pass (foxden-media `sample_point`, ADR 0062, P19.1b)
 
 - A demuxed MP4 stream's `codec_private` is the whole sample entry; the
   decoder configuration (`avcC`, `hvcC`, `av1C`) is inside it
@@ -1884,7 +1884,7 @@ SQL were never affected.
   interval rounded half up, not one per interval started (180.013 s at
   10 s keeps 18).
 
-## Trickplay generation (jf-api `trickplay_refresh`, `trickplay_queue`, P19.1c1)
+## Trickplay generation (foxden-api `trickplay_refresh`, `trickplay_queue`, P19.1c1)
 
 - Jellyfin's `TrickplayOptions` that steer its ffmpeg command
   (`EnableHwAcceleration`, `EnableHwEncoding`, `EnableKeyFrameOnlyExtraction`,
@@ -1916,7 +1916,7 @@ SQL were never affected.
   ffmpeg run (killed) but a GPU sampling already started finishes on its
   thread.
 
-## Trickplay upkeep (jf-library `extracted_data`, jf-api `move_sets`, P19.1c2)
+## Trickplay upkeep (foxden-library `extracted_data`, foxden-api `move_sets`, P19.1c2)
 
 - Jellyfin prunes extracted data when a refresh sees a new write time
   (`MetadataService`, `item.HasChanged`): both trickplay folders and the
@@ -1962,7 +1962,7 @@ SQL were never affected.
   first chapter at zero is taken 15 s in (or at the run time if
   shorter).
 - Here every missing picture of a video is taken in one pass over the
-  file (`jf_media::chapter_pictures`, the trickplay sampler: the first
+  file (`foxden_media::chapter_pictures`, the trickplay sampler: the first
   keyframe within 10 s or before the next chapter, else the picture
   shown at the time; the video's display size), not one ffmpeg run per
   chapter with `thumbnail=n=24`. The pictures differ from Jellyfin's
@@ -2040,7 +2040,7 @@ SQL were never affected.
   holds the URL (webhook URLs often hold tokens): log `without_url()`.
 
 
-## Guest links (jf-api `guest_gate`, ADR 0066, P21.5)
+## Guest links (foxden-api `guest_gate`, ADR 0066, P21.5)
 
 - A guest token is refused everywhere except the routes in
   `guest_gate::RULES`. A route the guest player starts calling must be
@@ -2071,7 +2071,7 @@ SQL were never affected.
 ## Security review (2026-12-13)
 
 - `NetworkConfiguration.EnableRemoteAccess` and `RemoteIPFilter` act in
-  `jf_api::remote_access`, a layer on every path (Jellyfin's
+  `foxden_api::remote_access`, a layer on every path (Jellyfin's
   `IPBasedAccessValidationMiddleware`, 503). Storing a setting is not
   enforcing it: when a setting promises a restriction, look for the code
   that reads it.
@@ -2081,7 +2081,7 @@ SQL were never affected.
   access, schedules): unlike Jellyfin, administrators still need the
   permission. Stricter is kept wherever the API stays the same.
 - The web client's forms are refused unless `Sec-Fetch-Site` says
-  `same-origin` or `none` (`jf_web::page_guard`). `SameSite=Lax` does not
+  `same-origin` or `none` (`foxden_web::page_guard`). `SameSite=Lax` does not
   stop sibling subdomains or other ports of the same host, which count as
   the same site. The guard also sets the anti-framing and referrer
   headers on every page.
@@ -2091,10 +2091,10 @@ SQL were never affected.
 - Image paths can come from NFOs in a library and name any file. The
   image route sends an unprocessed original only when its extension is an
   image type. Processed sizes are bounded by
-  `jf_images::image_size::MAX_PIXELS` (or the original's size), as the
+  `foxden_images::image_size::MAX_PIXELS` (or the original's size), as the
   sizes come from anonymous requests.
 - Web pages carry a `Content-Security-Policy` with a nonce
-  (`jf_web::page_nonce`): scripts and styles only from the server or
+  (`foxden_web::page_nonce`): scripts and styles only from the server or
   with the page's nonce, `wasm-unsafe-eval` for the islands, inline
   `style` attributes allowed (the client sets many). Inline `<script>`
   and `<style>` need `nonce=use_nonce()`; Leptos's hydration script adds
@@ -2138,7 +2138,7 @@ SQL were never affected.
 - Users who are not administrators read only the `branding` and
   `encoding` named configurations, the latter without paths
   (`hide_machine_details`).
-- Read outside answers with `jf_providers::BodyLimit`, never
+- Read outside answers with `foxden_providers::BodyLimit`, never
   `Response::bytes()`: a chunked answer has no length to check first.
   Remote images stop at 32 MiB, remote subtitle tracks at 8 MiB,
-  rustpiped answers at 16 MiB (OIDC has its own 1 MiB reader in jf-auth).
+  rustpiped answers at 16 MiB (OIDC has its own 1 MiB reader in foxden-auth).

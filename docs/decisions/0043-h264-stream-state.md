@@ -10,10 +10,10 @@ the crates that have one either bind a C library or decode on the CPU.
 
 ## Decision
 
-- jf-gpu depends on `cros-codecs` 0.0.6 (ChromeOS, BSD-3-Clause) with
+- foxden-gpu depends on `cros-codecs` 0.0.6 (ChromeOS, BSD-3-Clause) with
   default features off, which builds only its `codec` module: parsers
   and DPB building blocks for H.264, HEVC, VP9 and AV1, no backend.
-- jf-gpu's own `H264Stream` drives them (cros-codecs' stateless decoder,
+- foxden-gpu's own `H264Stream` drives them (cros-codecs' stateless decoder,
   behind its `backend` feature, served as the reference). It yields
   `StreamEvent`s: `Decode` with a picture's slices (three-byte start
   codes), order counts, references and their DPB slots, and `Output`

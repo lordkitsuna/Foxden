@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate crates/jf-core/src/mime_types_table.rs from the MimeTypes package.
+"""Generate crates/foxden-core/src/mime_types_table.rs from the MimeTypes package.
 
 Jellyfin's `MediaBrowser.Model.Net.MimeTypes` falls back to the MimeTypes
 NuGet package (2.5.2, Kristian Hellang, Apache-2.0), whose table is
@@ -43,7 +43,7 @@ def main():
     for extension, mime_type in table:
         lines.append(f'    ("{extension}", "{mime_type}"),')
     lines.append("];")
-    target = pathlib.Path(__file__).resolve().parent.parent / "crates/jf-core/src/mime_types_table.rs"
+    target = pathlib.Path(__file__).resolve().parent.parent / "crates/foxden-core/src/mime_types_table.rs"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(table)} entries")
 

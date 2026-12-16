@@ -11,7 +11,7 @@ decoder (behind the `backend` feature) shows how they fit.
 
 ## Decision
 
-- `jf_gpu::hevc::HevcStream` drives cros-codecs' `h265` parser, `Dpb`
+- `foxden_gpu::hevc::HevcStream` drives cros-codecs' `h265` parser, `Dpb`
   and `PictureData` and yields `StreamEvent`s, as `H264Stream` does:
   `Decode` with a picture's slice segments (three-byte start codes,
   dependent segments too), `PicOrderCntVal`, IRAP/IDR flags, every
@@ -34,8 +34,8 @@ decoder (behind the `backend` feature) shows how they fit.
 - Declined with `DecodeError::Unsupported`: chroma other than 4:2:0,
   bit depths other than 8 or 10 (or luma and chroma differing). Layers
   above the base layer are ignored.
-- `DpbSlot` and `PictureId` are shared by both codecs (`jf_gpu::h264`
-  and `jf_gpu::hevc` re-export them).
+- `DpbSlot` and `PictureId` are shared by both codecs (`foxden_gpu::h264`
+  and `foxden_gpu::hevc` re-export them).
 
 ## Consequences
 

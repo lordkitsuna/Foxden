@@ -6,14 +6,14 @@ ADR 0007 chose server-rendered pages with Leptos islands and asked a
 prototype (P15.3) to settle the crate layout. It also said server
 rendering would read data "through the same service functions as the API
 (no HTTP loopback)". Those reads (visibility, user data, DTO fields)
-live inside jf-api's handlers, behind its extractors; calling them from
-jf-web would need a second, parallel API surface and would put jf-web
-above jf-api in the layer table.
+live inside foxden-api's handlers, behind its extractors; calling them from
+foxden-web would need a second, parallel API surface and would put foxden-web
+above foxden-api in the layer table.
 
 ## Decision
 
-- `jf-web` is one library crate with two features. `ssr` (enabled by
-  jf-server) holds the pages and an axum router; `hydrate` holds the WASM
+- `foxden-web` is one library crate with two features. `ssr` (enabled by
+  foxden-server) holds the pages and an axum router; `hydrate` holds the WASM
   entry (`hydrate()`, then Leptos's island loader). The WASM is built by
   `cargo xtask web-build`: `cargo rustc --crate-type cdylib` for
   `wasm32-unknown-unknown` (release), `wasm-bindgen --target web`, and
@@ -26,9 +26,9 @@ above jf-api in the layer table.
 - Pages read data by calling the API router in process (a tower
   `oneshot`, the browser's token in the `Authorization` header and the
   browser request's extensions, so the client origin is the browser's)
-  and decode `jf-model` DTOs. Authentication, visibility and DTO shape are
+  and decode `foxden-model` DTOs. Authentication, visibility and DTO shape are
   exactly what every client gets, there is one code path to test, and
-  `jf-web` keeps depending on `jf-model` only (layer table unchanged).
+  `foxden-web` keeps depending on `foxden-model` only (layer table unchanged).
   The cost is a JSON encode and decode per call (measured below: well
   under a millisecond). This
   replaces ADR 0007's "service functions" line.
@@ -40,7 +40,7 @@ above jf-api in the layer table.
 - The client lives under `/web/` in jellyfin-web's place (user decision
   2026-12-07; it started under `/rs/web/` for the prototype). `--webdir`
   names its site folder. The server's `BaseUrl` reaches the pages as a
-  request extension (`jf_web::BasePath`): pages link relative to
+  request extension (`foxden_web::BasePath`): pages link relative to
   `<base href="{BaseUrl}/">`, redirects and the cookie path spell it out.
   jellyfin-web's start page (`/web/index.html`) and its hash routes from
   old bookmarks (`#/details?id=`, `#!/...?parentId=`) lead to our pages.
@@ -52,7 +52,7 @@ above jf-api in the layer table.
   served under `/web/assets/` with their content's FNV-1a hash in the
   name, cached for a year. The theme is inlined until the browser has
   it: once the page is loaded, navigation.js fetches it and sets a
-  `jf_theme` cookie with the version (its response sets one too), and
+  `foxden_theme` cookie with the version (its response sets one too), and
   later pages link it. A `<link rel="prefetch">` did this first; it kept
   some Firefox pages loading forever, and when the service worker
   answered it from its cache no cookie came, so every page stayed
@@ -66,7 +66,7 @@ above jf-api in the layer table.
 - Strings are jellyfin-web's own translations (GPL-2.0-or-later, usable
   under our GPL-3.0), only the keys the client uses, copied by
   `scripts/gen-web-strings.py` and built in. The language is the one the
-  browser chose in our settings (`jf_language` cookie; jellyfin-web also
+  browser chose in our settings (`foxden_language` cookie; jellyfin-web also
   keeps it per device), else the best of `Accept-Language`, matched as
   jellyfin-web matches (exact, then the base language), else US English;
   right-to-left languages get `dir="rtl"`.
@@ -76,9 +76,9 @@ above jf-api in the layer table.
   for nothing we need; the client cost about 2 KB of WASM), the page's
   `Authorization` header passed as a prop, paths relative to
   `<base href>`. They send small structs of their own with Jellyfin's
-  field names rather than `jf-model`'s DTOs: the three playback DTOs
+  field names rather than `foxden-model`'s DTOs: the three playback DTOs
   alone took the package from 158 KB to 217 KB (their serializers pull
-  in `BaseItemDto`'s). `jf-model` stays on the server side.
+  in `BaseItemDto`'s). `foxden-model` stays on the server side.
 - Sign-in returns to the page that asked for it (`?next=`, accepted only
   below `/web/`). Quick Connect needs no script either: its page asks
   for a code, keeps the secret in an `HttpOnly` cookie and reloads every
@@ -93,7 +93,7 @@ above jf-api in the layer table.
 
 ## Consequences
 
-jf-server depends on `jf-web` with `ssr` and nests its router; the WASM
+foxden-server depends on `foxden-web` with `ssr` and nests its router; the WASM
 package is a build artefact served from the site folder (`--webdir`). Page handlers cannot reach anything the public API
 does not offer, which keeps the web client honest but means a page
 needing a new read gets a new (possibly `/rs/`) endpoint first.

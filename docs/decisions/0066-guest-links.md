@@ -26,7 +26,7 @@ There were two ways to admit guests:
 
 The user chose the guest token behind one gate (2026-12-12).
 
-- **Links and passes** live in `jf_sync_play::GuestLinks`, inside
+- **Links and passes** live in `foxden_sync_play::GuestLinks`, inside
   `SyncPlayGroups`, so they change under the same lock as the groups.
   - A link has a random 128-bit code. It ends at its expiry (24 hours by
     default, at most 7 days), when its group ends, or when its creator
@@ -46,7 +46,7 @@ The user chose the guest token behind one gate (2026-12-12).
   "Jellyfin RS Web (guest)"), and `AuthorizationInfo.is_guest` is set.
   Its session has no user: it never shows as the creator, never gets
   the creator's messages, and cannot change the creator's watch history.
-- **The gate** (`jf_api::guest_gate`) is a route layer of the API
+- **The gate** (`foxden_api::guest_gate`) is a route layer of the API
   router. For a guest token it looks up the matched route in its table
   and answers 403 to anything not listed. The table allows:
   - for the queue's items only: the item, `/Items?Ids=`, playback info,
@@ -81,7 +81,7 @@ The user chose the guest token behind one gate (2026-12-12).
     link", and a form makes one.
   - `/web/guest/{code}` shows the group's name and asks for a name. It
     sets the guest's token, its device, the group cookie and the
-    `jf_guest` mark.
+    `foxden_guest` mark.
   - `/web/guest/watch` is the group's page. The SyncPlay bar opens
     videos on `/web/guest/item/{id}` (a player without "Up next" or user
     settings), and tracks play in the music bar. Leaving, a revoked or

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy Jellyfin's localization data into crates/jf-core/data/localization.
+"""Copy Jellyfin's localization data into crates/foxden-core/data/localization.
 
 - iso6392.txt and countries.json verbatim;
 - Ratings/*.json combined into ratings.json (a list, file-name order);

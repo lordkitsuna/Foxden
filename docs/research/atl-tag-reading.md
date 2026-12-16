@@ -57,7 +57,7 @@ Still to learn (inferred only, not confirmed):
 - ID3v1 genre/track handling; MetadataFormats ShortName "ID3v1".
 
 Design idea (needs an ADR before coding): build an "ATL view" from raw
-tag frames using jf-probe's own ID3v2/Vorbis/MP4/Matroska readers
+tag frames using foxden-probe's own ID3v2/Vorbis/MP4/Matroska readers
 (ADR 0009 reasoning: parity needs raw access) instead of lofty, whose
 ItemKey mapping differs from ATL's. PLAN P6.4 says "via lofty"; that is
 not a section-1 fixed decision.
@@ -137,12 +137,12 @@ AAC(ADTS) [ID3V2, APE, NATIVE, ID3V1]; default factory order ID3V2, APE,
 NATIVE, ID3V1 (the cross reader uses the factory order filtered by what
 exists).
 
-Raw input (P6.4b1): `jf_probe::RawTags`. ffmpeg-written fixtures use
+Raw input (P6.4b1): `foxden_probe::RawTags`. ffmpeg-written fixtures use
 ID3v2.3 plus an ID3v1 tag, and lowercase Vorbis names; ATL uppercases
 Vorbis/APE names itself.
 
-Implemented in P6.4b2 (`crates/jf-library/src/metadata/audio_tags`).
-Approximations: `DateTime.TryParse` uses `jf_core::dotnet_date`
+Implemented in P6.4b2 (`crates/foxden-library/src/metadata/audio_tags`).
+Approximations: `DateTime.TryParse` uses `foxden_core::dotnet_date`
 (ISO/invariant forms, assumed UTC; ATL parses in the server's culture
 and time zone); `LyricsInfo.Parse` (LRC/SRT detection in text lyrics) is
 left to P6.4b3; COMM, PRIV, WXXX, GEOB, POPM and chapter frames are

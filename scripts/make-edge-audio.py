@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hand-built audio fixtures for the jf-probe tests, for cases ffmpeg's
+"""Hand-built audio fixtures for the foxden-probe tests, for cases ffmpeg's
 muxers never write. Text and silence only.
 
   make-edge-audio.py wav <out.wav>

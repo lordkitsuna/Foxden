@@ -1,0 +1,17 @@
+[package]
+name = "foxden-test-ldap"
+description = "An in-process LDAP directory for sign-in tests (tests only)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+ldap3_proto = "0.9.0"
+tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["codec"] }

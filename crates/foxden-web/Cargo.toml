@@ -1,0 +1,123 @@
+[package]
+name = "foxden-web"
+description = "Leptos islands web client: server-rendered pages (ssr) and WASM islands (hydrate); ADR 0007, 0032."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Pages and their axum router (foxden-server).
+ssr = [
+    "leptos/ssr",
+    "leptos/nonce",
+    "dep:axum",
+    "dep:base64",
+    "dep:chrono",
+    "dep:foxden-model",
+    "dep:form_urlencoded",
+    "dep:futures-util",
+    "dep:hmac",
+    "dep:hydration_context",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:thiserror",
+    "dep:tower",
+    "dep:tower-http",
+    "dep:tracing",
+    "dep:uuid",
+]
+# The WASM islands (`cargo xtask web-build`).
+hydrate = [
+    "leptos/hydrate",
+    "dep:console_error_panic_hook",
+    "dep:wasm-bindgen",
+]
+
+[dependencies]
+leptos = { workspace = true, features = ["islands"] }
+foxden-model = { path = "../foxden-model", optional = true }
+# The ASS model, shared with burn-in (ADR 0058).
+foxden-ass = { path = "../foxden-ass" }
+# Image uploads arrive as multipart forms (`image_editor_page`).
+axum = { workspace = true, optional = true, features = ["multipart"] }
+# Uploads go to the API as base64, as jellyfin-web sends them.
+base64 = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+console_error_panic_hook = { workspace = true, optional = true }
+form_urlencoded = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+# The pages' script nonces (`page_nonce`).
+hmac = { workspace = true, optional = true }
+# Leptos's server rendering context (islands mode), not re-exported.
+hydration_context = { workspace = true, optional = true }
+# Island props are serialized into the page.
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
+tower-http = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+# Islands' browser calls (compiled on the server too, never run there).
+web-sys = { workspace = true, features = [
+    "AddEventListenerOptions",
+    "CanvasRenderingContext2d",
+    "CanvasWindingRule",
+    "Document",
+    "DocumentFragment",
+    "DomRect",
+    "DomTokenList",
+    "DragEvent",
+    "Element",
+    "EventTarget",
+    "FontFace",
+    "FontFaceDescriptors",
+    "FontFaceSet",
+    "Headers",
+    "HtmlCanvasElement",
+    "HtmlDocument",
+    "HtmlFormElement",
+    "HtmlInputElement",
+    "HtmlMediaElement",
+    "HtmlSelectElement",
+    "HtmlTrackElement",
+    "HtmlVideoElement",
+    "KeyboardEvent",
+    "Location",
+    "MediaError",
+    "Navigator",
+    "NodeList",
+    "MediaSource",
+    "MediaSourceReadyState",
+    "MessageEvent",
+    "MouseEvent",
+    "PointerEvent",
+    "RequestInit",
+    "Response",
+    "SourceBuffer",
+    "Storage",
+    "TextTrack",
+    "TextTrackCue",
+    "TextTrackCueList",
+    "TextTrackMode",
+    "TextMetrics",
+    "TimeRanges",
+    "Url",
+    "VideoPlaybackQuality",
+    "WebSocket",
+    "VttCue",
+    "Window",
+] }
+# Awaiting the browser's fetch in islands (compiled on the server too).
+wasm-bindgen-futures = { workspace = true }
+
+
+[dev-dependencies]
+# The unit tests read JSON without the `ssr` feature too.
+serde_json = { workspace = true }

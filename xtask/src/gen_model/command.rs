@@ -17,7 +17,7 @@ use crate::gen_model::objects;
 /// The OpenAPI spec (relative to the workspace root).
 const SPEC: &str = "spec/jellyfin-openapi-10.11.11.json";
 /// Directory the generated files are written to.
-const GENERATED_DIR: &str = "crates/jf-model/src/generated";
+const GENERATED_DIR: &str = "crates/foxden-model/src/generated";
 
 /// What `run` does with the generated files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

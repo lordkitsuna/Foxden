@@ -1,0 +1,63 @@
+[package]
+name = "foxden-server"
+description = "Server binary: wiring, startup, scheduled tasks (L5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "foxden"
+path = "src/main.rs"
+
+[features]
+default = ["jxl-libjxl", "vulkan"]
+# The GPU pipeline (PLAN 3.2, ADR 0041): Vulkan Video through the system's
+# Vulkan loader, found at run time. Without it every job skips the GPU.
+vulkan = ["foxden-gpu/vulkan", "foxden-api/gpu"]
+# JPEG XL output (ADR 0008): libjxl (vendored C++ build) or the pure-Rust
+# AGPL-3.0 encoder; `--no-default-features` builds without JPEG XL.
+jxl-libjxl = ["foxden-images/jxl-libjxl"]
+jxl-rust = ["foxden-images/jxl-rust"]
+
+[dependencies]
+anyhow = { workspace = true }
+axum = { workspace = true }
+clap = { workspace = true }
+foxden-api = { path = "../foxden-api", default-features = false }
+foxden-core = { path = "../foxden-core" }
+foxden-db = { path = "../foxden-db" }
+foxden-gpu = { path = "../foxden-gpu", default-features = false }
+foxden-images = { path = "../foxden-images" }
+foxden-import = { path = "../foxden-import" }
+foxden-library = { path = "../foxden-library" }
+foxden-web = { path = "../foxden-web", features = ["ssr"] }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-appender = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
+foxden-test-database = { path = "../foxden-test-database" }
+foxden-test-ldap = { path = "../foxden-test-ldap" }
+foxden-test-oidc = { path = "../foxden-test-oidc" }
+example-notifier = { path = "../../examples/notifier" }
+rustls = { workspace = true }
+foxden-auth = { path = "../foxden-auth" }
+foxden-sync-play = { path = "../foxden-sync-play" }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+image = { workspace = true }
+hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+sqlx = { workspace = true }
+tempfile = { workspace = true }
+tokio-tungstenite = "0.29.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }

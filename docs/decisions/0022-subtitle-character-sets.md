@@ -12,7 +12,7 @@ porting UTF.Unknown's probers and using a Rust detector.
 ## Decision
 
 Use `chardetng` (Mozilla's detector in Firefox since 2020, Apache-2.0 OR
-MIT) with `encoding_rs` (its decoders), in jf-media
+MIT) with `encoding_rs` (its decoders), in foxden-media
 `subtitles::text_encoding::to_utf8`:
 
 - a byte order mark (UTF-8, UTF-16 LE/BE) decides and is dropped;

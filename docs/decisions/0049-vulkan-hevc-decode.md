@@ -10,7 +10,7 @@ submitting and reading pictures back.
 
 ## Decision
 
-- `DecodeSession` (jf-gpu `vulkan::decode_session`) holds what both
+- `DecodeSession` (foxden-gpu `vulkan::decode_session`) holds what both
   decoders share; `H264Decoder` and `HevcDecoder` keep only their
   parameter sets, parameters object and per-picture std structures.
 - `HevcDecoder` picks the session profile from the bit depth: Main and

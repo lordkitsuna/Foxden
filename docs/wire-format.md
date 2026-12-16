@@ -70,7 +70,7 @@ naming policy.
   - Not ported: `X-Original-*` headers and truncating consumed values
     (nothing reads them); .NET's lenient IPv4 forms (`1` = `0.0.0.1`) and
     IPv6 zone ids are rejected.
-- `ClientOrigin` (jf-api): the remote IP as `GetNormalizedRemoteIP`
+- `ClientOrigin` (foxden-api): the remote IP as `GetNormalizedRemoteIP`
   (IPv4-mapped → IPv4, loopback when unknown), scheme (`http` unless
   forwarded), host (`Host`, HTTP/2 authority, or forwarded).
 
@@ -175,7 +175,7 @@ naming policy.
 
 ## Client discovery (UDP 7359, `AutoDiscoveryHost`)
 
-P23.4b, `jf_api::run_auto_discovery`. When the network setting
+P23.4b, `foxden_api::run_auto_discovery`. When the network setting
 `AutoDiscovery` is on at startup (a change needs a restart, as in
 Jellyfin), the server listens on `0.0.0.0:7359` (IPv4 only). A datagram
 whose text contains `who is JellyfinServer?` (any case) is answered to
@@ -275,7 +275,7 @@ discovery stays off.
 
 ## Configuration (`/System/Configuration`)
 
-P14.4a (`jf_api::configuration_routes`, `named_configuration`).
+P14.4a (`foxden_api::configuration_routes`, `named_configuration`).
 - Reads are `[Authorize]` (any user); writes, `MetadataOptions/Default`
   and the branding update need an administrator.
 - `POST` bodies are read as `System.Text.Json` fills a new object: the
@@ -309,7 +309,7 @@ P14.4a (`jf_api::configuration_routes`, `named_configuration`).
 
 ## Environment (`/Environment`, `FirstTimeSetupOrElevated`)
 
-P14.4b (`jf_api::environment_routes`), the dashboard's folder browser.
+P14.4b (`foxden_api::environment_routes`), the dashboard's folder browser.
 - `DirectoryContents?path=&includeFiles=&includeDirectories=` (both
   default false, so nothing is listed without one): the entries directly
   in the folder (a relative path is resolved against the working
@@ -335,7 +335,7 @@ P14.4b (`jf_api::environment_routes`), the dashboard's folder browser.
 ## Localization (`FirstTimeSetupOrDefault`)
 
 Data copied from Jellyfin by `scripts/import-localization.py` into
-`crates/jf-core/data/localization`.
+`crates/foxden-core/data/localization`.
 
 - `GET /Localization/Cultures`: `iso6392.txt` lines with an English name
   and an alpha-2 code; `Name` = the English name, or the alpha-2 code when
@@ -528,7 +528,7 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   (a report claiming it without a job of its play session is a direct
   play, `ValidatePlayMethod`). Jellyfin writes it at each ffmpeg progress
   line (`ReportTranscodingProgress`); we build it when `GET /Sessions` is
-  read, from what the device's last transcode request makes (jf-api
+  read, from what the device's last transcode request makes (foxden-api
   `TranscodeSummaries`, matched by `DeviceId`): codecs ("copy" streams
   give the source's codec and `IsVideoDirect`/`IsAudioDirect`), output
   container, size, channels, `TranscodeReasons` from the request, and the
@@ -751,7 +751,7 @@ So request bodies:
   transcoding profile's `MinSegments` as `"2"`) and are read.
 
 serde derives match names exactly, so request bodies go through
-`jf_model::lenient::from_slice` (the `jf_api::JsonBody<T>` extractor), not
+`foxden_model::lenient::from_slice` (the `foxden_api::JsonBody<T>` extractor), not
 straight `serde_json::from_slice`. It also reads `null` as empty/default for
 non-`Option` collections, structs and strings (the server stores null in
 those reference-type properties; Rust has no null there). Number strings
@@ -768,7 +768,7 @@ required error.
 ## Query strings
 
 MVC's query value provider matches keys case-insensitively and decodes
-`+` as a space. `jf_api::QueryParams` mirrors each binder:
+`+` as a space. `foxden_api::QueryParams` mirrors each binder:
 
 | Binder | Rule | Rust | Source |
 |---|---|---|---|
@@ -804,7 +804,7 @@ artists from the tracks; artist folders their run time and genres;
 seasons their premiere date and year; series the date media was last
 added; collections their premiere date, genres, studios and rating, and
 playlists their run time, genres, studios and rating, from their linked
-items (`jf_library::build::children_values`, `scan::refresh_linked_folders`).
+items (`foxden_library::build::children_values`, `scan::refresh_linked_folders`).
 A locked item keeps all but run time and last added date; a locked field
 keeps that field.
 - Our scans apply the rules on every scan rather than only when the
@@ -817,7 +817,7 @@ keeps that field.
 
 ## Item lists (`GET /Items`, `GET /Users/{userId}/Items`)
 
-`ItemsController.GetItems`, ported in `jf_api::items_routes` (P8.1c):
+`ItemsController.GetItems`, ported in `foxden_api::items_routes` (P8.1c):
 - No books or photos are kept (ADR 0068): `Book`, `AudioBook`, `Photo`
   and `PhotoAlbum` queries (by type or by the `Book`/`Photo` media
   types, here and in resume rows) answer empty lists, never errors. A
@@ -847,7 +847,7 @@ keeps that field.
   > 0), `CollectionType` (libraries; none for mixed), `Container`,
   `ImageBlurHashes` `{}`, `ImageTags` `{}` when images are on,
   `BackdropImageTags` `[]` when backdrops are allowed.
-- Requested fields (P8.2a1, `jf_api::dto_fields`): list fields come as
+- Requested fields (P8.2a1, `foxden_api::dto_fields`): list fields come as
   `[]` when empty (`People`, `Genres`/`GenreItems`, `Studios`, `Tags`,
   `Taglines`, `LockedFields`; `ProductionLocations` only for movies or
   when set; `AirDays` always on series). `GenreItems`/`Studios` ids are
@@ -861,7 +861,7 @@ keeps that field.
   MD5 of the .NET type name. Width/Height only when > 0, `IsHD` only
   `true` (height >= 720). Videos always have `VideoType` `VideoFile`
   (DVD/Blu-ray folders not detected yet).
-- From related items (P8.2a2, `jf_api::RelatedItems`, at most three
+- From related items (P8.2a2, `foxden_api::RelatedItems`, at most three
   queries per page): `SeriesName` for episodes and seasons and
   `SeasonName` for episodes (the season item's name, else "Season N"
   from the episode's season number, else "Season Unknown"), computed
@@ -873,7 +873,7 @@ keeps that field.
   extras of the display types (Unknown, BehindTheScenes, Clip,
   DeletedScene, Interview, Sample, Scene, Featurette, Short),
   `LocalTrailerCount` trailers.
-- Per user (P8.2a3, `jf_api::UserDataBatch`, at most three queries per
+- Per user (P8.2a3, `foxden_api::UserDataBatch`, at most three queries per
   page; none for API keys, which get no `UserData`): `UserData` unless
   `enableUserData=false`; for series, seasons and plain folders
   `UnplayedItemCount` and `Played` from their visible, non-virtual,
@@ -918,7 +918,7 @@ keeps that field.
 - Accepted but not applied: the live TV flags (ADR 0030). ADR 0015
   lists the filters that behave correctly where Jellyfin does not.
 
-## Rust mapping (jf-model)
+## Rust mapping (foxden-model)
 
 - oneOf with a discriminator (`GroupUpdate` by `Type`; inbound/outbound
   websocket messages by `MessageType`) → enum with one variant per mapping
@@ -958,7 +958,7 @@ keeps that field.
 
 PHC-like string `$<id>[$k=v,...][$<hex salt>[$<hex hash>]]` (upper-case hex
 written, any case read; a segment is parameters only if it contains `=`;
-Jellyfin's parse test cases are ported in `jf-auth`) — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`.
+Jellyfin's parse test cases are ported in `foxden-auth`) — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`.
 Clients never see hashes, so we choose the algorithm (M1 review, E):
 - New and changed passwords: `ARGON2ID` with `m=19456,t=2,p=1` (KiB,
   passes, lanes; version 0x13), 16-byte random salt, 32-byte hash.
@@ -998,7 +998,7 @@ returns a device token after login. API keys stay readable (`GET
 
 ## One item and its extras (`UserLibraryController`)
 
-Ported in `jf_api::user_library_routes` (P8.2b). Every action takes the
+Ported in `foxden_api::user_library_routes` (P8.2b). Every action takes the
 user from `userId` (query, or the route in the obsolete
 `/Users/{userId}/...` forms; `UserItemTarget` reads both): another user
 needs an administrator (403), no user (an API key without `userId`) or an
@@ -1022,7 +1022,7 @@ the user may not see is 404.
 ## Latest items (`GET /Items/Latest`)
 
 `GetLatestMedia` with `UserViewManager.GetLatestItems`, ported in
-`jf_api::latest_routes` (P8.2c); also `/Users/{userId}/Items/Latest`.
+`foxden_api::latest_routes` (P8.2c); also `/Users/{userId}/Items/Latest`.
 - A JSON array. Each entry is an item with `ChildCount` 0, or the
   container of several new items (a series for episodes, an album for
   songs even when one song, a photo album) with `ChildCount` = how many.
@@ -1044,7 +1044,7 @@ the user may not see is 404.
 
 ## User views (`UserViewsController`)
 
-Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
+Ported in `foxden_api::user_views_routes` (P8.2d), with the obsolete
 `/Users/{userId}/Views` and `/Users/{userId}/GroupingOptions`.
 - `GET /UserViews`: the user's libraries as a `BaseItemDtoQueryResult`
   (`StartIndex` 0) with every field; minus `MyMediaExcludes` unless
@@ -1054,7 +1054,7 @@ Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
   mixed libraries, by name. No user: 404 problem details.
 - The playlists folder appears, when the user may see a playlist in it,
   as a `UserView` of the user's own (`UserView.IsUserSpecific`,
-  `LibraryManager.GetNamedView`; `jf_api::playlists_view`): id
+  `LibraryManager.GetNamedView`; `foxden_api::playlists_view`): id
   `GetNewItemId("38_namedview_" + name + userIdN + folderIdN +
   "playlists", typeof(UserView))`, so each user has another id and
   clients keep it (home sections); name and sort name the folder's, no
@@ -1074,7 +1074,7 @@ Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
 ## Seasons and episodes (`/Shows/{seriesId}/...`)
 
 `TvShowsController.GetSeasons`/`GetEpisodes`, ported in
-`jf_api::tv_shows_routes` and `jf_api::episode_order` (P8.3a). The user
+`foxden_api::tv_shows_routes` and `foxden_api::episode_order` (P8.3a). The user
 is `userId` or the caller; an API key or an unknown user means no user
 (no restrictions, no user data), not 404.
 - Seasons: by sort name (seasons sort as `0000`, `0001`, ...: specials
@@ -1102,7 +1102,7 @@ is `userId` or the caller; an API key or an unknown user means no user
 ## Next up and upcoming (`/Shows/NextUp`, `/Shows/Upcoming`)
 
 `TvShowsController.GetNextUp` with `TVSeriesManager`, and
-`GetUpcomingEpisodes`, ported in `jf_api::next_up_routes`/`next_up`
+`GetUpcomingEpisodes`, ported in `foxden_api::next_up_routes`/`next_up`
 (P8.3b).
 - NextUp needs a user (404 otherwise). With `seriesId` naming a series:
   that series, watched or not (its first episode). Otherwise the series
@@ -1130,7 +1130,7 @@ is `userId` or the caller; an API key or an unknown user means no user
 ## Genres, music genres, studios, people (`/Genres`, ...)
 
 `GenresController`, `MusicGenresController`, `StudiosController`,
-`PersonsController`, ported in `jf_api::by_name_routes` (P8.4b) on the
+`PersonsController`, ported in `foxden_api::by_name_routes` (P8.4b) on the
 by-name items of P8.4a. The user is `userId` or the caller; an API key
 or unknown user means no restrictions.
 - Lists (`GetItemValues`): the by-name items whose clean name a visible
@@ -1159,7 +1159,7 @@ or unknown user means no restrictions.
 
 ## Artists (`/Artists`, `/Artists/AlbumArtists`, `/Artists/{name}`)
 
-`ArtistsController`, in `jf_api::by_name_routes` (P8.4c), on the same
+`ArtistsController`, in `foxden_api::by_name_routes` (P8.4c), on the same
 list machinery as genres: `MusicArtist` items (library folders and
 by-name ones) whose clean name the visible items use as `Artist`
 (`/Artists`) or `AlbumArtist` (`/Artists/AlbumArtists`) values;
@@ -1174,7 +1174,7 @@ by-name artist (unsaved if new).
 
 ## Years (`/Years`, `/Years/{year}`)
 
-`YearsController`, ported in `jf_api::years_routes` (P8.4d).
+`YearsController`, ported in `foxden_api::years_routes` (P8.4d).
 - `/Years`: the distinct production years (> 0) of the items under
   `parentId` (a non-folder: that item; default the user root, or the
   root for an API key), recursively unless `recursive=false`, filtered
@@ -1189,7 +1189,7 @@ by-name artist (unsaved if new).
 
 ## Filters (`/Items/Filters`, `/Items/Filters2`)
 
-`FilterController`, ported in `jf_api::filters_routes` (P8.4e).
+`FilterController`, ported in `foxden_api::filters_routes` (P8.4e).
 - `/Items/Filters` (`QueryFiltersLegacy`): the years (ascending),
   genres, tags and official ratings (each once ignoring case, genres
   also ignoring diacritics; sorted) of the items below the parent
@@ -1208,7 +1208,7 @@ by-name artist (unsaved if new).
 
 ## Search hints (`/Search/Hints`)
 
-`SearchController` with `SearchEngine`, ported in `jf_api::search_routes`
+`SearchController` with `SearchEngine`, ported in `foxden_api::search_routes`
 (P8.5a).
 - `searchTerm` is required (missing: binding 400; blank: 400), trimmed and
   without diacritics; matches rank as `/Items?searchTerm=` (exact, word
@@ -1235,16 +1235,16 @@ by-name artist (unsaved if new).
 ## Trailers, suggestions, movie recommendations
 
 Ported in P8.5b.
-- `GET /Trailers` (`jf_api::items_routes`): `GET /Items` with the kinds
+- `GET /Trailers` (`foxden_api::items_routes`): `GET /Items` with the kinds
   set to `Trailer` (the request's `includeItemTypes` and `indexNumber` are
   not passed on, as in Jellyfin).
 - `GET /Items/Suggestions` and the obsolete `/Users/{userId}/Suggestions`
-  (`jf_api::suggestions_routes`): random non-virtual items of `type` and
+  (`foxden_api::suggestions_routes`): random non-virtual items of `type` and
   `mediaType`, every field. Jellyfin ignores the caller when no `userId`
   is sent, so a restricted user would see everything; we apply the
   caller's restrictions (ADR 0012). `TotalRecordCount` is the page's
   length unless `enableTotalRecordCount=true`.
-- `GET /Movies/Recommendations` (`jf_api::movies_routes`): sources are
+- `GET /Movies/Recommendations` (`foxden_api::movies_routes`): sources are
   the 7 most recently played movies, up to 10 random liked or favourite
   movies (and trailers, with `EnableExternalContentInSuggestions`) not
   among them, the directors of the 6 most recent, and all their people
@@ -1257,7 +1257,7 @@ Ported in P8.5b.
   directors), once per IMDb id. `CategoryId`: the baseline's id, or the
   MD5 of the person's name.
 - `GET /Items/{itemId}/Similar` and its five other paths (`/Movies`,
-  `/Shows`, `/Trailers`, `/Albums`, `/Artists`; `jf_api::
+  `/Shows`, `/Trailers`, `/Albums`, `/Artists`; `foxden_api::
   similar_items_routes`, P15.8a): random items of the item's kind
   (movies and trailers: movies, plus trailers with
   `EnableExternalContentInSuggestions`) other than the item, having one
@@ -1272,7 +1272,7 @@ Ported in P8.5b.
 
 ## Instant mix (`/Songs/{itemId}/InstantMix`, ...)
 
-Ported in P8.5c (`jf_api::instant_mix_routes`, `MusicManager`).
+Ported in P8.5c (`foxden_api::instant_mix_routes`, `MusicManager`).
 - All eight routes follow the item's kind, not the path: a music genre
   gives its songs; a playlist, album or artist the songs sharing one of
   its genres; a song itself first, then the songs sharing its genres; any
@@ -1288,7 +1288,7 @@ Ported in P8.5c (`jf_api::instant_mix_routes`, `MusicManager`).
 
 ## Played marks (`/UserPlayedItems/{itemId}`)
 
-Ported in P8.6a (`jf_api::played_items_routes`); the obsolete
+Ported in P8.6a (`foxden_api::played_items_routes`); the obsolete
 `/Users/{userId}/PlayedItems/{itemId}` forms are served too.
 - `POST` (`BaseItem.MarkPlayed`, position reset): played, position 0,
   play count +1 when `datePlayed` is sent (legacy `yyyyMMddHHmmss` or
@@ -1307,7 +1307,7 @@ Ported in P8.6a (`jf_api::played_items_routes`); the obsolete
 
 ## Display preferences (`/DisplayPreferences/{displayPreferencesId}`)
 
-Ported in P8.6b (`jf_api::display_preferences_routes`, jf-core
+Ported in P8.6b (`foxden_api::display_preferences_routes`, foxden-core
 `DisplayPreferences`, table `display_preferences`).
 - The id is a GUID in any .NET format, else the MD5 GUID of the text
   (`usersettings`); `Id` is sent hyphenated (`Guid.ToString()`).
@@ -1339,8 +1339,8 @@ Ported in P8.6b (`jf_api::display_preferences_routes`, jf-core
 ## Playback reports (`/Sessions/Playing*`, `/PlayingItems/*`)
 
 Ported in P8.6c as far as they change user data
-(`jf_api::playback_report_routes`, `jf_core::ResumeSettings`), on the
-session in P14.2a1 (`jf_api::session_playback`); all answer 204. The
+(`foxden_api::playback_report_routes`, `foxden_core::ResumeSettings`), on the
+session in P14.2a1 (`foxden_api::session_playback`); all answer 204. The
 obsolete `/Users/{userId}/PlayingItems/...` forms are served and, as in
 Jellyfin, ignore the route's user (their query parameters fill the
 report: `playMethod` defaults to `Transcode`, `repeatMode` to
@@ -1379,7 +1379,7 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   chapter is an ending when the first word of its name is `ending`,
   `ed`/`ed<number>`, `closing`, `outro` or `credits` (any case,
   punctuation ignored), any word is `credits`, or it contains
-  `エンディング` (`jf_core::is_ending_name`). Progress reports keep
+  `エンディング` (`foxden_core::is_ending_name`). Progress reports keep
   Jellyfin's rule. No media segments yet; an `Outro` segment will count
   the same way.
 - Automatic progress (`SessionInfo.StartAutomaticProgress`, P14.2a2):
@@ -1404,7 +1404,7 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
 
 ## Scheduled tasks (`/ScheduledTasks`)
 
-P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
+P14.3a (`foxden_api::task_manager`, `task_worker`, `task_trigger`,
 `scheduled_tasks_routes`); administrators only.
 - Task ids are Jellyfin's: the MD5 (UTF-16, `N`) of the .NET task type's
   full name, so "Scan Media Library" is `7738148ffcd07979c7ceb148e06b3aed`
@@ -1464,7 +1464,7 @@ P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
 
 ## Activity log (`/System/ActivityLog/Entries`)
 
-P14.3b2 (jf-db `activity_log`, jf-api `activity_log`,
+P14.3b2 (foxden-db `activity_log`, foxden-api `activity_log`,
 `activity_log_routes`, `activity_log_listener`).
 - Entries as Jellyfin's `ActivityLog`: name, overview, short overview,
   type, user id (the empty id for none; no foreign key, so entries
@@ -1481,7 +1481,7 @@ P14.3b2 (jf-db `activity_log`, jf-api `activity_log`,
   "MessageId":"000...0","MessageType":"ActivityLogEntry"}` to every
   subscriber: Jellyfin sends an empty list as a cue to read the log
   again. `ActivityLogEntryStop` ends it.
-- Entries written (P14.3b3, `jf_api::activity_entries`; names from the
+- Entries written (P14.3b3, `foxden_api::activity_entries`; names from the
   `UICulture`'s phrases, `{0}`… filled in):
   - `SessionStarted`/`SessionEnded` ("{user} is online from {device}" /
     "has disconnected from"), short overview "IP address: {address}",
@@ -1508,7 +1508,7 @@ P14.3b2 (jf-db `activity_log`, jf-api `activity_log`,
 
 ## Remote control (`/Sessions/{sessionId}/...`)
 
-P14.2a3a (`jf_api::session_control_routes`, `remote_control`). Each
+P14.2a3a (`foxden_api::session_control_routes`, `remote_control`). Each
 route first finds the caller's session (`GetSession`), then the target
 by id (ordinal; 404 when gone). `AssertCanControl` checks nothing else:
 any authenticated caller may control any session, as in Jellyfin. The
@@ -1517,7 +1517,7 @@ session without one gets nothing (still 204). Messages are
 `{"Data":...,"MessageId":"<new>","MessageType":...}`.
 - `Playing?playCommand=&itemIds=&startPositionTicks=&mediaSourceId=
   &audioStreamIndex=&subtitleStreamIndex=&startIndex=` (P14.2a3b,
-  `jf_api::play_command`): `Play` with a `PlayRequest`. `playCommand` is
+  `foxden_api::play_command`): `Play` with a `PlayRequest`. `playCommand` is
   required (400 when missing or unknown); malformed ids in `itemIds`
   drop out, unknown ones too. The ids are expanded for the target
   session's user (none for an API key): genres (non-music kinds), music
@@ -1573,7 +1573,7 @@ session without one gets nothing (still 204). Messages are
 
 ## Live TV and channels (`/LiveTv`, `/Channels`, ADR 0030)
 
-P14.5 (`jf_api::live_tv_routes`, `live_tv_setup_routes`,
+P14.5 (`foxden_api::live_tv_routes`, `live_tv_setup_routes`,
 `channels_routes`): answers of a Jellyfin with only its built-in service
 (`Emby`), no tuner types, no guide providers and no channel plugins. Auth
 as Jellyfin's attributes: reads `LiveTvAccess` (a user permission, on by
@@ -1624,7 +1624,7 @@ Query parameters other than `startIndex` are accepted and not checked.
 
 ## Media segments (`/MediaSegments/{itemId}`, ADR 0031)
 
-P15.1 (`jf_api::media_segments_routes`, `jf_core::chapter_segments`),
+P15.1 (`foxden_api::media_segments_routes`, `foxden_core::chapter_segments`),
 extension switch `ChapterSegments` (off: always empty, as Jellyfin
 without a segment plugin). `[Authorize]`; 404 for an item the caller
 cannot see (MVC 400 for a malformed id). The answer is
@@ -1646,7 +1646,7 @@ ignored). Segments come from chapter names:
   time); neighbouring chapters of one kind join into one segment.
 - A library whose `DisabledMediaSegmentProviders` lists the provider id
   (MD5 of "chapter names", any case) gets none.
-- P15.2 (`jf_api::segment_detection`, `jf_media::season_segments`),
+- P15.2 (`foxden_api::segment_detection`, `foxden_media::season_segments`),
   extension switch `AudioSegments`: stored rows of the provider "Audio
   Fingerprint" (id the MD5 of "audio fingerprint"; a library listing it
   gets none) add an Intro and an Outro per episode, except for a type
@@ -1701,7 +1701,7 @@ ignored). Segments come from chapter names:
 
 ## Backups (`/Backup`, administrators, ADR 0029)
 
-P14.4d1 (`jf_api::backup_routes`, `backup_archive`; jf-db `TableExport`).
+P14.4d1 (`foxden_api::backup_routes`, `backup_archive`; foxden-db `TableExport`).
 - `POST /Backup/Create` (`BackupOptionsDto`, body optional: all false):
   `<data>/backups/jellyfin-backup-<local yyyyMMddHHmmss>.zip`, refused
   (500) with less than 5 GiB free there. Entries: `Database/<table>.copy`
@@ -1739,7 +1739,7 @@ P14.4d1 (`jf_api::backup_routes`, `backup_archive`; jf-db `TableExport`).
 
 ## Playlists (`/Playlists`, `/Playlists/{playlistId}`, `/Users`)
 
-Ported in P8.7b (`jf_api::playlist_routes`, `playlist_items`; storage
+Ported in P8.7b (`foxden_api::playlist_routes`, `playlist_items`; storage
 ADR 0016).
 - Playlist files (P23.4f, `PlaylistResolver` and
   `PlaylistItemsProvider`): an `.m3u` or `.m3u8` file in a music or
@@ -1786,7 +1786,7 @@ ADR 0016).
 
 ## Playlist items (`/Playlists/{playlistId}/Items`)
 
-Ported in P8.7c (`jf_api::playlist_item_routes`).
+Ported in P8.7c (`foxden_api::playlist_item_routes`).
 - `GET`: the children that exist and the user may see, in order, as
   `QueryResult(startIndex, all such children, page)`, each DTO with
   `PlaylistItemId` = the item id (10.11 entry ids are item ids). Jellyfin
@@ -1810,8 +1810,8 @@ Ported in P8.7c (`jf_api::playlist_item_routes`).
 
 ## Collections (`/Collections`)
 
-Ported in P8.7d (`jf_api::collection_routes`,
-`jf_library::collections_library`; ADR 0016). All three need the
+Ported in P8.7d (`foxden_api::collection_routes`,
+`foxden_library::collections_library`; ADR 0016). All three need the
 `CollectionManagement` policy: the `EnableCollectionManagement`
 permission (administrators too) or an API key.
 - The first collection makes the Collections library: a `boxsets`
@@ -1841,7 +1841,7 @@ permission (administrators too) or an API key.
 
 ## Playlists and collections in item lists
 
-P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
+P8.7e1 (`foxden_db::ContentRestrictions`, `foxden_api::items_routes`).
 - Every query made for a user shows a playlist only when it is open,
   theirs or shared with them, and a collection only when none of its
   items is in a library or one is in a library the user may see
@@ -1881,7 +1881,7 @@ P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
 
 ## Image fields in item DTOs
 
-P9.1b (`jf_api::image_tags`).
+P9.1b (`foxden_api::image_tags`).
 - A tag is the MD5 (UTF-16, as .NET `GetMD5`) of the item's path
   followed by the image file's write time in .NET ticks, `N` format
   (`ImageProcessor.GetImageCacheTag`). File times are kept to
@@ -2043,7 +2043,7 @@ P9.1b (`jf_api::image_tags`).
   cached copy; ADR 0012).
 - `POST` (administrators): base64 image as for other uploads, stored as
   `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.
-- The drawn file (P14.3c2, `jf_images::SplashscreenBuilder`): after each
+- The drawn file (P14.3c2, `foxden_images::SplashscreenBuilder`): after each
   full library scan, the first Primary image of 30 random movies and
   series rated at most 10 (unrated included), and the first Thumb of 30
   more (Backdrops when no item has a Thumb). Six rows of tiles 360 high
@@ -2063,8 +2063,8 @@ P9.1b (`jf_api::image_tags`).
 
 `DtoService` with `MediaSourceManager.GetStaticMediaSources`,
 `BaseItem.GetVersionInfo`, `MediaStreamRepository.Map` and
-`MediaStream`'s computed properties (`jf_api::media_source_dto`,
-`media_batch`, `stream_display_title`; `jf_media::static_media_source`).
+`MediaStream`'s computed properties (`foxden_api::media_source_dto`,
+`media_batch`, `stream_display_title`; `foxden_media::static_media_source`).
 
 - A library's `AllowEmbeddedSubtitles` (P23.1c1) leaves the file's own
   text subtitles out (`AllowImage`), its picture subtitles (`AllowText`)
@@ -2121,7 +2121,7 @@ P9.1b (`jf_api::image_tags`).
 ## Playback info (`/Items/{itemId}/PlaybackInfo`)
 
 `MediaInfoController.GetPlaybackInfo`/`GetPostedPlaybackInfo` and
-`MediaInfoHelper` (`jf_api::media_info_routes`, `playback_info`).
+`MediaInfoHelper` (`foxden_api::media_info_routes`, `playback_info`).
 
 - `GET`: the item's sources as in item DTOs (placeholders left out) and
   a new `PlaySessionId` (`N` form). No source, or none with the asked
@@ -2150,7 +2150,7 @@ P9.1b (`jf_api::image_tags`).
   without a bitrate counts as 40 Mbps, as in Jellyfin, so it transcodes
   under the 8 Mbps profile default. HLS URLs carry no `StartTimeTicks`.
 - Transcoding targets assume jellyfin-ffmpeg's audio encoders
-  (`jf_media::assumed_encoders`) until Phase 12 reports the installed
+  (`foxden_media::assumed_encoders`) until Phase 12 reports the installed
   ones.
 - A profile with no user (an API key naming none): 404, as Jellyfin's
   `ResourceNotFoundException`. A condition Jellyfin cannot evaluate:
@@ -2173,7 +2173,7 @@ P9.1b (`jf_api::image_tags`).
 
 ## Video versions (`/Videos/{itemId}/AdditionalParts`, `AlternateSources`, `MergeVersions`)
 
-ADR 0017 (`jf_api::video_version_routes`): every video is one item with
+ADR 0017 (`foxden_api::video_version_routes`): every video is one item with
 one file.
 - `GET /Videos/{itemId}/AdditionalParts`: `{"Items":[],
   "TotalRecordCount":0,"StartIndex":0}` for any item the user can see
@@ -2191,8 +2191,8 @@ one file.
 
 `GetVideoStream`, `AudioHelper.GetAudioStream`, `StreamingHelpers.
 GetStreamingState` and ASP.NET's `PhysicalFileResult`
-(`jf_api::stream_routes`, `static_stream`, `file_response`,
-`StreamRequest`; `jf_core::mime_types`).
+(`foxden_api::stream_routes`, `static_stream`, `file_response`,
+`StreamRequest`; `foxden_core::mime_types`).
 - ADR 0020: a token is required (Jellyfin needs none), from any usual
   place (`api_key`/`ApiKey` in the URL included), and the item must be
   visible to its user (404 otherwise; API keys see all).
@@ -2220,7 +2220,7 @@ GetStreamingState` and ASP.NET's `PhysicalFileResult`
 
 ## Item files (`/Items/{itemId}/File`, `/Items/{itemId}/Download`)
 
-`LibraryController.GetFile`/`GetDownload` (`jf_api::item_file_routes`),
+`LibraryController.GetFile`/`GetDownload` (`foxden_api::item_file_routes`),
 answered like static streams (ranges, conditional requests).
 - `File`: any item the caller can see (404 otherwise); the type by the
   path's extension (`application/octet-stream` when unknown); no path:
@@ -2237,7 +2237,7 @@ answered like static streams (ranges, conditional requests).
 
 ## Universal audio (`/Audio/{itemId}/universal`, GET and HEAD)
 
-`UniversalAudioController` (`jf_api::universal_audio_routes`): the
+`UniversalAudioController` (`foxden_api::universal_audio_routes`): the
 playback decision for a profile built from the query (`container` list
 with `container|codec|codec` entries, `transcodingContainer`/`audioCodec`
 default mp3, `transcodingProtocol`, sample rate, bit depth and channel
@@ -2254,7 +2254,7 @@ limits), then the first source:
 ## HLS main playlist (`.../hls1/main/...`, P11.1c)
 
 - The text of `DynamicHlsPlaylistGenerator.CreateMainPlaylist`
-  (`jf_media::MainPlaylistRequest::to_playlist`): `#EXTM3U`,
+  (`foxden_media::MainPlaylistRequest::to_playlist`): `#EXTM3U`,
   `#EXT-X-PLAYLIST-TYPE:VOD`, version 7 for fMP4 segments (the segment
   container "mp4", any case) else 3, `#EXT-X-TARGETDURATION` the longest
   segment rounded up, `#EXT-X-MEDIA-SEQUENCE:0`, an fMP4 init segment
@@ -2280,7 +2280,7 @@ limits), then the first source:
 ## HLS master playlist (`/Videos/{itemId}/master.m3u8`, GET and HEAD, P11.4b)
 
 - The request binds as `DynamicHlsController` binds it
-  (`jf_api` `encoding_query`): `mediaSourceId` is required (400 when
+  (`foxden_api` `encoding_query`): `mediaSourceId` is required (400 when
   missing or blank), numbers, bools and the `[RegularExpression]` strings
   (`audioCodec`, `videoCodec`, `subtitleCodec`, `segmentContainer`:
   `^[a-zA-Z0-9\-\._,|]{0,40}$`; `level`: `-?[0-9]+(?:\.[0-9]+)?` over the
@@ -2301,7 +2301,7 @@ limits), then the first source:
 - Text: `#EXTM3U`, the subtitle renditions, then
   `#EXT-X-STREAM-INF:BANDWIDTH=<b>,AVERAGE-BANDWIDTH=<b>` (audio plus
   video output bit rate), `VIDEO-RANGE` (copies: SDR, HLG for HLG and DV
-  with HLG, else PQ), `CODECS` (RFC 6381, `jf_media::hls_codec_string`;
+  with HLG, else PQ), `CODECS` (RFC 6381, `foxden_media::hls_codec_string`;
   for copies the source's profile and level, the level as stored, whole
   numbers only; for H.264, HEVC and AV1 transcodes the first requested
   profile and the requested level or 41/120/19, capped at 51/150/15 as
@@ -2370,7 +2370,7 @@ limits), then the first source:
 
 - `main.m3u8` (GET only, no `Expires`) binds as `master.m3u8` but needs
   no `mediaSourceId` (the first source then). Its text is the main
-  playlist above (`jf_media::HlsVariant::main_playlist`): segment length
+  playlist above (`foxden_media::HlsVariant::main_playlist`): segment length
   the request's `SegmentLength`, else 6 s for copied video (3 for a
   source without a runtime unless the `User-Agent` names an Apple
   device), else 3; cut at the stored keyframes when the video is copied.
@@ -2388,7 +2388,7 @@ limits), then the first source:
   finds no file). Segments are cut by the plan of the playlist's inputs,
   not by `runtimeTicks`.
 - Jellyfin starts ffmpeg and waits for its files; here each segment is
-  cut on request from the playback's open source (`jf_api::HlsJobs`,
+  cut on request from the playback's open source (`foxden_api::HlsJobs`,
   keyed by item, source, device, play session, segment format, streams
   and segment length; idle for 5 minutes, replaced when the same device
   and play session start another playback, at most 64). A source that
@@ -2450,7 +2450,7 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 ## Subtitle conversion (`SubtitleEncoder.ConvertSubtitles`, P11.5a)
 
 - Jellyfin parses with libse 4.0.12 (SubtitleEdit) and writes with its
-  own writers; `jf_media::subtitles` ports both (the libse loaders are
+  own writers; `foxden_media::subtitles` ports both (the libse loaders are
   LGPL-3.0, ported into this GPL-3.0 project). Text is read as
   `StreamReader` reads it (UTF-8 unless a byte order mark says UTF-16 or
   UTF-32; invalid bytes become U+FFFD), events keep the paragraph number
@@ -2735,8 +2735,8 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`
-(`jf_api::RS_ROUTE_TABLES`). Each extension has a switch in
-`extensions.toml` (`jf_api::ExtensionOptions`, every switch on by
+(`foxden_api::RS_ROUTE_TABLES`). Each extension has a switch in
+`extensions.toml` (`foxden_api::ExtensionOptions`, every switch on by
 default, read at start); a switched-off extension's routes answer 404 and
 stored choices are ignored.
 
@@ -2791,7 +2791,7 @@ caller or the caller must be an administrator (403).
   optional, as above): 204. No body: 415, as ASP.NET answers.
 - API keys (no user): 403. No device known: 400 (validation problem).
 - When on for the calling device, `PlaybackInfo` and universal audio
-  decide for a stereo-only device (`jf_media::stereo_downmix`): an
+  decide for a stereo-only device (`foxden_media::stereo_downmix`): an
   `AudioChannels <= 2` codec condition for audio in videos and audio
   files (not required, so unknown channel counts pass), and the request's
   and transcoding profiles' channel limits capped at 2. A 5.1 track then
@@ -2818,7 +2818,7 @@ caller or the caller must be an administrator (403).
 
 ### Compatible audio track (ADR 0019 layer 1)
 
-`jf_media::compatible_audio`, switch `CompatibleAudioTrack`. In
+`foxden_media::compatible_audio`, switch `CompatibleAudioTrack`. In
 PlaybackInfo (and universal audio, which has no video) for a video, when
 neither the client (`audioStreamIndex`) nor the user's remembered choice
 picked a track, and the faithful decision would not play directly only
@@ -2832,7 +2832,7 @@ retry (P10.6c) takes back.
 
 ### Video copy (ADR 0019 layer 3)
 
-`jf_media::video_copy`, switch `VideoCopy`. Jellyfin's transcode asks
+`foxden_media::video_copy`, switch `VideoCopy`. Jellyfin's transcode asks
 only for the transcoding profile's video codecs, and its transcoder
 copies the video only when the source codec is among them
 (`EncodingHelper.CanStreamCopyVideo`). So a device that direct-plays
@@ -2856,7 +2856,7 @@ DTO's `Bitrate` stays the average.
 
 ### Device overrides (`/rs/Playback/DeviceOverrides`, ADR 0019 item 8)
 
-`jf_api::device_override`, switch `DeviceOverrides`, table
+`foxden_api::device_override`, switch `DeviceOverrides`, table
 `device_overrides` (one JSON document per device id). Settings:
 `DirectPlay` (extra entries: `Container`, `Type` `Video` or `Audio`,
 `VideoCodec`, `AudioCodec`), `MaxStreamingBitrate` (replaces the
@@ -2875,7 +2875,7 @@ DeviceId], "TotalRecordCount"}`; `POST` the settings with `DeviceId`
 
 ### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
 
-`jf_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it
+`foxden_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it
 acted on in the decision's `Bolder` (`Layer:characteristic`, e.g.
 `CompatibleAudioTrack:mkv:truehd>ac3`: container, default codec, chosen
 codec). A device learns the limit (table `learned_device_limits`, per
@@ -3047,7 +3047,7 @@ closes the session's native HLS playback at once, so it stops counting.
 
 Jellyfin calls ASP.NET's `AddResponseCompression()` with its defaults:
 Brotli and gzip for text, JSON, XML, JavaScript and WebAssembly, and not
-over HTTPS (`EnableForHttps` is false). Here (`jf_server::compression`)
+over HTTPS (`EnableForHttps` is false). Here (`foxden_server::compression`)
 zstd, Brotli and gzip are offered (tower-http prefers zstd, then Brotli,
 then gzip, by the client's `Accept-Encoding`) for `text/*`, JSON (and
 `+json`), XML, JavaScript, WebAssembly, SVG and HLS playlists of at least

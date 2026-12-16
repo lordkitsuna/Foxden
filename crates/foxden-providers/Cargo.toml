@@ -1,0 +1,28 @@
+[package]
+name = "foxden-providers"
+description = "Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+image = { workspace = true }
+foxden-core = { path = "../foxden-core" }
+foxden-images = { path = "../foxden-images" }
+foxden-library = { path = "../foxden-library" }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+tempfile = { workspace = true }

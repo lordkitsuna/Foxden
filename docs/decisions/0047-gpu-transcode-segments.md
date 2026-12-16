@@ -10,7 +10,7 @@ fall on source keyframes, and clients ask for any segment in any order
 
 ## Decision
 
-- `jf_media::gpu_transcode::GpuTranscode` makes one segment per call,
+- `foxden_media::gpu_transcode::GpuTranscode` makes one segment per call,
   like `RemuxSource`: it reads from the keyframe before the segment's
   start (the remuxer's seek), decodes up to the first keyframe after its
   end, and encodes the pictures shown inside it with a fresh encoder,
@@ -31,12 +31,12 @@ fall on source keyframes, and clients ask for any segment in any order
   seconds.
 - The GPU objects (stage, decoder, encoder) are made per segment from a
   `VideoDevice` the caller owns; the call blocks while the GPU works.
-- jf-media's `gpu` feature (default) builds it; jf-api's `gpu` and
-  jf-server's `vulkan` turn it on.
+- foxden-media's `gpu` feature (default) builds it; foxden-api's `gpu` and
+  foxden-server's `vulkan` turn it on.
 - Serving (P16.5b2): `GpuBackend` accepts HLS jobs `GpuTranscode::check`
   takes when the startup probe's capabilities decode the source profile
   at its coded size and encode H.264 High at the output size; progressive
-  jobs stay with ffmpeg. jf-api keeps the playback's `GpuTranscode` open
+  jobs stay with ffmpeg. foxden-api keeps the playback's `GpuTranscode` open
   in `HlsJobs` like a remux source (the key includes the video output,
   so a quality change is another playback) and makes segments on a
   blocking thread. One `VideoDevice` (`SharedGpu`) is opened by the first

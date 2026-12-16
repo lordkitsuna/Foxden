@@ -1,0 +1,43 @@
+[package]
+name = "foxden-media"
+description = "MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["gpu"]
+# The GPU transcode path (P16.5b): Vulkan Video and libplacebo through
+# foxden-gpu, with text subtitles burnt in by foxden-ass. Without it the GPU
+# backend declines every job.
+gpu = ["foxden-gpu/vulkan", "dep:foxden-ass"]
+
+[dependencies]
+chardetng = { workspace = true }
+chrono = { workspace = true }
+encoding_rs = { workspace = true }
+foxden-ass = { path = "../foxden-ass", features = ["raster"], optional = true }
+foxden-audio = { path = "../foxden-audio" }
+foxden-core = { path = "../foxden-core" }
+foxden-gpu = { path = "../foxden-gpu", default-features = false }
+foxden-images = { path = "../foxden-images" }
+foxden-probe = { path = "../foxden-probe" }
+regex = { workspace = true }
+rustix = { workspace = true, features = ["time"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
+tempfile = { workspace = true }
+uuid = { workspace = true }
+
+[[example]]
+name = "frame_sampler_bench"
+required-features = ["gpu"]

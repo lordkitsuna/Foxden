@@ -1,8 +1,8 @@
-# 0009. Own container readers in jf-probe
+# 0009. Own container readers in foxden-probe
 
 ## Context
 
-PLAN P5.1 suggested `mp4parse` or the `mp4` crate. jf-probe must report
+PLAN P5.1 suggested `mp4parse` or the `mp4` crate. foxden-probe must report
 what ffprobe reports (Jellyfin stores and compares it), from library files
 that can be tens of GB on network storage, without reading media data.
 
@@ -19,7 +19,7 @@ that can be tens of GB on network storage, without reading media data.
 
 ## Decision
 
-jf-probe reads ISO BMFF itself: a seeking top-level walk (`mdat` is never
+foxden-probe reads ISO BMFF itself: a seeking top-level walk (`mdat` is never
 read), `moov` read into memory (capped at 256 MiB) and parsed with a small
 bounds-checked cursor. The rules ffprobe applies are ported from ffmpeg
 6.1 `mov.c`/`isom.c` (LGPL-2.1+; we port behaviour, not code, and keep

@@ -10,7 +10,7 @@ apps never ask for it.
 
 ## Decision
 
-- jf-images can output JPEG XL besides JPEG, PNG and WebP. JPEG artwork
+- foxden-images can output JPEG XL besides JPEG, PNG and WebP. JPEG artwork
   served at its own size is recompressed losslessly; resized images and
   non-JPEG sources are encoded from pixels at high quality.
 - JXL is sent only to clients that ask: our web client via `<picture>`

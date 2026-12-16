@@ -1,9 +1,9 @@
 //! `web-build`: the web client's WASM package (ADR 0032):
-//! `crates/jf-web/site/pkg/jf_web.js`, `jf_web_bg.wasm`, and the lazy
+//! `crates/foxden-web/site/pkg/foxden_web.js`, `foxden_web_bg.wasm`, and the lazy
 //! islands' chunks with their loader `__wasm_split.js` (ADR 0034's
 //! P15.10f note).
 //!
-//! `cargo rustc --crate-type cdylib` builds jf-web with `hydrate` for
+//! `cargo rustc --crate-type cdylib` builds foxden-web with `hydrate` for
 //! `wasm32-unknown-unknown` (profile `wasm-release`: size first, LTO,
 //! abort on panic; host builds never make a cdylib), linked with
 //! `--emit-relocs` so that `wasm-split-cli` (crate
@@ -21,7 +21,7 @@ use anyhow::Context;
 use anyhow::bail;
 
 const TARGET: &str = "wasm32-unknown-unknown";
-const OUTPUT_NAME: &str = "jf_web";
+const OUTPUT_NAME: &str = "foxden_web";
 /// The splitter's command, from the crate `wasm_split_cli_support`.
 const SPLITTER: &str = "wasm-split-cli";
 
@@ -36,7 +36,7 @@ pub enum Profile {
 pub fn run(profile: Profile) -> anyhow::Result<i32> {
     let root = workspace_root();
     let module = compile(&root, profile)?;
-    let package = root.join("crates/jf-web/site/pkg");
+    let package = root.join("crates/foxden-web/site/pkg");
     if package.exists() {
         std::fs::remove_dir_all(&package)
             .with_context(|| format!("cannot empty {}", package.display()))?;
@@ -60,12 +60,12 @@ pub fn run(profile: Profile) -> anyhow::Result<i32> {
     Ok(0)
 }
 
-/// Builds jf-web's cdylib; the module's path.
+/// Builds foxden-web's cdylib; the module's path.
 fn compile(root: &Path, profile: Profile) -> anyhow::Result<PathBuf> {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));
     cargo
         .current_dir(root)
-        .args(["rustc", "-p", "jf-web", "--lib", "--target", TARGET])
+        .args(["rustc", "-p", "foxden-web", "--lib", "--target", TARGET])
         .args(["--features", "hydrate", "--crate-type", "cdylib"]);
     if profile == Profile::Release {
         cargo.args(["--profile", "wasm-release"]);
@@ -98,7 +98,7 @@ fn split(module: &Path, package: &Path) -> anyhow::Result<()> {
         "wasm-split-cli (cargo install --locked wasm_split_cli_support@0.2.5 --features build-binary)",
     )?;
     // The splitter's main module, which wasm-bindgen turns into
-    // `jf_web_bg.wasm` and `jf_web.js`.
+    // `foxden_web_bg.wasm` and `foxden_web.js`.
     let main_module = package.join(format!("{OUTPUT_NAME}.wasm"));
     let mut bindgen = Command::new("wasm-bindgen");
     bindgen

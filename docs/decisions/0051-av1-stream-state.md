@@ -15,7 +15,7 @@ with `buffer_removal_time` (its vector is never sized).
 
 ## Decision
 
-- `jf_gpu::av1::Av1Stream` takes OBUs in the low overhead format (what
+- `foxden_gpu::av1::Av1Stream` takes OBUs in the low overhead format (what
   MP4, Matroska and WebM carry), a sample or a whole stream per `push`,
   and yields `StreamEvent`s as the H.264 and HEVC stream states do:
   `Decode` with a frame's header OBU (or frame OBU) and tile group OBUs,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Adds a Dolby Vision configuration record to a file's first video track,
-for the jf-probe tests (no ffmpeg encoder writes one, and ffmpeg's
+for the foxden-probe tests (no ffmpeg encoder writes one, and ffmpeg's
 Matroska muxer drops it on a stream copy).
 
   add-dovi-record.py <in.mp4> <out.mp4> <dvcC|dvvC> <record hex>

@@ -21,8 +21,8 @@ original GPL-2.0-only choice).
 
 ## Consequences
 
-Layers: L0 `jf-model`/`jf-core` (no frameworks) → L1 `jf-naming`/`jf-probe`/
-`jf-images` → L2 `jf-db` → L3 `jf-auth`→`jf-library`→`jf-media`→`jf-providers`
-→ L4 `jf-api` (thin axum) → L5 `jf-server` (wiring only); `jf-web` depends on
-`jf-model` only. Dependencies point down, no cycles. Enforced by
+Layers: L0 `foxden-model`/`foxden-core` (no frameworks) → L1 `foxden-naming`/`foxden-probe`/
+`foxden-images` → L2 `foxden-db` → L3 `foxden-auth`→`foxden-library`→`foxden-media`→`foxden-providers`
+→ L4 `foxden-api` (thin axum) → L5 `foxden-server` (wiring only); `foxden-web` depends on
+`foxden-model` only. Dependencies point down, no cycles. Enforced by
 `xtask check-layers`.

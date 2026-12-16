@@ -44,14 +44,14 @@ mpv-based players) were never affected and see no change.
 ## Notes
 
 - P11.5b3: the scan's probe runs the server's probe hook
-  (`jf_library::build::ProbeHook`, since jf-library cannot depend on
-  jf-media) on each new or changed file, which fills
-  `jf_media::subtitles::SubtitleCache`. Extraction is a second pass over
+  (`foxden_library::build::ProbeHook`, since foxden-library cannot depend on
+  foxden-media) on each new or changed file, which fills
+  `foxden_media::subtitles::SubtitleCache`. Extraction is a second pass over
   the file rather than part of the peak-bitrate walk: the demuxers skip
   unselected streams after reading each block's track number (Matroska)
   or leave their samples out (MP4), so the pass reads the block headers
-  the walk would have to read anyway, while the bitrate walk (jf-probe)
-  stays free of subtitle writers (jf-media).
+  the walk would have to read anyway, while the bitrate walk (foxden-probe)
+  stays free of subtitle writers (foxden-media).
 - The record is `source.txt` in the item's cache folder: the source's
   size and modification time (nanoseconds) as the file system gives them
   at extraction, written after the tracks; tracks are written through a
@@ -68,5 +68,5 @@ mpv-based players) were never affected and see no change.
   scan's text-only extraction does not count as one with them.
 - P15.9d: our web client waits before its first `play()` until the
   selected WebVTT track has loaded or failed, at most 4 s
-  (`jf_web::subtitles`, ADR 0034 notes). ASS is burned in by the server
+  (`foxden_web::subtitles`, ADR 0034 notes). ASS is burned in by the server
   for now, so there is no renderer or font loading to wait for.

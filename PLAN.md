@@ -16,7 +16,7 @@ These decisions are final; do not re-open them.
 - **HTTP server:** **axum 0.8** + **tower-http** (CORS, compression, tracing,
   timeouts, `ServeDir`/`ServeFile` with range requests) on tokio. Route handlers
   stay thin: extract → call a service in a framework-free crate → serialize. No
-  business logic in `jf-api`. Shared state is one `AppState` (Arc) holding the
+  business logic in `foxden-api`. Shared state is one `AppState` (Arc) holding the
   `PgPool` and services. axum 0.8 path syntax is `/{id}` and `/{*rest}`, never
   `/:id`. Jellyfin routes are case-insensitive (clients send
   `/Users/...` and `/users/...`): match literal segments case-insensitively
@@ -25,13 +25,13 @@ These decisions are final; do not re-open them.
 - **Database:** PostgreSQL **19** (the current stable major; GA 2026-11-19)
   via **sqlx** (tokio, rustls). Features may rely on 19; no ICU-specific
   collations (dev builds may lack ICU). Our own clean schema,
-  managed by `sqlx migrate` (files in `crates/jf-db/migrations`). Use the
+  managed by `sqlx migrate` (files in `crates/foxden-db/migrations`). Use the
   `query!`/`query_as!` macros with offline data (`.sqlx/` committed, refreshed by
   `cargo sqlx prepare --workspace`). A one-time importer from Jellyfin's
   `jellyfin.db` (SQLite) comes late (Phase 18).
 - **Item IDs:** the same scheme as Jellyfin (MD5 over type name + path, see
   `LibraryManager.GetNewItemId`), so the importer and clients see stable IDs.
-- **Media:** everything behind a `MediaBackend` trait in `jf-media`. For each
+- **Media:** everything behind a `MediaBackend` trait in `foxden-media`. For each
   job the server tries backends in order and uses the first that can do it:
   1. **Native Rust:** probing, remux/HLS packaging (fMP4 and TS), subtitle
      extraction/conversion, images, audio decode/encode (Phase 17 crates).
@@ -65,7 +65,7 @@ These decisions are final; do not re-open them.
     `<season>`, `<episode>`. NFO numbering always wins (this fixes anime
     absolute-numbering mismatches).
   - **File naming follows the *arr layout, not Emby.Naming** (ADR 0003):
-    `jf-naming` pairs sidecars with videos the way the *arr Kodi metadata
+    `foxden-naming` pairs sidecars with videos the way the *arr Kodi metadata
     writes them, finds extras folders, and only without an NFO parses names
     with a small parser for the user's Sonarr/Radarr formats. One video file
     per item: no multiple versions, multi-part stacks, stub files or 3D
@@ -85,11 +85,11 @@ These decisions are final; do not re-open them.
     filename, and are listed in a dashboard report so the user can fix them in
     their manager.
 - **Web client (ADR 0007):** Leptos 0.8 in **islands mode** with
-  `leptos_axum`, in `crates/jf-web`: pages are rendered on the server and
+  `leptos_axum`, in `crates/foxden-web`: pages are rendered on the server and
   streamed as HTML; only interactive parts (player, queue, menus, forms) are
   WASM islands; the islands router keeps them alive across navigation.
   Pages read data by calling the API router in process (ADR 0032); islands call
-  the public API (`jf-model` DTOs). The layout follows jellyfin-web's look
+  the public API (`foxden-model` DTOs). The layout follows jellyfin-web's look
   (not pixel for pixel). UI strings are reused from
   `reference/web/src/strings/*.json`.
 - **First usable release (MVP) scope:** movies, TV and music libraries: scan,
@@ -115,27 +115,27 @@ These decisions are final; do not re-open them.
 ```
 Cargo.toml            workspace, shared [workspace.dependencies]
 crates/
-  jf-model/    API DTOs + enums (generated from the spec by xtask) + wire helpers
-  jf-core/     config, paths, errors, ids (GUID "N" format, ticks), shared traits
-  jf-naming/   *arr file layout: sidecar pairing, extras, no-NFO fallback parser
-  jf-db/       sqlx Postgres: migrations, repositories
-  jf-library/  library folders, resolvers, item tree, scanner, user data
-  jf-probe/    native media probing (replaces ffprobe)
-  jf-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
+  foxden-model/    API DTOs + enums (generated from the spec by xtask) + wire helpers
+  foxden-core/     config, paths, errors, ids (GUID "N" format, ticks), shared traits
+  foxden-naming/   *arr file layout: sidecar pairing, extras, no-NFO fallback parser
+  foxden-db/       sqlx Postgres: migrations, repositories
+  foxden-library/  library folders, resolvers, item tree, scanner, user data
+  foxden-probe/    native media probing (replaces ffprobe)
+  foxden-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
                HLS packager, subtitle conversion, ffmpeg fallback, job manager
-  jf-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
-  jf-audio/    native audio codecs behind AudioDecoder/AudioEncoder, signal
+  foxden-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
+  foxden-audio/    native audio codecs behind AudioDecoder/AudioEncoder, signal
                comparison for the conformance harness (Phase 17, ADR 0040)
-  jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 16)
-  jf-placebo-sys/ libplacebo FFI bindings (created in Phase 16)
-  jf-providers/ metadata refresh pipeline, MetadataProvider trait, editor
+  foxden-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 16)
+  foxden-placebo-sys/ libplacebo FFI bindings (created in Phase 16)
+  foxden-providers/ metadata refresh pipeline, MetadataProvider trait, editor
                overrides; local providers only, ADR 0060 (NFO reading itself
-               lives in jf-library::metadata)
-  jf-auth/     users, passwords, tokens, auth header, sessions
-  jf-api/      axum routers (thin), extractors (auth), error mapping
-  jf-server/   the binary: wiring, startup, scheduled tasks, WebSocket
-  jf-web/      Leptos islands web client (SSR + WASM islands)
-xtask/         codegen (spec → jf-model), helper commands
+               lives in foxden-library::metadata)
+  foxden-auth/     users, passwords, tokens, auth header, sessions
+  foxden-api/      axum routers (thin), extractors (auth), error mapping
+  foxden-server/   the binary: wiring, startup, scheduled tasks, WebSocket
+  foxden-web/      Leptos islands web client (SSR + WASM islands)
+xtask/         codegen (spec → foxden-model), helper commands
 spec/          OpenAPI spec (committed)
 docs/          porting notes: wire-format.md, decisions, per-phase notes
 reference/     C# and web sources (gitignored)
@@ -150,16 +150,16 @@ clients see, what the tests check), never its C# *structure*.
 
 | Layer | Crates | May depend on |
 |---|---|---|
-| L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio`, `jf-sync-play` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu`; `jf-ass` (ASS rendering, no internal deps) | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
-| L2 | `jf-db` | `jf-core` |
-| L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services), `jf-import` (Jellyfin importer) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers → import |
-| L4 | `jf-api` (axum) | everything above |
-| L5 | `jf-server` (wiring only) | everything except jf-model |
-| web | `jf-web` | `jf-model` and `jf-ass` (+ wasm crates) |
+| L0 | `foxden-model` (wire DTOs), `foxden-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
+| L1 | `foxden-naming`, `foxden-probe`, `foxden-images`, `foxden-audio`, `foxden-sync-play` (pure/leaf); `foxden-placebo-sys` (FFI, no internal deps); `foxden-gpu`; `foxden-ass` (ASS rendering, no internal deps) | `foxden-core`; `foxden-gpu` also `foxden-placebo-sys` |
+| L2 | `foxden-db` | `foxden-core` |
+| L3 | `foxden-auth`, `foxden-library`, `foxden-media`, `foxden-providers` (services), `foxden-import` (Jellyfin importer) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers → import |
+| L4 | `foxden-api` (axum) | everything above |
+| L5 | `foxden-server` (wiring only) | everything except foxden-model |
+| web | `foxden-web` | `foxden-model` and `foxden-ass` (+ wasm crates) |
 
-- `jf-model` is used only by `jf-api` and `jf-web`. Services and the DB use
-  domain types from `jf-core`; `jf-api/src/dto/` maps domain ↔ wire. This keeps
+- `foxden-model` is used only by `foxden-api` and `foxden-web`. Services and the DB use
+  domain types from `foxden-core`; `foxden-api/src/dto/` maps domain ↔ wire. This keeps
   the domain clean while the wire stays Jellyfin-shaped.
 - `xtask check-layers` (P1.1) enforces this table with `cargo metadata`; run it
   before every commit once it exists.
@@ -172,15 +172,15 @@ clients see, what the tests check), never its C# *structure*.
   `EncodingHelper` (8.1K). The port spec lists behaviours; the main agent
   decides the Rust shape.
 - **No DI container:** services are plain structs built explicitly in
-  `jf-server` and shared through one `Arc<AppState>`. Traits only where there
+  `foxden-server` and shared through one `Arc<AppState>`. Traits only where there
   are two or more implementations or an IO test seam (`MediaBackend`,
   `MetadataProvider`, `ImageProcessor`), not "one interface per class".
 - **Small units:** source files ≤ ~400 lines, functions ≤ ~60 lines. Split into
   modules instead. This also keeps every read and edit cheap for the agent.
-  Files under `crates/jf-model/src/generated/` are machine-generated and exempt
+  Files under `crates/foxden-model/src/generated/` are machine-generated and exempt
   from the file line limit.
 - **Errors:** one `thiserror` enum per crate; HTTP status mapping happens in one
-  place in `jf-api`. No panics on request paths: clippy `unwrap_used` is denied
+  place in `foxden-api`. No panics on request paths: clippy `unwrap_used` is denied
   outside tests, and `expect("why this cannot fail")` is only for broken
   invariants (STYLE.md [Errors]).
 - **Code style:** `STYLE.md` (application rules condensed from the Google Rust
@@ -201,8 +201,8 @@ clients see, what the tests check), never its C# *structure*.
   an encoder round-trip quality floor. Until then the job falls through to the
   next backend.
 - **Unsafe:** `unsafe_code = "deny"` workspace-wide. Only FFI crates may allow
-  it locally, each with an ADR: `jf-placebo-sys` (libplacebo, LGPL-2.1+, linked
-  as a system library) and the Vulkan Video module in `jf-gpu`.
+  it locally, each with an ADR: `foxden-placebo-sys` (libplacebo, LGPL-2.1+, linked
+  as a system library) and the Vulkan Video module in `foxden-gpu`.
 - **Decisions are recorded:** every deliberate change from Jellyfin's design
   gets a short ADR in `docs/decisions/NNNN-title.md` (context, decision,
   consequence; ≤ 200 words) so later sessions don't re-argue it.
@@ -256,7 +256,7 @@ clients see, what the tests check), never its C# *structure*.
   The Rust test name keeps the C# test name in snake_case.
 - Endpoint sub-steps add an integration test per endpoint (build the router,
   call it with `tower::ServiceExt::oneshot`) that checks status and JSON shape
-  against `jf-model`.
+  against `foxden-model`.
 - Tests (unit and `tests/*.rs`) may use `unwrap()`/`expect()`; `clippy.toml`
   allows both in test code. Prefer `expect("what")` where the failure would
   otherwise be unclear.
@@ -277,41 +277,41 @@ clients see, what the tests check), never its C# *structure*.
 - P0.2 Install tools user-locally if missing: `wasm32-unknown-unknown` target,
   `trunk`, `cargo-nextest`, `sqlx-cli` (postgres, rustls), jellyfin-ffmpeg
   portable linux64 (GitHub release matching 10.11.x) into `~/tools`. Record
-  versions in PROGRESS Notes. A `jf-web` hello-world built with trunk, served by
-  a hello-world axum `jf-server` (tower-http `ServeDir`).
+  versions in PROGRESS Notes. A `foxden-web` hello-world built with trunk, served by
+  a hello-world axum `foxden-server` (tower-http `ServeDir`).
 
-### Phase 1: Wire model (jf-model)
+### Phase 1: Wire model (foxden-model)
 Decisions: types come from `spec/` by an `xtask gen-model` command; generated
-files go to `crates/jf-model/src/generated/` and are committed; hand-written
+files go to `crates/foxden-model/src/generated/` and are committed; hand-written
 overrides live in `src/manual/`. serde `rename_all = "PascalCase"`; GUIDs use
 Jellyfin's format (32 hex, no dashes, on output; accept both on input); enums
 are strings; `Option` fields skip when null only where Jellyfin does.
 - P1.1 xtask skeleton: check-layers and spec-report. (done)
 - P1.2 Generate string enums. (done)
-- P1.3 Wire primitives in jf-model (`JfGuid`, `JfDateTime`) and PascalCase
-  enum variants. jf-model may not depend on jf-core, so wire helpers live in
-  jf-model.
+- P1.3 Wire primitives in foxden-model (`JfGuid`, `JfDateTime`) and PascalCase
+  enum variants. foxden-model may not depend on foxden-core, so wire helpers live in
+  foxden-model.
 - P1.4 Generate object schemas (fields, Option, Vec, maps, nested refs;
   inline property enums mapped to the matching component enum). (done)
 - P1.5 oneOf (4 schemas), nullable/allOf wrappers, DefaultValue enums
   (`MediaStreamProtocol` → `http` on null/empty), manual overrides; JSON
   round-trip tests. (done)
-- P1.6 Query-string helpers for jf-api: comma/pipe-delimited lists,
+- P1.6 Query-string helpers for foxden-api: comma/pipe-delimited lists,
   bool-as-string, case-insensitive enum lists. (done)
 - P1.7 Lenient request-body reader (docs/wire-format.md, "Request bodies"):
   a serde `Deserializer` adapter over `serde_json::Value` that matches
   struct field names case-insensitively (using the `fields` list serde
   passes to `deserialize_struct`), reads numbers from strings and any token
-  into strings. jf-api's JSON extractor uses it. (done)
+  into strings. foxden-api's JSON extractor uses it. (done)
 
-### Phase 2: Naming (jf-naming), *arr layout (ADR 0003)
+### Phase 2: Naming (foxden-naming), *arr layout (ADR 0003)
 Pure logic, no IO. Facts and the user's formats: `docs/arr-layout.md`.
 Replaces the Emby.Naming port (old split in
 `docs/naming-split.md`, superseded). Facts about what Sonarr/Radarr write come
 from their source (Kodi/Xbmc metadata consumers, extra-file handling) and the
 user's real files, never from memory. Regexes, if any, use the `regex` crate
 (the *arr formats need no lookarounds), compiled once in a `LazyLock`.
-- P2.1 `ExtraType` in jf-core (mirrors `MediaBrowser.Model.Entities.ExtraType`
+- P2.1 `ExtraType` in foxden-core (mirrors `MediaBrowser.Model.Entities.ExtraType`
   for the API). (done; the other P2.1 Emby.Naming types were removed)
 - P2.2 File kinds: video/audio/subtitle/NFO/image by extension (extension
   lists taken from Jellyfin's `NamingOptions.cs` as data). (done)
@@ -329,7 +329,7 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
   Specials = season 0, movie file and folder), plus `{tvdb-…}`-style ID
   tags. Tests from real file names. (done)
 
-### Phase 3: Database and domain model (jf-db, jf-core)
+### Phase 3: Database and domain model (foxden-db, foxden-core)
 Dev/test database: a throwaway local PostgreSQL 19 in the agent workspace
 (trust auth, localhost only), reached through `DATABASE_URL`. Never hard-code
 or change connection strings; tests get their own databases from
@@ -348,7 +348,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   (done; ADR 0004)
 - P3.3 Media streams, chapters, attachments, images, trickplay info, media
   segments, keyframes, user data (played/position/favourite/rating). (done)
-- P3.4 Rust item model in jf-core: `ItemKind` enum and per-kind data, mapping to
+- P3.4 Rust item model in foxden-core: `ItemKind` enum and per-kind data, mapping to
   rows. Repositories for get/save/delete and the ancestor relation. (done)
 - P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
   Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
@@ -357,7 +357,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   `clean_name` key with trigram indexes and relevance order; no copied
   series/season names; permissions as typed columns. (done)
 
-### Phase 4: Server skeleton, auth, startup (jf-server, jf-api, jf-auth)
+### Phase 4: Server skeleton, auth, startup (foxden-server, foxden-api, foxden-auth)
 - P4.1 axum app + tower-http layers, config (server config XML replaced by TOML in data dir),
   paths, logging, error → Jellyfin-style problem JSON, CORS, base URL,
   case-insensitive route matching, web client under `/web/` as Jellyfin does
@@ -390,7 +390,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   current password for self-change, QuickConnect disabled check, login
   timing, clearer error statuses.
 
-### Phase 5: Native probe (jf-probe)
+### Phase 5: Native probe (foxden-probe)
 Fixtures: small clips generated with jellyfin-ffmpeg into `testdata/` (only
 tiny files, under 200 KB each), plus `ffprobe -show_streams -show_format -of
 json` output stored next to each as the oracle.
@@ -429,7 +429,7 @@ json` output stored next to each as the oracle.
     (major sync: layout, depth, Atmos profile).
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b/c).
-  - P5.5a Domain `MediaStream` (jf-core) and the per-stream mapping
+  - P5.5a Domain `MediaStream` (foxden-core) and the per-stream mapping
     (`GetMediaStream`: types, aspect ratio, anamorphic, frame rates, bit
     depth, bit rates incl. Matroska statistics tags, titles, flags).
   - P5.5b `MediaInfo`: container name, size, bit rates, runtime, common
@@ -443,7 +443,7 @@ json` output stored next to each as the oracle.
     `WM/MediaCredits`, the iTunes `iTunMOVI` plist (with Jellyfin's
     last-key and people-overwrite quirks).
 
-### Phase 6: Local metadata (jf-library `metadata` module)
+### Phase 6: Local metadata (foxden-library `metadata` module)
 Kodi NFO reading as Sonarr/Radarr/Lidarr write it (section 1, Metadata).
 Sources: `MediaBrowser.XbmcMetadata/Parsers` (read side only; the savers are
 not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
@@ -471,7 +471,7 @@ not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
     `BaseNfoParser`: common elements only).
   - P6.4b Embedded audio tags read like ATL 7.9 (ADR 0013), in three
     parts:
-    - P6.4b1 Raw tag fields from jf-probe's readers (ID3v1, ID3v2 frames
+    - P6.4b1 Raw tag fields from foxden-probe's readers (ID3v1, ID3v2 frames
       with their separate values, Vorbis comments, MP4 `ilst` incl.
       `----` atoms, Matroska SimpleTags with target types) and a small
       APEv2 reader.
@@ -488,7 +488,7 @@ not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
 - P6.6 Merge rules: NFO + filename fallback + DB overrides/locks → item fields,
   with a test table of precedence cases.
 
-### Phase 7: Library scanning (jf-library)
+### Phase 7: Library scanning (foxden-library)
 Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 `LibraryManager`, `MediaBrowser.Controller/Entities`.
 - P7.0 Write path for scans (database audit, 2026-11-19), before the
@@ -498,10 +498,10 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   ancestor rows updated incrementally, including a moved folder's whole
   subtree in one statement. Tests assert unchanged rescans write no rows.
 - P7.1 Virtual folders (libraries) config + `LibraryStructureController`.
-  - P7.1a Storage (ADR 0014): jf-core `Library`, `CollectionType`,
+  - P7.1a Storage (ADR 0014): foxden-core `Library`, `CollectionType`,
     `LibraryOptions` (C# constructor defaults), migration and
     `LibraryRepository`.
-  - P7.1b jf-library service (name rules, numbering, path checks,
+  - P7.1b foxden-library service (name rules, numbering, path checks,
     PathInfos) and the 8 `/Library/VirtualFolders` endpoints.
 - P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
   - P7.2a Ignore rules, pure: `IgnorePatterns` globs, `CoreResolutionIgnoreRule`,
@@ -511,18 +511,18 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P7.3 Movie resolver (+ extras folders; one video file per movie, ADR 0003);
   identity from the movie NFO when present.
 - P7.4 Series/Season/Episode resolvers; season/episode numbers from NFOs first,
-  `jf-naming` only as fallback.
+  `foxden-naming` only as fallback.
 - P7.5 Music: artist/album/track resolvers from embedded tags first.
 - P7.6 Scanner: diffing, item ID generation, saving, removing missing items,
   progress reporting, probe on new/changed media files, unmatched-items report.
-  - P7.6a jf-core item keys: sort names (`CreateSortName`, `ModifySortChunks`,
+  - P7.6a foxden-core item keys: sort names (`CreateSortName`, `ModifySortChunks`,
     kind overrides), user data keys and presentation keys per kind.
   - P7.6b Item building: resolved movies/series/music -> `Item`s with ids,
     links, library folder items, extras as owned items, file data, ancestors.
   - P7.6c Metadata on scan: NFOs merged (`apply_local_metadata`), probing of
     new or changed files only, embedded audio tags (`apply_audio_tags`).
     - P7.6c1 `Item` gains provider ids, genres, studios, tags, artists,
-      album artists and people, with their jf-db read and change-aware
+      album artists and people, with their foxden-db read and change-aware
       set-based write paths (person ids as Jellyfin's by-name ids).
     - P7.6c2 NFOs on scan: `ItemMetadata` <-> `Item`, read and merge, keys.
     - P7.6c3 Probing new or changed files only, embedded audio tags.
@@ -634,7 +634,7 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     where a plan shows the need.
 - **Milestone M2:** browse movies/TV/music in an official client.
 
-### Phase 9: Images (jf-images)
+### Phase 9: Images (foxden-images)
 - P9.1 Image store: serve the local artwork found in P6.5; fetch-on-first-use
   of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
   Embedded cover art (attached-picture streams the probe reports, as
@@ -653,7 +653,7 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     image attachments and MP4 cover art as primary, backdrop and logo.
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format). Split:
-  - P9.2a Image facts on scans: jf-images reads sizes and blurhashes
+  - P9.2a Image facts on scans: foxden-images reads sizes and blurhashes
     (Jellyfin's component counts, 128 px sample), scans fill them for
     local images lacking them (failures stored as an empty blurhash, not
     retried while the file is unchanged); `PrimaryImageAspectRatio`.
@@ -666,7 +666,7 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   `jxl-libjxl` (default; libjxl via `jpegxl-rs`, vendored) or `jxl-rust`
   (pure-Rust `jxl-encoder`, AGPL-3.0; About page shows licence + source
   link), or neither; both = compile error; one `JxlEncoder` trait in
-  jf-images with an implementation per feature. Lossless recompression of
+  foxden-images with an implementation per feature. Lossless recompression of
   JPEG artwork served at its own size (verify each backend's JPEG-transcode
   support and that it is reversible; a backend without it encodes from
   pixels), high-quality VarDCT/Modular otherwise; sent only when asked
@@ -704,7 +704,7 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     reindexing.
   - P9.4d Splashscreen (`/Branding/Splashscreen`).
 
-### Phase 10: Playback I: decisions and direct play (jf-media)
+### Phase 10: Playback I: decisions and direct play (foxden-media)
 Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.1 Device profile model + condition evaluator.
 - P10.2 `StreamBuilder` port: a) the decision model (`MediaSource`,
@@ -712,14 +712,14 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   shared helpers and the audio decision; b) subtitles (subtitle profile
   choice, default subtitle stream; before video, which uses them); c) the
   video decision; d)
-  Jellyfin's `StreamBuilderTests` fixtures run through jf-api's DTO
-  conversion (`DeviceProfile` and `MediaSourceInfo` into jf-media).
+  Jellyfin's `StreamBuilderTests` fixtures run through foxden-api's DTO
+  conversion (`DeviceProfile` and `MediaSourceInfo` into foxden-media).
   `StreamInfo.ToUrl` comes with P10.3.
 - P10.3 `MediaInfoController` and media sources; one media source per
   item (ADR 0017):
   - a) the scanner stores probed streams, chapters and attachments
-    (`media_streams`, `chapters`, `attachments`), read back by jf-db.
-  - b1) media sources in jf-media: `MediaSource` from an item and its
+    (`media_streams`, `chapters`, `attachments`), read back by foxden-db.
+  - b1) media sources in foxden-media: `MediaSource` from an item and its
     streams (`GetVersionInfo`), `MediaStreamSelector` and
     `MediaSourceManager`'s default tracks from the user's preferences and
     remembered choices, playback permissions; `HasSubtitles` and the
@@ -736,12 +736,12 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     `AdditionalParts` empty).
 - P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
   requests, `UniversalAudio`, downloads:
-  - a) `MimeTypes` (MediaBrowser.Model/Net) in jf-core, and the
+  - a) `MimeTypes` (MediaBrowser.Model/Net) in foxden-core, and the
     progressive stream request: `StreamingRequestDto`/`VideoRequestDto`
     parameters (with the legacy `Params`), the static part of
     `StreamingHelpers.GetStreamingState` (item, media source by id,
     output container, content type).
-  - b) ASP.NET's `PhysicalFileResult` with range processing as a jf-api
+  - b) ASP.NET's `PhysicalFileResult` with range processing as a foxden-api
     file responder (single ranges, 416, `If-Range`, conditional
     requests, `Last-Modified`, HEAD) and the four stream routes, static
     only (a non-static request fails until Phase 12 transcodes).
@@ -780,7 +780,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     seconds at scan time (stored per file); bitrate limits use it
     instead of the container average (a bolder or stricter layer by
     case):
-    - e1) jf-probe: the peak bitrate over a sliding window, from MP4
+    - e1) foxden-probe: the peak bitrate over a sliding window, from MP4
       sample tables (sizes and decode times) and Matroska cluster sizes
       and timestamps (cluster bodies skipped), in `ProbeResult`;
     - e2) stored per file (migration, a re-probe of files lacking it)
@@ -793,21 +793,21 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P11.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
   segment planning (`Jellyfin.MediaEncoding.Hls`). Keyframes recorded at
   scan time (ADR 0019). Split:
-  - P11.1a jf-probe reads each video file's keyframe times: Matroska Cues
+  - P11.1a foxden-probe reads each video file's keyframe times: Matroska Cues
     of the first video track (Jellyfin's extractor), else the keyframe
     flags of that track's blocks; MP4 `stss` with presentation times
     through `ctts` and the edit list (what ffprobe's packet flags give).
   - P11.1b Stored per item at scan time (table `item_keyframes`, files
     probe again), loaded for playlists.
-  - P11.1c Segment planning and the main playlist text (jf-media
+  - P11.1c Segment planning and the main playlist text (foxden-media
     `hls_playlist`, Jellyfin's `DynamicHlsPlaylistGenerator` and its tests):
     keyframe segments whenever stored keyframes exist and video is copied.
 - P11.7 DTS core copy in the remux path (ADR 0019, 2).
 - P11.8 Dolby Vision profile 7 to 8.1 while remuxing (ADR 0019, 5).
 - P11.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
-  Demuxing lives in jf-probe next to the container readers it shares;
-  the writers live in jf-media. Split:
-  - P11.2a Matroska packet reader (jf-probe `MatroskaDemuxer`): blocks and
+  Demuxing lives in foxden-probe next to the container readers it shares;
+  the writers live in foxden-media. Split:
+  - P11.2a Matroska packet reader (foxden-probe `MatroskaDemuxer`): blocks and
     groups, lacing, header stripping and zlib, seeking by Cues or cluster
     timestamps; checked against ffprobe's packets.
   - P11.2b MP4 packet reader (`Mp4Demuxer`): sample tables to packets with
@@ -832,7 +832,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     `Params`) and the encoding job state the remux path needs
     (`AttachMediaSourceInfo` stream choice, requested profiles, levels,
     range types and limits, `CanStreamCopyVideo`/`CanStreamCopyAudio`,
-    `TryStreamCopy`, output bitrates and channels) in jf-media.
+    `TryStreamCopy`, output bitrates and channels) in foxden-media.
   - P11.4b HLS codec strings (`HlsCodecStringHelpers`) and the master
     playlist (`DynamicHlsHelper`) for remuxes; `/Videos/{itemId}/master.m3u8`
     GET and HEAD.
@@ -850,7 +850,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - P11.5a1 The subtitle track model (`SubtitleTrackInfo`), Jellyfin's
     writers (SRT, WebVTT, ASS, SSA, TTML, JSON), `FilterEvents`, the
     parser dispatch by extension and the SubRip loader of libse 4.0.12
-    (the SubtitleEdit library Jellyfin parses with), in jf-media.
+    (the SubtitleEdit library Jellyfin parses with), in foxden-media.
   - P11.5a2 The libse loaders for ASS, SSA and WebVTT (character set
     detection moved to P11.5c).
   - P11.5b Native extraction into the subtitle cache, byte for byte as
@@ -885,7 +885,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
         tests.
       - P11.5c2b Split:
         - P11.5c2b1 Sidecars probed natively as ffprobe reads them
-          (jf-probe), and `FindIndex` where a stream index was taken as a
+          (foxden-probe), and `FindIndex` where a stream index was taken as a
           file position (remux, subtitle cache).
         - P11.5c2b2 The scan: the folders listed, sidecars probed and
           numbered, the sidecar set recorded on the item so rescans
@@ -924,7 +924,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 Sources: `TranscodeManager`, `EncodingJobInfo`, and from `EncodingHelper.cs`
 (8.1K lines) **only** the software paths listed. No hardware branches: those
 are replaced by the GPU pipeline (Phase 16).
-- P12.1 Backend chain in `jf-media`: `MediaBackend::can_handle(job) ->
+- P12.1 Backend chain in `foxden-media`: `MediaBackend::can_handle(job) ->
   Accept | Decline(reason)`, ordered selection, `FallbackPolicy`
   (`Ffmpeg` default, `Fail` opt-in), PlaybackInfo error reporting, startup
   check for the ffmpeg binary + dashboard warning. Split:
@@ -1032,7 +1032,7 @@ are replaced by the GPU pipeline (Phase 16).
   real-time speed on a large source before deciding the default.
   The user asked for it on by default (2026-12-06): the worker count
   follows the cores, so small hosts keep one ffmpeg.
-  - P12.3a6a The worker group in jf-media: chunks of consecutive segments
+  - P12.3a6a The worker group in foxden-media: chunks of consecutive segments
     run by several ffmpeg workers behind one `TranscodingJob` (pause and
     stop keys to every worker, no new chunks while paused or stopping,
     the contiguous frontier as its progress, incomplete segments of
@@ -1046,13 +1046,13 @@ are replaced by the GPU pipeline (Phase 16).
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
   in official clients (via ffmpeg where no native path exists yet).
 
-### Phase 13: Metadata management (jf-providers)
+### Phase 13: Metadata management (foxden-providers)
 - P13.1 Refresh pipeline: re-read sidecars for an item/library, the
   `MetadataProvider` trait (local NFO provider is the only one enabled), provider
   ordering, locked fields; re-extracts embedded pictures for kinds that
   lost their folder artwork (docs/pitfalls.md, item images).
   - P13.1a Refresh options and scoped refreshes: `MetadataRefreshMode`
-    and `RefreshOptions` (jf-core); a refresh of an item and everything
+    and `RefreshOptions` (foxden-core); a refresh of an item and everything
     under it runs its library's scan with a `RefreshScope` that forces
     NFO reads (`FullRefresh`, `ReplaceAllMetadata`, first refresh and
     `AutomaticRefreshIntervalDays` under `Default`), replaces metadata
@@ -1062,7 +1062,7 @@ are replaced by the GPU pipeline (Phase 16).
     `ScanCoordinator::request_refresh` queues them for the next scan.
   - P13.1b The `MetadataProvider` trait with the local NFO provider, in
     the library's `LocalMetadataReaderOrder`, behind the local metadata
-    step (jf-providers keeps the registry).
+    step (foxden-providers keeps the registry).
 - P13.2 `ItemUpdateController`: metadata editor writes DB overrides + locks
   (never files); `ItemRefresh`.
   - P13.2a `POST /Items/{itemId}/Refresh` queues a `RefreshScope`
@@ -1119,7 +1119,7 @@ are replaced by the GPU pipeline (Phase 16).
   {itemId}/Hidden` marks a series (or a movie or video, for Continue
   Watching) as dropped for that user; resume and next-up results leave
   it out until playback of it (or an episode of it) starts again, which
-  clears the mark. Stock clients see the shorter lists; jf-web gets the
+  clears the mark. Stock clients see the shorter lists; foxden-web gets the
   menu entry (P15.3).
 - P14.2c Played by end credits (our extension, the user's request
   2026-12-07, a server setting, on by default): a stop past the start
@@ -1173,7 +1173,7 @@ are replaced by the GPU pipeline (Phase 16).
   decision): every LiveTv and Channels operation answers as an
   unconfigured Jellyfin does.
 
-### Phase 15: Skip segments and web client (jf-web, Leptos islands, ADR 0007)
+### Phase 15: Skip segments and web client (foxden-web, Leptos islands, ADR 0007)
 Planned with the user on 2026-12-07 (music redesign, community
 quality-of-life requests, Crunchyroll-style intro skipping). Server work
 for skipping comes first; then the web client. The client layout follows
@@ -1194,7 +1194,7 @@ memory, a modern feel.
 - P15.3 Prototype: poster grid, details page and a player island; measure
   page weight and first paint on a throttled connection; settle the
   `ssr`/`hydrate` crate layout and the layer table (ADR if it changes).
-  - P15.3a Layout (ADR 0032): `jf-web` features `ssr`/`hydrate`,
+  - P15.3a Layout (ADR 0032): `foxden-web` features `ssr`/`hydrate`,
     `cargo xtask web-build`, pages over the API router in process, sign-in
     cookie, the poster grid under `/rs/web/`, one small island.
   - P15.3b Details page and the player island; measure page weight, first
@@ -1220,7 +1220,7 @@ memory, a modern feel.
     and the service worker.
 - P15.5 Data layer: server-side reads through the API router (ADR 0032);
   the islands' API client (web-sys fetch, small report structs rather
-  than `jf-model` DTOs, for package size); sign-in that returns to the
+  than `foxden-model` DTOs, for package size); sign-in that returns to the
   page asked for, and Quick Connect without script.
 - P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP
   and JPEG sources sized per card (`srcset`), blurhash placeholders, lazy
@@ -1432,9 +1432,9 @@ memory, a modern feel.
   synced lyrics (needs the lyrics endpoints), switching between signed-in
   users, offline viewing in the browser.
 
-### Phase 16: GPU pipeline (jf-gpu, jf-placebo-sys)
+### Phase 16: GPU pipeline (foxden-gpu, foxden-placebo-sys)
 Vulkan Video + libplacebo, zero-copy on the GPU. Bitstream parsers come from
-`cros-codecs` (BSD-3) or are written in `jf-gpu`; `vk-video` is reference
+`cros-codecs` (BSD-3) or are written in `foxden-gpu`; `vk-video` is reference
 material. Driver support (Mesa): H.264/HEVC decode+encode on AMD and Intel;
 AV1 decode (AMD, Intel Mesa 25+); VP9 decode (Mesa 25.2+); AV1 encode on
 AMD RDNA3+ and NVIDIA only.
@@ -1445,13 +1445,13 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   whose last release lacks AV1 encode and VP9 decode): find a queue with
   video decode/encode, query codec capabilities per profile, expose them
   to the backend chain.
-- P16.2 `jf-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
+- P16.2 `foxden-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
   import, `pl_render_image`, tone mapping, overlays), minimal safe wrapper.
 - P16.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to
   Vulkan images (a/b).
   - P16.3a Stream state (CPU only): cros-codecs (BSD-3, `codec` module
     only, no features) parses SPS/PPS/slice headers and provides the DPB
-    building blocks; jf-gpu's own decode loop (cros-codecs' stateless
+    building blocks; foxden-gpu's own decode loop (cros-codecs' stateless
     decoder as reference) computes POC and frame numbers, marks and
     bumps references and yields per picture what Vulkan Video needs (std
     picture info, references with their DPB slots, slice offsets) plus
@@ -1469,22 +1469,22 @@ image. Tests use tiny clips only (the GPU also runs the main model).
 - P16.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
   the HLS packager. **Milestone M6:** H.264 → H.264 GPU transcode end to end.
   (a/b)
-  - P16.5a Encoder (jf-gpu): Vulkan Video H.264 encode session, SPS/PPS
+  - P16.5a Encoder (foxden-gpu): Vulkan Video H.264 encode session, SPS/PPS
     with VUI, IDR and P pictures, CBR/VBR/constant QP, input pictures
     rendered by the libplacebo stage; checked by decoding the stream
     again (PSNR against the input, bitrate near its target).
-  - P16.5b Transcode path: demux (jf-probe) → `H264Stream` → decode →
+  - P16.5b Transcode path: demux (foxden-probe) → `H264Stream` → decode →
     stage → encode → the HLS packager, timestamps carried through;
     `GpuBackend` accepts H.264 → H.264 jobs within the device's limits.
     Milestone M6. Split:
-    - P16.5b1 Segment producer (jf-media `GpuTranscode`): one HLS segment
+    - P16.5b1 Segment producer (foxden-media `GpuTranscode`): one HLS segment
       (fMP4 or MPEG-TS) per call, video decoded from the keyframe before
       it and encoded from a keyframe, audio copied as the remuxer does.
     - P16.5b2 Serving: `GpuBackend` accepts the jobs `GpuTranscode`
-      checks (and the device takes), jf-api serves their playlists and
+      checks (and the device takes), foxden-api serves their playlists and
       segments through it, the device shared between requests.
 - P16.6 HEVC decode (Main, Main10). (a/b/c)
-  - P16.6a HEVC stream state (jf-gpu, CPU only): `jf_gpu::hevc`
+  - P16.6a HEVC stream state (foxden-gpu, CPU only): `foxden_gpu::hevc`
     (parameter sets, picture order counts, reference picture sets, DPB
     and output order over cros-codecs' parser), checked against
     jellyfin-ffmpeg's output order on `testdata/video` HEVC fixtures.
@@ -1494,21 +1494,21 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   - P16.6c GPU transcodes from HEVC sources (8-bit SDR; 10-bit through
     P010 in the stage; HDR waits for P16.7). (c1/c2)
     - P16.6c1 the stage renders any decoder's picture (`DecodedImage`),
-      P010 included (jf-gpu).
+      P010 included (foxden-gpu).
     - P16.6c2 `GpuTranscode` decodes HEVC sources and the backend chain
-      sends 8/10-bit SDR HEVC jobs to it (jf-media).
+      sends 8/10-bit SDR HEVC jobs to it (foxden-media).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling. (a/b/c)
-  - P16.7a the stage tone maps (jf-gpu): HDR10 static metadata from HEVC
+  - P16.7a the stage tone maps (foxden-gpu): HDR10 static metadata from HEVC
     SEI messages, `PictureColour`, Jellyfin's algorithms without peak
     detection; compared with ffmpeg's libplacebo filter on the same
     libplacebo (ADR 0050).
   - P16.7b `GpuTranscode` takes PQ and HLG HEVC sources with the
-    configured algorithm (jf-media).
+    configured algorithm (foxden-media).
   - P16.7c Dolby Vision profile 8 sources as their HDR10/HLG base layer
     (or with RPU reshaping where libplacebo can apply it).
 - P16.8 AV1 and VP9 decode. (a/b/c/d)
-  - P16.8a AV1 stream state (jf-gpu, CPU only): `jf_gpu::av1` over
+  - P16.8a AV1 stream state (foxden-gpu, CPU only): `foxden_gpu::av1` over
     cros-codecs' AV1 parser (OBUs, sequence and frame headers, tile
     groups), the eight reference frame slots mapped to DPB slots, hidden
     frames and `show_existing_frame` for the output order; checked
@@ -1523,23 +1523,23 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     (cros-codecs' panics and misreads segmentation, ADR 0053) and Vulkan
     VP9 decode, bit-exact likewise; driver faults declined.
   - P16.8d GPU transcodes from AV1 and VP9 sources. (d1/d2)
-    - P16.8d1 jf-media takes AV1 and VP9 sources (MP4, Matroska/WebM)
+    - P16.8d1 foxden-media takes AV1 and VP9 sources (MP4, Matroska/WebM)
       on the GPU path and the backend chain checks the device's AV1/VP9
       decode; AV1 HDR metadata OBUs are read for tone mapping.
     - P16.8d2 AV1 film grain applied by the libplacebo stage from the
       frame's parameters (the decoder gives the reconstruction, ADR
       0052).
 - P16.9 HEVC encode; AV1 encode where the device supports it. (a-d)
-  - P16.9a HEVC (Main) encode in jf-gpu: the encode pieces made
+  - P16.9a HEVC (Main) encode in foxden-gpu: the encode pieces made
     codec-generic (settings, limits, rate control, session parameters),
     VPS/SPS/PPS from the device's block sizes, P pictures with one
     reference as for H.264; checked by decoding the stream with ffmpeg.
-  - P16.9b jf-media: HEVC output on the GPU path when the job asks for
+  - P16.9b foxden-media: HEVC output on the GPU path when the job asks for
     it (fMP4 `hvcC` sample entry, MPEG-TS), the backend chain checking
     the device's HEVC encode.
-  - P16.9c AV1 encode where the device supports it: c1 jf-gpu
+  - P16.9c AV1 encode where the device supports it: c1 foxden-gpu
     `Av1Encoder` (frames coded at the picture size only when it is whole
-    blocks of the device's alignment), c2 jf-media AV1 output (fMP4
+    blocks of the device's alignment), c2 foxden-media AV1 output (fMP4
     `av01`/`av1C`).
   - P16.9d The H.264 encode's damaged block (docs/pitfalls.md, "Vulkan
     H.264 encode"): find whether our encode parameters or RADV cause
@@ -1549,7 +1549,7 @@ image. Tests use tiny clips only (the GPU also runs the main model).
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays. Until a part lands, `GpuTranscode::check`
   declines jobs burning that subtitle in, so ffmpeg burns it. (a-e)
-  - P16.10a PGS decoding (jf-media `subtitles`): display sets (PCS, WDS,
+  - P16.10a PGS decoding (foxden-media `subtitles`): display sets (PCS, WDS,
     PDS, ODS with fragments, END), RLE objects and YCbCr palettes into
     RGBA bitmaps placed on the presentation canvas, with show and clear
     times; checked against jellyfin-ffmpeg's `pgssub` decode overlaid on
@@ -1557,17 +1557,17 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   - P16.10b VobSub (`dvd_subtitle`) decoding: SPU packets (control
     sequences, interlaced 2-bit RLE) with the palette and size from the
     track's `.idx`-style private data; checked likewise.
-  - P16.10c libplacebo overlays in the stage (jf-gpu): `PlaceboStage`
+  - P16.10c libplacebo overlays in the stage (foxden-gpu): `PlaceboStage`
     draws RGBA bitmaps given in output coordinates over the frame (after
     scaling and tone mapping, as ffmpeg's `overlay` follows the main
     chain); compared with ffmpeg's overlay on the same frames.
-  - P16.10d jf-media burns embedded PGS and VobSub tracks in on the GPU
+  - P16.10d foxden-media burns embedded PGS and VobSub tracks in on the GPU
     path: the subtitle track demuxed with the video, its canvas scaled
     to the output as Jellyfin's graph does, each frame drawn with the
     bitmaps showing at its time; sidecar `.sup`/`.sub` files after.
   - P16.10e Text subtitles through the P17.6 renderer (ADR 0058): the
     job's subtitle file (found by the segment route as for ffmpeg)
-    through `BurnInScript` into `jf_ass::AssRasterizer` at the output
+    through `BurnInScript` into `foxden_ass::AssRasterizer` at the output
     size, the media's attachments as fonts; formats `BurnInScript`
     leaves out and hosts without fonts stay with ffmpeg.
 - P16.11 Moved to Phase 19 (2026-12-09): trickplay and chapter images do
@@ -1581,21 +1581,21 @@ TrueHD decoder, gated on the harness like every other codec.
 - P17.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
   jellyfin-ffmpeg output, encoder round-trip floor; results in
   `docs/codec-status.md` (generated). Split (ADR 0040):
-  - P17.1a New L1 crate `jf-audio` (may depend on jf-core only): the
+  - P17.1a New L1 crate `foxden-audio` (may depend on foxden-core only): the
     codec ids, `AudioSpec` (rate, channels), `PcmBuffer` (interleaved
     f32 on ffmpeg's integer-to-float scale), the `AudioDecoder` and
     `AudioEncoder` traits, and `signal_compare` (lag search, SNR per
     channel, bit-exactness, length difference) with unit tests on
     synthetic signals. Layer table, PLAN sections 2 and 3.1.
-  - P17.1b The decoder harness in jf-media (`conformance_case`): each
+  - P17.1b The decoder harness in foxden-media (`conformance_case`): each
     case is an audio stream of a `testdata/media` clip (or an official
-    vector), demuxed by jf-probe, decoded by a native decoder and
+    vector), demuxed by foxden-probe, decoded by a native decoder and
     compared with jellyfin-ffmpeg's `f32le` decode of the same stream
     against the codec's floor (lossless: bit-exact; lossy: SNR floor
     after alignment, length within one frame); a test decoder proves the
     runner. Skipped without jellyfin-ffmpeg, as other ffmpeg tests are.
   - P17.1c The encoder side, split in two:
-    - P17.1c1 The encoder harness (jf-media `EncoderCase`): a
+    - P17.1c1 The encoder harness (foxden-media `EncoderCase`): a
       deterministic test signal, our encoder's packets written as a file
       jellyfin-ffmpeg reads (WAV, ADTS, FLAC, self-framed raw streams;
       Ogg and MP4 come with the codecs that need them), decoded back and
@@ -1603,7 +1603,7 @@ TrueHD decoder, gated on the harness like every other codec.
       own encoder at the same bit rate, the bit rate within 10 %. A native
       PCM encoder proves it.
     - P17.1c2 `cargo xtask codec-status` writing `docs/codec-status.md`
-      (and `--check`), and `jf_audio::enabled` listing the codecs the
+      (and `--check`), and `foxden_audio::enabled` listing the codecs the
       backend chain may use, which a test keeps in step with the status
       file.
 - P17.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
@@ -1632,13 +1632,13 @@ TrueHD decoder, gated on the harness like every other codec.
     so it is tried first), written to Ogg by its `OggOpusWriter`.
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
 - P17.6 Text subtitle renderer for burn-in (ADR 0058: cosmic-text +
-  tiny-skia over the ASS model jf-web already has; `rassa` was evaluated
+  tiny-skia over the ASS model foxden-web already has; `rassa` was evaluated
   and not taken). Split:
-  - P17.6a New L1 crate `jf-ass`: jf-web's browser-independent ASS code
+  - P17.6a New L1 crate `foxden-ass`: foxden-web's browser-independent ASS code
     (script, override tags, styled text, animation, layout, collisions,
     transforms, colours, font names) moves there unchanged with its
-    tests; jf-web depends on it.
-  - P17.6b `jf-ass` raster backend (feature `raster`): fonts from the
+    tests; foxden-web depends on it.
+  - P17.6b `foxden-ass` raster backend (feature `raster`): fonts from the
     system (fontdb) and the video's attachments, `TextMeasure` and the
     drawing of runs (fill, outline, shadow, BorderStyle 3 boxes, blur,
     clips, transforms) with cosmic-text and tiny-skia into RGBA bitmaps
@@ -1656,13 +1656,13 @@ TrueHD decoder, gated on the harness like every other codec.
   → encode → packager), replacing ffmpeg for audio-only jobs. Includes the
   stereo downmix matrices of ADR 0011, checked by the harness against
   jellyfin-ffmpeg's output for each algorithm. Split:
-  - P17.7a Channel mixing (jf-audio `ChannelLayout`, `ChannelMixer`):
+  - P17.7a Channel mixing (foxden-audio `ChannelLayout`, `ChannelMixer`):
     swresample's `-ac` matrix (`swr_build_matrix2` with its defaults)
-    and the ADR 0011 `pan` matrices (parsed from the filters jf-media
+    and the ADR 0011 `pan` matrices (parsed from the filters foxden-media
     already writes, 7.1 in two stages), with the `volume` boost, mixed
     in f32 in swresample's order; bit-exact with jellyfin-ffmpeg on f32
     multichannel input for every algorithm and the common layouts.
-  - P17.7b Sample-rate conversion (jf-audio `Resampler`): a port of
+  - P17.7b Sample-rate conversion (foxden-audio `Resampler`): a port of
     swresample's default resampler (Kaiser-windowed sinc, filter size
     32, phase shift 10, linear interpolation, exact rationals), checked
     against `-ar` on the harness signal.
@@ -1670,7 +1670,7 @@ TrueHD decoder, gated on the harness like every other codec.
     speed) behind `NativeAacEncoder` with ffmpeg's low-pass, and the
     encoder harness's lossy floor rewritten around damage instead of
     likeness to ffmpeg (ADR 0040 note); AAC encoding enabled.
-  - P17.7d `AudioTranscode` (jf-media): packets → native decoder → mixer
+  - P17.7d `AudioTranscode` (foxden-media): packets → native decoder → mixer
     → resampler → native encoder with ffmpeg's frame sizes, priming and
     timestamps, for one stream from any start; checked end to end
     against the source mixed and resampled as ffmpeg does.
@@ -1694,15 +1694,15 @@ so clients, user data and images carry over (ADR 0059). Split:
   favourite marks, a playlist, a collection, an edited and locked item,
   an uploaded image, an API key) and keeps the program data folder as
   `testdata/jellyfin-10.11/` (small; regenerable). New L3 crate
-  `jf-import` (rusqlite, bundled SQLite): `JellyfinSource` opens the
+  `foxden-import` (rusqlite, bundled SQLite): `JellyfinSource` opens the
   folder read-only (WAL included), checks the migration history (refuses
   an unmigrated or newer database), resolves `%AppDataPath%` /
   `%MetadataPath%` and maps path prefixes (`PathMap`: the old install's
-  folders and media roots to this host's). `jf-server import <folder>
+  folders and media roots to this host's). `foxden-server import <folder>
   [--map old=new]... [--dry-run]` reports what it found, per table.
 - P18.2 Configuration and libraries: config XML (system, encoding,
   network, branding, metadata, xbmcmetadata, livetv, subtitles) to our
-  TOML files through the wire DTOs (jf-api `config_store`, keys kept);
+  TOML files through the wire DTOs (foxden-api `config_store`, keys kept);
   libraries from `root/default/<Name>` (`options.xml` with its
   `PathInfos`, `.mblink`, `<type>.collection`) to `libraries` with
   Jellyfin's library ids.
@@ -1745,10 +1745,10 @@ so clients, user data and images carry over (ADR 0059). Split:
 SyncPlay, books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
 - P19.1 Trickplay and chapter images (the former P16.11). Off by default
-  per library, as in Jellyfin; frames decoded on the GPU path (jf-gpu)
+  per library, as in Jellyfin; frames decoded on the GPU path (foxden-gpu)
   where the host has it, ffmpeg otherwise.
   - P19.1a Trickplay storage and serving: `trickplay_infos` read and
-    written (jf-db), the folder layout (data folder or beside the media,
+    written (foxden-db), the folder layout (data folder or beside the media,
     `{width} - {TW}x{TH}/{i}.jpg`), `GET /Videos/{id}/Trickplay/{w}/tiles.m3u8`
     and `.../{index}.jpg`, the `Trickplay` DTO field and the master
     playlist's `#EXT-X-IMAGE-STREAM-INF` lines; the importer copies
@@ -1761,13 +1761,13 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     from there (or take the keyframe itself; measured), scale each frame
     to every configured width straight into its sheet cell, encode each
     sheet once; chapter image times are taken in the same pass. GPU
-    decode and scaling (jf-gpu, libplacebo stage) first, ffmpeg (one
+    decode and scaling (foxden-gpu, libplacebo stage) first, ffmpeg (one
     frame per seek) for the rest. Measured against Jellyfin's ffmpeg
     command on the test media.
-  - P19.1b The frame pass (ADR 0062): a `FrameSampler` (jf-media) that yields frames
+  - P19.1b The frame pass (ADR 0062): a `FrameSampler` (foxden-media) that yields frames
     at requested times by seeking through the keyframe index, native demux
     plus GPU decode and scaling where supported, ffmpeg seeks otherwise;
-    tile sheets built in memory (jf-images: row-major cells, full-size
+    tile sheets built in memory (foxden-images: row-major cells, full-size
     sheets, JPEG quality, bandwidth as Jellyfin computes it); benchmarks.
   - P19.1c1 Trickplay generation: the generator (one pass for every
     missing width), the per-video refresh (which videos qualify, library
@@ -1903,7 +1903,7 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   Twitch subscriptions through rustpiped (its API guide, 2026-12-10:
   keys, subscriptions, feed, live list, detail, HLS and history are
   available; parts A–D are announced in `/config` `extensions`).
-  - P20.9a jf-providers `RustpipedClient`: `/config`, `/x/subscriptions`,
+  - P20.9a foxden-providers `RustpipedClient`: `/config`, `/x/subscriptions`,
     `/x/feed` paging, `/x/live`, `/x/streams`, errors (401, 429 with
     `Retry-After`, 5xx), against a fake rustpiped in tests.
   - P20.9b Linking: the rustpiped address (server setting), a per-user
@@ -1976,9 +1976,9 @@ whole group. A new item's first start waits for everyone, at most
   from measured delay, corrections rate-limited, every socket of a
   session told, a disconnect grace (about 60 s) before a member is
   removed, empty groups deleted, a join snapshot stamped at sending.
-  Done: `jf-sync-play` (L1) and jf-api's routes.
+  Done: `foxden-sync-play` (L1) and foxden-api's routes.
 - P21.2 Tests with fake clients over WebSocket, and the conformance kit
-  of the syncplayv2 plugin project. Done: jf-server's `sync_play` test
+  of the syncplayv2 plugin project. Done: foxden-server's `sync_play` test
   over real sockets. The kit (kontell/syncplay-conformance) was read and
   not run: it tests that project's protocol v2 extension (snapshots,
   member lists, beacons, `Hello`), which no stock client speaks, and
@@ -2028,7 +2028,7 @@ whole group. A new item's first start waits for everyone, at most
   behind one gate that refuses everything but the queue's items, the
   group's SyncPlay and the socket. Control lets guests pause, seek and
   move through the queue, never add to it.
-  - P21.5a Server: links and passes (`jf_sync_play::GuestLinks`), the
+  - P21.5a Server: links and passes (`foxden_sync_play::GuestLinks`), the
     guest token, the gate, guest members and sessions,
     `/rs/SyncPlay/GuestLinks`. Done.
   - P21.5b Web client: making, copying and revoking links on the
@@ -2050,7 +2050,7 @@ User decision 2026-12-11: wanted, low priority, after everything else
 planned. The 6 `Lyrics` operations (get, upload, delete, search and
 download through lyrics providers), from the sidecar `.lrc`/`.txt`
 files and the embedded tags the scanner already reads (P3), and synced
-lyrics in jf-web's music player.
+lyrics in foxden-web's music player.
 Jellyfin 10.11 ships no lyrics provider (plugins such as LRCLIB add
 them): its remote search answers an empty list.
 - P22a (done). Scan: a track's first lyrics file (`.lrc`, `.elrc`, `.txt`
@@ -2065,11 +2065,11 @@ them): its remote search answers an empty list.
 - P22d. Remote lyrics. User decision 2026-12-14: LRCLIB built in,
   opt-in per music library (ADR 0067).
   - P22d1 (done). The LRCLIB client, the opt-in library option (with
-    jf-web's library page), search, preview and download.
+    foxden-web's library page), search, preview and download.
   - P22d2 (done). The "Download missing lyrics" task (`DownloadLyrics`, daily)
     over enabled libraries, by exact match, not asking again for a
     track LRCLIB lacked for a while.
-- P22e (done). jf-web: the lyrics view beside the music player, following
+- P22e (done). foxden-web: the lyrics view beside the music player, following
   the playing line of synced lyrics.
 
 ### Phase 23: Parity gaps
@@ -2082,7 +2082,7 @@ answers for clients.
 - P23.1 Settings that do nothing today.
   - P23.1a (done). `AllowHevcEncoding` and `AllowAv1Encoding` reach the
     encoders (`AppState::encoder_options` left both off whatever the
-    administrator chose), with jf-web's checkboxes; the master playlist
+    administrator chose), with foxden-web's checkboxes; the master playlist
     entries that waited on the transcoder: SDR fallbacks of copied HDR
     video and adaptive bit rates.
   - P23.1b (done). The item filters that have data now: `hasSubtitles`,
@@ -2100,8 +2100,8 @@ answers for clients.
       and episode numbers, people from the container's tags) filling
       what no NFO gave, with `EnableEmbeddedTitles`,
       `EnableEmbeddedExtrasTitles` and `EnableEmbeddedEpisodeInfos`,
-      offered with `AllowEmbeddedSubtitles` on jf-web's library page.
-- P23.2 (done) Books and photos dropped (ADR 0068): jf-web stops offering
+      offered with `AllowEmbeddedSubtitles` on foxden-web's library page.
+- P23.2 (done) Books and photos dropped (ADR 0068): foxden-web stops offering
   books libraries and labels home video libraries "Videos"; a books
   library made elsewhere stays, empty, with a note on the libraries
   page; `Book`, `AudioBook`, `Photo` and `PhotoAlbum` queries answer
@@ -2115,10 +2115,10 @@ answers for clients.
   - P23.3c (done) Mixed movies and shows: each folder resolved as a series
     (`tvshow.nfo` or season folders) or a movie, through the existing
     resolvers.
-  - P23.3d (dropped, user decision 2026-12-15) jf-web: the views for
+  - P23.3d (dropped, user decision 2026-12-15) foxden-web: the views for
     these libraries (music videos by artist, home video folders).
     jellyfin-web's stable layout shows music video, home
-    video and mixed libraries as plain folder lists, which jf-web's
+    video and mixed libraries as plain folder lists, which foxden-web's
     library page already does (folders open as folders, videos their
     details); grouping music videos by artist goes beyond it.
 - P23.4 Server features.
@@ -2137,12 +2137,12 @@ answers for clients.
     genres square collages of up to four pictures, and library tiles a
     960x540 strip with the library's name drawn on it (Skia text with
     font fallback); the first two are made, the library tiles dropped
-    (font rendering for a picture jf-web and clients already caption).
+    (font rendering for a picture foxden-web and clients already caption).
   - P23.4e (done) A frame as the primary image of videos with none (episodes,
     home videos), from the frame pass (ADR 0062).
   - P23.4f (done) Playlist files (`.m3u`, `.m3u8`) in music libraries as
     playlists, read-only, entries matched by path.
-- P23.5 jf-web: the editors the server already backs.
+- P23.5 foxden-web: the editors the server already backs.
   - P23.5a Metadata editor, split:
     - P23.5a1 (done) The fields (genres, studios, tags, dates,
       ratings, numbers, display order), locks and external ids.
@@ -2166,7 +2166,7 @@ answers for clients.
       commands, the data folder, our `JF_*` environment variables, the
       web client's name and labels, user agents, stored task keys, the
       docs.
-    - P23.R2 The crates `jf-*` become `foxden-*` (and `jf_` names in
+    - P23.R2 (done) The crates `jf-*` become `foxden-*` (and `jf_` names in
       cookies, browser storage and test databases).
     - P23.R3 Our `/rs/` routes move to `/foxden/`, with the `Rs` names
       in code, strings and `docs/rs-openapi.json`.
@@ -2176,14 +2176,14 @@ answers for clients.
     download, copy stream URL, add to collection or playlist.
   - P23.5g The user's own profile (image, password) and the forgot
     password pages.
-- P23.6 jf-web player: trickplay thumbnails on the seek bar;
+- P23.6 foxden-web player: trickplay thumbnails on the seek bar;
   picture-in-picture.
 - P23.7 Remote control.
-  - P23.7a jf-web as a controllable session: capabilities
+  - P23.7a foxden-web as a controllable session: capabilities
     (`SupportsMediaControl`, playable types, commands) and the
     `Play`, `Playstate` and `GeneralCommand` messages in the video and
     music players.
-  - P23.7b jf-web controlling another session: a "play on" choice,
+  - P23.7b foxden-web controlling another session: a "play on" choice,
     the remote control panel, and controls and messages on the
     dashboard's session cards.
 - P23.8 Smaller gaps, each questioned before it is built.
@@ -2191,7 +2191,7 @@ answers for clients.
     user data cleanup for removed items; Prometheus `/metrics`
     (`EnableMetrics`); the Folders view (`EnableFolderView`); person
     images from `metadata/People`.
-  - jf-web: the library filter dialog (genres, years, ratings, tags,
+  - foxden-web: the library filter dialog (genres, years, ratings, tags,
     HD/4K, features, series status); library tabs (Suggestions,
     Upcoming, Networks, Episodes, music Playlists and Artists); the
     rest of the display, home, playback and subtitle style settings;

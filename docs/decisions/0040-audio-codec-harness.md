@@ -1,17 +1,17 @@
-# 0040. Native audio codecs in jf-audio, gated by a harness
+# 0040. Native audio codecs in foxden-audio, gated by a harness
 
 ## Context
 
 Phase 17 adds native audio decoders and encoders (section 3.2: each
 behind our own trait, enabled only after passing a conformance harness).
-They need a home below jf-media, and the harness needs floors that a
+They need a home below foxden-media, and the harness needs floors that a
 codec must meet before the backend chain may use it.
 
 ## Decision
 
-- A new L1 crate, `jf-audio` (depends on jf-core only), holds the codec
+- A new L1 crate, `foxden-audio` (depends on foxden-core only), holds the codec
   traits, one module per wrapped codec, and the signal comparison.
-  Demuxing stays in jf-probe; jf-media joins the two.
+  Demuxing stays in foxden-probe; foxden-media joins the two.
 - A decoder passes when, against jellyfin-ffmpeg 7.1.4's decode of the
   same stream: a lossless codec (PCM, FLAC, ALAC, TrueHD/MLP) is bit
   exact; a lossy one reaches its codec's SNR floor (60 dB unless the
@@ -37,7 +37,7 @@ machine that has it.
   implementation. ffmpeg's own Opus decoder, its default, runs up to two
   samples off libopus on mono, SILK and surround streams (about 20 dB),
   where two independent Rust ports of libopus (`opus-decoder`,
-  `opus-pure`) both agree with libopus. `jf_audio::reference_decoder`
+  `opus-pure`) both agree with libopus. `foxden_audio::reference_decoder`
   names such exceptions.
 - P17.3a (2026-12-09): AC-3 and E-AC-3 decoders differ from
   jellyfin-ffmpeg by the dither each adds to zero-bit mantissas (A/52

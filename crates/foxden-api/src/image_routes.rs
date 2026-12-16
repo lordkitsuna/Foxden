@@ -1,0 +1,693 @@
+//! `ImageController`'s item image routes: the image list and the three
+//! forms of `GET`/`HEAD` for one image.
+//!
+//! The image routes need no authentication (`<img>` tags send no token);
+//! with a token, the item must be visible to that user, as Jellyfin's
+//! `GetItemById(itemId, User.GetUserId())`.
+
+use std::collections::hash_map::DefaultHasher;
+use std::path::Path;
+use std::path::PathBuf;
+
+use axum::extract::Path as RoutePath;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
+use axum::routing;
+use chrono::DateTime;
+use chrono::Utc;
+use foxden_core::Item;
+use foxden_core::ItemId;
+use foxden_core::ItemImage;
+use foxden_images::ImageSize;
+use foxden_images::ProcessedImage;
+use foxden_model::generated::enums::ImageFormat;
+use foxden_model::generated::enums::ImageType;
+use foxden_model::generated::objects::ImageInfo;
+use foxden_providers::FetchError;
+use foxden_providers::RemoteImageFetcher;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::DefaultPolicy;
+use crate::Negotiation;
+use crate::QueryError;
+use crate::QueryParams;
+use crate::RequestAuth;
+use crate::image_request;
+use crate::image_request::ImageRequest;
+use crate::image_service::ImageSource;
+use crate::image_tags;
+use crate::item_list;
+use crate::user_checks;
+
+/// The item image routes.
+pub const IMAGE_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/Items/{itemId}/Images",
+        endpoint: |filter| routing::on(filter, image_infos),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Items/{itemId}/Images/{imageType}",
+        endpoint: |filter| routing::on(filter, item_image),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Items/{itemId}/Images/{imageType}",
+        endpoint: |filter| routing::on(filter, item_image),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
+        endpoint: |filter| routing::on(filter, item_image_by_index),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
+        endpoint: |filter| routing::on(filter, item_image_by_index),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: LEGACY_PATH,
+        endpoint: |filter| routing::on(filter, item_image_legacy),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: LEGACY_PATH,
+        endpoint: |filter| routing::on(filter, item_image_legacy),
+    },
+];
+
+const LEGACY_PATH: &str = "/Items/{itemId}/Images/{imageType}/{imageIndex}/{tag}/{format}/{maxWidth}/{maxHeight}/{percentPlayed}/{unplayedCount}";
+
+/// One image request: whose image, which, and how.
+struct ImageCall {
+    headers: HeaderMap,
+    params: QueryParams,
+    item_id: ItemId,
+    kind: foxden_core::ImageType,
+    request: ImageRequest,
+}
+
+/// `GET /Items/{itemId}/Images` (`GetItemImageInfos`).
+async fn image_infos(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    RoutePath(raw_id): RoutePath<String>,
+) -> Result<Response, ApiError> {
+    let id = ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?);
+    let Some(item) = item_list::visible_to_request_or_view(&state, &authorized.auth, id).await?
+    else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    negotiation.json(&image_info_list(&item, &state.remote_images))
+}
+
+/// Singular kinds first, then the indexed ones (backdrops...) in order.
+fn image_info_list(item: &Item, remote: &RemoteImageFetcher) -> Vec<ImageInfo> {
+    let mut infos = Vec::new();
+    for image in item
+        .images
+        .iter()
+        .filter(|image| !allows_multiple(image.kind))
+    {
+        infos.push(image_info(item, image, None, remote));
+    }
+    let mut multiple_kinds: Vec<foxden_core::ImageType> = Vec::new();
+    for image in item
+        .images
+        .iter()
+        .filter(|image| allows_multiple(image.kind))
+    {
+        if !multiple_kinds.contains(&image.kind) {
+            multiple_kinds.push(image.kind);
+        }
+    }
+    for kind in multiple_kinds {
+        let of_kind = item.images.iter().filter(|image| image.kind == kind);
+        for (index, image) in (0_i32..).zip(of_kind) {
+            infos.push(image_info(item, image, Some(index), remote));
+        }
+    }
+    infos
+}
+
+/// `GetImageInfo`: the file's length (an NFO URL's cached copy, 0 until
+/// fetched), and the size and blurhash once read.
+fn image_info(
+    item: &Item,
+    image: &ItemImage,
+    index: Option<i32>,
+    remote: &RemoteImageFetcher,
+) -> ImageInfo {
+    let file = if Path::new(&image.path).is_absolute() {
+        Some(PathBuf::from(&image.path))
+    } else {
+        remote.cached(&image.path)
+    };
+    let size = file
+        .and_then(|file| std::fs::metadata(file).ok())
+        .map_or(0, |metadata| {
+            i64::try_from(metadata.len()).unwrap_or(i64::MAX)
+        });
+    let known = image.width > 0 && image.height > 0;
+    ImageInfo {
+        path: Some(image.path.clone()),
+        image_index: index,
+        image_type: api_kind(image.kind),
+        image_tag: Some(image_tags::image_tag(item, image)),
+        size,
+        blur_hash: image.blurhash.clone(),
+        width: known.then_some(image.width),
+        height: known.then_some(image.height),
+    }
+}
+
+/// `BaseItem.AllowsMultipleImages`.
+const fn allows_multiple(kind: foxden_core::ImageType) -> bool {
+    matches!(
+        kind,
+        foxden_core::ImageType::Backdrop
+            | foxden_core::ImageType::Screenshot
+            | foxden_core::ImageType::Chapter
+    )
+}
+
+fn api_kind(kind: foxden_core::ImageType) -> ImageType {
+    kind.as_str().parse().expect("image type names match")
+}
+
+/// `GET`/`HEAD /Items/{itemId}/Images/{imageType}` (`GetItemImage`).
+async fn item_image(
+    State(state): State<AppState>,
+    auth: RequestAuth,
+    negotiation: Negotiation,
+    headers: HeaderMap,
+    params: QueryParams,
+    RoutePath((raw_id, raw_kind)): RoutePath<(String, String)>,
+) -> Result<Response, ApiError> {
+    let call = ImageCall {
+        headers,
+        item_id: ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?),
+        kind: route_kind(&raw_kind)?,
+        request: ImageRequest::from_query(&params)?,
+        params,
+    };
+    serve(&state, &auth, &negotiation, call).await
+}
+
+/// `GET`/`HEAD /Items/{itemId}/Images/{imageType}/{imageIndex}`.
+async fn item_image_by_index(
+    State(state): State<AppState>,
+    auth: RequestAuth,
+    negotiation: Negotiation,
+    headers: HeaderMap,
+    params: QueryParams,
+    RoutePath((raw_id, raw_kind, raw_index)): RoutePath<(String, String, String)>,
+) -> Result<Response, ApiError> {
+    let mut request = ImageRequest::from_query(&params)?;
+    request.index = Some(route_number("imageIndex", &raw_index)?);
+    let call = ImageCall {
+        headers,
+        item_id: ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?),
+        kind: route_kind(&raw_kind)?,
+        request,
+        params,
+    };
+    serve(&state, &auth, &negotiation, call).await
+}
+
+/// The legacy route's path values: item, type, index, tag, format,
+/// maximum width and height, played percentage, unplayed count.
+type LegacyPath = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+);
+
+/// `GET`/`HEAD` with the size and indicators in the path
+/// (`GetItemImage2`).
+async fn item_image_legacy(
+    State(state): State<AppState>,
+    auth: RequestAuth,
+    negotiation: Negotiation,
+    headers: HeaderMap,
+    params: QueryParams,
+    RoutePath(path): RoutePath<LegacyPath>,
+) -> Result<Response, ApiError> {
+    let (raw_id, raw_kind, index, tag, format, max_width, max_height, percent, unplayed) = path;
+    let mut request = ImageRequest::from_query(&params)?;
+    request.index = Some(route_number("imageIndex", &index)?);
+    request.tag = Some(tag);
+    request.format = Some(
+        format
+            .parse::<ImageFormat>()
+            .map_err(|_| invalid_route("format", &format))?,
+    );
+    request.max_width = Some(route_number("maxWidth", &max_width)?);
+    request.max_height = Some(route_number("maxHeight", &max_height)?);
+    request.percent_played = Some(route_number("percentPlayed", &percent)?);
+    request.unplayed_count = Some(route_number("unplayedCount", &unplayed)?);
+    let call = ImageCall {
+        headers,
+        item_id: ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?),
+        kind: route_kind(&raw_kind)?,
+        request,
+        params,
+    };
+    serve(&state, &auth, &negotiation, call).await
+}
+
+pub fn route_kind(raw: &str) -> Result<foxden_core::ImageType, ApiError> {
+    let kind: ImageType = raw.parse().map_err(|_| invalid_route("imageType", raw))?;
+    Ok(kind
+        .as_str()
+        .parse::<foxden_core::ImageType>()
+        .expect("image type names match"))
+}
+
+pub fn route_number<T: std::str::FromStr>(name: &str, raw: &str) -> Result<T, ApiError> {
+    raw.trim().parse().map_err(|_| invalid_route(name, raw))
+}
+
+fn invalid_route(name: &str, raw: &str) -> ApiError {
+    ApiError::from(QueryError {
+        name: name.to_owned(),
+        value: raw.to_owned(),
+    })
+}
+
+/// `GetImageInternal` and `GetImageResult`.
+async fn serve(
+    state: &AppState,
+    auth: &RequestAuth,
+    negotiation: &Negotiation,
+    call: ImageCall,
+) -> Result<Response, ApiError> {
+    let Some(item) = item_list::visible_to_request_or_view(state, auth, call.item_id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    serve_item(state, negotiation, &call.as_request(), call.kind, &item).await
+}
+
+/// `GetImageInternal` for `item`'s image of `kind` (at the request's
+/// index).
+///
+/// # Errors
+/// A query or the file fails.
+pub async fn serve_item(
+    state: &AppState,
+    negotiation: &Negotiation,
+    call: &ImageCallRef<'_>,
+    kind: foxden_core::ImageType,
+    item: &Item,
+) -> Result<Response, ApiError> {
+    let index = usize::try_from(call.request.index.unwrap_or(0)).ok();
+    if kind == foxden_core::ImageType::Chapter {
+        return serve_chapter(state, negotiation, call, item, index).await;
+    }
+    let image = index.and_then(|index| {
+        item.images
+            .iter()
+            .filter(|image| image.kind == kind)
+            .nth(index)
+    });
+    let copy = match image {
+        Some(image) => local_copy(state, item, image).await?,
+        None => None,
+    };
+    let (Some(image), Some(copy)) = (image, copy) else {
+        let text = format!(
+            "{} does not have an image of type {}",
+            item.names.name,
+            kind.as_str()
+        );
+        return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
+    };
+    send_image(state, call, copy, image.date_modified).await
+}
+
+/// `item`'s chapter picture at `index` (`BaseItem.GetImageInfo`: from the
+/// chapter's row).
+async fn serve_chapter(
+    state: &AppState,
+    negotiation: &Negotiation,
+    call: &ImageCallRef<'_>,
+    item: &Item,
+    index: Option<usize>,
+) -> Result<Response, ApiError> {
+    let image = match index {
+        Some(index) => state.database.items().chapter_image(item.id, index).await?,
+        None => None,
+    };
+    let Some(image) = image else {
+        let text = format!("{} does not have an image of type Chapter", item.names.name);
+        return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
+    };
+    let path = if Path::new(&image.path).is_absolute() {
+        PathBuf::from(&image.path)
+    } else if let Some(path) = state.remote_images.cached(&image.path) {
+        // A remote video's chapter picture (rustpiped, P20.9e).
+        path
+    } else {
+        match state.remote_images.fetch(&image.path).await {
+            Ok(fetched) => fetched.path,
+            Err(FetchError::Gone) => {
+                let text = format!("{} does not have an image of type Chapter", item.names.name);
+                return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
+            }
+            Err(error) => return Err(ApiError::Internal(error.to_string())),
+        }
+    };
+    let copy = LocalCopy { path, size: None };
+    send_image(state, call, copy, Some(image.date_modified)).await
+}
+
+/// What an image response depends on beyond the file.
+pub struct ImageCallRef<'a> {
+    pub headers: &'a HeaderMap,
+    pub params: &'a QueryParams,
+    pub request: &'a ImageRequest,
+    /// The DLNA headers item and user images get (not the splashscreen).
+    pub dlna_headers: bool,
+}
+
+impl ImageCall {
+    fn as_request(&self) -> ImageCallRef<'_> {
+        ImageCallRef {
+            headers: &self.headers,
+            params: &self.params,
+            request: &self.request,
+            dlna_headers: true,
+        }
+    }
+}
+
+/// Processes `copy` (written at `modified`) as `call` asks and sends it
+/// (`GetImageResult`).
+///
+/// # Errors
+/// The file to send cannot be read (404).
+pub async fn send_image(
+    state: &AppState,
+    call: &ImageCallRef<'_>,
+    copy: LocalCopy,
+    modified: Option<DateTime<Utc>>,
+) -> Result<Response, ApiError> {
+    let formats = image_request::output_formats(call.request.format, call.headers, call.params);
+    let options = call.request.processing_options(formats);
+    let source = ImageSource {
+        path: copy.path.clone(),
+        date_ticks: modified.map_or(0, foxden_core::dotnet_date::ticks),
+        size: copy.size,
+    };
+    let processed = state.images.process(source, options).await;
+    let file = match processed {
+        // An image path can come from an NFO in a library, naming any
+        // file; one that is not an image is never sent.
+        ProcessedImage::Original if !mime_type(&copy.path).starts_with("image/") => {
+            return Err(ApiError::Status(StatusCode::NOT_FOUND));
+        }
+        ProcessedImage::Original => ServedFile {
+            content_type: mime_type(&copy.path),
+            modified: modified.unwrap_or_else(foxden_core::dotnet_date::min_value),
+            path: copy.path,
+        },
+        ProcessedImage::Encoded { path, format } => ServedFile {
+            content_type: format.mime_type(),
+            modified: file_time(&path).unwrap_or_else(Utc::now),
+            path,
+        },
+    };
+    respond(call, &file).await
+}
+
+/// The image's file on this machine.
+pub struct LocalCopy {
+    pub path: PathBuf,
+    pub size: Option<ImageSize>,
+}
+
+/// The image's file: its own path, or for an NFO URL the cached copy,
+/// fetched now when missing (`ConvertImageToLocal`). A fetched image's
+/// size and blurhash are stored; an image gone from every URL is removed
+/// from the item (`None`).
+async fn local_copy(
+    state: &AppState,
+    item: &Item,
+    image: &ItemImage,
+) -> Result<Option<LocalCopy>, ApiError> {
+    let known_size = (image.width > 0 && image.height > 0).then(|| ImageSize {
+        width: u32::try_from(image.width).unwrap_or(0),
+        height: u32::try_from(image.height).unwrap_or(0),
+    });
+    if Path::new(&image.path).is_absolute() {
+        return Ok(Some(LocalCopy {
+            path: PathBuf::from(&image.path),
+            size: known_size,
+        }));
+    }
+    if let Some(path) = state.remote_images.cached(&image.path) {
+        return Ok(Some(LocalCopy {
+            path,
+            size: known_size,
+        }));
+    }
+    let mut updated = item.clone();
+    let position = updated.images.iter().position(|known| known == image);
+    let found = match state.remote_images.fetch(&image.path).await {
+        Ok(fetched) => fetched,
+        Err(FetchError::Gone) => {
+            tracing::info!(url = %image.path, "NFO image gone; removed from the item");
+            if let Some(position) = position {
+                updated.images.remove(position);
+                state.database.items().save_images(&updated).await?;
+            }
+            return Ok(None);
+        }
+        Err(FetchError::Failed(error)) => return Err(ApiError::Internal(error)),
+    };
+    let size = found.facts.as_ref().map(|facts| ImageSize {
+        width: facts.width,
+        height: facts.height,
+    });
+    if let (Some(position), Some(facts)) = (position, found.facts) {
+        let stored = &mut updated.images[position];
+        stored.width = i32::try_from(facts.width).unwrap_or(0);
+        stored.height = i32::try_from(facts.height).unwrap_or(0);
+        stored.blurhash = Some(facts.blurhash);
+        state.database.items().save_images(&updated).await?;
+    }
+    Ok(Some(LocalCopy {
+        path: found.path,
+        size,
+    }))
+}
+
+/// The file sent for a request.
+struct ServedFile {
+    path: PathBuf,
+    content_type: &'static str,
+    modified: DateTime<Utc>,
+}
+
+fn file_time(path: &Path) -> Option<DateTime<Utc>> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    Some(DateTime::<Utc>::from(modified))
+}
+
+/// `MimeTypes.GetMimeType` for image files.
+fn mime_type(path: &Path) -> &'static str {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "jpg" | "jpeg" | "tbn" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" | "svgz" => "image/svg+xml",
+        "ico" => "image/vnd.microsoft.icon",
+        "tif" | "tiff" => "image/tiff",
+        "jxl" => "image/jxl",
+        "avif" => "image/avif",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The year a tagged image may be cached (`cacheDuration`).
+const TAGGED_CACHE_SECONDS: i64 = 365 * 24 * 60 * 60;
+
+/// `GetImageResult`: Jellyfin's headers, a 304 in its narrow case, then
+/// the file.
+async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response, ApiError> {
+    let now = Utc::now();
+    let mut builder = Response::builder();
+    if call.dlna_headers {
+        builder = builder
+            .header("transferMode.dlna.org", "Interactive")
+            .header("realTimeInfo.dlna.org", "DLNA.ORG_TLAG=*");
+    }
+    builder = builder
+        .header(header::CONTENT_TYPE, file.content_type)
+        .header(header::AGE, (now - file.modified).num_seconds().to_string())
+        .header(header::VARY, "Accept")
+        .header(header::CONTENT_DISPOSITION, "attachment");
+    let caching = caching(call, file, now);
+    let entity_tag = if caching.cacheable {
+        entity_tag(&file.path).await
+    } else {
+        None
+    };
+    for (name, value) in caching.headers {
+        builder = builder.header(name, value);
+    }
+    if let Some(tag) = &entity_tag {
+        builder = builder.header(header::ETAG, tag);
+    }
+    // If-None-Match, when sent, decides alone (RFC 9110 13.2.2).
+    let not_modified = if call.headers.contains_key(header::IF_NONE_MATCH) {
+        entity_tag
+            .as_deref()
+            .is_some_and(|tag| is_none_match_hit(call.headers, tag))
+    } else {
+        caching.not_modified
+    };
+    if not_modified {
+        return builder
+            .status(StatusCode::NOT_MODIFIED)
+            .body(axum::body::Body::empty())
+            .map_err(|error| ApiError::Internal(error.to_string()));
+    }
+    let Ok(bytes) = tokio::fs::read(&file.path).await else {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    };
+    // axum drops the body of a `HEAD` response, keeping the length.
+    builder = builder.header(header::CONTENT_LENGTH, bytes.len());
+    builder
+        .body(axum::body::Body::from(bytes))
+        .map_err(|error| ApiError::Internal(error.to_string()))
+}
+
+/// The caching headers, and whether to answer 304.
+struct Caching {
+    headers: Vec<(header::HeaderName, String)>,
+    not_modified: bool,
+    /// Caching allowed (the client did not ask `no-cache`).
+    cacheable: bool,
+}
+
+/// `no-cache` asked: nothing cached; else public (a year with a tag),
+/// `Last-Modified`, and 304 only when Jellyfin's condition holds: not
+/// modified since, and the client's date more than a year old.
+fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Caching {
+    let no_cache = call
+        .headers
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.contains("no-cache"));
+    if no_cache {
+        let value = "no-cache, no-store, must-revalidate".to_owned();
+        return Caching {
+            headers: vec![
+                (header::CACHE_CONTROL, value.clone()),
+                (header::PRAGMA, value),
+            ],
+            not_modified: false,
+            cacheable: false,
+        };
+    }
+    let tagged = call.request.is_tagged();
+    let cache_control = if tagged {
+        format!("public, max-age={TAGGED_CACHE_SECONDS}")
+    } else {
+        "public".to_owned()
+    };
+    let last_modified = file
+        .modified
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    let since = call
+        .headers
+        .get(header::IF_MODIFIED_SINCE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| DateTime::parse_from_rfc2822(value).ok())
+        .map_or(DateTime::<Utc>::MIN_UTC, |date| date.with_timezone(&Utc));
+    let year = chrono::Duration::seconds(TAGGED_CACHE_SECONDS);
+    Caching {
+        headers: vec![
+            (header::CACHE_CONTROL, cache_control),
+            (header::LAST_MODIFIED, last_modified),
+        ],
+        not_modified: tagged && file.modified <= since && since + year < now,
+        cacheable: true,
+    }
+}
+
+/// An entity tag for the file sent (an extension: Jellyfin sends none),
+/// from its path, size and modification time. Weak: two encodings of one
+/// picture are different files with different tags anyway, and weak tags
+/// are all `If-None-Match` compares.
+async fn entity_tag(path: &Path) -> Option<String> {
+    use std::hash::Hash;
+    use std::hash::Hasher;
+    let metadata = tokio::fs::metadata(path).await.ok()?;
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    metadata.len().hash(&mut hasher);
+    modified.hash(&mut hasher);
+    Some(format!("W/\"{:016x}\"", hasher.finish()))
+}
+
+/// Whether `If-None-Match` names `tag` (weak comparison, RFC 9110
+/// 13.1.2), or is `*`. Requests without it, all of Jellyfin's clients'
+/// own, are answered as Jellyfin does.
+fn is_none_match_hit(request: &HeaderMap, tag: &str) -> bool {
+    let wanted = without_weakness(tag);
+    request
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.trim() == "*" || quoted_tags(value).any(|sent| sent == wanted))
+}
+
+/// An entity tag without its `W/`, quotes kept.
+fn without_weakness(tag: &str) -> &str {
+    tag.strip_prefix("W/").unwrap_or(tag)
+}
+
+/// The quoted tags of an `If-None-Match` list, each without its `W/`. A
+/// comma may stand inside quotes, so the list is read by its quotes.
+fn quoted_tags(list: &str) -> impl Iterator<Item = &str> {
+    let mut rest = list;
+    std::iter::from_fn(move || {
+        let start = rest.find('"')?;
+        let end = start + 1 + rest[start + 1..].find('"')?;
+        let tag = &rest[start..=end];
+        rest = &rest[end + 1..];
+        Some(tag)
+    })
+}

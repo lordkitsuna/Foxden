@@ -781,7 +781,7 @@
           },
           "Settings": {
             "default": [],
-            "description": "The settings schema (`jf_core::SettingsSchema`); none when absent."
+            "description": "The settings schema (`foxden_core::SettingsSchema`); none when absent."
           },
           "Version": {
             "default": "",

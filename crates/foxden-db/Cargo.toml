@@ -1,0 +1,25 @@
+[package]
+name = "foxden-db"
+description = "Postgres via sqlx: migrations and repositories (L2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+futures-util = { workspace = true }
+tokio = { workspace = true }
+foxden-core = { path = "../foxden-core" }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+foxden-test-database = { path = "../foxden-test-database" }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

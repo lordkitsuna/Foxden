@@ -45,9 +45,9 @@ can be chosen and are stored, but our home page does not show them yet.
   with `enableautobitratebitrate-...`; home network or not as
   `GET /System/Endpoint` says, asked only when a fixed limit is
   chosen), `subtitleburnin`, `alwaysBurnInSubtitleWhenTranscoding`, the
-  display language (`{user id}-language`, also our `jf_language`
+  display language (`{user id}-language`, also our `foxden_language`
   cookie, since our pages are rendered on the server), and our own
-  subtitle size (`jf-subtitle-size`). A lazy island (`LocalSettings`,
+  subtitle size (`foxden-subtitle-size`). A lazy island (`LocalSettings`,
   about 5 KB) shows and stores them; changes apply at once, without the
   pages' Save button. "Auto" keeps the device profile's limit: we run no
   bitrate test. The quality fields show whatever the user's transcoding

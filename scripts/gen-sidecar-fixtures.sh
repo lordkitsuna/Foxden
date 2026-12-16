@@ -2,7 +2,7 @@
 # Writes sidecar subtitle samples to testdata/subtitles/sidecars/ with the
 # ffprobe output Jellyfin's MediaInfoResolver reads for each
 # (`-show_streams -show_chapters -show_format`) as <file>.ffprobe.json;
-# jf-probe's sidecar test compares its native probe with them.
+# foxden-probe's sidecar test compares its native probe with them.
 #
 # Usage: scripts/gen-sidecar-fixtures.sh [ffmpeg-dir] (jellyfin-ffmpeg's)
 set -euo pipefail

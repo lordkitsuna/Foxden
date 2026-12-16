@@ -5,7 +5,7 @@ Benchmarks live in `crates/*/benches` (criterion). Run them with
 `DATABASE_URL` (they create and drop their own database) and are skipped
 without it. Record each run here with the machine it ran on.
 
-## Library scan (`jf-library`, `benches/library_scan.rs`)
+## Library scan (`foxden-library`, `benches/library_scan.rs`)
 
 Three libraries, 5000 items of tiny files: 2000 movies in their own
 folders (half with a `movie.nfo` naming a genre, a TMDb id and an actor),
@@ -33,7 +33,7 @@ folders whose mtime did not change, compare in Rust before sending rows.
 
 ## Statements per request (P8.x1)
 
-`crates/jf-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`
+`crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`
 in several forms, a playlist's items, latest, resume, next up, a series'
 episodes, genres, studios, people, artists, search hints, suggestions,
 playlist items, instant mix) with every DTO field, doubles the library
@@ -49,8 +49,8 @@ then the id).
 
 ## Query plans (P8.x2)
 
-`crates/jf-db/tests/integration/explain_review.rs` (ignored; run with
-`cargo test -p jf-db --test integration explain_review -- --ignored --nocapture`)
+`crates/foxden-db/tests/integration/explain_review.rs` (ignored; run with
+`cargo test -p foxden-db --test integration explain_review -- --ignored --nocapture`)
 builds a library the size of the scan benchmark (2000 movies, 50 series
 of 4 seasons of 10 episodes, 50 artists of 2 albums of 10 tracks, user
 data on every tenth movie), runs `ANALYZE`, and prints

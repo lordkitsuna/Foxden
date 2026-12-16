@@ -12,7 +12,7 @@ encode with one reference (LAST only), 64x64 superblocks, q indexes
 
 ## Decision
 
-- `jf_gpu::Av1Encoder`: Main profile, 8-bit 4:2:0, key frames and
+- `foxden_gpu::Av1Encoder`: Main profile, 8-bit 4:2:0, key frames and
   inter frames with one reference (LAST), two DPB slots as H.264 and
   HEVC. A key frame refreshes all eight AV1 reference slots, an inter
   frame the slot of its DPB slot; every reference name points at the
@@ -52,7 +52,7 @@ same frames, close to the input, with key frames where asked, also past
 encode on the GPU while 1920x1080 (1080 is not a multiple of 16) stays
 with ffmpeg.
 
-## AV1 output in jf-media (P16.9c2)
+## AV1 output in foxden-media (P16.9c2)
 
 A job whose output codec is `av1` takes the GPU path when the device
 encodes AV1 Main at the output size and codes that size exactly.
@@ -66,8 +66,8 @@ Other codecs have no alignment (they crop), so their check is unchanged.
 `GpuOutputCodec::Av1` and `GpuEncoder::Av1`; fMP4 tracks use the `av01`
 sample entry. Its `av1C` record (`encoded_av1::av1_config`) takes
 profile, level, tier, bit depth, monochrome, subsampling and chroma
-sample position from the driver's sequence header as jf-probe parses it
-(`jf_probe::av1`, now public with its OBU splitter `av1::obus`), with
+sample position from the driver's sequence header as foxden-probe parses it
+(`foxden_probe::av1`, now public with its OBU splitter `av1::obus`), with
 that header as configuration OBU; a header that does not parse leaves
 the job without a codec record, as for H.264 and HEVC. Samples are
 temporal units without temporal delimiters (AV1 in ISOBMFF 2.4); key

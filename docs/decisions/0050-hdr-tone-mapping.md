@@ -22,7 +22,7 @@ ffmpeg linked to the same libplacebo matches within dithering (about
 
 - `HevcStream` reads mastering display and content light SEI messages
   (prefix SEI, emulation prevention removed) and gives each picture the
-  last values (`HevcPicture.hdr`, `jf_gpu::HdrMetadata`). The values are
+  last values (`HevcPicture.hdr`, `foxden_gpu::HdrMetadata`). The values are
   kept across sequences (H.265 limits them to the coded video sequence);
   streams that change them send them again with each IRAP picture.
 - `PlaceboStage::render` takes the source as a `PictureColour` (its

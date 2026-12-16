@@ -6,15 +6,15 @@ P17.6 needs text subtitles drawn into bitmaps for burn-in (the GPU
 path's overlays, P16.10e). PLAN named cosmic-text + tiny-skia for
 SRT/VTT/simple ASS and `rassa` (a libass port) as an alternative. The
 user left the choice to us, on performance and maintainability
-(2026-12-09). jf-web already parses ASS, applies the override tags and
+(2026-12-09). foxden-web already parses ASS, applies the override tags and
 lays the text out (ADR 0036); only measuring (`TextMeasure`) and
 drawing (`AssDisplay`) go through the browser's canvas.
 
 ## Decision
 
-- The browser-independent ASS code moves from jf-web to a new L1 crate
-  `jf-ass` (no internal dependencies), which jf-web uses.
-- `jf-ass` gets a raster backend (cosmic-text shaping, tiny-skia
+- The browser-independent ASS code moves from foxden-web to a new L1 crate
+  `foxden-ass` (no internal dependencies), which foxden-web uses.
+- `foxden-ass` gets a raster backend (cosmic-text shaping, tiny-skia
   drawing) behind a cargo feature, so the WASM build stays without it.
 - Burn-in renders every text format through it: SRT, WebVTT and
   mov_text become ASS as ffmpeg's decoders make them.
@@ -33,7 +33,7 @@ anything the renderer cannot draw is declined to ffmpeg.
 - P17.6b (2026-12-09): `AssRasterizer` draws a track into a cropped
   straight-alpha RGBA bitmap per change, with `AssTrack` (shared with
   the browser overlay) composing the moment and `RasterCanvas`
-  mirroring jf-web's canvas drawing. Fonts resolve through fontconfig's
+  mirroring foxden-web's canvas drawing. Fonts resolve through fontconfig's
   alias rules (`FontAliases`). Against jellyfin-ffmpeg's `subtitles=`
   on a 640x360 script (outline and shadow, BorderStyle 3 box, italic,
   `\pos`, `\frz`, `\fscx`, `\blur`, smart wrapping): lit pixels within

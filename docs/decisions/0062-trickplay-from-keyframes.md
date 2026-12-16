@@ -14,7 +14,7 @@ internals). A thumbnail stands for a whole interval in the seek bar.
 ## Decision
 
 Thumbnail `i` may be any picture shown in its interval
-`[i * interval, (i + 1) * interval)` (jf-media `sample_point`). The
+`[i * interval, (i + 1) * interval)` (foxden-media `sample_point`). The
 interval's first keyframe is decoded alone; an interval without a
 keyframe decodes from the keyframe before it up to the interval's start
 (the picture Jellyfin's ffmpeg would pick). Thumbnails number as many as
@@ -25,7 +25,7 @@ decoding, libplacebo scaling and tone mapping, every width from one
 decode, read back as RGB) and ffmpeg otherwise (`FfmpegFrameSampler`:
 one `-skip_frame nokey` run with every width stacked into one raw frame,
 then one accurate seek per interval without a keyframe). Sheets are
-filled in memory and encoded once (jf-images `TileSheet`).
+filled in memory and encoded once (foxden-images `TileSheet`).
 
 ## Consequences
 

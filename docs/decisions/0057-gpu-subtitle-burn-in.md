@@ -13,7 +13,7 @@ until a part of P16.10 can draw that kind (PLAN P16.10 a-e).
 
 ## Decision
 
-- Picture subtitles are decoded natively in jf-media (`subtitles`) into
+- Picture subtitles are decoded natively in foxden-media (`subtitles`) into
   `SubtitlePicture`s, ffmpeg's `AVSubtitle`: RGBA bitmaps (straight
   alpha) placed on the stream's canvas, shown from the packet's time
   plus `start_ms` until plus `end_ms` (`u32::MAX`: no end) or the next
@@ -49,7 +49,7 @@ until a part of P16.10 can draw that kind (PLAN P16.10 a-e).
   ffmpeg's unchecked byte reads do; an end segment's outcome becomes the
   time later segments of its packet see (`sub->pts`).
 
-Checked by `pgs_decoding` (jf-media) on hand-made `.sup` files, every
+Checked by `pgs_decoding` (foxden-media) on hand-made `.sup` files, every
 frame within 1 per channel of ffmpeg's overlay, fed a segment or a
 display set per packet: two objects (one in two fragments, one forced
 and cropped), alpha, long runs, a clear and a palette-only update at
@@ -78,7 +78,7 @@ missing palette).
   past its own size keeps an SPU being put together, a failed one drops
   it.
 
-Checked by `vobsub_decoding` (jf-media): a PGS script turned into a DVD
+Checked by `vobsub_decoding` (foxden-media): a PGS script turned into a DVD
 track by ffmpeg's `dvdsub` encoder in Matroska beside a lossless black
 video, demuxed by `SourceDemuxer` and decoded by us, against ffmpeg
 overlaying the same file, every frame it gives within 1, at 720x576 and
@@ -103,7 +103,7 @@ RGB before converting; the conversion is affine, so the result is the
 same up to clipping and chroma subsampling at overlay edges.
 
 Checked by `placebo_stage::overlays_are_drawn_in_the_target_colours`
-(jf-gpu): an opaque red overlay gives those BT.709 values within 1, a
+(foxden-gpu): an opaque red overlay gives those BT.709 values within 1, a
 half-alpha white one stretched from 2x2 blends luma within 2 of the
 YCbCr mix, and the picture outside is untouched.
 
@@ -140,7 +140,7 @@ picture codecs (DVB) stay with ffmpeg.
 
 ## Text subtitles on the GPU path (P16.10e)
 
-Text subtitles are drawn by jf-ass (ADR 0058) from the file Jellyfin's
+Text subtitles are drawn by foxden-ass (ADR 0058) from the file Jellyfin's
 `subtitles=` filter reads (`burn_in_files::prepare`, run by the segment
 route before a GPU transcode opens), turned into ffmpeg's script by
 `BurnInScript`; the check takes them when that file's format is one it
@@ -156,7 +156,7 @@ reads and the system has fonts.
 - Fonts: the system's (fontconfig alias rules) and every file in the
   media's attachment folder, as `fontsdir`.
 
-Checked by `gpu_burn_in` (jf-media): Matroska files of x264 video
+Checked by `gpu_burn_in` (foxden-media): Matroska files of x264 video
 (256x192) and the clean PGS script on a 640x480 canvas (stretched) and
 a 1920x1080 one (scaled and cropped), cut into one-second segments on
 the GPU (HEVC output) and compared with jellyfin-ffmpeg running the

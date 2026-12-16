@@ -11,7 +11,7 @@ headers, and neither Mesa's nor FFmpeg's sources were at hand.
 
 ## Decision
 
-- `jf_gpu::Av1Decoder` over the shared `DecodeSession`: Main profile,
+- `foxden_gpu::Av1Decoder` over the shared `DecodeSession`: Main profile,
   NV12 for 8 bits and P010 for 10, a session the size of the
   sequence's maximum frame, one parameters object per sequence header
   (an AV1 parameters object holds exactly one).

@@ -1,7 +1,7 @@
 //! `api-coverage`: regenerate (or `--check`) `docs/api-coverage.md`.
 //!
-//! The document comes from jf-api's route tables, so it is produced by the
-//! `route_tables` module of jf-api's integration tests (xtask must not depend on jf-api: a broken
+//! The document comes from foxden-api's route tables, so it is produced by the
+//! `route_tables` module of foxden-api's integration tests (xtask must not depend on foxden-api: a broken
 //! generated model would then break `gen-model` itself).
 
 use std::process::Command;
@@ -19,7 +19,7 @@ pub fn run(mode: Mode) -> Result<i32> {
         "test",
         "--quiet",
         "-p",
-        "jf-api",
+        "foxden-api",
         "--test",
         "integration",
         "--",

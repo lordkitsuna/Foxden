@@ -13,7 +13,7 @@ correction is off by default.
 
 ## Decision
 
-- A cookie (`jf-syncplay`, the group id) puts the SyncPlay island in the
+- A cookie (`foxden-syncplay`, the group id) puts the SyncPlay island in the
   shell on every page, the way the music bar's cookie does (ADR 0035).
   The island holds the WebSocket and measures the server's clock with
   `GetUtcTime`. Once its socket is open it joins the named group, which

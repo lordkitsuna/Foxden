@@ -16,7 +16,7 @@ found by comparing episodes.
 An extension under ADR 0005, `ChapterSegments`, on by default (wire
 shape unchanged: Jellyfin with a segment plugin answers the same way).
 - P15.1: segments are read from chapter names on each request
-  (`jf_core::chapter_segments`): openings and recaps in the first half of
+  (`foxden_core::chapter_segments`): openings and recaps in the first half of
   the run time, endings, credits and previews in the second half; each
   runs to the next chapter; neighbouring chapters of one kind join. A
   chapter starting where another starts gives none (ordered-chapter

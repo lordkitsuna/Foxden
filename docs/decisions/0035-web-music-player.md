@@ -22,10 +22,10 @@ memory (`playqueuemanager.js`), so a reload loses it, and asks
   hydrates it.
 - The shell renders the island on music pages (albums, artists,
   playlists, tracks), and on every page while the browser has a queue
-  (a `jf-music` cookie the island sets and clears), so pages without
+  (a `foxden-music` cookie the island sets and clears), so pages without
   music load no WASM and a reload anywhere restores the player.
 - The queue is kept in the browser's local storage, per user
-  (`jf-music-queue-{userId}`): entries with the item id and what the bar
+  (`foxden-music-queue-{userId}`): entries with the item id and what the bar
   shows (name, artists, album, cover, length), the current index and
   position. A reload restores it paused. Pages give the island what to
   queue with their buttons: a "Play" button carries its entries as JSON
@@ -128,7 +128,7 @@ pages already fetch.
   the video player and the media session. WASM after P15.10e: 587 KB
   (245 KB gzip).
 - P15.10f: `MusicPlayer` is a lazy island too: pages with the bar or a
-  queue (an album, an artist, any page while the `jf-music` cookie is
+  queue (an album, an artist, any page while the `foxden-music` cookie is
   set) fetch the shared chunk and the music player's (413 KB in all,
   183 KB gzip) after the main module; navigation.js's adoption of
   `#music-bar` is unchanged (the island is hydrated once, by either

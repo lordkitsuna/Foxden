@@ -1,0 +1,32 @@
+[package]
+name = "foxden-gpu"
+description = "The GPU pipeline: Vulkan Video decode and encode with a libplacebo stage (L1, Phase 16, ADR 0041)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["vulkan"]
+# Talks to the Vulkan loader at run time. Without it, `probe` reports
+# that the GPU pipeline was not built in.
+vulkan = ["dep:vulkanalia", "dep:parking_lot", "dep:foxden-placebo-sys"]
+
+[dependencies]
+cros-codecs = { workspace = true }
+foxden-placebo-sys = { path = "../foxden-placebo-sys", optional = true }
+parking_lot = { workspace = true, optional = true }
+thiserror = { workspace = true }
+vulkanalia = { workspace = true, optional = true }
+
+[dev-dependencies]
+md-5 = { workspace = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+# The device tests open the GPU.
+required-features = ["vulkan"]

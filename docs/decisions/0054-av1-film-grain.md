@@ -10,12 +10,12 @@ than Jellyfin's output.
 
 ## Decision
 
-- `jf_gpu::FilmGrain`: a frame's grain parameters with the coded offsets
+- `foxden_gpu::FilmGrain`: a frame's grain parameters with the coded offsets
   removed, built from cros-codecs' `film_grain_params` (which already
   loads them for `update_grain` 0 and for frames shown again).
 - `av1::StreamEvent::Output` carries the grain of the frame as shown
   (the header of a `show_existing_frame` for a frame shown again), and
-  jf-media's `SourceEvent::Output` passes it on.
+  foxden-media's `SourceEvent::Output` passes it on.
 - `PlaceboStage::render` takes `Option<&FilmGrain>` and sets it as the
   source frame's `pl_frame.film_grain` (`PL_FILM_GRAIN_AV1`, filled as
   libplacebo's libavutil helper fills it); libplacebo synthesises and

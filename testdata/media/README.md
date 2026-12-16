@@ -2,17 +2,17 @@
 
 Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 `ffprobe -show_streams -show_chapters -show_format -print_format json`,
-the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with. Video
+the oracle `crates/foxden-probe/tests/*_fixtures.rs` compares with. Video
 clips also have `<name>.keyframes.txt`: the first video stream's keyframe
 packet times as ffprobe prints them (`keyframe_fixtures.rs`). A few
 Matroska and MP4 clips have `<name>.packets.txt`: every packet's stream, pts,
 duration, size, flags and CRC-32 from ffprobe (`demuxer_fixtures.rs`).
 Some have `<name>.entries.txt`: each video and audio stream's MP4 sample
 entry as ffmpeg's mov muxer writes it when remuxing
-(`scripts/dump-mp4-entries.py`; jf-media `sample_entries.rs`).
+(`scripts/dump-mp4-entries.py`; foxden-media `sample_entries.rs`).
 Clips with subtitle tracks have `<name>.<index>.<srt|ass>`: what
 Jellyfin's extraction command gets from jellyfin-ffmpeg for each track
-(`scripts/gen-subtitle-oracles.sh [ffmpeg-dir]`; jf-media
+(`scripts/gen-subtitle-oracles.sh [ffmpeg-dir]`; foxden-media
 `subtitle_extraction.rs`). `ass_vtt_subs.mkv` carries an ASS track whose
 events are out of time order and a WebVTT track.
 

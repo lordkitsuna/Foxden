@@ -59,7 +59,7 @@ e.g. `Ant-Man and the Wasp (2018)/Ant-Man and the Wasp (2018).mkv`, with
 replaced (`Ant-Man and the Wasp - Quantumania (2023)`), so a file-name title
 is only an approximation of the NFO title.
 
-## No-NFO fallback (jf-naming)
+## No-NFO fallback (foxden-naming)
 
 Used only when no NFO exists; an NFO always wins.
 - Episode file stem: `S<season>E<episode>` anywhere after a separator, with

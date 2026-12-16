@@ -11,7 +11,7 @@ on any other.
 
 ## Decision
 
-- `jf-placebo-sys` (L1, no internal dependencies) links the system
+- `foxden-placebo-sys` (L1, no internal dependencies) links the system
   libplacebo dynamically, found with pkg-config (7.349 or newer), and
   generates its bindings with bindgen at build time from `wrapper.h`.
   Building it needs libplacebo's headers and libclang.
@@ -23,11 +23,11 @@ on any other.
   `Renderer`), which owns a device (made by libplacebo or imported), its
   renderer and the log, and drops them in that order.
   libplacebo's log goes to `tracing` (target `libplacebo`).
-- jf-gpu uses it under its `vulkan` feature (from P16.4).
+- foxden-gpu uses it under its `vulkan` feature (from P16.4).
 
 ## Consequences
 
 The bindings always match the linked library. Workspace builds need
-libplacebo and libclang; `jf-server --no-default-features` does not.
+libplacebo and libclang; `foxden-server --no-default-features` does not.
 Function-like macros (`PL_VK_MIN_VERSION`) are not bound; the versioned
 `pl_log_create_<API>` symbol is re-exported as `pl_log_create`.

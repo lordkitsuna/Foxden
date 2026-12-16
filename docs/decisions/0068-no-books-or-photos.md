@@ -18,7 +18,7 @@ out.
   be created by another client or the importer, and it stays empty.
   Queries for `Book`, `AudioBook`, `Photo` and `PhotoAlbum` answer
   empty lists.
-- jf-web does not offer books when adding a library, and it labels
+- foxden-web does not offer books when adding a library, and it labels
   home video libraries "Videos" (jellyfin-web's `HeaderVideos`). There
   is no book reader and no photo viewer.
 

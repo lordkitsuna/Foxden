@@ -1,0 +1,1533 @@
+//! `scan_library` end to end against a database.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::SystemTime;
+
+use chrono::Utc;
+use foxden_core::ImageSource;
+use foxden_core::ImageType;
+use foxden_core::Item;
+use foxden_core::ItemId;
+use foxden_core::ItemKind;
+use foxden_core::Library;
+use foxden_core::LibraryOptions;
+use foxden_core::LibraryType;
+use foxden_core::MediaPathInfo;
+use foxden_core::MediaType;
+use foxden_core::MetadataRefreshMode;
+use foxden_core::PathCase;
+use foxden_core::RefreshOptions;
+use foxden_core::ServerPaths;
+use foxden_core::TrickplayInfo;
+use foxden_core::TrickplayLocation;
+use foxden_db::Database;
+use foxden_library::IoPermits;
+use foxden_library::build::ChapterSettings;
+use foxden_library::build::RefreshScope;
+use foxden_library::build::SortSettings;
+use foxden_library::scan::ScanReport;
+use foxden_library::scan::ScanSettings;
+use sqlx::PgPool;
+use tempfile::TempDir;
+
+const DATA_DIR: &str = "/var/lib/jellyfin";
+
+struct Fixture {
+    database: Database,
+    pool: PgPool,
+    dir: TempDir,
+    library: Library,
+    /// The program data folder scans are given.
+    data_dir: PathBuf,
+}
+
+impl Fixture {
+    async fn new(pool: PgPool) -> Self {
+        Self::of_type(pool, LibraryType::Movies).await
+    }
+
+    /// The fixture's files in a library of `library_type`.
+    async fn of_type(pool: PgPool, library_type: LibraryType) -> Self {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let media = dir.path().join("movies");
+        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/h264_aac.mp4");
+        for (relative, source) in [
+            ("Heat (1995)/Heat (1995).mp4", Some(&video)),
+            ("Heat (1995)/trailer.mp4", Some(&video)),
+            ("Heat (1995)/movie.nfo", None),
+            ("Ronin (1998)/Ronin (1998).mkv", None),
+        ] {
+            let path = media.join(relative);
+            fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            match source {
+                Some(source) => fs::copy(source, &path).map(|_| ()).expect("copy"),
+                None if relative.ends_with(".nfo") => {
+                    fs::write(
+                        &path,
+                        "<movie><title>Heat</title><mpaa>R</mpaa><uniqueid type=\"tmdb\">949</uniqueid></movie>",
+                    )
+                    .expect("nfo");
+                }
+                None => fs::write(&path, "not media").expect("file"),
+            }
+        }
+        let mut options = LibraryOptions::default();
+        options
+            .path_infos
+            .push(MediaPathInfo::new(&media.to_string_lossy()));
+        let library = Library {
+            id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
+            name: "Movies".to_owned(),
+            library_type: Some(library_type),
+            options,
+        };
+        let database = Database::from_pool(pool.clone()).await.expect("database");
+        database
+            .libraries()
+            .insert(&library)
+            .await
+            .expect("library row");
+        Self {
+            database,
+            pool,
+            dir,
+            library,
+            data_dir: PathBuf::from(DATA_DIR),
+        }
+    }
+
+    fn media(&self) -> PathBuf {
+        self.dir.path().join("movies")
+    }
+
+    async fn scan(&self, seconds: i64) -> ScanReport {
+        self.refresh(seconds, None).await
+    }
+
+    /// `scan` as a metadata refresh of `scope` runs it.
+    async fn refresh(&self, seconds: i64, scope: Option<&RefreshScope>) -> ScanReport {
+        let scope: Vec<RefreshScope> = scope.into_iter().copied().collect();
+        let sort = SortSettings::default();
+        let settings = ScanSettings {
+            data_dir: &self.data_dir,
+            cache_dir: &self.dir.path().join("cache"),
+            item_path_case: PathCase::Sensitive,
+            person_path_case: PathCase::Insensitive,
+            sort: &sort,
+            permits: &IoPermits::new(4),
+            // After the files were written, as in a real scan.
+            now: Utc::now() + chrono::Duration::seconds(seconds),
+            metadata_country_code: "US",
+            metadata_language: "en",
+            chapters: &ChapterSettings::default(),
+            probe_hook: None,
+            local_providers: &local_providers(),
+            content_types: &[],
+            refresh: scope.as_slice(),
+        };
+        let seen = Mutex::new(Vec::new());
+        let progress = |share: f64| seen.lock().expect("lock").push(share);
+        let report =
+            foxden_library::scan::scan_library(&self.database, &self.library, &settings, &progress)
+                .await
+                .expect("scan");
+        assert_eq!(
+            seen.lock().expect("lock").last(),
+            Some(&100.0),
+            "progress ends at 100"
+        );
+        report
+    }
+
+    async fn kinds(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT kind || ' ' || name FROM items ORDER BY kind, name")
+            .fetch_all(&self.pool)
+            .await
+            .expect("items")
+    }
+
+    /// The stored item of the file named `name`.
+    async fn stored_file(&self, name: &str) -> Item {
+        let id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM items WHERE path LIKE $1")
+            .bind(format!("%/{name}"))
+            .fetch_one(&self.pool)
+            .await
+            .expect("stored");
+        self.database
+            .items()
+            .get(ItemId::from_uuid(id))
+            .await
+            .expect("reads")
+            .expect("stored")
+    }
+
+    /// How many trickplay sets `item` has.
+    async fn trickplay_sets(&self, item: ItemId) -> usize {
+        self.database
+            .trickplay()
+            .of_items(&[item])
+            .await
+            .expect("reads")
+            .len()
+    }
+
+    /// Every row's version in the tables a scan writes.
+    async fn row_versions(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT name || ' ' || version FROM (
+                 SELECT 'item ' || id AS name, xmin::text AS version FROM items
+                 UNION ALL SELECT 'file ' || item_id, xmin::text FROM item_files
+                 UNION ALL SELECT 'ancestor ' || item_id || ancestor_id, xmin::text FROM item_ancestors
+                 UNION ALL SELECT 'provider ' || item_id || provider, xmin::text FROM item_provider_ids
+                 UNION ALL SELECT 'stream ' || item_id || stream_index, xmin::text FROM media_streams
+             ) AS versions ORDER BY 1",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .expect("row versions")
+    }
+}
+
+#[foxden_test_database::test]
+async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let first = fixture.scan(0).await;
+    assert_eq!(first.items, 3 + 2 + 1, "roots, two movies, a trailer");
+    assert_eq!(first.files, 3, "two movies and a trailer");
+    assert_eq!(first.probed, 2, "Ronin is no media");
+    assert_eq!(first.unmatched, 1, "Ronin has no ids");
+    assert!(first.rows_written > 0, "saved");
+    assert_eq!(first.changes.added.len(), 6, "every item is new");
+    assert!(
+        first.changes.updated.is_empty() && first.changes.removed.is_empty(),
+        "{:?}",
+        first.changes
+    );
+    assert_eq!(
+        fixture.kinds().await,
+        [
+            "AggregateFolder root",
+            "CollectionFolder Movies",
+            "Movie Heat",
+            "Movie Ronin",
+            "UserRootFolder Media Folders",
+            "Video trailer",
+        ],
+        "stored items"
+    );
+    let streams: Vec<String> = sqlx::query_scalar(
+        "SELECT items.name || ' ' || stream_type || ' ' || codec FROM media_streams
+         JOIN items ON items.id = item_id ORDER BY items.name, stream_index",
+    )
+    .fetch_all(&fixture.pool)
+    .await
+    .expect("streams");
+    assert_eq!(
+        streams,
+        [
+            "Heat Video h264",
+            "Heat Audio aac",
+            "Heat Data bin_data",
+            "trailer Video h264",
+            "trailer Audio aac",
+            "trailer Data bin_data",
+        ],
+        "probed streams are stored; Ronin is no media"
+    );
+    let keyframes: Vec<String> = sqlx::query_scalar(
+        "SELECT items.name || ' ' || array_to_string(keyframe_ticks, ',') FROM item_keyframes
+         JOIN items ON items.id = item_id ORDER BY items.name",
+    )
+    .fetch_all(&fixture.pool)
+    .await
+    .expect("keyframes");
+    assert_eq!(
+        keyframes,
+        ["Heat 0,10000000", "trailer 0,10000000"],
+        "probed keyframes are stored"
+    );
+    let before = fixture.row_versions().await;
+    let second = fixture.scan(100).await;
+    let after = fixture.row_versions().await;
+    let changed: Vec<&String> = after.iter().filter(|row| !before.contains(row)).collect();
+    assert_eq!(
+        second.rows_written, 0,
+        "unchanged rescan: {second:?}, rows {changed:?}"
+    );
+    assert_eq!(second.removed, 0, "nothing removed");
+    assert_eq!(
+        (second.files, second.probed),
+        (3, 0),
+        "nothing probed again"
+    );
+    assert!(second.changes.is_empty(), "no change: {:?}", second.changes);
+    assert_eq!(after, before, "no row rewritten");
+}
+
+#[foxden_test_database::test]
+async fn home_videos_are_stored_with_their_folders(pool: PgPool) {
+    let fixture = Fixture::of_type(pool, LibraryType::HomeVideos).await;
+    let first = fixture.scan(0).await;
+    assert_eq!(first.probed, 1, "Ronin is no media");
+    assert_eq!(
+        fixture.kinds().await,
+        [
+            "AggregateFolder root",
+            "CollectionFolder Movies",
+            "Folder Heat (1995)",
+            "Folder Ronin (1998)",
+            "UserRootFolder Media Folders",
+            "Video Heat (1995)",
+            "Video Ronin (1998)",
+        ],
+        "folders and videos named after their files; the trailer is an extra"
+    );
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    assert_eq!(
+        heat.names.name, "Heat (1995)",
+        "its NFO is movie.nfo, not read"
+    );
+    let second = fixture.scan(100).await;
+    assert_eq!(second.rows_written, 0, "unchanged rescan: {second:?}");
+}
+
+#[foxden_test_database::test]
+async fn parental_ratings_are_scored_and_follow_the_nfo(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let ratings = || async {
+        sqlx::query_as::<_, (String, Option<i32>, Option<i32>, Option<String>)>(
+            "SELECT name, inherited_parental_rating_value, inherited_parental_rating_sub_value,
+                    unrated_type
+             FROM items WHERE kind IN ('Movie', 'Video') ORDER BY name",
+        )
+        .fetch_all(&fixture.pool)
+        .await
+        .expect("ratings")
+    };
+    let movie = Some("Movie".to_owned());
+    assert_eq!(
+        ratings().await,
+        [
+            ("Heat".to_owned(), Some(17), Some(0), movie.clone()),
+            ("Ronin".to_owned(), None, None, movie.clone()),
+            ("trailer".to_owned(), None, None, Some("Other".to_owned())),
+        ]
+    );
+    fs::write(
+        fixture.media().join("Heat (1995)/movie.nfo"),
+        "<movie><title>Heat</title><mpaa>PG-13</mpaa></movie>",
+    )
+    .expect("nfo");
+    fixture.scan(100).await;
+    assert_eq!(
+        ratings().await[0],
+        ("Heat".to_owned(), Some(13), Some(0), movie),
+        "rescored"
+    );
+}
+
+#[foxden_test_database::test]
+async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool) {
+    let mut fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    let report = fixture.scan(100).await;
+    assert_eq!(report.removed, 2, "the movie and its trailer");
+    let mut removed: Vec<(ItemKind, bool)> = report
+        .changes
+        .removed
+        .iter()
+        .map(|item| (item.kind, item.parent_id.is_some()))
+        .collect();
+    removed.sort_by_key(|(kind, _)| kind.as_str());
+    assert_eq!(
+        removed,
+        [(ItemKind::Movie, true), (ItemKind::Video, false)],
+        "reported with their folders; an extra has an owner instead"
+    );
+    assert!(
+        !fixture
+            .kinds()
+            .await
+            .iter()
+            .any(|name| name.contains("Heat") || name.contains("trailer")),
+        "gone"
+    );
+
+    fixture
+        .library
+        .options
+        .path_infos
+        .push(MediaPathInfo::new("/does/not/exist"));
+    fs::remove_dir_all(fixture.media().join("Ronin (1998)")).expect("remove movie");
+    let report = fixture.scan(200).await;
+    assert_eq!(
+        report.unreadable_folders,
+        [PathBuf::from("/does/not/exist")],
+        "reported"
+    );
+    assert_eq!(report.removed, 0, "no removals while a folder is offline");
+    assert!(
+        fixture.kinds().await.contains(&"Movie Ronin".to_owned()),
+        "kept"
+    );
+}
+
+/// An item's trickplay folders, in both places a library may keep them.
+struct TrickplayFolders {
+    data_folder: PathBuf,
+    with_media: PathBuf,
+}
+
+impl TrickplayFolders {
+    /// Whether each is there: the data folder's, then the media's.
+    fn exist(&self) -> [bool; 2] {
+        [self.data_folder.exists(), self.with_media.exists()]
+    }
+}
+
+/// A trickplay set of `item`, its sheets in both places; the folders.
+async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
+    let info = TrickplayInfo {
+        item_id: item.id,
+        width: 320,
+        height: 180,
+        tile_width: 10,
+        tile_height: 10,
+        thumbnail_count: 3,
+        interval: 10_000,
+        bandwidth: 1000,
+    };
+    fixture
+        .database
+        .trickplay()
+        .save(&info)
+        .await
+        .expect("saved");
+    let media = Path::new(item.path.as_deref().expect("a file"));
+    let data = ServerPaths::internal_data_dir_of(&fixture.data_dir);
+    let folders = TrickplayFolders {
+        data_folder: foxden_core::trickplay_dir(
+            &data,
+            item.id,
+            media,
+            TrickplayLocation::DataFolder,
+        ),
+        with_media: foxden_core::trickplay_dir(&data, item.id, media, TrickplayLocation::WithMedia),
+    };
+    for folder in [&folders.data_folder, &folders.with_media] {
+        let set = folder.join(info.folder_name());
+        fs::create_dir_all(&set).expect("set folder");
+        fs::write(set.join("0.jpg"), "sheet").expect("sheet");
+    }
+    folders
+}
+
+#[foxden_test_database::test]
+async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
+    let mut fixture = Fixture::new(pool).await;
+    fixture.data_dir = fixture.dir.path().join("program-data");
+    fixture.scan(0).await;
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    let trailer = fixture.stored_file("trailer.mp4").await;
+    let heat_folders = trickplay_set(&fixture, &heat).await;
+    let trailer_folders = trickplay_set(&fixture, &trailer).await;
+    fixture.scan(6).await;
+    assert_eq!(
+        fixture.trickplay_sets(heat.id).await,
+        1,
+        "an unchanged file keeps its set"
+    );
+    assert!(heat_folders.exist() == [true, true], "and its sheets");
+
+    let later = SystemTime::now() + Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(heat.path.as_deref().expect("a file"))
+        .expect("opens")
+        .set_modified(later)
+        .expect("touches");
+    fixture.scan(120).await;
+    assert_eq!(
+        fixture.trickplay_sets(heat.id).await,
+        0,
+        "a changed file loses its set"
+    );
+    assert!(heat_folders.exist() == [false, false], "in both places");
+    assert_eq!(
+        fixture.trickplay_sets(trailer.id).await,
+        1,
+        "the others are kept"
+    );
+
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    fixture.scan(200).await;
+    assert_eq!(
+        fixture.trickplay_sets(trailer.id).await,
+        0,
+        "a removed item's rows go"
+    );
+    assert!(
+        !trailer_folders.data_folder.exists(),
+        "and its folder in the data folder"
+    );
+}
+
+#[foxden_test_database::test]
+async fn removed_libraries_lose_their_items(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    assert_eq!(
+        foxden_library::scan::remove_deleted_libraries(&fixture.database)
+            .await
+            .unwrap(),
+        0,
+        "still there"
+    );
+    fixture
+        .database
+        .libraries()
+        .delete(fixture.library.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        foxden_library::scan::remove_deleted_libraries(&fixture.database)
+            .await
+            .unwrap(),
+        1,
+        "folder removed"
+    );
+    assert_eq!(
+        fixture.kinds().await,
+        ["AggregateFolder root", "UserRootFolder Media Folders"],
+        "everything below went with it"
+    );
+    let _ = ItemKind::Movie;
+}
+
+#[foxden_test_database::test]
+async fn the_coordinator_scans_on_request(pool: PgPool) {
+    use std::sync::Arc;
+
+    use foxden_library::scan::RefreshState;
+    use foxden_library::scan::ScanConfig;
+    use foxden_library::scan::ScanCoordinator;
+
+    let fixture = Fixture::new(pool).await;
+    let config = || ScanConfig {
+        data_dir: PathBuf::from(DATA_DIR),
+        cache_dir: PathBuf::from("/nonexistent/cache"),
+        item_path_case: PathCase::Sensitive,
+        person_path_case: PathCase::Insensitive,
+        sort: SortSettings::default(),
+        parallelism: 2,
+        metadata_country_code: "US".to_owned(),
+        metadata_language: "en".to_owned(),
+        chapters: ChapterSettings::default(),
+        probe_hook: None,
+        change_hook: None,
+        progress_hook: None,
+        local_providers: local_providers(),
+        content_types: Vec::new(),
+    };
+    let coordinator = Arc::new(ScanCoordinator::new(
+        fixture.database.clone(),
+        Arc::new(config),
+    ));
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let runner = {
+        let coordinator = Arc::clone(&coordinator);
+        let shutdown = shutdown.clone();
+        tokio::spawn(async move {
+            coordinator
+                .run(Some(std::time::Duration::from_secs(3600)), shutdown)
+                .await;
+        })
+    };
+    assert_eq!(
+        coordinator.refresh_state(fixture.library.id),
+        RefreshState::Idle,
+        "idle first"
+    );
+    let full_scans = coordinator.subscribe_full_scans();
+    coordinator.scan_and_wait().await;
+    assert_eq!(*full_scans.borrow(), 1, "a finished full scan is counted");
+    assert!(
+        fixture.kinds().await.contains(&"Movie Heat".to_owned()),
+        "scanned: {:?}",
+        fixture.kinds().await
+    );
+    assert_eq!(
+        coordinator.refresh_state(fixture.library.id),
+        RefreshState::Idle,
+        "idle after"
+    );
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &fixture
+            .media()
+            .join("Heat (1995)/Heat (1995).mp4")
+            .to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = fixture.database.items();
+    let mut heat = items.get(heat_id).await.expect("reads").expect("stored");
+    heat.names.name = "Edited".to_owned();
+    items.save(&heat).await.expect("saves");
+    coordinator.scan_and_wait().await;
+    let name = async || {
+        items
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .names
+            .name
+    };
+    assert_eq!(name().await, "Edited", "a scan keeps the edit");
+    coordinator
+        .refresh_and_wait(RefreshScope {
+            root: fixture.library.id,
+            options: RefreshOptions {
+                metadata: MetadataRefreshMode::FullRefresh,
+                ..RefreshOptions::default()
+            },
+        })
+        .await;
+    assert_eq!(
+        name().await,
+        "Heat",
+        "a library refresh reads the NFO again"
+    );
+    let other_media = fixture.dir.path().join("other");
+    fs::create_dir_all(other_media.join("Ronin (1998)")).expect("folder");
+    fs::write(other_media.join("Ronin (1998)/Ronin (1998).mkv"), "x").expect("file");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&other_media.to_string_lossy()));
+    let other = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Other".to_owned(),
+        library_type: Some(LibraryType::Movies),
+        options,
+    };
+    fixture
+        .database
+        .libraries()
+        .insert(&other)
+        .await
+        .expect("library row");
+    let movies_in = async |library: ItemId| {
+        let mut names = Vec::new();
+        let query = foxden_db::ItemQuery {
+            include_kinds: vec![ItemKind::Movie],
+            ..foxden_db::ItemQuery::default()
+        };
+        let found = fixture.database.items().query(&query).await.expect("items");
+        for item in found.items {
+            if item.kind == ItemKind::Movie && item.links.top_parent_id == Some(library) {
+                names.push(item.names.name);
+            }
+        }
+        names.sort();
+        names
+    };
+    let heat_refresh = RefreshScope {
+        root: heat_id,
+        options: RefreshOptions::default(),
+    };
+    coordinator.refresh_and_wait(heat_refresh).await;
+    assert!(
+        movies_in(other.id).await.is_empty(),
+        "a refresh of an item scans only its library"
+    );
+    coordinator.scan_and_wait().await;
+    assert_eq!(
+        movies_in(other.id).await,
+        ["Ronin"],
+        "a full scan covers both"
+    );
+    fs::create_dir_all(other_media.join("Alien (1979)")).expect("folder");
+    fs::write(other_media.join("Alien (1979)/Alien (1979).mkv"), "x").expect("file");
+    let other_refresh = RefreshScope {
+        root: other.id,
+        options: RefreshOptions::default(),
+    };
+    coordinator.refresh_and_wait(other_refresh).await;
+    assert_eq!(
+        movies_in(other.id).await,
+        ["Alien", "Ronin"],
+        "its library's scan"
+    );
+    shutdown.cancel();
+    runner.await.expect("the loop ends on shutdown");
+}
+
+/// A running scan loop and library monitor, stopped by `shutdown`.
+struct Background {
+    scans: std::sync::Arc<foxden_library::scan::ScanCoordinator>,
+    shutdown: tokio_util::sync::CancellationToken,
+    tasks: tokio::task::JoinSet<()>,
+}
+
+impl Background {
+    fn start(database: &Database) -> Self {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use foxden_library::scan::MonitorSettings;
+        use foxden_library::scan::ScanConfig;
+        use foxden_library::scan::ScanCoordinator;
+
+        let config = || ScanConfig {
+            data_dir: PathBuf::from(DATA_DIR),
+            cache_dir: PathBuf::from("/nonexistent/cache"),
+            item_path_case: PathCase::Sensitive,
+            person_path_case: PathCase::Insensitive,
+            sort: SortSettings::default(),
+            parallelism: 2,
+            metadata_country_code: "US".to_owned(),
+            metadata_language: "en".to_owned(),
+            chapters: ChapterSettings::default(),
+            probe_hook: None,
+            change_hook: None,
+            progress_hook: None,
+            local_providers: local_providers(),
+            content_types: Vec::new(),
+        };
+        let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
+        let shutdown = tokio_util::sync::CancellationToken::new();
+        let mut tasks = tokio::task::JoinSet::new();
+        let runner = Arc::clone(&scans);
+        let token = shutdown.clone();
+        tasks.spawn(async move { runner.run(Some(Duration::from_secs(3600)), token).await });
+        let settings = MonitorSettings {
+            delay: Arc::new(|| Duration::from_millis(200)),
+            refresh: Duration::from_millis(50),
+        };
+        tasks.spawn(foxden_library::scan::run_library_monitor(
+            database.clone(),
+            Arc::clone(&scans),
+            settings,
+            shutdown.clone(),
+        ));
+        Self {
+            scans,
+            shutdown,
+            tasks,
+        }
+    }
+
+    async fn stop(mut self) {
+        self.shutdown.cancel();
+        while let Some(joined) = self.tasks.join_next().await {
+            joined.expect("tasks end on shutdown");
+        }
+    }
+}
+
+/// Adds a movie while the monitor runs; whether it got scanned.
+async fn monitored_change_scanned(pool: PgPool, monitored: bool) -> bool {
+    use std::time::Duration;
+
+    let mut fixture = Fixture::new(pool).await;
+    fixture.library.options.enable_realtime_monitor = monitored;
+    fixture
+        .database
+        .libraries()
+        .update_options(fixture.library.id, &fixture.library.options)
+        .await
+        .expect("monitor setting");
+    let background = Background::start(&fixture.database);
+    background.scans.scan_and_wait().await;
+    // Let the monitor pick up the folder, then add a movie.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let path = fixture
+        .media()
+        .join("Collateral (2004)/Collateral (2004).mkv");
+    fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+    fs::write(&path, "x").expect("file");
+    let mut found = false;
+    let attempts = if monitored { 100 } else { 10 };
+    for _ in 0..attempts {
+        if fixture
+            .kinds()
+            .await
+            .contains(&"Movie Collateral".to_owned())
+        {
+            found = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    background.stop().await;
+    found
+}
+
+#[foxden_test_database::test]
+async fn the_monitor_rescans_after_changes(pool: PgPool) {
+    assert!(
+        monitored_change_scanned(pool, true).await,
+        "the change was scanned"
+    );
+}
+
+#[foxden_test_database::test]
+async fn unmonitored_libraries_wait_for_a_scan(pool: PgPool) {
+    assert!(
+        !monitored_change_scanned(pool, false).await,
+        "no scan without the monitor"
+    );
+}
+
+#[foxden_test_database::test]
+async fn local_artwork_is_stored_and_kept(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    for name in [
+        "poster.jpg",
+        "clearlogo.png",
+        "fanart.jpg",
+        "extrafanart/fanart2.jpg",
+    ] {
+        let path = heat.join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        fs::write(&path, "image").expect("image");
+    }
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let kinds: Vec<(ImageType, String)> = stored
+        .images
+        .iter()
+        .map(|image| {
+            let name = Path::new(&image.path)
+                .file_name()
+                .expect("name")
+                .to_string_lossy();
+            (image.kind, name.into_owned())
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ImageType::Backdrop, "fanart.jpg".to_owned()),
+            (ImageType::Backdrop, "fanart2.jpg".to_owned()),
+            (ImageType::Logo, "clearlogo.png".to_owned()),
+            (ImageType::Primary, "poster.jpg".to_owned()),
+        ],
+        "found, in order within each kind (loaded by kind name)"
+    );
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.date_modified.is_some())
+    );
+    sqlx::query("UPDATE item_images SET width = 1000, height = 1500, blurhash = 'x'")
+        .execute(&f.pool)
+        .await
+        .expect("reads images");
+    let before = f.row_versions().await;
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "unchanged artwork writes nothing");
+    assert_eq!(f.row_versions().await, before);
+    let poster = |item: &foxden_core::Item| {
+        item.images
+            .iter()
+            .find(|image| image.kind == ImageType::Primary)
+            .cloned()
+            .expect("a poster")
+    };
+    let kept = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(
+        (poster(&kept).width, poster(&kept).blurhash.as_deref()),
+        (1000, Some("x"))
+    );
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(heat.join("poster.jpg"))
+        .expect("opens")
+        .set_modified(later)
+        .expect("touches");
+    fs::remove_file(heat.join("clearlogo.png")).expect("removes");
+    f.scan(120).await;
+    let changed = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(poster(&changed).width, 0, "a changed file is read again");
+    assert!(
+        changed
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Logo),
+        "removed"
+    );
+    let backdrop = changed
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Backdrop);
+    assert_eq!(
+        backdrop.map(|image| image.width),
+        Some(1000),
+        "unchanged ones keep theirs"
+    );
+}
+
+#[foxden_test_database::test]
+async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    let music = f.dir.path().join("music");
+    let album = music.join("Flac Artist/Flac Album");
+    fs::create_dir_all(&album).expect("folder");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/cover.flac");
+    let track_path = album.join("02 - Flac Title.flac");
+    fs::copy(&source, &track_path).expect("copy");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&music.to_string_lossy()));
+    f.library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Music".to_owned(),
+        library_type: Some(LibraryType::Music),
+        options,
+    };
+    f.database
+        .libraries()
+        .insert(&f.library)
+        .await
+        .expect("library row");
+    f.scan(5).await;
+    let track_id = ItemId::from_key(
+        ItemKind::Audio,
+        &track_path.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        f.database
+            .items()
+            .get(track_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+    };
+    let extracted = images().await;
+    assert_eq!(extracted.len(), 1, "{extracted:?}");
+    let album_id = ItemId::from_key(
+        ItemKind::MusicAlbum,
+        &album.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = f.database.items();
+    let album_item = items.get(album_id).await.expect("reads").expect("album");
+    let track = items.get(track_id).await.expect("reads").expect("track");
+    assert!(track.run_time_ticks.is_some(), "probed");
+    assert_eq!(
+        album_item.run_time_ticks, track.run_time_ticks,
+        "an album lasts as long as its tracks (P15.8e)"
+    );
+    assert_eq!(
+        album_item.values.artists, track.values.artists,
+        "from the tracks"
+    );
+    let cover = &extracted[0];
+    assert_eq!(cover.kind, ImageType::Primary);
+    assert!(
+        cover.path.starts_with(
+            &f.dir
+                .path()
+                .join("cache/extracted-audio-images")
+                .to_string_lossy()
+                .into_owned()
+        ),
+        "{}",
+        cover.path
+    );
+    let embedded = foxden_probe::probe_file(&source).expect("probes").pictures;
+    assert_eq!(
+        fs::read(&cover.path).expect("written"),
+        embedded[0].data,
+        "the picture's bytes"
+    );
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "an unchanged track keeps its cover");
+    assert_eq!(images().await, extracted);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&track_path)
+        .expect("opens")
+        .set_modified(later)
+        .expect("touch");
+    f.scan(70).await;
+    assert_eq!(images().await, extracted, "reprobed: the same cached file");
+}
+
+#[foxden_test_database::test]
+async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    let banner = f.dir.path().join("elsewhere/banner.jpg");
+    fs::create_dir_all(banner.parent().expect("parent")).expect("folder");
+    fs::write(&banner, "image").expect("banner");
+    let nfo = heat.join("movie.nfo");
+    fs::write(
+        &nfo,
+        format!(
+            "<movie><title>Heat</title>\
+             <thumb aspect=\"poster\">https://images.example/heat.jpg</thumb>\
+             <thumb aspect=\"banner\">file://{}</thumb>\
+             <thumb aspect=\"clearlogo\">/nowhere/logo.png</thumb>\
+             <thumb aspect=\"clearart\">{}</thumb>\
+             <fanart><thumb>https://images.example/fanart.jpg</thumb></fanart>\
+             <actor><name>Al Pacino</name><thumb>https://images.example/pacino.jpg</thumb></actor></movie>",
+            banner.display(),
+            f.dir.path().join("elsewhere").display()
+        ),
+    )
+    .expect("nfo");
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        let item = f
+            .database
+            .items()
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored");
+        let mut found: Vec<(ImageType, ImageSource, String)> = item
+            .images
+            .into_iter()
+            .map(|image| (image.kind, image.source, image.path))
+            .collect();
+        found.sort();
+        found
+    };
+    f.scan(5).await;
+    let first = images().await;
+    assert_eq!(
+        first,
+        [
+            (
+                ImageType::Primary,
+                ImageSource::Nfo,
+                "https://images.example/heat.jpg".to_owned()
+            ),
+            (
+                ImageType::Backdrop,
+                ImageSource::Folder,
+                heat.join("fanart.jpg").to_string_lossy().into_owned()
+            ),
+            (
+                ImageType::Banner,
+                ImageSource::Nfo,
+                banner.to_string_lossy().into_owned()
+            ),
+        ],
+        "folder fanart wins, a missing file or a folder is skipped"
+    );
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let remote = stored
+        .images
+        .iter()
+        .find(|image| image.path.starts_with("https:"))
+        .expect("the URL");
+    assert_eq!(remote.blurhash, None, "a URL is not read on scans");
+    assert_eq!(
+        stored.people[0].image_url.as_deref(),
+        Some("https://images.example/pacino.jpg"),
+        "an actor's photo URL"
+    );
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "kept while the NFO is unchanged");
+    assert_eq!(images().await, first);
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    f.scan(7).await;
+    let primary: Vec<_> = images()
+        .await
+        .into_iter()
+        .filter(|(kind, _, _)| *kind == ImageType::Primary)
+        .collect();
+    assert_eq!(
+        primary,
+        [(
+            ImageType::Primary,
+            ImageSource::Folder,
+            heat.join("poster.jpg").to_string_lossy().into_owned()
+        )],
+        "new folder artwork replaces the NFO's"
+    );
+    fs::write(&nfo, "<movie><title>Heat</title></movie>").expect("nfo");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&nfo)
+        .expect("opens")
+        .set_modified(later)
+        .expect("touch");
+    f.scan(70).await;
+    assert!(
+        images()
+            .await
+            .iter()
+            .all(|(_, source, _)| *source == ImageSource::Folder),
+        "a reread NFO without images drops its images"
+    );
+}
+
+#[foxden_test_database::test]
+async fn video_pictures_fill_missing_kinds(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let ronin = f.media().join("Ronin (1998)/Ronin (1998).mkv");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/image_attachments.mka");
+    fs::copy(&source, &ronin).expect("copy");
+    f.scan(5).await;
+    let ronin_id = ItemId::from_key(
+        ItemKind::Movie,
+        &ronin.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        f.database
+            .items()
+            .get(ronin_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+    };
+    let extracted = images().await;
+    assert_eq!(extracted.len(), 1, "{extracted:?}");
+    let poster = &extracted[0];
+    assert_eq!(
+        (poster.kind, poster.source),
+        (ImageType::Primary, ImageSource::Embedded)
+    );
+    assert!(poster.path.ends_with("/primary.jpg"), "{}", poster.path);
+    let embedded = foxden_probe::probe_file(&source).expect("probes").pictures;
+    assert_eq!(
+        fs::read(&poster.path).expect("written"),
+        embedded[0].data,
+        "cover.jpg"
+    );
+    assert_eq!(f.scan(6).await.rows_written, 0, "kept while unchanged");
+    fs::write(f.media().join("Ronin (1998)/poster.jpg"), "image").expect("poster");
+    f.scan(7).await;
+    let after: Vec<ImageSource> = images().await.iter().map(|image| image.source).collect();
+    assert_eq!(after, [ImageSource::Folder], "folder artwork wins");
+    fs::remove_file(f.media().join("Ronin (1998)/poster.jpg")).expect("removes");
+    f.scan(8).await;
+    assert!(
+        images().await.is_empty(),
+        "an unchanged file is not probed again"
+    );
+    let scope = |images| RefreshScope {
+        root: ronin_id,
+        options: RefreshOptions {
+            metadata: MetadataRefreshMode::Default,
+            images,
+            ..RefreshOptions::default()
+        },
+    };
+    f.refresh(9, Some(&scope(MetadataRefreshMode::Default)))
+        .await;
+    assert!(
+        images().await.is_empty(),
+        "a default image refresh keeps the probe"
+    );
+    f.refresh(10, Some(&scope(MetadataRefreshMode::FullRefresh)))
+        .await;
+    let refreshed: Vec<(ImageType, ImageSource)> = images()
+        .await
+        .iter()
+        .map(|image| (image.kind, image.source))
+        .collect();
+    assert_eq!(
+        refreshed,
+        [(ImageType::Primary, ImageSource::Embedded)],
+        "a full image refresh extracts the picture again"
+    );
+}
+
+#[foxden_test_database::test]
+async fn replace_all_images_reads_nfo_images_again_and_keeps_uploads(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::create_dir_all(&heat).expect("folder");
+    fs::write(heat.join("Heat (1995).mkv"), "x").expect("movie");
+    fs::write(
+        heat.join("Heat (1995).nfo"),
+        "<movie><title>Heat</title><thumb aspect=\"poster\">https://example.com/p.jpg</thumb></movie>",
+    )
+    .expect("nfo");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mkv").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = f.database.items();
+    let mut stored = items.get(heat_id).await.expect("reads").expect("stored");
+    assert_eq!(stored.images.len(), 1, "{:?}", stored.images);
+    assert_eq!(stored.images[0].source, ImageSource::Nfo);
+    let mut upload = stored.images[0].clone();
+    upload.kind = ImageType::Backdrop;
+    upload.source = ImageSource::Uploaded;
+    upload.path = "/var/lib/jellyfin/metadata/backdrop.jpg".to_owned();
+    stored.images.push(upload);
+    items.save(&stored).await.expect("saves");
+    let scope = RefreshScope {
+        root: heat_id,
+        options: RefreshOptions {
+            images: MetadataRefreshMode::FullRefresh,
+            replace_all_images: true,
+            ..RefreshOptions::default()
+        },
+    };
+    let sources = async || {
+        let mut sources: Vec<(ImageType, ImageSource)> = items
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+            .iter()
+            .map(|image| (image.kind, image.source))
+            .collect();
+        sources.sort_by_key(|(kind, _)| kind.to_string());
+        sources
+    };
+    f.refresh(6, Some(&scope)).await;
+    assert_eq!(
+        sources().await,
+        [
+            (ImageType::Backdrop, ImageSource::Uploaded),
+            (ImageType::Primary, ImageSource::Nfo),
+        ],
+        "the unchanged NFO is read again; the upload stays"
+    );
+    fs::write(
+        heat.join("Heat (1995).nfo"),
+        "<movie><title>Heat</title></movie>",
+    )
+    .expect("nfo");
+    f.refresh(7, Some(&scope)).await;
+    assert_eq!(
+        sources().await,
+        [(ImageType::Backdrop, ImageSource::Uploaded)],
+        "an image the NFO no longer names goes"
+    );
+}
+
+#[foxden_test_database::test]
+async fn image_sizes_and_blurhashes_are_read_once(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    image::RgbImage::from_fn(300, 450, |x, y| {
+        image::Rgb([
+            u8::try_from(x % 256).expect("byte"),
+            u8::try_from(y % 256).expect("byte"),
+            90,
+        ])
+    })
+    .save(heat.join("poster.png"))
+    .expect("poster");
+    fs::write(heat.join("fanart.jpg"), "not an image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let facts = async || {
+        let item = f
+            .database
+            .items()
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored");
+        let mut found: Vec<(ImageType, i32, i32, Option<String>)> = item
+            .images
+            .into_iter()
+            .map(|image| (image.kind, image.width, image.height, image.blurhash))
+            .collect();
+        found.sort();
+        found
+    };
+    let first = facts().await;
+    assert_eq!(first.len(), 2);
+    let (kind, width, height, hash) = &first[0];
+    assert_eq!((*kind, *width, *height), (ImageType::Primary, 300, 450));
+    assert!(
+        hash.as_deref().is_some_and(|hash| hash.len() > 6),
+        "{hash:?}"
+    );
+    assert_eq!(
+        first[1],
+        (ImageType::Backdrop, 0, 0, Some(String::new())),
+        "an unreadable file is marked as tried"
+    );
+    // Same size and time, other content: only a reread would notice.
+    let poster = heat.join("poster.png");
+    let modified = fs::metadata(&poster)
+        .and_then(|meta| meta.modified())
+        .expect("time");
+    let size = fs::metadata(&poster).expect("size").len();
+    fs::write(&poster, vec![0; usize::try_from(size).expect("small")]).expect("overwrite");
+    fs::File::options()
+        .write(true)
+        .open(&poster)
+        .expect("opens")
+        .set_modified(modified)
+        .expect("touch");
+    assert_eq!(f.scan(6).await.rows_written, 0, "nothing read again");
+    assert_eq!(facts().await, first);
+}
+
+#[foxden_test_database::test]
+async fn uploads_outlive_scans_and_win_over_folder_artwork(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let mut item = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let uploaded = |kind, path: &str| foxden_core::ItemImage {
+        source: ImageSource::Uploaded,
+        ..foxden_core::ItemImage::new(kind, path.to_owned(), None)
+    };
+    item.images.retain(|image| image.kind != ImageType::Primary);
+    item.images
+        .push(uploaded(ImageType::Primary, "/data/metadata/primary.png"));
+    item.images
+        .push(uploaded(ImageType::Backdrop, "/data/metadata/backdrop.png"));
+    f.database.items().save_images(&item).await.expect("saves");
+    f.scan(6).await;
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let mut found: Vec<(ImageType, ImageSource)> = stored
+        .images
+        .iter()
+        .map(|image| (image.kind, image.source))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            (ImageType::Primary, ImageSource::Uploaded),
+            (ImageType::Backdrop, ImageSource::Folder),
+            (ImageType::Backdrop, ImageSource::Uploaded),
+        ],
+        "the upload wins its kind; backdrops add up"
+    );
+}
+
+#[foxden_test_database::test]
+async fn hidden_artwork_stays_hidden(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let mut item = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let poster = item
+        .images
+        .iter()
+        .position(|image| image.kind == ImageType::Primary)
+        .expect("a poster");
+    let image = item.images.remove(poster);
+    item.hidden_images.push(foxden_core::HiddenImage {
+        kind: image.kind,
+        path: image.path,
+    });
+    f.database.items().save_images(&item).await.expect("saves");
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "nothing to change");
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let kinds: Vec<ImageType> = stored.images.iter().map(|image| image.kind).collect();
+    assert_eq!(kinds, [ImageType::Backdrop], "the poster stays hidden");
+    assert_eq!(stored.hidden_images.len(), 1);
+}
+
+fn local_providers() -> Vec<std::sync::Arc<dyn foxden_library::build::LocalMetadataProvider>> {
+    vec![std::sync::Arc::new(foxden_library::build::NfoProvider)]
+}
+
+#[foxden_test_database::test]
+async fn playlist_files_become_playlists_of_their_entries(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    let music = f.dir.path().join("music");
+    let album = music.join("Flac Artist/Flac Album");
+    fs::create_dir_all(&album).expect("folder");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/cover.flac");
+    let first = album.join("01 - One.flac");
+    let second = album.join("02 - Two.flac");
+    fs::copy(&source, &first).expect("copy");
+    fs::copy(&source, &second).expect("copy");
+    let playlist = music.join("Road Trip.m3u");
+    let text = format!(
+        "#EXTM3U\n#EXTINF:10,Two\nFlac Artist/Flac Album/02 - Two.flac\n{}\nmissing.flac\n{}\n",
+        first.display(),
+        source.display(),
+    );
+    fs::write(&playlist, text).expect("playlist");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&music.to_string_lossy()));
+    f.library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Music".to_owned(),
+        library_type: Some(LibraryType::Music),
+        options,
+    };
+    f.database
+        .libraries()
+        .insert(&f.library)
+        .await
+        .expect("library row");
+    f.scan(5).await;
+    let id_of = |kind: ItemKind, path: &Path| {
+        ItemId::from_key(kind, &path.to_string_lossy(), DATA_DIR, PathCase::Sensitive).expect("id")
+    };
+    let playlist_id = id_of(ItemKind::Playlist, &playlist);
+    let items = f.database.items();
+    let stored = items
+        .get(playlist_id)
+        .await
+        .expect("reads")
+        .expect("a playlist");
+    assert_eq!(stored.names.name, "Road Trip");
+    assert!(stored.is_folder);
+    assert_eq!(stored.media_type, Some(MediaType::Audio));
+    assert_eq!(
+        stored.links.parent_id,
+        Some(f.library.id),
+        "beside the artists"
+    );
+    let changed = foxden_library::scan::link_playlist_files(&f.database)
+        .await
+        .expect("links");
+    assert_eq!(changed, 1);
+    assert_eq!(
+        f.database
+            .linked_children()
+            .children(playlist_id)
+            .await
+            .expect("reads"),
+        [
+            id_of(ItemKind::Audio, &second),
+            id_of(ItemKind::Audio, &first)
+        ],
+        "in the file's order; missing and outside files left out"
+    );
+    let access = f
+        .database
+        .playlist_access()
+        .get(playlist_id)
+        .await
+        .expect("reads")
+        .expect("access");
+    assert!(access.open_access, "every user's");
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "unchanged rescan: {report:?}");
+    let again = foxden_library::scan::link_playlist_files(&f.database)
+        .await
+        .expect("links");
+    assert_eq!(again, 0, "the same entries");
+}

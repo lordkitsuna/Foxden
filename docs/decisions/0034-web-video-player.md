@@ -13,7 +13,7 @@ separate full-screen view with its own OSD; subtitles are WebVTT text
 tracks or, for ASS/SSA, JASSUB (libass compiled to WebAssembly).
 
 Constraints from earlier decisions: islands send and decode small
-structs of their own, not `jf-model` DTOs (ADR 0032, the WASM size);
+structs of their own, not `foxden-model` DTOs (ADR 0032, the WASM size);
 a started player survives navigation in the dock (ADR 0033); the first
 frame waits for the selected external subtitle track (ADR 0021); the
 server already decides boldly with a safe retry (ADR 0019) and serves
@@ -49,7 +49,7 @@ fMP4 and MPEG-TS HLS, remuxed natively where it can (P11).
 ## Consequences
 
 The server stays the single place that decides how media is delivered,
-and jf-web gains no new dependency for P15.9a. Browsers without native
+and foxden-web gains no new dependency for P15.9a. Browsers without native
 HLS cannot play transcodes until P15.9b. The device profile code runs in
 the WASM package, so its size is measured with each sub-step.
 
@@ -167,7 +167,7 @@ the WASM package, so its size is measured with each sub-step.
   everything but the player frame is `visibility: hidden` and the page
   transparent (and without a dark `color-scheme`, which paints the
   canvas). Leaving the theatre view, the page (`pagehide`) or, through
-  `navigation.js`'s `jf-navigate` event, the content stops mpv: nothing
+  `navigation.js`'s `foxden-navigate` event, the content stops mpv: nothing
   could show it while browsing, so there is no dock for it. Without a
   shell nothing changes.
   The API is taken from the app's documentation for web developers (a

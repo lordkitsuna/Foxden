@@ -1,4 +1,4 @@
-//! `gen-model`: generate wire types for `jf-model` from the OpenAPI spec.
+//! `gen-model`: generate wire types for `foxden-model` from the OpenAPI spec.
 //!
 //! `cargo xtask gen-model` writes the generated files;
 //! `cargo xtask gen-model --check` regenerates in memory and exits 1 if any

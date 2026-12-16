@@ -35,7 +35,7 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   `pg_dev_start` (`pg_ctlcluster 19 dev start`). (Until 2026-12 the cluster
   was built from source without ICU; the PGDG build has ICU.)
 - A C compiler (`cc`, the image's gcc) builds libwebp for `libwebp-sys`
-  (jf-images' WebP output).
+  (foxden-images' WebP output).
 - cmake and a C++ compiler build the vendored libjxl (`jpegxl-rs`, the
   server's default `jxl-libjxl` feature; about 2 minutes from clean).
 - The GPU pipeline (Phase 16) needs, to build: libplacebo 7.349 or newer
@@ -46,13 +46,13 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   libplacebo (a distribution ffmpeg usually is; `PLACEBO_FFMPEG` names
   another).
   Ubuntu 24.04's libplacebo (6.x) is too old for the workspace build;
-  without a newer one, build jf-server with `--no-default-features`.
+  without a newer one, build foxden-server with `--no-default-features`.
 - `target/` grows past 50 GB with tests and the JPEG XL variants; when the
   disk runs low, `cargo clean` (a full rebuild then takes about 10
   minutes).
 - Apply the migrations before building (the `query!` macros check
   against the live database): `cargo sqlx migrate run --source
-  crates/jf-db/migrations`.
+  crates/foxden-db/migrations`.
 - `cargo install --locked sqlx-cli@0.9.0 --no-default-features
   --features postgres,rustls` and `cargo install --locked cargo-deny`.
 - jellyfin-ffmpeg 7.1.4 (fixture oracle): the portable linux64-gpl tarball
@@ -71,7 +71,7 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   target and wasm-bindgen-cli at Cargo.lock's `wasm-bindgen` version
   (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`); binaryen's
   `wasm-opt` is optional (smaller module). `cargo xtask web-build` writes
-  `crates/jf-web/site/pkg/` (gitignored), which jf-server serves under
+  `crates/foxden-web/site/pkg/` (gitignored), which foxden-server serves under
   `/web/pkg/` (`--webdir`, `JELLYFIN_WEB_DIR`). Trunk is no longer used.
   The lazy islands need `wasm-split-cli` from the crate matching Leptos's
   `wasm_split_helpers` (0.2.x), the one cargo-leptos 0.3.13 links:
@@ -135,23 +135,23 @@ query result status support; encode (H.264, HEVC, AV1) on another, with
 it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
 | sort -u`.
 
-- jf-server's integration tests time out on 16 threads now and then
+- foxden-server's integration tests time out on 16 threads now and then
   (`failed to connect test pool: PoolTimedOut`: every test makes its own
   database, and sqlx waits 30 s for one of its 20 shared connections).
   Run that target with `RUST_TEST_THREADS=8` (faster, too): `cargo test
-  --workspace --exclude jf-server`, then `RUST_TEST_THREADS=8 cargo test
-  -p jf-server`.
-  Without jf-server in the build, jf-web compiles without its `ssr`
+  --workspace --exclude foxden-server`, then `RUST_TEST_THREADS=8 cargo test
+  -p foxden-server`.
+  Without foxden-server in the build, foxden-web compiles without its `ssr`
   feature, so a crate's tests must not lean on a dependency another
-  member's features switch on (jf-web's tests got `serde_json` as a
+  member's features switch on (foxden-web's tests got `serde_json` as a
   dev-dependency for this).
 - The laptop has no git identity. Commit as the project always has,
   without changing the git configuration: `git -c user.name=Claude -c
   user.email=noreply@anthropic.com commit ...`.
-- jf-gpu's device tests skip without a Vulkan Video device. Here run
+- foxden-gpu's device tests skip without a Vulkan Video device. Here run
   them with `FOXDEN_REQUIRE_GPU=1`, so a missing device fails instead of
   skipping, and from time to time under the validation layer:
-  `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p jf-gpu`
+  `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p foxden-gpu`
   (its messages go to stdout; none is expected).
 
 Check:

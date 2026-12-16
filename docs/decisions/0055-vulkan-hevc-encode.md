@@ -21,7 +21,7 @@ numbering and the per-picture structures depend on the codec; AV1
   `H264EncodeSettings` is now `EncodeSettings`; each codec's level
   table is its own module (`h264_level`, `hevc_level`), and
   `PlaceboStage::new_encoder_frame` is now `new_h264_frame`.
-- `jf_gpu::HevcEncoder`: Main profile, Main tier, IDR and P pictures with
+- `foxden_gpu::HevcEncoder`: Main profile, Main tier, IDR and P pictures with
   one reference (as H.264: two DPB slots, no reordering), the short-term
   reference set in each slice header (one picture back), one slice
   segment, SAO and AMP on, `cu_qp_delta` for rate control. The coding
@@ -51,7 +51,7 @@ forced keyframes break the regular GOP the rate control is told of. HEVC needs c
 (RADV: 130x128), which the encoder checks. Main 10 is not encoded: the
 pipeline renders to 8 bits.
 
-## HEVC output in jf-media (P16.9b)
+## HEVC output in foxden-media (P16.9b)
 
 A job whose output codec is `hevc` (or `h265`) takes the GPU path when
 the device encodes HEVC Main at the output size (`gpu_backend`).

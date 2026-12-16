@@ -34,7 +34,7 @@ administrator picks to a chat webhook (`{"text": "..."}`), its settings
 being the webhook URL, the event types and a prefix. Run it with
 `JELLYFIN_API_KEY=<key> cargo run -p example-notifier --
 http://localhost:8096`, then set it up on the dashboard's Plugins page.
-An integration test (jf-server `example_plugin`) runs it against a
+An integration test (foxden-server `example_plugin`) runs it against a
 server.
 
 ## The event feed

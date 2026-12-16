@@ -18,7 +18,7 @@ on 2026-12-14 to have LRCLIB built in, opt-in.
   lists it by default (library options without the list take that
   default; migration 0038 adds it to stored lists), and
   `/Libraries/AvailableOptions` offers it with `DefaultEnabled: false`.
-  jellyfin-web's "Lyric downloaders" checkbox and jf-web's library page
+  jellyfin-web's "Lyric downloaders" checkbox and foxden-web's library page
   enable it.
 - A search from the lyrics editor uses `/api/search` (track, all
   artists, album), synced results first, and only for tracks of a

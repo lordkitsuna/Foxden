@@ -1,0 +1,40 @@
+[package]
+name = "foxden-library"
+description = "Library folders, resolvers, item tree, scanner, user data (L3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+foxden-core = { path = "../foxden-core" }
+foxden-db = { path = "../foxden-db" }
+foxden-naming = { path = "../foxden-naming" }
+foxden-images = { path = "../foxden-images" }
+foxden-probe = { path = "../foxden-probe" }
+notify = { workspace = true }
+quick-xml = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+foxden-test-database = { path = "../foxden-test-database" }
+serde_json = { workspace = true }
+criterion = { workspace = true }
+image = { workspace = true }
+sqlx = { workspace = true }
+tempfile = { workspace = true }
+uuid = { workspace = true }
+
+[[bench]]
+name = "library_scan"
+harness = false
+
+[lints]
+workspace = true

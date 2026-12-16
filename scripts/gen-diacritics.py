@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate crates/jf-core/src/diacritics_table.rs from Diacritics.NET.
+"""Generate crates/foxden-core/src/diacritics_table.rs from Diacritics.NET.
 
 Jellyfin's RemoveDiacritics uses the Diacritics NuGet package (4.0.17,
 published 2025-07-15) with its default mapper: every language table in a
@@ -68,7 +68,7 @@ def main():
         target = table[char].replace("\\", "\\\\").replace('"', '\\"')
         lines.append(f"    Replacement {{ from: '\\u{{{ord(char):04x}}}', to: \"{target}\" }},")
     lines.append("];")
-    out = pathlib.Path(__file__).resolve().parent.parent / "crates/jf-core/src/diacritics_table.rs"
+    out = pathlib.Path(__file__).resolve().parent.parent / "crates/foxden-core/src/diacritics_table.rs"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(table)} replacements from {len(order)} tables -> {out}")
 
