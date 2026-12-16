@@ -3,20 +3,24 @@
 
 use axum::extract::Path;
 use axum::extract::Query;
+use axum::extract::RawQuery;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
+use foxden_model::generated::objects::QueryFiltersLegacy;
 use leptos::prelude::*;
 
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::filter_panel::FilterPanel;
 use crate::genre_tile::GenreTile;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::library_filters;
 use crate::library_query::LibraryParams;
 use crate::library_query::LibraryQuery;
 use crate::library_toolbar::AlphabetPicker;
@@ -46,6 +50,7 @@ pub async fn show(
     State(state): State<WebState>,
     Path(id): Path<String>,
     Query(params): Query<LibraryParams>,
+    RawQuery(raw): RawQuery,
     caller: Caller,
 ) -> Result<Response, PageError> {
     if !id
@@ -58,8 +63,17 @@ pub async fn show(
     let shell = shell.in_section(Section::Library(id.clone()));
     let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
     let tabs = library_view::tabs(folder.collection_type);
-    let query = LibraryQuery::from_params(&id, &params, tabs);
+    let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs);
     let items: BaseItemDtoQueryResult = state.api.get(&caller, &query.api_path(&id)).await?;
+    let filter_options = if library_filters::has_dialog(&query.tab) {
+        let path = format!(
+            "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
+            query.tab.item_types
+        );
+        state.api.get(&caller, &path).await.unwrap_or_default()
+    } else {
+        QueryFiltersLegacy::default()
+    };
     let narrowed_by = match query.genre.as_ref().or(query.artist.as_ref()) {
         Some(filter_id) => state
             .api
@@ -95,6 +109,7 @@ pub async fn show(
         query,
         items,
         narrowed_by,
+        filter_options,
     };
     let spoilers = shell.spoilers;
     let body = move || view! { <AppShell shell=shell><LibraryListing listing=listing/></AppShell> };
@@ -122,6 +137,8 @@ struct Listing {
     items: BaseItemDtoQueryResult,
     /// The genre or artist the items are narrowed to, by name.
     narrowed_by: Option<String>,
+    /// What the filter panel lists (`/Items/Filters`).
+    filter_options: QueryFiltersLegacy,
 }
 
 /// The heading, toolbar, letters, the tab's cards and the pager.
@@ -199,6 +216,7 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         <h1 class="page-title">{listing.heading}<small>{item_count}</small></h1>
         {play}
         <LibraryToolbar tabs=listing.tabs query=query.clone()/>
+        <FilterPanel query=query.clone() options=listing.filter_options/>
         {narrowed}
         <AlphabetPicker query=query.clone()/>
         {cards}

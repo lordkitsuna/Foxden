@@ -181,36 +181,3 @@ pub fn tabs(collection_type: Option<CollectionType>) -> &'static [Tab] {
         _ => FOLDER_TABS,
     }
 }
-
-/// The played-status filters (jellyfin-web's `FiltersStatus`): the
-/// `filter=` value, the API's `Filters` value and the string key.
-pub const STATUS_FILTERS: &[StatusFilter] = &[
-    StatusFilter {
-        id: "unplayed",
-        api: "IsUnplayed",
-        label_key: "Unplayed",
-    },
-    StatusFilter {
-        id: "played",
-        api: "IsPlayed",
-        label_key: "Played",
-    },
-    StatusFilter {
-        id: "resumable",
-        api: "IsResumable",
-        label_key: "ContinueWatching",
-    },
-    StatusFilter {
-        id: "favorite",
-        api: "IsFavorite",
-        label_key: "Favorite",
-    },
-];
-
-/// One status filter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StatusFilter {
-    pub id: &'static str,
-    pub api: &'static str,
-    pub label_key: &'static str,
-}

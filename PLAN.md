@@ -2213,7 +2213,7 @@ answers for clients.
     90 days (daily, where Jellyfin has no trigger).
   - P23.8b (done) The Folders view (`EnableFolderView`).
   - P23.8c (done) The audio normalization scan (EBU R128, `EnableLUFSScan`).
-  - P23.8d foxden-web: the library filter dialog (genres, years,
+  - P23.8d (done) foxden-web: the library filter dialog (genres, years,
     ratings, tags, HD/4K, features, series status).
   - P23.8e foxden-web: the Suggestions and Episodes tabs.
   - P23.8f foxden-web: the Networks tab and the music Artists and

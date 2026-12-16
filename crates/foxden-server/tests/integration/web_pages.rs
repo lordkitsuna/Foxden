@@ -311,6 +311,31 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         none.contains("0-0 of 0") && !none.contains(">Heat<"),
         "nothing played yet: {none}"
     );
+    let filtered = |query: &str| format!("{library_link}?tab=movies&{query}");
+    let of_1995 = text(
+        send(
+            &f,
+            "GET",
+            &filtered("f=unplayed&years=1995"),
+            Some(&cookie),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        of_1995.contains(">Heat<") && of_1995.contains("Filters (2)"),
+        "the filter panel's choices: {of_1995}"
+    );
+    assert!(
+        of_1995.contains(r#"name="years" value="1995" checked"#),
+        "{of_1995}"
+    );
+    let of_2001 = text(send(&f, "GET", &filtered("years=2001"), Some(&cookie), None).await).await;
+    assert!(
+        of_2001.contains("0-0 of 0") && !of_2001.contains(">Heat<"),
+        "{of_2001}"
+    );
     let genres = text(
         send(
             &f,

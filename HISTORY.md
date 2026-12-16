@@ -7428,3 +7428,20 @@ triggers drop a track's value when its file changes and an album's when
 one of its tracks changes, joins or leaves (Jellyfin never measures
 again). Found on the way: the `REPLAYGAIN_TRACK_GAIN` tag was read but
 never stored; probing now stores it and unchanged tracks keep it.
+
+## P23.8d: the library filter dialog
+Library pages get jellyfin-web's filter dialog as a disclosure under
+the toolbar (`foxden_web::filter_panel`): a GET form of check boxes for
+the choices the tab offers (`library_filters::offers`, after
+`setVisibility`: played status, series status for shows, features for
+movies and shows, video types for movies) and the genres, parental
+ratings, tags and years `/Items/Filters` lists for the tab, keeping a
+chosen value it no longer lists. The address carries them as repeated
+`f=`, `genres=`, `ratings=`, `tags=` and `years=` (`LibraryFilters`,
+read from the raw query since axum's `Query` keeps one value a name)
+and they become jellyfin-web's `/Items` parameters (`Filters`,
+`SeriesStatus`, `Has...`, `VideoTypes`, `IsHD`/`Is4K`/`Is3D`, `Genres`,
+`OfficialRatings`, `Tags`, `Years`). The single played-status select
+went into the panel; older `filter=` addresses still work. Checked on
+the real library: choosing a genre narrows the shows and keeps the
+address.

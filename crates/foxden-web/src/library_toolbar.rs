@@ -1,13 +1,12 @@
-//! `LibraryToolbar`: a library page's tabs, and its sort, order and
-//! status choices as a GET form (no script needed; with the page script
-//! a change applies at once), and `AlphabetPicker`, the first-letter
+//! `LibraryToolbar`: a library page's tabs, its sort and order as a GET
+//! form (no script needed; with the page script a change applies at
+//! once) keeping the filters, and `AlphabetPicker`, the first-letter
 //! links.
 
 use leptos::prelude::*;
 
 use crate::library_query::LibraryQuery;
 use crate::library_query::SortOrder;
-use crate::library_view;
 use crate::library_view::Tab;
 use crate::translations::Translations;
 
@@ -26,7 +25,12 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
         })
         .collect_view();
     let descending = query.order == SortOrder::Descending;
-    let status = status_select(&query, text);
+    let filters = query
+        .filters
+        .fields()
+        .into_iter()
+        .map(|(name, value)| view! { <input type="hidden" name=name value=value/> })
+        .collect_view();
     let letter = query.letter.map(|letter| letter.to_string());
     view! {
         {tab_links}
@@ -46,7 +50,7 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
                     <option value="Descending" selected=descending>{text.get("Descending")}</option>
                 </select>
             </label>
-            {status}
+            {filters}
             <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
         </form>
     }
@@ -67,28 +71,6 @@ fn tab_links(
             })
             .collect_view();
         view! { <nav class="tabs">{links}</nav> }
-    })
-}
-
-/// The played-status choice, for tabs that have it.
-fn status_select(query: &LibraryQuery, text: Translations) -> impl IntoView + use<> {
-    query.tab.has_status_filter.then(|| {
-        let options = library_view::STATUS_FILTERS
-            .iter()
-            .map(|filter| {
-                let selected = query.filter.is_some_and(|chosen| chosen.id == filter.id);
-                view! { <option value=filter.id selected=selected>{text.get(filter.label_key)}</option> }
-            })
-            .collect_view();
-        view! {
-            <label class="select">
-                <span>{text.get("LabelStatus")}</span>
-                <select name="filter">
-                    <option value="">{text.get("All")}</option>
-                    {options}
-                </select>
-            </label>
-        }
     })
 }
 

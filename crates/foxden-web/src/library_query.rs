@@ -1,14 +1,13 @@
-//! `LibraryQuery`: a library page's address (`?tab=&sort=&order=&filter=
-//! &letter=&start=`), checked against the library's tabs and turned into
-//! the `/Items` query jellyfin-web sends for that view. Unknown values
-//! fall back to the defaults, so a hand-edited address still shows a
-//! page.
+//! `LibraryQuery`: a library page's address (`?tab=&sort=&order=&letter=
+//! &start=` and the filters, `LibraryFilters`), checked against the
+//! library's tabs and turned into the `/Items` query jellyfin-web sends
+//! for that view. Unknown values fall back to the defaults, so a
+//! hand-edited address still shows a page.
 
 use serde::Deserialize;
 
-use crate::library_view;
+use crate::library_filters::LibraryFilters;
 use crate::library_view::SortOption;
-use crate::library_view::StatusFilter;
 use crate::library_view::Tab;
 use crate::library_view::TabKind;
 
@@ -21,6 +20,7 @@ pub struct LibraryParams {
     pub tab: Option<String>,
     pub sort: Option<String>,
     pub order: Option<String>,
+    /// One played status, as older addresses gave it (now `f=`).
     pub filter: Option<String>,
     pub letter: Option<String>,
     pub start: Option<u32>,
@@ -64,7 +64,7 @@ pub struct LibraryQuery {
     pub tab: Tab,
     pub sort: SortOption,
     pub order: SortOrder,
-    pub filter: Option<StatusFilter>,
+    pub filters: LibraryFilters,
     /// A first letter (`A`..`Z`), or `#` for names before `A`.
     pub letter: Option<char>,
     pub start: u32,
@@ -74,8 +74,14 @@ pub struct LibraryQuery {
 
 impl LibraryQuery {
     /// The view `params` ask for among `tabs` (the first tab, by name,
-    /// ascending, from the start by default).
-    pub fn from_params(library_id: &str, params: &LibraryParams, tabs: &'static [Tab]) -> Self {
+    /// ascending, from the start by default); `raw` is the whole query,
+    /// for the filters.
+    pub fn from_params(
+        library_id: &str,
+        params: &LibraryParams,
+        raw: &str,
+        tabs: &'static [Tab],
+    ) -> Self {
         let tab = tabs
             .iter()
             .find(|tab| params.tab.as_deref() == Some(tab.id))
@@ -92,10 +98,7 @@ impl LibraryQuery {
         } else {
             SortOrder::Ascending
         };
-        let filter = library_view::STATUS_FILTERS
-            .iter()
-            .find(|filter| tab.has_status_filter && params.filter.as_deref() == Some(filter.id))
-            .copied();
+        let filters = LibraryFilters::from_query(raw, params.filter.as_deref(), &tab);
         let letter = params
             .letter
             .as_deref()
@@ -107,7 +110,7 @@ impl LibraryQuery {
             tab,
             sort: *sort,
             order,
-            filter,
+            filters,
             letter,
             start: params.start.unwrap_or(0),
             genre: params.genre.clone().filter(|id| is_id(id)),
@@ -149,12 +152,15 @@ impl LibraryQuery {
         if self.tab.favorites_only {
             filters.push("IsFavorite");
         }
-        if let Some(filter) = self.filter {
-            filters.push(filter.api);
+        for filter in self.filters.api_filters() {
+            if !filters.contains(&filter) {
+                filters.push(filter);
+            }
         }
         if !filters.is_empty() {
             path.push_str(&format!("&Filters={}", filters.join(",")));
         }
+        path.push_str(&self.filters.api_params());
         if let Some(genre) = &self.genre {
             path.push_str(&format!("&GenreIds={genre}"));
         }
@@ -195,9 +201,7 @@ impl LibraryQuery {
             format!("sort={}", self.sort.value),
             format!("order={}", self.order.api()),
         ];
-        if let Some(filter) = self.filter {
-            parts.push(format!("filter={}", filter.id));
-        }
+        parts.extend(self.filters.address_params());
         if let Some(letter) = self.letter {
             let letter = if letter == '#' {
                 "%23".to_owned()
@@ -229,6 +233,7 @@ fn is_id(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library_view;
     use foxden_model::generated::enums::CollectionType;
 
     #[test]
@@ -238,7 +243,7 @@ mod tests {
             tab: Some("songs".to_owned()),
             ..LibraryParams::default()
         };
-        let query = LibraryQuery::from_params("abc", &params, tabs);
+        let query = LibraryQuery::from_params("abc", &params, "", tabs);
         assert_eq!(query.tab.kind, TabKind::Songs);
         let header = |value: &str| {
             let sort = library_view::SONG_SORTS
@@ -274,7 +279,7 @@ mod tests {
             start: Some(100),
             ..LibraryParams::default()
         };
-        let query = LibraryQuery::from_params("abc", &params, tabs);
+        let query = LibraryQuery::from_params("abc", &params, "", tabs);
         let path = query.api_path("abc");
         assert!(path.starts_with("/Items?ParentId=abc&SortBy=PremiereDate,SortName&SortOrder=Descending&StartIndex=100&Limit=100"), "{path}");
         assert!(
@@ -287,7 +292,7 @@ mod tests {
         );
         assert_eq!(
             query.with_start(200),
-            "web/library/abc?tab=favorites&sort=PremiereDate&order=Descending&filter=unplayed&letter=B&start=200"
+            "web/library/abc?tab=favorites&sort=PremiereDate&order=Descending&f=unplayed&letter=B&start=200"
         );
 
         let odd = LibraryParams {
@@ -297,7 +302,7 @@ mod tests {
             letter: Some("#".to_owned()),
             ..LibraryParams::default()
         };
-        let query = LibraryQuery::from_params("abc", &odd, tabs);
+        let query = LibraryQuery::from_params("abc", &odd, "", tabs);
         let path = query.api_path("abc");
         assert!(
             path.contains("SortBy=SortName&") && !path.contains("Filters="),
@@ -307,8 +312,12 @@ mod tests {
             path.contains("IncludeItemTypes=BoxSet") && path.ends_with("&NameLessThan=A"),
             "{path}"
         );
-        let folder =
-            LibraryQuery::from_params("abc", &LibraryParams::default(), library_view::tabs(None));
+        let folder = LibraryQuery::from_params(
+            "abc",
+            &LibraryParams::default(),
+            "",
+            library_view::tabs(None),
+        );
         assert!(
             !folder.api_path("abc").contains("Recursive"),
             "a folder lists its children"
