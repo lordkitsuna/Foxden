@@ -181,6 +181,8 @@ mod library_query;
 #[cfg(feature = "ssr")]
 mod library_scans;
 #[cfg(feature = "ssr")]
+mod library_suggestions;
+#[cfg(feature = "ssr")]
 mod library_tile;
 #[cfg(feature = "ssr")]
 mod library_toolbar;

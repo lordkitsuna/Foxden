@@ -1,7 +1,8 @@
 //! `LibraryView`: what a library page can show, by library type, as
-//! jellyfin-web's library pages do: the tabs (movies, favourites,
-//! collections; shows; albums; a plain folder's contents), the item kinds
-//! each tab lists and its sort options (`SortButton.tsx`).
+//! jellyfin-web's library pages do: the tabs (movies, suggestions,
+//! favourites, collections; shows, episodes; albums, songs; a plain
+//! folder's contents), the item kinds each tab lists and its sort options
+//! (`SortButton.tsx`).
 
 use foxden_model::generated::enums::CollectionType;
 
@@ -46,6 +47,17 @@ const SERIES_SORTS: &[SortOption] = &[
     sort("OfficialRating", "OptionParentalRating"),
     sort("PremiereDate", "OptionReleaseDate"),
 ];
+const EPISODE_SORTS: &[SortOption] = &[
+    sort("SeriesSortName", "Name"),
+    sort("CommunityRating", "OptionCommunityRating"),
+    sort("DateCreated", "OptionDateAdded"),
+    sort("PremiereDate", "OptionReleaseDate"),
+    sort("DatePlayed", "OptionDatePlayed"),
+    sort("OfficialRating", "OptionParentalRating"),
+    sort("PlayCount", "OptionPlayCount"),
+    sort("Runtime", "Runtime"),
+    sort("Random", "OptionRandom"),
+];
 const ALBUM_SORTS: &[SortOption] = &[
     sort("SortName", "Name"),
     sort("Random", "OptionRandom"),
@@ -84,6 +96,8 @@ pub enum TabKind {
     AlbumArtists,
     /// Songs, as a table sorted by its column headers (`/Items`).
     Songs,
+    /// Rows of what to watch or hear next (`LibrarySuggestions`).
+    Suggestions,
 }
 
 /// One tab of a library page.
@@ -128,8 +142,16 @@ const fn genres_tab(item_types: &'static str) -> Tab {
     }
 }
 
+/// The Suggestions rows (no list, so no sorts or filters).
+const SUGGESTIONS_TAB: Tab = Tab {
+    kind: TabKind::Suggestions,
+    has_status_filter: false,
+    ..tab("suggestions", "Suggestions", "", NAME_SORTS)
+};
+
 const MOVIE_TABS: &[Tab] = &[
     tab("movies", "Movies", "Movie", MOVIE_SORTS),
+    SUGGESTIONS_TAB,
     Tab {
         favorites_only: true,
         ..tab("favorites", "Favorites", "Movie", MOVIE_SORTS)
@@ -142,17 +164,20 @@ const MOVIE_TABS: &[Tab] = &[
 ];
 const SHOW_TABS: &[Tab] = &[
     tab("shows", "Shows", "Series", SERIES_SORTS),
+    SUGGESTIONS_TAB,
     Tab {
         favorites_only: true,
         ..tab("favorites", "Favorites", "Series", SERIES_SORTS)
     },
     genres_tab("Series"),
+    tab("episodes", "Episodes", "Episode", EPISODE_SORTS),
 ];
 const MUSIC_TABS: &[Tab] = &[
     Tab {
         has_status_filter: false,
         ..tab("albums", "Albums", "MusicAlbum", ALBUM_SORTS)
     },
+    SUGGESTIONS_TAB,
     Tab {
         favorites_only: true,
         has_status_filter: false,

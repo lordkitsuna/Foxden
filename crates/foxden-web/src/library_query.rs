@@ -126,7 +126,7 @@ impl LibraryQuery {
     /// The `/Items` query for library `parent`.
     pub fn api_path(&self, parent: &str) -> String {
         let endpoint = match self.tab.kind {
-            TabKind::Items | TabKind::Songs => "/Items",
+            TabKind::Items | TabKind::Songs | TabKind::Suggestions => "/Items",
             TabKind::Genres => "/Genres",
             TabKind::AlbumArtists => "/Artists/AlbumArtists",
         };

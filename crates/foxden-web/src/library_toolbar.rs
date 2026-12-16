@@ -1,13 +1,14 @@
-//! `LibraryToolbar`: a library page's tabs, its sort and order as a GET
-//! form (no script needed; with the page script a change applies at
-//! once) keeping the filters, and `AlphabetPicker`, the first-letter
-//! links.
+//! `LibraryToolbar`: a library page's tabs, its sort and order (not on
+//! the Suggestions tab) as a GET form (no script needed; with the page
+//! script a change applies at once) keeping the filters, and
+//! `AlphabetPicker`, the first-letter links.
 
 use leptos::prelude::*;
 
 use crate::library_query::LibraryQuery;
 use crate::library_query::SortOrder;
 use crate::library_view::Tab;
+use crate::library_view::TabKind;
 use crate::translations::Translations;
 
 /// The tabs and the view form.
@@ -32,6 +33,9 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
         .map(|(name, value)| view! { <input type="hidden" name=name value=value/> })
         .collect_view();
     let letter = query.letter.map(|letter| letter.to_string());
+    if query.tab.kind == TabKind::Suggestions {
+        return view! { {tab_links} }.into_any();
+    }
     view! {
         {tab_links}
         <form class="view-options" method="get" action=query.page.clone() data-autosubmit=true>
@@ -53,7 +57,8 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
             {filters}
             <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
         </form>
-    }
+        }
+    .into_any()
 }
 
 /// The tab links (none for a library with one tab).

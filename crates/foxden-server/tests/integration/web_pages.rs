@@ -336,6 +336,25 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         of_2001.contains("0-0 of 0") && !of_2001.contains(">Heat<"),
         "{of_2001}"
     );
+    let suggestions = text(
+        send(
+            &f,
+            "GET",
+            &format!("{library_link}?tab=suggestions"),
+            Some(&cookie),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        suggestions.contains("Recently Added Movies") && suggestions.contains(">Heat<"),
+        "the suggestions rows: {suggestions}"
+    );
+    assert!(
+        !suggestions.contains("of 1") && !suggestions.contains("<form class=\"view-options"),
+        "rows, not a list: {suggestions}"
+    );
     let genres = text(
         send(
             &f,

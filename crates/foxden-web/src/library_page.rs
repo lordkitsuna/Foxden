@@ -23,6 +23,8 @@ use crate::icon::IconName;
 use crate::library_filters;
 use crate::library_query::LibraryParams;
 use crate::library_query::LibraryQuery;
+use crate::library_suggestions::LibrarySuggestions;
+use crate::library_suggestions::Suggestions;
 use crate::library_toolbar::AlphabetPicker;
 use crate::library_toolbar::LibraryToolbar;
 use crate::library_view;
@@ -42,8 +44,11 @@ use crate::shell_data::ShellData;
 use crate::song_table::SongTable;
 use crate::translations::Translations;
 use crate::web_state::WebState;
+use crate::wide_card::CardArt;
+use crate::wide_card::WideCard;
 
 const CARD_WIDTH: u32 = 160;
+const WIDE_CARD_WIDTH: u32 = 240;
 
 /// `GET /web/library/{id}?tab=&sort=&order=&filter=&letter=&start=`.
 pub async fn show(
@@ -64,7 +69,14 @@ pub async fn show(
     let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
     let tabs = library_view::tabs(folder.collection_type);
     let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs);
-    let items: BaseItemDtoQueryResult = state.api.get(&caller, &query.api_path(&id)).await?;
+    let (items, suggestions) = if query.tab.kind == TabKind::Suggestions {
+        let suggestions =
+            Suggestions::load(&state.api, &caller, &id, folder.collection_type).await?;
+        (BaseItemDtoQueryResult::default(), suggestions)
+    } else {
+        let items = state.api.get(&caller, &query.api_path(&id)).await?;
+        (items, Suggestions::default())
+    };
     let filter_options = if library_filters::has_dialog(&query.tab) {
         let path = format!(
             "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
@@ -110,6 +122,7 @@ pub async fn show(
         items,
         narrowed_by,
         filter_options,
+        suggestions,
     };
     let spoilers = shell.spoilers;
     let body = move || view! { <AppShell shell=shell><LibraryListing listing=listing/></AppShell> };
@@ -139,6 +152,8 @@ struct Listing {
     narrowed_by: Option<String>,
     /// What the filter panel lists (`/Items/Filters`).
     filter_options: QueryFiltersLegacy,
+    /// The Suggestions tab's rows.
+    suggestions: Suggestions,
 }
 
 /// The heading, toolbar, letters, the tab's cards and the pager.
@@ -154,6 +169,8 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         text.format("ItemCount", &total.to_string())
     };
     let query = listing.query;
+    // The Suggestions tab is rows, not a list.
+    let listed = query.tab.kind != TabKind::Suggestions;
     let play = listing.music_queue.map(|queue| {
         view! {
             <div class="actions">
@@ -190,36 +207,50 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         TabKind::Songs => {
             view! { <SongTable songs=listing.items.items query=Some(query.clone())/> }.into_any()
         }
+        TabKind::Suggestions => {
+            view! { <LibrarySuggestions suggestions=listing.suggestions/> }.into_any()
+        }
         TabKind::Items | TabKind::AlbumArtists => {
             let artists = query.tab.kind == TabKind::AlbumArtists;
+            // Episodes are stills with their series' name (jellyfin-web's
+            // episodes tab), on wider cards.
+            let episodes = query.tab.item_types == "Episode";
             let page = query.page.clone();
             let cards = listing
                 .items
                 .items
                 .into_iter()
                 .map(|item| {
+                    if episodes {
+                        return view! { <WideCard item=item art=CardArt::Own/> }.into_any();
+                    }
                     let href = artists.then(|| format!("{page}?tab=albums&artist={}", item.id));
-                    view! { <PosterCard item=item href=href/> }
+                    view! { <PosterCard item=item href=href/> }.into_any()
                 })
                 .collect_view();
+            let width = if episodes {
+                WIDE_CARD_WIDTH
+            } else {
+                CARD_WIDTH
+            };
             let next = format!("/{}", query.with_start(query.start));
             view! {
                 <div class="selectable" data-multi-select="">
                     <SelectionBar next=next/>
-                    <PosterGrid initial_width=CARD_WIDTH label=text.get("LabelSize").to_owned()>{cards}</PosterGrid>
+                    <PosterGrid initial_width=width label=text.get("LabelSize").to_owned()>{cards}</PosterGrid>
                 </div>
             }
             .into_any()
         }
     };
     view! {
-        <h1 class="page-title">{listing.heading}<small>{item_count}</small></h1>
+        <h1 class="page-title">{listing.heading}{listed.then(|| view! { <small>{item_count}</small> })}</h1>
         {play}
         <LibraryToolbar tabs=listing.tabs query=query.clone()/>
         <FilterPanel query=query.clone() options=listing.filter_options/>
         {narrowed}
-        <AlphabetPicker query=query.clone()/>
+        {listed.then(|| view! { <AlphabetPicker query=query.clone()/> })}
         {cards}
-        <Pager query=query shown=shown total=total/>
+        {listed.then(|| view! { <Pager query=query shown=shown total=total/> })}
     }
 }

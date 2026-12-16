@@ -44,7 +44,7 @@ enum ChoiceQuery {
     /// One of `VideoTypes`.
     VideoType(&'static str),
     /// A parameter set to a value (`HasTrailer=true`, `IsHD=false`).
-    Flag(&'static str, bool),
+    Param(&'static str, &'static str),
 }
 
 /// A choice's label: a string key, or text no language changes.
@@ -79,7 +79,7 @@ const fn choice(
 }
 
 /// The fixed choices, in the dialog's order.
-pub static CHOICES: [FilterChoice; 18] = [
+pub static CHOICES: [FilterChoice; 20] = [
     choice(
         "played",
         FilterSection::Status,
@@ -105,6 +105,18 @@ pub static CHOICES: [FilterChoice; 18] = [
         ChoiceQuery::Filter("IsFavorite"),
     ),
     choice(
+        "specials",
+        FilterSection::Status,
+        "OptionSpecialEpisode",
+        ChoiceQuery::Param("ParentIndexNumber", "0"),
+    ),
+    choice(
+        "unaired",
+        FilterSection::Status,
+        "OptionUnairedEpisode",
+        ChoiceQuery::Param("IsUnaired", "true"),
+    ),
+    choice(
         "continuing",
         FilterSection::SeriesStatus,
         "Continuing",
@@ -126,31 +138,31 @@ pub static CHOICES: [FilterChoice; 18] = [
         "subtitles",
         FilterSection::Features,
         "Subtitles",
-        ChoiceQuery::Flag("HasSubtitles", true),
+        ChoiceQuery::Param("HasSubtitles", "true"),
     ),
     choice(
         "trailer",
         FilterSection::Features,
         "ButtonTrailer",
-        ChoiceQuery::Flag("HasTrailer", true),
+        ChoiceQuery::Param("HasTrailer", "true"),
     ),
     choice(
         "special",
         FilterSection::Features,
         "SpecialFeatures",
-        ChoiceQuery::Flag("HasSpecialFeature", true),
+        ChoiceQuery::Param("HasSpecialFeature", "true"),
     ),
     choice(
         "themesong",
         FilterSection::Features,
         "OptionHasThemeSong",
-        ChoiceQuery::Flag("HasThemeSong", true),
+        ChoiceQuery::Param("HasThemeSong", "true"),
     ),
     choice(
         "themevideo",
         FilterSection::Features,
         "OptionHasThemeVideo",
-        ChoiceQuery::Flag("HasThemeVideo", true),
+        ChoiceQuery::Param("HasThemeVideo", "true"),
     ),
     choice(
         "bluray",
@@ -168,25 +180,25 @@ pub static CHOICES: [FilterChoice; 18] = [
         "hd",
         FilterSection::VideoTypes,
         "OptionIsHD",
-        ChoiceQuery::Flag("IsHD", true),
+        ChoiceQuery::Param("IsHD", "true"),
     ),
     FilterChoice {
         id: "4k",
         section: FilterSection::VideoTypes,
         label: ChoiceLabel::Text("4K"),
-        query: ChoiceQuery::Flag("Is4K", true),
+        query: ChoiceQuery::Param("Is4K", "true"),
     },
     choice(
         "sd",
         FilterSection::VideoTypes,
         "OptionIsSD",
-        ChoiceQuery::Flag("IsHD", false),
+        ChoiceQuery::Param("IsHD", "false"),
     ),
     choice(
         "3d",
         FilterSection::VideoTypes,
         "Option3D",
-        ChoiceQuery::Flag("Is3D", true),
+        ChoiceQuery::Param("Is3D", "true"),
     ),
 ];
 
@@ -209,10 +221,13 @@ pub fn offers(tab: &Tab, choice: &FilterChoice) -> bool {
     let types = tab.item_types;
     match choice.section {
         FilterSection::Status if choice.id == "favorite" => !tab.favorites_only,
+        // jellyfin-web's `episodeFilter`s (no missing episodes: a scan
+        // makes none).
+        FilterSection::Status if matches!(choice.id, "specials" | "unaired") => types == "Episode",
         FilterSection::Status => tab.has_status_filter,
         FilterSection::SeriesStatus => types == "Series",
-        FilterSection::Features => matches!(types, "Movie" | "Series"),
-        FilterSection::VideoTypes => types == "Movie",
+        FilterSection::Features => matches!(types, "Movie" | "Series" | "Episode"),
+        FilterSection::VideoTypes => matches!(types, "Movie" | "Episode"),
     }
 }
 
@@ -314,8 +329,8 @@ impl LibraryFilters {
                 ChoiceQuery::Filter(_) => {}
                 ChoiceQuery::SeriesStatus(value) => series.push(value),
                 ChoiceQuery::VideoType(value) => video_types.push(value),
-                ChoiceQuery::Flag("IsHD", _) if hd_and_sd => {}
-                ChoiceQuery::Flag(name, value) => params.push_str(&format!("&{name}={value}")),
+                ChoiceQuery::Param("IsHD", _) if hd_and_sd => {}
+                ChoiceQuery::Param(name, value) => params.push_str(&format!("&{name}={value}")),
             }
         }
         if !series.is_empty() {
@@ -451,6 +466,20 @@ mod tests {
                 .iter()
                 .any(|choice| choice.id == "played" && offers(&collections, choice))
         );
+        let episodes = tab(CollectionType::Tvshows, "episodes");
+        let specials = LibraryFilters::from_query("f=specials&f=unaired&f=dvd", None, &episodes);
+        assert_eq!(
+            specials.api_params(),
+            "&ParentIndexNumber=0&IsUnaired=true&VideoTypes=Dvd"
+        );
+        assert!(
+            LibraryFilters::from_query("f=specials", None, &shows)
+                .chosen
+                .is_empty(),
+            "only episodes are specials"
+        );
+        let suggestions = tab(CollectionType::Tvshows, "suggestions");
+        assert!(!has_dialog(&suggestions), "rows have no filters");
         let genres = tab(CollectionType::Movies, "genres");
         assert!(!has_dialog(&genres), "genre tiles have none");
         assert_eq!(

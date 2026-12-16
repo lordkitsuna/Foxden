@@ -802,3 +802,15 @@ OptionIsHD
 OptionIsSD
 Option3D
 Reset
+Suggestions
+HeaderLatestMovies
+HeaderLatestEpisodes
+HeaderLatestMusic
+HeaderFrequentlyPlayed
+RecommendationBecauseYouWatched
+RecommendationBecauseYouLike
+RecommendationDirectedBy
+RecommendationStarring
+OptionSpecialEpisode
+OptionUnairedEpisode
+MessageNothingHere

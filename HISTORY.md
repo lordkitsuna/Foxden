@@ -7445,3 +7445,18 @@ and they become jellyfin-web's `/Items` parameters (`Filters`,
 went into the panel; older `filter=` addresses still work. Checked on
 the real library: choosing a genre narrows the shows and keeps the
 address.
+
+## P23.8e: the Suggestions and Episodes tabs
+Movie, show and music libraries get jellyfin-web's Suggestions tab
+(`foxden_web::library_suggestions`), second as there, rows loaded in
+parallel with its queries: Continue Watching, Recently Added Movies and
+the `/Movies/Recommendations` categories ("Because you watched ...",
+scoped to the library); Continue Watching, Recently Added Episodes and
+Next Up; Recently Added Music, Recently Played and Frequently Played.
+Empty rows are left out; the tab has no sort form, letters or pager.
+Show libraries get the Episodes tab: episodes as wide cards with their
+series' name, jellyfin-web's nine sorts (by series name first) and the
+filter panel, which now offers episodes the specials (`ParentIndexNumber=0`)
+and unaired choices, features and video types. jellyfin-web's "missing
+episodes" choice is left out: a scan makes no missing episodes. Checked
+on the real anime library.
