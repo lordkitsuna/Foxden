@@ -1116,8 +1116,9 @@ values live in `item_loudness`, dropped by triggers when what they
 measured changes. Scans now store the `REPLAYGAIN_TRACK_GAIN` tag.
 P23.8d adds the library filter panel (`foxden_web::LibraryFilters`,
 `FilterPanel`); P23.8e the Suggestions tab of movie, show and music
-libraries (`LibrarySuggestions`) and the shows' Episodes tab. Next is
-P23.8f: the Networks tab and the music Artists and Playlists tabs.
+libraries (`LibrarySuggestions`) and the shows' Episodes tab; P23.8f
+the shows' Networks tab and the music Album Artists, Artists and
+Playlists tabs. Next is P23.8g: media info and scenes on item pages.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -57,12 +57,15 @@ pub fn PosterCard(
     }
 }
 
-/// The shape of a card without a picture: square for music, else a
-/// poster's 2:3.
+/// The shape of a card without a picture: square for music and
+/// playlists (jellyfin-web's playlist cards), else a poster's 2:3.
 fn default_aspect(kind: BaseItemKind) -> f64 {
     if matches!(
         kind,
-        BaseItemKind::MusicAlbum | BaseItemKind::MusicArtist | BaseItemKind::Audio
+        BaseItemKind::MusicAlbum
+            | BaseItemKind::MusicArtist
+            | BaseItemKind::Audio
+            | BaseItemKind::Playlist
     ) {
         1.0
     } else {

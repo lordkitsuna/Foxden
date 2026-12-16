@@ -32,32 +32,34 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
         .into_iter()
         .map(|(name, value)| view! { <input type="hidden" name=name value=value/> })
         .collect_view();
-    let letter = query.letter.map(|letter| letter.to_string());
+    let narrowing = query
+        .narrowing_fields()
+        .into_iter()
+        .map(|(name, value)| view! { <input type="hidden" name=name value=value/> })
+        .collect_view();
     if query.tab.kind == TabKind::Suggestions {
         return view! { {tab_links} }.into_any();
     }
     view! {
-        {tab_links}
-        <form class="view-options" method="get" action=query.page.clone() data-autosubmit=true>
-            <input type="hidden" name="tab" value=query.tab.id/>
-            {letter.map(|letter| view! { <input type="hidden" name="letter" value=letter/> })}
-            {query.genre.clone().map(|genre| view! { <input type="hidden" name="genre" value=genre/> })}
-            {query.artist.clone().map(|artist| view! { <input type="hidden" name="artist" value=artist/> })}
-            <label class="select">
-                <span>{text.get("LabelSortBy")}</span>
-                <select name="sort">{sorts}</select>
-            </label>
-            <label class="select">
-                <span>{text.get("LabelSortOrder")}</span>
-                <select name="order">
-                    <option value="Ascending" selected=!descending>{text.get("Ascending")}</option>
-                    <option value="Descending" selected=descending>{text.get("Descending")}</option>
-                </select>
-            </label>
-            {filters}
-            <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
-        </form>
-        }
+    {tab_links}
+    <form class="view-options" method="get" action=query.page.clone() data-autosubmit=true>
+        <input type="hidden" name="tab" value=query.tab.id/>
+        {narrowing}
+        <label class="select">
+            <span>{text.get("LabelSortBy")}</span>
+            <select name="sort">{sorts}</select>
+        </label>
+        <label class="select">
+            <span>{text.get("LabelSortOrder")}</span>
+            <select name="order">
+                <option value="Ascending" selected=!descending>{text.get("Ascending")}</option>
+                <option value="Descending" selected=descending>{text.get("Descending")}</option>
+            </select>
+        </label>
+        {filters}
+        <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
+    </form>
+    }
     .into_any()
 }
 

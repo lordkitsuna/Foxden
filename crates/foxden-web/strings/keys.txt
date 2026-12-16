@@ -814,3 +814,5 @@ RecommendationStarring
 OptionSpecialEpisode
 OptionUnairedEpisode
 MessageNothingHere
+HeaderAlbumArtists
+TabNetworks

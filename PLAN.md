@@ -2216,7 +2216,7 @@ answers for clients.
   - P23.8d (done) foxden-web: the library filter dialog (genres, years,
     ratings, tags, HD/4K, features, series status).
   - P23.8e (done) foxden-web: the Suggestions and Episodes tabs.
-  - P23.8f foxden-web: the Networks tab and the music Artists and
+  - P23.8f (done) foxden-web: the Networks tab and the music Artists and
     Playlists tabs.
   - P23.8g foxden-web: media info and scenes on item pages.
   - P23.8h foxden-web: theme songs and videos (opt-in).

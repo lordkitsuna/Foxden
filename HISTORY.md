@@ -7460,3 +7460,21 @@ filter panel, which now offers episodes the specials (`ParentIndexNumber=0`)
 and unaired choices, features and video types. jellyfin-web's "missing
 episodes" choice is left out: a scan makes no missing episodes. Checked
 on the real anime library.
+
+## P23.8f: the Networks, Artists and Playlists tabs
+Show libraries get jellyfin-web's Networks tab: the studios of their
+shows (`/Studios`) as tiles (`GenreTile` became `NameTile`) that open
+the Shows tab narrowed to the studio (`studio=`, `StudioIds`). Music
+libraries now have jellyfin-web's tabs in its order: Albums,
+Suggestions, Favorites, Album Artists (`tab=albumartists`), Artists
+(`/Artists`, every artist of albums or songs; the cards open the
+artist) and Playlists (the user's audio playlists, `MediaTypes=Audio`,
+since playlists live outside the libraries), Songs, Genres. The artist
+tabs no longer send `IncludeItemTypes=MusicArtist`, which artist lists
+read as the kind of the items whose artists count, so the album artists
+tab listed nothing. Playlist cards without a picture are square. The
+letter, genre, artist and studio a page is narrowed to travel through
+its forms as one list (`LibraryQuery::narrowing_fields`). Checked on
+the real anime library and a generated music library: an artist tag
+"A; B" stays one artist, as in Jellyfin while the library's
+`UseCustomTagDelimiters` is off (its default).

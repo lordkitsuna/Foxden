@@ -35,7 +35,9 @@ pub fn FilterPanel(query: LibraryQuery, options: QueryFiltersLegacy) -> impl Int
         for section in SECTIONS {
             let boxes: Vec<_> = CHOICES
                 .iter()
-                .filter(|choice| choice.section == section && library_filters::offers(&query.tab, choice))
+                .filter(|choice| {
+                    choice.section == section && library_filters::offers(&query.tab, choice)
+                })
                 .map(|choice| {
                     let label = match choice.label {
                         ChoiceLabel::Key(key) => text.get(key).to_owned(),
@@ -56,14 +58,24 @@ pub fn FilterPanel(query: LibraryQuery, options: QueryFiltersLegacy) -> impl Int
             .map(i32::to_string)
             .collect();
         let named = [
-            ("Genres", "genres", options.genres.unwrap_or_default(), filters.genres.clone()),
+            (
+                "Genres",
+                "genres",
+                options.genres.unwrap_or_default(),
+                filters.genres.clone(),
+            ),
             (
                 "HeaderParentalRatings",
                 "ratings",
                 options.official_ratings.unwrap_or_default(),
                 filters.ratings.clone(),
             ),
-            ("Tags", "tags", options.tags.unwrap_or_default(), filters.tags.clone()),
+            (
+                "Tags",
+                "tags",
+                options.tags.unwrap_or_default(),
+                filters.tags.clone(),
+            ),
             ("HeaderYears", "years", listed_years, years),
         ];
         let mut values = Vec::new();
@@ -89,7 +101,11 @@ pub fn FilterPanel(query: LibraryQuery, options: QueryFiltersLegacy) -> impl Int
             ..query.clone()
         }
         .with_start(0);
-        let letter = query.letter.map(|letter| letter.to_string());
+        let narrowing = query
+            .narrowing_fields()
+            .into_iter()
+            .map(|(name, value)| view! { <input type="hidden" name=name value=value/> })
+            .collect_view();
         view! {
             <details class="filter-panel">
                 <summary class="button secondary">{summary}</summary>
@@ -97,9 +113,7 @@ pub fn FilterPanel(query: LibraryQuery, options: QueryFiltersLegacy) -> impl Int
                     <input type="hidden" name="tab" value=query.tab.id/>
                     <input type="hidden" name="sort" value=query.sort.value/>
                     <input type="hidden" name="order" value=query.order.api()/>
-                    {letter.map(|letter| view! { <input type="hidden" name="letter" value=letter/> })}
-                    {query.genre.clone().map(|genre| view! { <input type="hidden" name="genre" value=genre/> })}
-                    {query.artist.clone().map(|artist| view! { <input type="hidden" name="artist" value=artist/> })}
+                    {narrowing}
                     <div class="filter-groups">{fixed}{values}</div>
                     <div class="actions">
                         <button class="button" type="submit">{text.get("ButtonOk")}</button>

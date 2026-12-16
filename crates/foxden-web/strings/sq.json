@@ -172,6 +172,7 @@
  "HeaderAddToPlaylist": "Shto në playlist",
  "HeaderAddUser": "Shto Përdorues",
  "HeaderAdmin": "Administrata",
+ "HeaderAlbumArtists": "Artistët e albumeve",
  "HeaderApiKey": "Çelësi API",
  "HeaderApiKeys": "Çelësat API",
  "HeaderApiKeysHelp": "Aplikacionet e jashtme duhet të kenë një çelës API për të komunikuar me serverin. Çelësat lëshohen duke u kyçur me një llogari përdoruesi normal ose duke i dhënë manualisht aplikacionit një çelës.",

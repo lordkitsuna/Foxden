@@ -28,6 +28,8 @@ pub struct LibraryParams {
     pub genre: Option<String>,
     /// An album artist's id (`AlbumArtistIds`).
     pub artist: Option<String>,
+    /// A studio's id (`StudioIds`).
+    pub studio: Option<String>,
 }
 
 /// Ascending or descending.
@@ -68,8 +70,10 @@ pub struct LibraryQuery {
     /// A first letter (`A`..`Z`), or `#` for names before `A`.
     pub letter: Option<char>,
     pub start: u32,
+    /// The genre, album artist or studio the items are narrowed to, by id.
     pub genre: Option<String>,
     pub artist: Option<String>,
+    pub studio: Option<String>,
 }
 
 impl LibraryQuery {
@@ -115,6 +119,7 @@ impl LibraryQuery {
             start: params.start.unwrap_or(0),
             genre: params.genre.clone().filter(|id| is_id(id)),
             artist: params.artist.clone().filter(|id| is_id(id)),
+            studio: params.studio.clone().filter(|id| is_id(id)),
         }
     }
 
@@ -126,12 +131,20 @@ impl LibraryQuery {
     /// The `/Items` query for library `parent`.
     pub fn api_path(&self, parent: &str) -> String {
         let endpoint = match self.tab.kind {
-            TabKind::Items | TabKind::Songs | TabKind::Suggestions => "/Items",
+            TabKind::Items | TabKind::Songs | TabKind::Suggestions | TabKind::Playlists => "/Items",
             TabKind::Genres => "/Genres",
+            TabKind::Studios => "/Studios",
             TabKind::AlbumArtists => "/Artists/AlbumArtists",
+            TabKind::Artists => "/Artists",
+        };
+        // Playlists live outside the libraries: the user's audio ones.
+        let scope = if self.tab.kind == TabKind::Playlists {
+            "MediaTypes=Audio".to_owned()
+        } else {
+            format!("ParentId={parent}")
         };
         let mut path = format!(
-            "{endpoint}?ParentId={parent}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
+            "{endpoint}?{scope}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
              &Fields=PrimaryImageAspectRatio,DateCreated,CanDelete,CanDownload&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
             self.sort.value,
             if self.sort.value == "SortName" {
@@ -166,6 +179,9 @@ impl LibraryQuery {
         }
         if let Some(artist) = &self.artist {
             path.push_str(&format!("&AlbumArtistIds={artist}"));
+        }
+        if let Some(studio) = &self.studio {
+            path.push_str(&format!("&StudioIds={studio}"));
         }
         match self.letter {
             Some('#') => path.push_str("&NameLessThan=A"),
@@ -202,22 +218,37 @@ impl LibraryQuery {
             format!("order={}", self.order.api()),
         ];
         parts.extend(self.filters.address_params());
-        if let Some(letter) = self.letter {
-            let letter = if letter == '#' {
+        for (name, value) in self.narrowing_fields() {
+            let value = if value == "#" {
                 "%23".to_owned()
             } else {
-                letter.to_string()
+                value
             };
-            parts.push(format!("letter={letter}"));
-        }
-        if let Some(genre) = &self.genre {
-            parts.push(format!("genre={genre}"));
-        }
-        if let Some(artist) = &self.artist {
-            parts.push(format!("artist={artist}"));
+            parts.push(format!("{name}={value}"));
         }
         parts.push(format!("start={start}"));
         format!("{}?{}", self.page, parts.join("&"))
+    }
+}
+
+impl LibraryQuery {
+    /// The letter, genre, album artist and studio chosen, by address
+    /// name (hidden fields of the page's forms).
+    pub fn narrowing_fields(&self) -> Vec<(&'static str, String)> {
+        let mut fields = Vec::new();
+        if let Some(letter) = self.letter {
+            fields.push(("letter", letter.to_string()));
+        }
+        for (name, id) in [
+            ("genre", &self.genre),
+            ("artist", &self.artist),
+            ("studio", &self.studio),
+        ] {
+            if let Some(id) = id {
+                fields.push((name, id.clone()));
+            }
+        }
+        fields
     }
 }
 
@@ -235,6 +266,43 @@ mod tests {
     use super::*;
     use crate::library_view;
     use foxden_model::generated::enums::CollectionType;
+
+    #[test]
+    fn name_lists_and_playlists() {
+        let query = |collection_type, tab: &str, studio: Option<&str>| {
+            let params = LibraryParams {
+                tab: Some(tab.to_owned()),
+                studio: studio.map(str::to_owned),
+                ..LibraryParams::default()
+            };
+            LibraryQuery::from_params(
+                "abc",
+                &params,
+                "",
+                library_view::tabs(Some(collection_type)),
+            )
+        };
+        let networks = query(CollectionType::Tvshows, "networks", None).api_path("abc");
+        assert!(
+            networks.starts_with("/Studios?ParentId=abc&")
+                && networks.contains("&IncludeItemTypes=Series&"),
+            "{networks}"
+        );
+        let narrowed = query(CollectionType::Tvshows, "shows", Some("5f2e"));
+        assert!(narrowed.api_path("abc").ends_with("&StudioIds=5f2e"));
+        assert!(narrowed.with_start(0).contains("&studio=5f2e&start=0"));
+        let artists = query(CollectionType::Music, "artists", None).api_path("abc");
+        assert!(
+            artists.starts_with("/Artists?ParentId=abc&") && !artists.contains("IncludeItemTypes"),
+            "the artists of every item: {artists}"
+        );
+        let playlists = query(CollectionType::Music, "playlists", None).api_path("abc");
+        assert!(
+            playlists.starts_with("/Items?MediaTypes=Audio&")
+                && playlists.contains("&IncludeItemTypes=Playlist&Recursive=true"),
+            "the user's audio playlists: {playlists}"
+        );
+    }
 
     #[test]
     fn song_headers_sort_and_reverse() {

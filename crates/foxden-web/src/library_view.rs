@@ -92,8 +92,15 @@ pub enum TabKind {
     Items,
     /// The genres of the library's main items (`/Genres`).
     Genres,
+    /// The studios of the library's shows (`/Studios`), jellyfin-web's
+    /// Networks.
+    Studios,
     /// Album artists (`/Artists/AlbumArtists`).
     AlbumArtists,
+    /// Every artist, of albums or songs (`/Artists`).
+    Artists,
+    /// The user's audio playlists, wherever they are (`/Items`).
+    Playlists,
     /// Songs, as a table sorted by its column headers (`/Items`).
     Songs,
     /// Rows of what to watch or hear next (`LibrarySuggestions`).
@@ -107,7 +114,9 @@ pub struct Tab {
     pub id: &'static str,
     pub kind: TabKind,
     pub label_key: &'static str,
-    /// `IncludeItemTypes`; empty: the folder's own children.
+    /// `IncludeItemTypes`; empty: the folder's own children. For lists of
+    /// names (genres, studios), the kinds of items whose names count; the
+    /// artist lists send none (their own kind would count nothing).
     pub item_types: &'static str,
     /// `Filters=IsFavorite` fixed by the tab.
     pub favorites_only: bool,
@@ -170,6 +179,11 @@ const SHOW_TABS: &[Tab] = &[
         ..tab("favorites", "Favorites", "Series", SERIES_SORTS)
     },
     genres_tab("Series"),
+    Tab {
+        kind: TabKind::Studios,
+        has_status_filter: false,
+        ..tab("networks", "TabNetworks", "Series", NAME_SORTS)
+    },
     tab("episodes", "Episodes", "Episode", EPISODE_SORTS),
 ];
 const MUSIC_TABS: &[Tab] = &[
@@ -186,7 +200,17 @@ const MUSIC_TABS: &[Tab] = &[
     Tab {
         kind: TabKind::AlbumArtists,
         has_status_filter: false,
-        ..tab("artists", "Artists", "MusicArtist", NAME_SORTS)
+        ..tab("albumartists", "HeaderAlbumArtists", "", NAME_SORTS)
+    },
+    Tab {
+        kind: TabKind::Artists,
+        has_status_filter: false,
+        ..tab("artists", "Artists", "", NAME_SORTS)
+    },
+    Tab {
+        kind: TabKind::Playlists,
+        has_status_filter: false,
+        ..tab("playlists", "Playlists", "Playlist", NAME_SORTS)
     },
     Tab {
         kind: TabKind::Songs,

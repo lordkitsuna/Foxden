@@ -1,6 +1,6 @@
-//! `GenreTile`: a genre on a library's Genres tab: its picture or a
-//! colour of its own, and its name; it opens the library's first tab
-//! filtered by the genre.
+//! `NameTile`: a genre or studio on a library's Genres or Networks tab:
+//! its picture or a colour of its own, and its name; it opens the
+//! library's first tab narrowed to it.
 
 use foxden_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
@@ -10,16 +10,16 @@ use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
 
-/// Backgrounds for genres without a picture, picked by name.
+/// Backgrounds for names without a picture, picked by name.
 const COLOURS: [&str; 6] = [
     "#6b3a1f", "#5a2a3e", "#2f4d33", "#6b551f", "#24414e", "#4a2a22",
 ];
 
-/// One genre tile linking to `href`.
+/// One tile for `item` (a genre or studio) linking to `href`.
 #[component]
-pub fn GenreTile(genre: BaseItemDto, href: String) -> impl IntoView {
-    let image = item_image::landscape(&genre);
-    let name = genre.name.unwrap_or_default();
+pub fn NameTile(item: BaseItemDto, href: String) -> impl IntoView {
+    let image = item_image::landscape(&item);
+    let name = item.name.unwrap_or_default();
     let pick = name.bytes().fold(7_usize, |hash, byte| {
         hash.wrapping_mul(31).wrapping_add(usize::from(byte))
     });

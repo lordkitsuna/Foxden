@@ -175,6 +175,7 @@
  "HeaderAddToPlaylist": "Engadir á Lista de Reprodución",
  "HeaderAddUser": "Engadir Usuario",
  "HeaderAdmin": "Administración",
+ "HeaderAlbumArtists": "Artistas do álbum",
  "HeaderApiKey": "Clave da API",
  "HeaderApiKeys": "Claves da API",
  "HeaderApiKeysHelp": "As aplicacións externas requiren o uso dunha clave API co fin de se comunicar co servidor. As claves son emitidas durante o inicio de sesión cunha conta de usuario normal.",

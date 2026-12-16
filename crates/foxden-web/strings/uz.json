@@ -149,6 +149,7 @@
  "HeaderAddToPlaylist": "Pleylistga qo'shish",
  "HeaderAddUser": "Foydalanuvchi qo'shish",
  "HeaderAdmin": "Boshqaruv",
+ "HeaderAlbumArtists": "Albom ijrochilari",
  "HeaderApiKey": "API kalit",
  "HeaderApiKeys": "API kalitlar",
  "HeaderApiKeysHelp": "Tashqi ilovalar serverga ulanish uchun API kalitini talab qiladi. Kalitlar oddiy foydalanuvchi hisobiga kirganda beriladi yoki kalit ilovaga qo'lda taqdim etiladi.",

@@ -117,8 +117,6 @@ mod folder_browser;
 #[cfg(feature = "ssr")]
 mod forgot_password_page;
 #[cfg(feature = "ssr")]
-mod genre_tile;
-#[cfg(feature = "ssr")]
 mod guest_page;
 #[cfg(feature = "ssr")]
 mod home_layout;
@@ -206,6 +204,8 @@ mod metadata_editor_page;
 mod music_entries;
 #[cfg(feature = "ssr")]
 mod music_rows;
+#[cfg(feature = "ssr")]
+mod name_tile;
 #[cfg(feature = "ssr")]
 mod network_settings;
 #[cfg(feature = "ssr")]

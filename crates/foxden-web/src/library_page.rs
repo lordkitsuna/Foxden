@@ -17,7 +17,6 @@ use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::filter_panel::FilterPanel;
-use crate::genre_tile::GenreTile;
 use crate::icon::Icon;
 use crate::icon::IconName;
 use crate::library_filters;
@@ -31,6 +30,7 @@ use crate::library_view;
 use crate::library_view::Tab;
 use crate::library_view::TabKind;
 use crate::music_entries;
+use crate::name_tile::NameTile;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -50,7 +50,8 @@ use crate::wide_card::WideCard;
 const CARD_WIDTH: u32 = 160;
 const WIDE_CARD_WIDTH: u32 = 240;
 
-/// `GET /web/library/{id}?tab=&sort=&order=&filter=&letter=&start=`.
+/// `GET /web/library/{id}?tab=&sort=&order=&letter=&start=`, the filters
+/// (`LibraryFilters`) and a genre, artist or studio to narrow to.
 pub async fn show(
     State(state): State<WebState>,
     Path(id): Path<String>,
@@ -86,7 +87,12 @@ pub async fn show(
     } else {
         QueryFiltersLegacy::default()
     };
-    let narrowed_by = match query.genre.as_ref().or(query.artist.as_ref()) {
+    let narrowed_to = query
+        .genre
+        .as_ref()
+        .or(query.artist.as_ref())
+        .or(query.studio.as_ref());
+    let narrowed_by = match narrowed_to {
         Some(filter_id) => state
             .api
             .get::<BaseItemDto>(&caller, &format!("/Items/{filter_id}"))
@@ -148,7 +154,7 @@ struct Listing {
     tabs: &'static [Tab],
     query: LibraryQuery,
     items: BaseItemDtoQueryResult,
-    /// The genre or artist the items are narrowed to, by name.
+    /// The genre, artist or studio the items are narrowed to, by name.
     narrowed_by: Option<String>,
     /// What the filter panel lists (`/Items/Filters`).
     filter_options: QueryFiltersLegacy,
@@ -185,21 +191,27 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         let cleared = LibraryQuery {
             genre: None,
             artist: None,
+            studio: None,
             start: 0,
             ..query.clone()
         };
         view! { <a class="pill narrowed" href=cleared.with_start(0)>{name}" ✕"</a> }
     });
     let cards = match query.tab.kind {
-        TabKind::Genres => {
+        TabKind::Genres | TabKind::Studios => {
             let first = listing.tabs[0];
+            let name = if query.tab.kind == TabKind::Studios {
+                "studio"
+            } else {
+                "genre"
+            };
             let tiles = listing
                 .items
                 .items
                 .into_iter()
-                .map(|genre| {
-                    let href = format!("{}?tab={}&genre={}", query.page, first.id, genre.id);
-                    view! { <GenreTile genre=genre href=href/> }
+                .map(|item| {
+                    let href = format!("{}?tab={}&{name}={}", query.page, first.id, item.id);
+                    view! { <NameTile item=item href=href/> }
                 })
                 .collect_view();
             view! { <div class="tile-grid">{tiles}</div> }.into_any()
@@ -210,7 +222,7 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         TabKind::Suggestions => {
             view! { <LibrarySuggestions suggestions=listing.suggestions/> }.into_any()
         }
-        TabKind::Items | TabKind::AlbumArtists => {
+        TabKind::Items | TabKind::AlbumArtists | TabKind::Artists | TabKind::Playlists => {
             let artists = query.tab.kind == TabKind::AlbumArtists;
             // Episodes are stills with their series' name (jellyfin-web's
             // episodes tab), on wider cards.
