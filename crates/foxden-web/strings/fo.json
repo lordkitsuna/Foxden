@@ -55,6 +55,7 @@
  "LabelSegmentKeepSecondsHelp": "Kyrkja parta.",
  "LabelThrottleDelaySeconds": "Kyrkja",
  "Search": "Leita",
+ "SearchForMissingMetadata": "Leita eftir manglandi metadata",
  "Series": "Røð",
  "Settings": "Stillingar",
  "SettingsSaved": "Stillingar eru goymdar.",

@@ -81,7 +81,7 @@ fn SongRow(song: BaseItemDto, index: usize) -> impl IntoView {
             <td class="num">{length}</td>
             <td class="num">{plays}</td>
             <td class="num">{added}</td>
-            <td class="song-menu"><QueueMenu id=format!("song-menu-{index}") index=Some(index) queue=None/></td>
+            <td class="song-menu"><QueueMenu id=format!("song-menu-{index}") index=index/></td>
         </tr>
     }
 }

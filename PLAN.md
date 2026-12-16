@@ -2172,8 +2172,15 @@ answers for clients.
       in code, strings and `docs/foxden-openapi.json`.
     - P23.R4 (done) The "Ember" default theme and placeholder logo and
       favicon; `docs/branding.md` lists the assets to design.
-  - P23.5f The item menu and multi-select: delete, refresh metadata,
-    download, copy stream URL, add to collection or playlist.
+  - P23.5f The item menu and multi-select, split:
+    - P23.5f1 (done) The item page's "⋯" menu (add to collection or
+      playlist, download, copy stream URL, delete, the image, subtitle
+      and lyrics editors, refresh metadata; the music and SyncPlay
+      queue entries move into it) and the pages it leads to
+      (`/web/delete`, `/web/refresh`, `/web/item/{id}/download`).
+    - P23.5f2 The cards' menu and the selection bar offer the same
+      (add to collection or playlist, delete, refresh; download on
+      cards).
   - P23.5g The user's own profile (image, password) and the forgot
     password pages.
 - P23.6 foxden-web player: trickplay thumbnails on the seek bar;

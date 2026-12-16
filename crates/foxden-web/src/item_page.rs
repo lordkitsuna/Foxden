@@ -29,6 +29,7 @@ use crate::item_details::ItemDetails;
 use crate::item_groups::ItemGroups;
 use crate::item_hero::ItemHero;
 use crate::item_link;
+use crate::item_more_menu::MoreMenu;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
 use crate::list_entries::ListEntries;
@@ -88,6 +89,8 @@ pub async fn show(
     if shell.is_administrator {
         actions = actions.with_editor();
     }
+    let more = MoreMenu::for_item(&item, &shell, caller.base(), caller.token());
+    actions = actions.with_more(more);
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let people = People::from_item(&item);
     let ItemSections {

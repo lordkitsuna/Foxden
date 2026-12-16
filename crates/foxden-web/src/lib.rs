@@ -133,7 +133,11 @@ mod image_editor_page;
 #[cfg(feature = "ssr")]
 mod item_actions;
 #[cfg(feature = "ssr")]
+mod item_delete_page;
+#[cfg(feature = "ssr")]
 mod item_details;
+#[cfg(feature = "ssr")]
+mod item_download;
 #[cfg(feature = "ssr")]
 mod item_groups;
 #[cfg(feature = "ssr")]
@@ -145,9 +149,13 @@ mod item_link;
 #[cfg(feature = "ssr")]
 mod item_menu;
 #[cfg(feature = "ssr")]
+mod item_more_menu;
+#[cfg(feature = "ssr")]
 mod item_name;
 #[cfg(feature = "ssr")]
 mod item_page;
+#[cfg(feature = "ssr")]
+mod item_refresh_page;
 #[cfg(feature = "ssr")]
 mod item_row;
 #[cfg(feature = "ssr")]

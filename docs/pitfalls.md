@@ -1266,6 +1266,14 @@ SQL were never affected.
   `max-width: 100%`), an unbroken path (`overflow-wrap: anywhere`), or
   a table (wrap it in `.table-scroll`). An island's `children` cannot
   be optional: pass `""` where there are none.
+- `DELETE /Items/{id}` refuses an item the user may not delete with a
+  401 ("Unauthorized access", as Jellyfin), which `ApiClient` reports as
+  `ApiFailure::Unauthorized` and `PageError` turns into the sign-in
+  page. A page calling it (`item_delete_page`) catches that and says
+  the delete failed.
+- A page linked to a file download (`download` attribute) must not
+  be fetched by the page script: `navigation.js` leaves such links to
+  the browser; a GET form there would fetch the whole file.
 
 ## Native audio codecs (Phase 17)
 

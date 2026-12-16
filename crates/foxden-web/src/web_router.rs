@@ -35,7 +35,10 @@ use crate::guest_page;
 use crate::home_page;
 use crate::home_settings_page;
 use crate::image_editor_page;
+use crate::item_delete_page;
+use crate::item_download;
 use crate::item_page;
+use crate::item_refresh_page;
 use crate::libraries_page;
 use crate::library_manage_page;
 use crate::library_page;
@@ -549,6 +552,18 @@ fn user_data_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/item/{{id}}/edit"),
             routing::get(metadata_editor_page::show).post(metadata_editor_page::save),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/download"),
+            routing::get(item_download::redirect),
+        )
+        .route(
+            &format!("{ROOT}/delete"),
+            routing::get(item_delete_page::show).post(item_delete_page::delete),
+        )
+        .route(
+            &format!("{ROOT}/refresh"),
+            routing::get(item_refresh_page::show).post(item_refresh_page::refresh),
         )
 }
 

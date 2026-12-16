@@ -1063,12 +1063,12 @@ administrators foxden-web's metadata editor (`/web/item/{id}/edit`, the
 fields jellyfin-web shows per type, locks and external ids); P23.5a2
 edits the credits there; P23.5b adds the image editor
 (`/web/item/{id}/images`: upload, delete, backdrop order). P23.5c adds the
-subtitle editor (`/web/item/{id}/subtitles`; for users managing
-subtitles it has no link until the item menu, P23.5f). P23.5d adds the
+subtitle editor (`/web/item/{id}/subtitles`, linked for users managing
+subtitles from the item menu). P23.5d adds the
 lyrics editor (`/web/item/{id}/lyrics`: upload, delete, search and
 download). P23.5e is split; P23.5e1 adds the "Add to
 playlist" and "Add to collection" pages (`/web/add/playlist`,
-`/web/add/collection`, linked once P23.5f's item menu exists). P23.5e2 gives
+`/web/add/collection`, linked from the item menu). P23.5e2 gives
 playlists a details page listing their entries (moved and removed by
 users who may edit them) and collections a folded list removing items.
 P23.5e3 lets the music player's now-playing view
@@ -1083,7 +1083,14 @@ routes from `/rs/` to `/foxden/` (`FoxdenDoc`, `FOXDEN_ROUTE_TABLES`,
 `docs/foxden-openapi.json`, string keys `Foxden*`). P23.R4 gives the web client the "Ember" theme (fox orange and amber
 on warm near-black, docs/branding.md) and a placeholder fox mark; the
 rename is done. docs/branding.md lists the images the user will
-design. Next is P23.5f: the item menu and multi-select.
+design. P23.5f is split. P23.5f1 gives an item's page a "⋯" menu with
+jellyfin-web's entries and conditions (add to collection or playlist,
+download and copy stream URL by `CanDownload`, delete by `CanDelete`,
+the image, subtitle and lyrics editors, refresh metadata), its
+music and SyncPlay queue entries included; delete and refresh are
+pages of their own (`/web/delete`, `/web/refresh`, taking several
+`id`s), downloads go through `/web/item/{id}/download` to the API.
+Next is P23.5f2: the cards' menu and the selection bar offer the same.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

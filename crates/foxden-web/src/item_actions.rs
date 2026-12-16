@@ -1,6 +1,7 @@
 //! `ItemActions`: the buttons under an item's name: play (or resume),
-//! watch together (in a SyncPlay group, with a menu queueing it there),
-//! played and favourite. The marks are small POST forms
+//! watch together, played and favourite, the metadata editor, and the
+//! "⋯" menu (`ItemMoreMenu`, which also queues music in the player, and
+//! a video in the browser's SyncPlay group). The marks are small POST forms
 //! (`user_data_change`), so they work without script; the page script
 //! sends them in place (`data-in-place`).
 
@@ -12,7 +13,8 @@ use leptos::prelude::*;
 use crate::icon::Icon;
 use crate::icon::IconName;
 use crate::item_menu::InGroup;
-use crate::track_list::QueueMenu;
+use crate::item_more_menu::ItemMoreMenu;
+use crate::item_more_menu::MoreMenu;
 use crate::translations::Translations;
 
 /// What the buttons show for one item.
@@ -33,6 +35,8 @@ pub struct ActionState {
     listen: bool,
     /// "Edit metadata" is offered (administrators).
     edit: bool,
+    /// The "⋯" menu's entries.
+    more: MoreMenu,
 }
 
 /// Where the play button starts.
@@ -56,6 +60,7 @@ impl ActionState {
         });
         Self {
             id: item.id.to_string(),
+            more: MoreMenu::without_entries(item),
             play,
             played: data
                 .filter(|_| can_mark_played(item))
@@ -73,6 +78,13 @@ impl ActionState {
     #[must_use]
     pub fn with_editor(mut self) -> Self {
         self.edit = true;
+        self
+    }
+
+    /// The same, with `menu` in the "⋯" menu.
+    #[must_use]
+    pub fn with_more(mut self, menu: MoreMenu) -> Self {
+        self.more = menu;
         self
     }
 
@@ -127,8 +139,7 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             {over}
         }
     });
-    // Play comes first on every page; the queue menu follows the
-    // group's button.
+    // Play comes first on every page.
     let music_play = state.music_queue.clone().map(|queue| {
         view! {
             <button class="button play" type="button" data-music-play=queue>
@@ -136,9 +147,6 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
                 {text.get("Play")}
             </button>
         }
-    });
-    let music_menu = state.music_queue.map(|queue| {
-        view! { <QueueMenu id="item-queue-menu".to_owned() index=None queue=Some(queue)/> }
     });
     let played = state.played.map(|played| {
         let title = if played {
@@ -175,24 +183,12 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             </form>
         }
     });
-    // In a group, a video can also join its queue (the menu works
-    // without script: the item is known here).
-    let group_queue = (state.together && InGroup::current().0).then(|| {
-        let next = format!("/web/item/{}", state.id);
-        view! {
-            <button class="round-button" type="button" popovertarget="item-queue-menu" title=text.get("ButtonMore") aria-label=text.get("ButtonMore")>
-                <Icon name=IconName::More/>
-            </button>
-            <div class="menu card-menu" id="item-queue-menu" popover="auto">
-                <form method="post" action="web/items/queue" data-in-place="">
-                    <input type="hidden" name="id" value=state.id.clone()/>
-                    <input type="hidden" name="next" value=next/>
-                    <button class="menu-item" type="submit" name="mode" value="next">{text.get("PlayNext")}</button>
-                    <button class="menu-item" type="submit" name="mode" value="add">{text.get("AddToPlayQueue")}</button>
-                </form>
-            </div>
-        }
-    });
+    // The menu also queues music in the player, and in a group a video
+    // in the group's queue.
+    let group = state.together && InGroup::current().0;
+    let queue = state.music_queue;
+    let more = (group || queue.is_some() || !state.more.is_empty())
+        .then(|| view! { <ItemMoreMenu menu=state.more group=group queue=queue/> });
     let editor = state.edit.then(|| {
         let title = text.get("EditMetadata");
         view! {
@@ -201,7 +197,7 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             </a>
         }
     });
-    view! { <div class="actions">{play} {music_play} {together} {group_queue} {music_menu} {played} {favorite} {editor}</div> }
+    view! { <div class="actions">{play} {music_play} {together} {played} {favorite} {editor} {more}</div> }
 }
 
 /// A round toggle that posts the opposite of `on` to `action`, then

@@ -262,7 +262,7 @@ async fn items_join_the_groups_queue(pool: PgPool) {
     let in_group = format!("{cookie}; foxden-syncplay={group}");
     let item = web_pages::page_text(&f, &in_group, &format!("/web/item/{id}")).await;
     assert!(
-        item.contains("id=\"item-queue-menu\""),
+        item.contains("id=\"item-more-menu\""),
         "the item page's menu: {item}"
     );
     assert!(item.contains("id=\"item-menu\""), "the cards' menu: {item}");

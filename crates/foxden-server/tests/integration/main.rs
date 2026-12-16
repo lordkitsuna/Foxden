@@ -8,6 +8,7 @@ mod guest_links;
 mod http_shell;
 mod image_editor_pages;
 mod imported_installation;
+mod item_menu_pages;
 mod library_structure_routes;
 mod list_add_pages;
 #[cfg(unix)]

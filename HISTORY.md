@@ -7240,3 +7240,27 @@ the letter bar took three lines (one scrolling row now).
   library, item and dashboard pages).
 - Follow-up: the danger button keeps white text (5.4:1 on its red;
   the dark button text reached only 3.5:1 there).
+
+## P23.5f1: the item page's menu
+
+- An item's page has a "⋯" menu (`MoreMenu`, `ItemMoreMenu`) with
+  jellyfin-web's `itemContextMenu` entries and conditions: add to
+  collection (collection managers) or playlist, download and copy
+  stream URL (`CanDownload`), delete (`CanDelete`, labelled by type),
+  edit images and lyrics and refresh metadata (administrators), edit
+  subtitles (administrators and subtitle managers, who had no link
+  before). The music player's "Play next"/"Add to play queue" and the
+  SyncPlay group's queue entries moved into it, so a page has one "⋯".
+- `/web/delete?id=...&next=...` confirms (jellyfin-web's texts; a
+  series counts its episodes), lists the items the user may delete and
+  leaves out the rest, deletes them one at a time and returns to `next`,
+  or to the first item's season, series or parent when `next` was a
+  deleted item's page. The API refuses with a 401, which the page shows
+  as a failed delete, not a lost sign-in.
+- `/web/refresh?id=...&next=...` is jellyfin-web's refresh dialog as a
+  page (administrators): the three modes, replace images and trickplay
+  images, sent as the dialog sends them.
+- `/web/item/{id}/download` sends the browser on to
+  `/Items/{id}/Download?api_key=...`, keeping the token out of pages;
+  "Copy stream URL" copies that address (`data-copy-url`, made absolute
+  by the page script).

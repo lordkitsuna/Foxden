@@ -329,9 +329,11 @@
     }
   }
 
-  // A `data-copy` button copies its value and says so for a moment.
+  // A `data-copy` button copies its value and says so for a moment; a
+  // `data-copy-url` one an address on this server, made absolute.
   async function copyFrom(button) {
-    if (!(await copy(button.dataset.copy))) return;
+    const value = button.dataset.copyUrl ? new URL(button.dataset.copyUrl, location.origin).href : button.dataset.copy;
+    if (!(await copy(value))) return;
     const label = button.textContent;
     button.textContent = button.dataset.copied || label;
     setTimeout(() => {
@@ -340,7 +342,7 @@
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button[data-copy]");
+    const button = event.target.closest?.("button[data-copy], button[data-copy-url]");
     if (button) copyFrom(button);
   });
 

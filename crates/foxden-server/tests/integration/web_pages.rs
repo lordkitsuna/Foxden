@@ -2324,8 +2324,9 @@ async fn album_pages(pool: PgPool) {
         "&quot;name&quot;:&quot;Polaris&quot;",
         "data-music-queue=\"[{",
         "data-music-index=\"1\"",
-        // The queue menus (P15.10b): the album's and each row's.
-        "popovertarget=\"item-queue-menu\"",
+        // The queue menus (P15.10b): the album's (in its "⋯" menu,
+        // P23.5f) and each row's.
+        "popovertarget=\"item-more-menu\"",
         "popovertarget=\"track-menu-1\"",
         "data-music-mode=\"next\"",
         "data-music-mode=\"add\"",
