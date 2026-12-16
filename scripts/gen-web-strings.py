@@ -11,8 +11,11 @@ crates/foxden-web/src/translation_table.rs, with the display language choices
 of jellyfin-web's display settings (their values and native names, from
 src/components/displaySettings/displaySettings.template.html).
 
+jellyfin-web's strings name the product "Jellyfin" in places (the
+welcome heading, help texts); that word becomes "Foxden" (ADR 0069).
+
 Strings of our own, which jellyfin-web has no key for (keys starting
-with `Rs`), are kept in English in crates/foxden-web/strings/own/en-us.json
+with `Foxden`), are kept in English in crates/foxden-web/strings/own/en-us.json
 and merged into en-us.json; other languages fall back to English.
 
 Usage: scripts/gen-web-strings.py <jellyfin-web checkout at v10.11.11>
@@ -37,7 +40,7 @@ def main():
     languages = []
     for path in sorted(source.glob("*.json")):
         strings = json.loads(path.read_text(encoding="utf-8"))
-        chosen = {key: strings[key] for key in keys if strings.get(key)}
+        chosen = {key: strings[key].replace("Jellyfin", "Foxden") for key in keys if strings.get(key)}
         own = OUT / "own" / f"{path.stem.replace('_', '-').lower()}.json"
         if own.exists():
             chosen.update(json.loads(own.read_text(encoding="utf-8")))

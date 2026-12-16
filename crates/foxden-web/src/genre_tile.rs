@@ -12,7 +12,7 @@ use crate::item_image;
 
 /// Backgrounds for genres without a picture, picked by name.
 const COLOURS: [&str; 6] = [
-    "#3a2d7a", "#7a2d4f", "#1f5e5b", "#6b4a1f", "#24476e", "#5a2a6e",
+    "#6b3a1f", "#5a2a3e", "#2f4d33", "#6b551f", "#24414e", "#4a2a22",
 ];
 
 /// One genre tile linking to `href`.

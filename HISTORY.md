@@ -7223,3 +7223,18 @@ the letter bar took three lines (one scrolling row now).
   modules, `cargo xtask foxden-openapi` writing
   `docs/foxden-openapi.json`, and the web client's own string keys
   (`Foxden*`, formerly `Rs*`).
+
+## P23.R4: the Ember theme
+
+- jf-web's theme is "Ember": fox orange `#f2762e` and amber `#f6a33b`
+  on warm near-black, cream text, and `--on-accent` (dark) for text
+  and marks on filled orange, as white reaches only 2.8:1 there. The
+  cool literals (purple tints, blue-grey surfaces and greys) became
+  warm ones; library and genre tile palettes became earth tones.
+- `assets/favicon.svg` is a placeholder fox mask (favicon and logo).
+- `scripts/gen-web-strings.py` turns "Jellyfin" in jellyfin-web's
+  strings into "Foxden" (9 kept keys, every language).
+- docs/branding.md: names, the palette with contrast ratios, and the
+  images to design.
+- Checked on a running server with headless Chromium (wizard, home,
+  library, item and dashboard pages).

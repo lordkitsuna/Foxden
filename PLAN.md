@@ -2170,7 +2170,7 @@ answers for clients.
       cookies, browser storage and test databases).
     - P23.R3 (done) Our `/rs/` routes move to `/foxden/`, with the `Rs` names
       in code, strings and `docs/foxden-openapi.json`.
-    - P23.R4 The "Ember" default theme and placeholder logo and
+    - P23.R4 (done) The "Ember" default theme and placeholder logo and
       favicon; `docs/branding.md` lists the assets to design.
   - P23.5f The item menu and multi-select: delete, refresh metadata,
     download, copy stream URL, add to collection or playlist.

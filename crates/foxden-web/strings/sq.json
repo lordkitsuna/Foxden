@@ -219,7 +219,7 @@
  "Images": "Imazhe",
  "ItemCount": "{0} artikuj",
  "Items": "Artikuj",
- "KnownProxiesHelp": "Lista të IP adresave ose emra të hosteve prej proksive të njohura kur lidhen me Jellyfin. Kjo kërkohet për të përdorur titujt 'X-Përpara-Për'. Duhet të ristartohet pasi të ruhet.",
+ "KnownProxiesHelp": "Lista të IP adresave ose emra të hosteve prej proksive të njohura kur lidhen me Foxden. Kjo kërkohet për të përdorur titujt 'X-Përpara-Për'. Duhet të ristartohet pasi të ruhet.",
  "LabelAbortedByServerShutdown": "(Abortuar nga një fikje e serverit)",
  "LabelAirsAfterSeason": "Transmetohet pas sezonit",
  "LabelAirsBeforeEpisode": "Transmetohet para episodit",

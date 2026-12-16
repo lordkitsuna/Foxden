@@ -1080,8 +1080,10 @@ variables (`FOXDEN_*`), the web client ("Foxden Web"), user agents and
 our task keys. P23.R2 renames the crates `foxden-*` (and our cookies,
 browser storage keys and test database names). P23.R3 moves our own
 routes from `/rs/` to `/foxden/` (`FoxdenDoc`, `FOXDEN_ROUTE_TABLES`,
-`docs/foxden-openapi.json`, string keys `Foxden*`). Next is P23.R4:
-the Ember theme and placeholder logo, then P23.5f.
+`docs/foxden-openapi.json`, string keys `Foxden*`). P23.R4 gives the web client the "Ember" theme (fox orange and amber
+on warm near-black, docs/branding.md) and a placeholder fox mark; the
+rename is done. docs/branding.md lists the images the user will
+design. Next is P23.5f: the item menu and multi-select.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

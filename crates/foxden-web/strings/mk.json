@@ -210,7 +210,7 @@
  "LabelAudioLanguagePreference": "Посакуван аудио јазик",
  "LabelAudioSampleRate": "Стапка на примерок на аудио",
  "LabelAutomaticDiscovery": "Овозможи автоматско откривање",
- "LabelAutomaticDiscoveryHelp": "Дозволи апликациите автоматски да го откриваат Jellyfin со користење на портата UDP 7359.",
+ "LabelAutomaticDiscoveryHelp": "Дозволи апликациите автоматски да го откриваат Foxden со користење на портата UDP 7359.",
  "LabelAutomaticallyAddToCollection": "Автоматски додади во колекција",
  "LabelAutomaticallyAddToCollectionHelp": "Кога најмалку 2 филма го имаат истото име на колекцијата, тие автоматски ќе се додадат во колекцијата.",
  "LabelBaseUrl": "Основен URL",

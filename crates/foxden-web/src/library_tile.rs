@@ -13,11 +13,11 @@ use crate::item_image;
 
 /// Tile backgrounds for libraries without an image, picked by name.
 const GRADIENTS: [&str; 5] = [
-    "linear-gradient(135deg,#6c5cff,#00a4dc)",
-    "linear-gradient(135deg,#ff5e62,#8e2de2)",
-    "linear-gradient(135deg,#11998e,#38ef7d)",
-    "linear-gradient(135deg,#f7971e,#d4145a)",
-    "linear-gradient(135deg,#1e3c72,#2a5298)",
+    "linear-gradient(135deg,#f2762e,#f6a33b)",
+    "linear-gradient(135deg,#b8401b,#e8641c)",
+    "linear-gradient(135deg,#2f5d3a,#6b8f3e)",
+    "linear-gradient(135deg,#5a2a3e,#b8401b)",
+    "linear-gradient(135deg,#3a302a,#6e5a48)",
 ];
 
 /// One library tile.
