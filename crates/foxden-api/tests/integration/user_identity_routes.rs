@@ -24,7 +24,7 @@ async fn provider(f: &Fixture, url: &str) -> String {
         "Enabled": true,
         "Settings": {"Url": url, "AllowPlaintext": true, "BaseDn": "dc=example"},
     });
-    let (status, text) = common::post(f, "admin-token", "/rs/AuthProviders", &body).await;
+    let (status, text) = common::post(f, "admin-token", "/foxden/AuthProviders", &body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let provider: Value = serde_json::from_str(&text).expect("JSON");
     provider["Id"].as_str().expect("id").to_owned()
@@ -54,7 +54,7 @@ async fn an_administrator_links_and_unlinks(pool: PgPool) {
     .await;
     let id = provider(&f, &served.url).await;
     let erin = f.users[1];
-    let path = format!("/rs/Users/{}/Identities", erin.simple());
+    let path = format!("/foxden/Users/{}/Identities", erin.simple());
 
     let (status, _) = common::get(&f, "erin-token", &path).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "administrators only");
@@ -83,7 +83,7 @@ async fn an_administrator_links_and_unlinks(pool: PgPool) {
     let other = json!({"ProviderId": id, "Subject": "s-other"});
     let (status, _) = common::post(&f, "admin-token", &path, &other).await;
     assert_eq!(status, StatusCode::CONFLICT, "linked there already");
-    let admin_path = format!("/rs/Users/{}/Identities", f.users[0].simple());
+    let admin_path = format!("/foxden/Users/{}/Identities", f.users[0].simple());
     let by_subject = json!({"ProviderId": id, "Subject": "s-gina"});
     let (status, _) = common::post(&f, "admin-token", &admin_path, &by_subject).await;
     assert_eq!(status, StatusCode::CONFLICT, "the identity is erin's");
@@ -141,7 +141,7 @@ async fn a_provider_named_any_way_is_unlinked_and_checked(pool: PgPool) {
     let f = common::fixture(pool).await;
     let id = provider(&f, "ldap://127.0.0.1:1").await;
     let erin = f.users[1];
-    let path = format!("/rs/Users/{}/Identities", erin.simple());
+    let path = format!("/foxden/Users/{}/Identities", erin.simple());
     let (status, _) = common::post(
         &f,
         "erin-token",
@@ -163,7 +163,7 @@ async fn a_provider_named_any_way_is_unlinked_and_checked(pool: PgPool) {
         "Name": "Sso",
         "Settings": {"Issuer": "https://sso.example", "ClientId": "jf", "RedirectUri": "https://media.example/web/login/oidc/callback"},
     });
-    let (status, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &oidc).await;
+    let (status, text) = common::post(&f, "admin-token", "/foxden/AuthProviders", &oidc).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let oidc: Value = serde_json::from_str(&text).expect("JSON");
     let by_name = json!({"ProviderId": oidc["Id"], "Username": "gina"});
@@ -223,7 +223,7 @@ async fn a_provider_is_tested(pool: PgPool) {
     }
     .serve()
     .await;
-    let test = |id: &str| format!("/rs/AuthProviders/{id}/Test");
+    let test = |id: &str| format!("/foxden/AuthProviders/{id}/Test");
     let id = provider(&f, &served.url).await;
     let (status, text) = common::post(&f, "admin-token", &test(&id), &json!({})).await;
     assert_eq!(status, StatusCode::OK, "{text}");
@@ -250,7 +250,7 @@ async fn a_provider_is_tested(pool: PgPool) {
         "Name": "Elsewhere",
         "Settings": {"Url": served.url, "AllowPlaintext": true, "BaseDn": "dc=other"},
     });
-    let (_, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &elsewhere).await;
+    let (_, text) = common::post(&f, "admin-token", "/foxden/AuthProviders", &elsewhere).await;
     let elsewhere: Value = serde_json::from_str(&text).expect("JSON");
     let (_, text) = common::post(
         &f,

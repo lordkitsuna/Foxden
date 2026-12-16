@@ -1,4 +1,4 @@
-//! P19.2c: `/rs/Webhooks` and signed deliveries to a receiver.
+//! P19.2c: `/foxden/Webhooks` and signed deliveries to a receiver.
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -114,7 +114,7 @@ fn is_signed(delivery: &Delivery, secret: &str) -> bool {
 
 /// Creates a webhook; its JSON.
 async fn create(f: &Fixture, body: &Value) -> Value {
-    let (status, text) = common::post(f, "admin-token", "/rs/Webhooks", body).await;
+    let (status, text) = common::post(f, "admin-token", "/foxden/Webhooks", body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     serde_json::from_str(&text).expect("JSON")
 }
@@ -136,7 +136,7 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (base, mut received) = receiver().await;
     let bad = json!({"Name": " ", "Url": "ftp://x", "EventTypes": ["Nope"], "Secret": "short"});
-    let (status, text) = common::post(&f, "admin-token", "/rs/Webhooks", &bad).await;
+    let (status, text) = common::post(&f, "admin-token", "/foxden/Webhooks", &bad).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     for problem in ["Name", "Url", "Nope", "Secret"] {
         assert!(text.contains(problem), "{problem}: {text}");
@@ -173,7 +173,7 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     let (status, text) = common::post(
         &f,
         "admin-token",
-        &format!("/rs/Webhooks/{id}/Test"),
+        &format!("/foxden/Webhooks/{id}/Test"),
         &json!({}),
     )
     .await;
@@ -184,8 +184,13 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     assert_eq!(test.headers["X-Webhook-Event"], "Test");
 
     let disabled = json!({"Name": "chat", "Url": format!("{base}/ok"), "Enabled": false});
-    let (status, text) =
-        common::post(&f, "admin-token", &format!("/rs/Webhooks/{id}"), &disabled).await;
+    let (status, text) = common::post(
+        &f,
+        "admin-token",
+        &format!("/foxden/Webhooks/{id}"),
+        &disabled,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let webhook: Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(webhook.get("Secret"), None, "not shown unless set");
@@ -200,21 +205,26 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
         "a disabled webhook gets nothing"
     );
     let enabled = json!({"Enabled": true});
-    let (status, _) =
-        common::post(&f, "admin-token", &format!("/rs/Webhooks/{id}"), &enabled).await;
+    let (status, _) = common::post(
+        &f,
+        "admin-token",
+        &format!("/foxden/Webhooks/{id}"),
+        &enabled,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     add_user(&f, "hana").await;
     let delivery = next(&mut received).await;
     assert!(is_signed(&delivery, SECRET), "the secret was kept");
 
-    let (status, text) = common::get(&f, "admin-token", "/rs/Webhooks").await;
+    let (status, text) = common::get(&f, "admin-token", "/foxden/Webhooks").await;
     assert_eq!(status, StatusCode::OK);
     let listed: Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(listed[0].get("Secret"), None, "never listed");
-    let path = format!("/rs/Webhooks/{id}");
+    let path = format!("/foxden/Webhooks/{id}");
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (status, text) = common::get(&f, "admin-token", "/rs/Webhooks").await;
+    let (status, text) = common::get(&f, "admin-token", "/foxden/Webhooks").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(text, "[]");
     token.cancel();
@@ -245,7 +255,7 @@ async fn failures_are_retried_redirects_refused_and_deleted_webhooks_stop(pool: 
     let (status, text) = common::post(
         &f,
         "admin-token",
-        &format!("/rs/Webhooks/{id}/Test"),
+        &format!("/foxden/Webhooks/{id}/Test"),
         &json!({}),
     )
     .await;
@@ -254,7 +264,7 @@ async fn failures_are_retried_redirects_refused_and_deleted_webhooks_stop(pool: 
     assert_eq!(answer["StatusCode"], 307, "not followed");
     assert_eq!(next(&mut received).await.path, "moved");
     assert!(stays_quiet(&mut received, Duration::from_millis(300)).await);
-    let path = format!("/rs/Webhooks/{id}");
+    let path = format!("/foxden/Webhooks/{id}");
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
@@ -276,7 +286,7 @@ async fn failures_are_retried_redirects_refused_and_deleted_webhooks_stop(pool: 
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", &fred_path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(next(&mut received).await.path, "down");
-    let path = format!("/rs/Webhooks/{id}");
+    let path = format!("/foxden/Webhooks/{id}");
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(
@@ -294,11 +304,11 @@ async fn webhooks_are_for_administrators_and_known_ids(pool: PgPool) {
     let secret = webhook["Secret"].as_str().expect("a secret");
     assert_eq!(secret.len(), 64, "32 random bytes in hex");
     let id = webhook["Id"].as_str().expect("id");
-    let path = format!("/rs/Webhooks/{id}");
+    let path = format!("/foxden/Webhooks/{id}");
     let test = format!("{path}/Test");
-    let (status, _) = common::get(&f, "erin-token", "/rs/Webhooks").await;
+    let (status, _) = common::get(&f, "erin-token", "/foxden/Webhooks").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = common::post(&f, "erin-token", "/rs/Webhooks", &body).await;
+    let (status, _) = common::post(&f, "erin-token", "/foxden/Webhooks", &body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = common::post(&f, "erin-token", &path, &body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -307,23 +317,23 @@ async fn webhooks_are_for_administrators_and_known_ids(pool: PgPool) {
     let (status, _) = common::post(&f, "erin-token", &test, &json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    let unknown = "/rs/Webhooks/00000000000000000000000000000001";
+    let unknown = "/foxden/Webhooks/00000000000000000000000000000001";
     let (status, _) = common::post(&f, "admin-token", unknown, &body).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", unknown, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = common::post(&f, "admin-token", &format!("{unknown}/Test"), &json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = common::post(&f, "admin-token", "/rs/Webhooks/not-an-id", &body).await;
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Webhooks/not-an-id", &body).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    let (status, _) = common::get(&f, "erin-token", "/rs/Events/Types").await;
+    let (status, _) = common::get(&f, "erin-token", "/foxden/Events/Types").await;
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,
         "types are for administrators"
     );
-    let (status, types) = common::get(&f, "admin-token", "/rs/Events/Types").await;
+    let (status, types) = common::get(&f, "admin-token", "/foxden/Events/Types").await;
     assert_eq!(status, StatusCode::OK);
     let types: Vec<String> = serde_json::from_str(&types).expect("JSON");
     assert!(types.iter().any(|name| name == "UserCreated"), "{types:?}");

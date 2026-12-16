@@ -1,5 +1,5 @@
 //! `ProviderButton`: an enabled OpenID Connect provider, as
-//! `/rs/SignIn/Providers` lists it, for a sign-in button.
+//! `/foxden/SignIn/Providers` lists it, for a sign-in button.
 
 use serde::Deserialize;
 

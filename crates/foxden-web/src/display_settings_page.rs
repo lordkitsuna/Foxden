@@ -65,9 +65,9 @@ fn spoiler_form(enabled: bool, text: Translations) -> impl IntoView + use<> {
         <form class="settings-form" method="post" action="web/settings/display" data-in-place="">
             <label class="settings-toggle">
                 <input type="checkbox" name="spoilers" value="true" checked=enabled/>
-                {text.get("RsSpoilerProtection")}
+                {text.get("FoxdenSpoilerProtection")}
             </label>
-            <p class="settings-hint">{text.get("RsSpoilerProtectionHelp")}</p>
+            <p class="settings-hint">{text.get("FoxdenSpoilerProtectionHelp")}</p>
             <button class="button" type="submit">{text.get("Save")}</button>
         </form>
     }

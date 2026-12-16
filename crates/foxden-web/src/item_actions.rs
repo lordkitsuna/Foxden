@@ -162,9 +162,9 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
     });
     let together = (state.together || state.listen).then(|| {
         let label = if state.listen {
-            text.get("RsListenTogether")
+            text.get("FoxdenListenTogether")
         } else {
-            text.get("RsWatchTogether")
+            text.get("FoxdenWatchTogether")
         };
         view! {
             <form method="post" action=format!("web/item/{}/together", state.id)>

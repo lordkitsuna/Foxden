@@ -295,7 +295,7 @@ async fn names_of(f: &Fixture, uri: &str) -> Vec<String> {
 /// `POST` or `DELETE` on the administrator's hidden item; the status.
 async fn set_hidden(f: &Fixture, method: Method, item: &Item) -> StatusCode {
     let uri = format!(
-        "/rs/Users/{}/Items/{}/Hidden",
+        "/foxden/Users/{}/Items/{}/Hidden",
         f.users[0].simple(),
         item.id.as_uuid().simple()
     );
@@ -345,7 +345,7 @@ async fn dropped_series_stay_out_until_played_again(pool: PgPool) {
     let series_id = andor[0].links.series_id.expect("series");
     let asked = format!("/Shows/NextUp?seriesId={}", series_id.as_uuid().simple());
     assert_eq!(names_of(&f, &asked).await, ["A2"], "asked for by id");
-    let uri = format!("/rs/Users/{}/Items/Hidden", f.users[0].simple());
+    let uri = format!("/foxden/Users/{}/Items/Hidden", f.users[0].simple());
     let (status, text) = common::get(&f, "admin-token", &uri).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let hidden: serde_json::Value = serde_json::from_str(&text).expect("JSON");

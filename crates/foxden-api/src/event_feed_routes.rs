@@ -1,4 +1,4 @@
-//! `/rs/Events` (ADR 0061, our extension): the server event feed for
+//! `/foxden/Events` (ADR 0061, our extension): the server event feed for
 //! plugins, a WebSocket for administrators (an API key or an
 //! administrator's token). Query: `Types` (comma-separated event types,
 //! all when absent), `Instance` and `After` (resume after that event of
@@ -37,18 +37,18 @@ use crate::Authorized;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::event_hub::EventSubscription;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::QueryDoc;
-use crate::rs_openapi::QueryKind;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
+use crate::foxden_openapi::QueryDoc;
+use crate::foxden_openapi::QueryKind;
 use crate::server_event::EventRecord;
 use crate::server_event::ServerEvent;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const EVENT_FEED_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const EVENT_FEED_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
         path: EVENT_FEED_PATH,
         summary: "A WebSocket of server events (plugins): a Hello notice, then each event as it happens.",
@@ -73,9 +73,9 @@ pub const EVENT_FEED_DOCS: &[RsDoc] = &[
         body: None,
         answers: &[AnswerDoc::status(101, "The WebSocket.")],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Events/Types",
+        path: "/foxden/Events/Types",
         summary: "The event types the feed sends.",
         access: Access::Administrator,
         query: &[],
@@ -83,7 +83,7 @@ pub const EVENT_FEED_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The types.",
-            rs_openapi::schema::<Vec<String>>,
+            foxden_openapi::schema::<Vec<String>>,
         )],
     },
 ];
@@ -97,13 +97,13 @@ pub const EVENT_FEED_ROUTES: &[ApiRoute] = &[
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Events/Types",
+        path: "/foxden/Events/Types",
         endpoint: |filter| routing::on(filter, event_types),
     },
 ];
 
 /// The feed's path (Jellyfin's WebSocket middleware leaves it alone).
-pub const EVENT_FEED_PATH: &str = "/rs/Events";
+pub const EVENT_FEED_PATH: &str = "/foxden/Events";
 
 /// How often the feed is pinged.
 const PING_INTERVAL: Duration = Duration::from_secs(30);
@@ -135,7 +135,7 @@ struct MissedCount {
 /// The event types a plugin follows (all when `None`).
 type Wanted = Option<HashSet<&'static str>>;
 
-/// `GET /rs/Events` (a WebSocket upgrade).
+/// `GET /foxden/Events` (a WebSocket upgrade).
 async fn follow(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -157,7 +157,7 @@ async fn follow(
     Ok(upgrade.on_upgrade(move |socket| stream(state, socket, hello, subscription, wanted)))
 }
 
-/// `GET /rs/Events/Types`: every event type's name.
+/// `GET /foxden/Events/Types`: every event type's name.
 async fn event_types(_: Authorized<RequiresElevation>) -> Json<&'static [&'static str]> {
     Json(ServerEvent::TYPES)
 }

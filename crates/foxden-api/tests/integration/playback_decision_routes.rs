@@ -1,5 +1,5 @@
 //! Playback decision records (ADR 0019): written by PlaybackInfo and
-//! universal audio, listed by `/rs/Playback/Decisions`.
+//! universal audio, listed by `/foxden/Playback/Decisions`.
 
 use crate::common;
 
@@ -22,7 +22,7 @@ use sqlx::PgPool;
 
 use common::Fixture;
 
-const DECISIONS: &str = "/rs/Playback/Decisions";
+const DECISIONS: &str = "/foxden/Playback/Decisions";
 
 fn parse(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")
@@ -131,7 +131,7 @@ async fn playback_info_records(pool: PgPool) {
     );
     let on = json!({"Enabled": true});
     assert_eq!(
-        common::post(&f, "admin-token", "/rs/Playback/StereoDownmix", &on)
+        common::post(&f, "admin-token", "/foxden/Playback/StereoDownmix", &on)
             .await
             .0,
         StatusCode::NO_CONTENT

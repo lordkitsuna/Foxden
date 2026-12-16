@@ -479,9 +479,9 @@ fn display_orders(kind: &str, text: Translations) -> Option<Vec<Choice>> {
             choice("storyArc", "StoryArc", text),
             choice("production", "Production", text),
             named("tv", "TV"),
-            choice("alternate", "RsAlternate", text),
-            choice("regional", "RsRegional", text),
-            choice("altdvd", "RsAlternateDvd", text),
+            choice("alternate", "FoxdenAlternate", text),
+            choice("regional", "FoxdenRegional", text),
+            choice("altdvd", "FoxdenAlternateDvd", text),
         ]),
         _ => None,
     }

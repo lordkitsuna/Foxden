@@ -144,7 +144,7 @@ fn LibraryRow(library: VirtualFolderInfo) -> impl IntoView {
     });
     // Made by another client or the importer: it stays empty (ADR 0068).
     let books = (library.collection_type == Some(CollectionTypeOptions::Books))
-        .then(|| view! { <span class="muted">{text.get("RsBooksNotKept")}</span> });
+        .then(|| view! { <span class="muted">{text.get("FoxdenBooksNotKept")}</span> });
     view! {
         <li class="user-row library-row">
             <span class="user-text">

@@ -1,5 +1,5 @@
 //! P19.3g: signing in through an OpenID Connect provider over
-//! `/rs/SignIn` (ADR 0063), against the in-process provider of
+//! `/foxden/SignIn` (ADR 0063), against the in-process provider of
 //! `foxden-test-oidc`.
 
 use axum::body;
@@ -82,7 +82,7 @@ async fn add_provider(f: &Fixture, kind: &str, enabled: bool, settings: Value) -
         "Settings": settings,
         "Secret": "client-secret",
     });
-    let (status, text) = common::post(f, "admin-token", "/rs/AuthProviders", &body).await;
+    let (status, text) = common::post(f, "admin-token", "/foxden/AuthProviders", &body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let provider: Value = serde_json::from_str(&text).expect("JSON");
     provider["Id"].as_str().expect("id").to_owned()
@@ -96,7 +96,7 @@ fn oidc_settings(served: &Served) -> Value {
 /// query, and the binding.
 async fn approved(f: &Fixture, served: &Served, provider: &str) -> (Url, String) {
     let start = json!({"ReturnTo": "/web/home"});
-    let uri = format!("/rs/SignIn/Oidc/{provider}/Start");
+    let uri = format!("/foxden/SignIn/Oidc/{provider}/Start");
     let (status, started) = anonymous(f, Method::POST, &uri, Some(&start)).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     let url = started["Url"].as_str().expect("url");
@@ -128,7 +128,7 @@ async fn buttons_name_the_enabled_oidc_providers(pool: PgPool) {
     add_provider(&f, "Oidc", false, oidc_settings(&served)).await;
     let ldap = json!({"Url": "ldap://127.0.0.1:1", "AllowPlaintext": true, "BaseDn": "dc=example"});
     add_provider(&f, "Ldap", true, ldap).await;
-    let (status, buttons) = anonymous(&f, Method::GET, "/rs/SignIn/Providers", None).await;
+    let (status, buttons) = anonymous(&f, Method::GET, "/foxden/SignIn/Providers", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(buttons, json!([{"Id": enabled, "Name": "Oidc true"}]));
 }
@@ -142,7 +142,7 @@ async fn a_person_signs_in_and_gets_a_session(pool: PgPool) {
     let (back, binding) = approved(&f, &served, &provider).await;
     let body = finish_body(&back, &binding);
     let (status, session) =
-        anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&body)).await;
+        anonymous(&f, Method::POST, "/foxden/SignIn/Oidc/Finish", Some(&body)).await;
     assert_eq!(status, StatusCode::OK, "{session}");
     assert_eq!(session["ReturnTo"], "/web/home");
     assert_eq!(session["User"]["Name"], "gina");
@@ -152,7 +152,7 @@ async fn a_person_signs_in_and_gets_a_session(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{me}");
 
     // Used once.
-    let (status, _) = anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&body)).await;
+    let (status, _) = anonymous(&f, Method::POST, "/foxden/SignIn/Oidc/Finish", Some(&body)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
@@ -164,7 +164,7 @@ async fn another_browser_or_a_bad_start_is_refused(pool: PgPool) {
     served.sign_in_as("s-gina", &json!({"preferred_username": "gina"}));
     let (back, _) = approved(&f, &served, &provider).await;
     let body = finish_body(&back, "someone-elses");
-    let (status, _) = anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&body)).await;
+    let (status, _) = anonymous(&f, Method::POST, "/foxden/SignIn/Oidc/Finish", Some(&body)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE username = 'gina'")
         .fetch_one(f.state.database.pool())
@@ -172,11 +172,14 @@ async fn another_browser_or_a_bad_start_is_refused(pool: PgPool) {
         .expect("count");
     assert_eq!(users, 0);
 
-    let uri = format!("/rs/SignIn/Oidc/{provider}/Start");
+    let uri = format!("/foxden/SignIn/Oidc/{provider}/Start");
     let long = json!({"ReturnTo": "/".repeat(4096)});
     let (status, _) = anonymous(&f, Method::POST, &uri, Some(&long)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let unknown = format!("/rs/SignIn/Oidc/{}/Start", uuid::Uuid::new_v4().simple());
+    let unknown = format!(
+        "/foxden/SignIn/Oidc/{}/Start",
+        uuid::Uuid::new_v4().simple()
+    );
     let start = json!({});
     let (status, _) = anonymous(&f, Method::POST, &unknown, Some(&start)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -188,7 +191,7 @@ async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
     let served = identity_provider().await;
     let provider = add_provider(&f, "Oidc", true, oidc_settings(&served)).await;
     served.sign_in_as("s-erin", &json!({"preferred_username": "not-erin"}));
-    let link = format!("/rs/SignIn/Oidc/{provider}/Link");
+    let link = format!("/foxden/SignIn/Oidc/{provider}/Link");
     // Erin has no password: an empty one is hers.
     let start = json!({"ReturnTo": "/web/settings/sign-in", "Password": ""});
 
@@ -213,21 +216,27 @@ async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
 
     // Finished in another user's request (or none): refused.
     let carried = begin().await;
-    let (status, _) = common::post(&f, "admin-token", "/rs/SignIn/Oidc/Finish", &carried).await;
+    let (status, _) = common::post(&f, "admin-token", "/foxden/SignIn/Oidc/Finish", &carried).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let carried = begin().await;
-    let (status, _) = anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&carried)).await;
+    let (status, _) = anonymous(
+        &f,
+        Method::POST,
+        "/foxden/SignIn/Oidc/Finish",
+        Some(&carried),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let own = begin().await;
-    let (status, linked) = common::post(&f, "erin-token", "/rs/SignIn/Oidc/Finish", &own).await;
+    let (status, linked) = common::post(&f, "erin-token", "/foxden/SignIn/Oidc/Finish", &own).await;
     assert_eq!(status, StatusCode::OK, "{linked}");
     let linked: Value = serde_json::from_str(&linked).expect("JSON");
     assert_eq!(
         linked,
         json!({"Linked": true, "ReturnTo": "/web/settings/sign-in"})
     );
-    let (status, identities) = common::get(&f, "erin-token", "/rs/SignIn/Identities").await;
+    let (status, identities) = common::get(&f, "erin-token", "/foxden/SignIn/Identities").await;
     assert_eq!(status, StatusCode::OK);
     let identities: Value = serde_json::from_str(&identities).expect("JSON");
     assert_eq!(identities[0]["ProviderId"], provider.as_str());
@@ -239,7 +248,7 @@ async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
     let (back, binding) = approved(&f, &served, &provider).await;
     let body = finish_body(&back, &binding);
     let (status, session) =
-        anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&body)).await;
+        anonymous(&f, Method::POST, "/foxden/SignIn/Oidc/Finish", Some(&body)).await;
     assert_eq!(status, StatusCode::OK, "{session}");
     assert_eq!(session["User"]["Name"], "erin");
 
@@ -254,7 +263,7 @@ async fn an_administrator_tests_an_oidc_provider(pool: PgPool) {
     let f = common::fixture(pool).await;
     let served = identity_provider().await;
     let provider = add_provider(&f, "Oidc", false, oidc_settings(&served)).await;
-    let uri = format!("/rs/AuthProviders/{provider}/Test");
+    let uri = format!("/foxden/AuthProviders/{provider}/Test");
     let (status, tested) = common::post(&f, "admin-token", &uri, &json!({})).await;
     assert_eq!(status, StatusCode::OK, "{tested}");
     let tested: Value = serde_json::from_str(&tested).expect("JSON");

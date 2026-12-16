@@ -1,4 +1,4 @@
-//! `/rs/Library/Unmatched` (our extension).
+//! `/foxden/Library/Unmatched` (our extension).
 
 use crate::common;
 
@@ -15,8 +15,12 @@ use sqlx::PgPool;
 use common::Fixture;
 
 async fn report(f: &Fixture, query: &str) -> Value {
-    let (status, body) =
-        common::get(f, "admin-token", &format!("/rs/Library/Unmatched{query}")).await;
+    let (status, body) = common::get(
+        f,
+        "admin-token",
+        &format!("/foxden/Library/Unmatched{query}"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str(&body).expect("JSON")
 }
@@ -60,7 +64,7 @@ async fn movies_and_series_without_provider_ids(pool: PgPool) {
         "?startIndex=-1",
         "?parentId=nope",
     ] {
-        let uri = format!("/rs/Library/Unmatched{query}");
+        let uri = format!("/foxden/Library/Unmatched{query}");
         assert_eq!(
             common::get(&f, "admin-token", &uri).await.0,
             StatusCode::BAD_REQUEST,
@@ -68,7 +72,7 @@ async fn movies_and_series_without_provider_ids(pool: PgPool) {
         );
     }
     assert_eq!(
-        common::get(&f, "erin-token", "/rs/Library/Unmatched")
+        common::get(&f, "erin-token", "/foxden/Library/Unmatched")
             .await
             .0,
         StatusCode::FORBIDDEN
@@ -96,7 +100,7 @@ async fn switched_off(pool: PgPool) {
     );
     f.app = foxden_api::api_router(state);
     assert_eq!(
-        common::get(&f, "admin-token", "/rs/Library/Unmatched")
+        common::get(&f, "admin-token", "/foxden/Library/Unmatched")
             .await
             .0,
         StatusCode::NOT_FOUND

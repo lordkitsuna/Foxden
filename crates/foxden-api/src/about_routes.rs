@@ -1,4 +1,4 @@
-//! `/rs/System/About` (our extension, PLAN P15.13a): what the web
+//! `/foxden/System/About` (our extension, PLAN P15.13a): what the web
 //! client's About page states: this server's version and licence, the
 //! Jellyfin release it speaks for, and the JPEG XL backend it was built
 //! with (ADR 0008), with a source link when that backend's licence asks
@@ -14,15 +14,15 @@ use serde::Serialize;
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::Negotiation;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const ABOUT_DOCS: &[RsDoc] = &[RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const ABOUT_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     method: Method::GET,
-    path: "/rs/System/About",
+    path: "/foxden/System/About",
     summary: "What this server is and which of its extensions are on.",
     access: Access::Anonymous,
     query: &[],
@@ -30,14 +30,14 @@ pub const ABOUT_DOCS: &[RsDoc] = &[RsDoc {
     answers: &[AnswerDoc::json(
         200,
         "The server.",
-        rs_openapi::schema::<About>,
+        foxden_openapi::schema::<About>,
     )],
 }];
 
 /// The about route.
 pub const ABOUT_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
-    path: "/rs/System/About",
+    path: "/foxden/System/About",
     endpoint: |filter| routing::on(filter, about),
 }];
 
@@ -71,7 +71,7 @@ struct JpegXl {
     source_required: bool,
 }
 
-/// `GET /rs/System/About`.
+/// `GET /foxden/System/About`.
 async fn about(negotiation: Negotiation) -> Result<Response, ApiError> {
     negotiation.json(&about_info())
 }

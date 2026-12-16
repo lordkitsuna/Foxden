@@ -81,7 +81,10 @@ async fn render(
     notice: Option<Notice>,
 ) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, caller).await?;
-    let mut plugin: RegisteredPlugin = state.api.get(caller, &format!("/rs/Plugins/{id}")).await?;
+    let mut plugin: RegisteredPlugin = state
+        .api
+        .get(caller, &format!("/foxden/Plugins/{id}"))
+        .await?;
     let schema = std::mem::take(&mut plugin.settings);
     let settings: Vec<Setting> = serde_json::from_value(schema).unwrap_or_default();
     let text = caller.translations();
@@ -94,7 +97,7 @@ async fn render(
                     .into_any()
             }
             Notice::Refused => {
-                view! { <p class="settings-hint" role="alert">{text.get("RsPluginRefused")}</p> }
+                view! { <p class="settings-hint" role="alert">{text.get("FoxdenPluginRefused")}</p> }
                     .into_any()
             }
         });
@@ -130,10 +133,10 @@ fn hint_view(setting: &Setting, text: Translations) -> Option<impl IntoView + us
         hints.push(description.clone());
     }
     if setting.secret {
-        hints.push(text.get("RsSecretKept").to_owned());
+        hints.push(text.get("FoxdenSecretKept").to_owned());
     }
     if setting.kind == "StringList" {
-        hints.push(text.get("RsOneEntryPerLine").to_owned());
+        hints.push(text.get("FoxdenOneEntryPerLine").to_owned());
     }
     if matches!(setting.kind.as_str(), "Integer" | "Number") {
         let low = setting
@@ -145,9 +148,9 @@ fn hint_view(setting: &Setting, text: Translations) -> Option<impl IntoView + us
             .map(|maximum| maximum.to_string())
             .unwrap_or_default();
         if setting.minimum.is_some() || setting.maximum.is_some() {
-            hints.push(text.format("RsRange", &format!("{low} – {high}")));
+            hints.push(text.format("FoxdenRange", &format!("{low} – {high}")));
         }
-        hints.push(text.get("RsEmptyIsDefault").to_owned());
+        hints.push(text.get("FoxdenEmptyIsDefault").to_owned());
     }
     (!hints.is_empty()).then(|| view! { <span class="settings-hint">{hints.join(" ")}</span> })
 }
@@ -344,7 +347,10 @@ pub async fn save(
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     dashboard_page::admin_shell(&state.api, &caller).await?;
-    let plugin: RegisteredPlugin = state.api.get(&caller, &format!("/rs/Plugins/{id}")).await?;
+    let plugin: RegisteredPlugin = state
+        .api
+        .get(&caller, &format!("/foxden/Plugins/{id}"))
+        .await?;
     let settings: Vec<Setting> = serde_json::from_value(plugin.settings).unwrap_or_default();
     let path = format!("/Plugins/{id}/Configuration");
     let stored: Value = state.api.get(&caller, &path).await?;

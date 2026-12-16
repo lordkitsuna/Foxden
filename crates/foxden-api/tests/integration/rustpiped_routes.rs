@@ -1,4 +1,4 @@
-//! `/rs/Rustpiped/Settings` and `/rs/Users/{userId}/Rustpiped`: linking
+//! `/foxden/Rustpiped/Settings` and `/foxden/Users/{userId}/Rustpiped`: linking
 //! a user's rustpiped account against a fake rustpiped, and the library
 //! only that user sees.
 
@@ -63,7 +63,7 @@ async fn view_names(f: &Fixture, token: &str) -> Vec<String> {
 #[foxden_test_database::test]
 async fn administrators_name_the_instance(pool: PgPool) {
     let f = common::fixture(pool).await;
-    let (status, body) = common::get(&f, "admin-token", "/rs/Rustpiped/Settings").await;
+    let (status, body) = common::get(&f, "admin-token", "/foxden/Rustpiped/Settings").await;
     assert_eq!(
         (status, json_body(&body)),
         (StatusCode::OK, json!({"Address": ""}))
@@ -76,7 +76,7 @@ async fn administrators_name_the_instance(pool: PgPool) {
         let (status, body) = common::post(
             &f,
             "admin-token",
-            "/rs/Rustpiped/Settings",
+            "/foxden/Rustpiped/Settings",
             &json!({"Address": address}),
         )
         .await;
@@ -84,15 +84,15 @@ async fn administrators_name_the_instance(pool: PgPool) {
         assert!(!body.contains("secret"), "{body}");
     }
     let saved = json!({"Address": " https://tube.test/base "});
-    let (status, _) = common::post(&f, "admin-token", "/rs/Rustpiped/Settings", &saved).await;
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Rustpiped/Settings", &saved).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (_, body) = common::get(&f, "admin-token", "/rs/Rustpiped/Settings").await;
+    let (_, body) = common::get(&f, "admin-token", "/foxden/Rustpiped/Settings").await;
     assert_eq!(
         json_body(&body),
         json!({"Address": "https://tube.test/base"}),
         "trimmed"
     );
-    let (status, _) = common::get(&f, "erin-token", "/rs/Rustpiped/Settings").await;
+    let (status, _) = common::get(&f, "erin-token", "/foxden/Rustpiped/Settings").await;
     assert_eq!(status, StatusCode::FORBIDDEN, "administrators only");
 }
 
@@ -100,7 +100,7 @@ async fn administrators_name_the_instance(pool: PgPool) {
 async fn a_linked_user_alone_sees_their_library(pool: PgPool) {
     let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
-    let link = format!("/rs/Users/{erin}/Rustpiped");
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
     let (status, body) = common::get(&f, "erin-token", &link).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(json_body(&body)["Available"], false, "no instance named");
@@ -111,7 +111,7 @@ async fn a_linked_user_alone_sees_their_library(pool: PgPool) {
     let (status, _) = common::post(
         &f,
         "admin-token",
-        "/rs/Rustpiped/Settings",
+        "/foxden/Rustpiped/Settings",
         &json!({"Address": address}),
     )
     .await;
@@ -165,7 +165,12 @@ async fn a_linked_user_alone_sees_their_library(pool: PgPool) {
         "not managed as a folder: {folders}"
     );
 
-    let (status, _) = common::get(&f, "erin-token", &format!("/rs/Users/{admin}/Rustpiped")).await;
+    let (status, _) = common::get(
+        &f,
+        "erin-token",
+        &format!("/foxden/Users/{admin}/Rustpiped"),
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "another user's link");
     let (status, body) = common::get(&f, "admin-token", &link).await;
     assert_eq!(
@@ -195,11 +200,11 @@ async fn a_deleted_user_takes_their_library(pool: PgPool) {
     common::post(
         &f,
         "admin-token",
-        "/rs/Rustpiped/Settings",
+        "/foxden/Rustpiped/Settings",
         &json!({"Address": address}),
     )
     .await;
-    let link = format!("/rs/Users/{erin}/Rustpiped");
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
     let (_, body) = common::post(&f, "erin-token", &link, &json!({"ApiKey": "good-key"})).await;
     let library: Uuid = json_body(&body)["LibraryId"]
         .as_str()

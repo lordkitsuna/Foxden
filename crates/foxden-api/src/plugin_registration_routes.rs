@@ -1,4 +1,4 @@
-//! `/rs/Plugins` (ADR 0061, our extension): plugins, separate processes
+//! `/foxden/Plugins` (ADR 0061, our extension): plugins, separate processes
 //! acting with an API key, register themselves here (again at each
 //! start: the configuration, image and state are kept), and the
 //! dashboard reads them with their settings schema. `/Plugins` answers
@@ -33,12 +33,12 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::plugin_routes;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
 use crate::server_event::ServerEvent;
 use crate::server_events;
 use crate::user_checks;
@@ -52,11 +52,11 @@ const MAX_TEXT_LENGTH: usize = 20_000;
 /// The largest image.
 const MAX_IMAGE: usize = 1024 * 1024;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const PLUGIN_REGISTRATION_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const PLUGIN_REGISTRATION_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Plugins",
+        path: "/foxden/Plugins",
         summary: "The registered outside plugins.",
         access: Access::Administrator,
         query: &[],
@@ -64,37 +64,37 @@ pub const PLUGIN_REGISTRATION_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The plugins.",
-            rs_openapi::schema::<Vec<PluginDto>>,
+            foxden_openapi::schema::<Vec<PluginDto>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Plugins",
+        path: "/foxden/Plugins",
         summary: "Registers an outside plugin (or updates it, by id).",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<RegistrationBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<RegistrationBody>)),
         answers: &[AnswerDoc::json(
             200,
             "The plugin.",
-            rs_openapi::schema::<PluginDto>,
+            foxden_openapi::schema::<PluginDto>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Plugins/{pluginId}",
+        path: "/foxden/Plugins/{pluginId}",
         summary: "One registered plugin.",
         access: Access::Administrator,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The plugin.", rs_openapi::schema::<PluginDto>),
+            AnswerDoc::json(200, "The plugin.", foxden_openapi::schema::<PluginDto>),
             AnswerDoc::status(404, "No such plugin."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Plugins/{pluginId}/Image",
+        path: "/foxden/Plugins/{pluginId}/Image",
         summary: "Sets a plugin's picture (up to 1 MiB).",
         access: Access::Administrator,
         query: &[],
@@ -110,22 +110,22 @@ pub const PLUGIN_REGISTRATION_DOCS: &[RsDoc] = &[
 pub const PLUGIN_REGISTRATION_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Plugins",
+        path: "/foxden/Plugins",
         endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Plugins",
+        path: "/foxden/Plugins",
         endpoint: |filter| routing::on(filter, register),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Plugins/{pluginId}",
+        path: "/foxden/Plugins/{pluginId}",
         endpoint: |filter| routing::on(filter, get),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Plugins/{pluginId}/Image",
+        path: "/foxden/Plugins/{pluginId}/Image",
         endpoint: |filter| routing::on(filter, set_image),
     },
 ];
@@ -197,7 +197,7 @@ impl PluginDto {
     }
 }
 
-/// `GET /rs/Plugins`: every plugin with its settings schema, by name.
+/// `GET /foxden/Plugins`: every plugin with its settings schema, by name.
 async fn list(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -210,7 +210,7 @@ async fn list(
     Ok(Json(dtos).into_response())
 }
 
-/// `GET /rs/Plugins/{pluginId}`.
+/// `GET /foxden/Plugins/{pluginId}`.
 async fn get(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -223,7 +223,7 @@ async fn get(
     Ok(Json(PluginDto::from_plugin(plugin)).into_response())
 }
 
-/// `POST /rs/Plugins`: registers a plugin (`Id`, `Name`, `Version` as
+/// `POST /foxden/Plugins`: registers a plugin (`Id`, `Name`, `Version` as
 /// .NET writes one, `Description`, `Overview`, `Owner`, `Category`,
 /// `Changelog`, `Settings`), answered as stored; `PluginInstalled` the
 /// first time, `PluginUpdated` for another version. A problem is a 400
@@ -247,7 +247,7 @@ async fn register(
     Ok(Json(PluginDto::from_plugin(registered.plugin)).into_response())
 }
 
-/// `POST /rs/Plugins/{pluginId}/Image`: the body is the image (PNG,
+/// `POST /foxden/Plugins/{pluginId}/Image`: the body is the image (PNG,
 /// JPEG, WebP or GIF, up to 1 MiB, its `Content-Type` matching); 204.
 async fn set_image(
     _: Authorized<RequiresElevation>,

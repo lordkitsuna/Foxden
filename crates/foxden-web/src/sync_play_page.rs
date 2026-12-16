@@ -80,7 +80,7 @@ struct NewQueue {
     start_position_ticks: i64,
 }
 
-/// A guest link of the browser's group (`/rs/SyncPlay/GuestLinks`).
+/// A guest link of the browser's group (`/foxden/SyncPlay/GuestLinks`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct GuestLink {
@@ -128,7 +128,7 @@ pub async fn show(
     let links = match current {
         Some(_) => state
             .api
-            .get::<Vec<GuestLink>>(&caller, "/rs/SyncPlay/GuestLinks")
+            .get::<Vec<GuestLink>>(&caller, "/foxden/SyncPlay/GuestLinks")
             .await
             .ok(),
         None => None,
@@ -212,7 +212,7 @@ fn GroupList(
                 view! {
                     <form method="post" action="web/syncplay/join">
                         <input type="hidden" name="group" value=group.group_id.to_string()/>
-                        <button class="button" type="submit">{text.get("RsJoin")}</button>
+                        <button class="button" type="submit">{text.get("FoxdenJoin")}</button>
                     </form>
                 }
                 .into_any()
@@ -256,33 +256,33 @@ pub fn GuestLinks(
         .map(|link| {
             let address = format!("{origin}guest/{}", link.code);
             let rights = if link.control {
-                "RsGuestLinkControlling"
+                "FoxdenGuestLinkControlling"
             } else {
-                "RsGuestLinkWatchOnly"
+                "FoxdenGuestLinkWatchOnly"
             };
             let ends = link
                 .expires
                 .parse::<DateTime<Utc>>()
-                .map(|expires| text.format("RsGuestLinkEnds", &time_left(expires - now)))
+                .map(|expires| text.format("FoxdenGuestLinkEnds", &time_left(expires - now)))
                 .unwrap_or_default();
             let revoke = format!("web/syncplay/links/{}/revoke", link.code);
             view! {
                 <li class="sync-play-group">
-                    <input class="text-field" type="text" readonly=true value=address.clone() aria-label=text.get("RsGuestLinks")/>
+                    <input class="text-field" type="text" readonly=true value=address.clone() aria-label=text.get("FoxdenGuestLinks")/>
                     <button class="button secondary" type="button" data-copy=address.clone() data-copied=text.get("Copied")>{text.get("Copy")}</button>
                     <a href=address>{text.get(rights)}</a>
-                    <span class="muted">{text.format("RsGuestLinkGuests", &link.guests.to_string())}" · "{ends}</span>
+                    <span class="muted">{text.format("FoxdenGuestLinkGuests", &link.guests.to_string())}" · "{ends}</span>
                     <form method="post" action=revoke data-in-place=in_place data-part=part>
                         {back_field()}
-                        <button class="button secondary" type="submit">{text.get("RsGuestLinkRevoke")}</button>
+                        <button class="button secondary" type="submit">{text.get("FoxdenGuestLinkRevoke")}</button>
                     </form>
                 </li>
             }
         })
         .collect_view();
     view! {
-        <h2 class="section-title">{text.get("RsGuestLinks")}</h2>
-        <p class="settings-hint">{text.get("RsGuestLinksHelp")}</p>
+        <h2 class="section-title">{text.get("FoxdenGuestLinks")}</h2>
+        <p class="settings-hint">{text.get("FoxdenGuestLinksHelp")}</p>
         <ul class="sync-play-groups">{rows}</ul>
         // Sent in place (the group's player and bar stay), and the new
         // link is copied (`data-copy-new`, navigation.js).
@@ -290,17 +290,17 @@ pub fn GuestLinks(
             {back_field()}
             <label class="settings-toggle">
                 <input type="checkbox" name="control"/>
-                {text.get("RsGuestLinkControl")}
+                {text.get("FoxdenGuestLinkControl")}
             </label>
             <label class="settings-field">
-                {text.get("RsGuestLinkMaxGuests")}
+                {text.get("FoxdenGuestLinkMaxGuests")}
                 <input class="text-field" type="number" name="max_guests" min="0" max="50" value="10" required=""/>
             </label>
             <label class="settings-field">
-                {text.get("RsGuestLinkHours")}
+                {text.get("FoxdenGuestLinkHours")}
                 <input class="text-field" type="number" name="hours" min="1" max="168" value="24" required=""/>
             </label>
-            <button class="button" type="submit">{text.get("RsGuestLinkCreate")}</button>
+            <button class="button" type="submit">{text.get("FoxdenGuestLinkCreate")}</button>
         </form>
     }
 }
@@ -349,7 +349,7 @@ pub async fn create_link(
     let back = back_to(&caller, &form);
     match state
         .api
-        .post_ignoring_answer(&caller, "/rs/SyncPlay/GuestLinks", &request)
+        .post_ignoring_answer(&caller, "/foxden/SyncPlay/GuestLinks", &request)
         .await
     {
         Ok(()) | Err(ApiFailure::Status(StatusCode::CONFLICT | StatusCode::BAD_REQUEST)) => {
@@ -379,7 +379,7 @@ pub async fn revoke_link(
     }
     match state
         .api
-        .delete(&caller, &format!("/rs/SyncPlay/GuestLinks/{code}"))
+        .delete(&caller, &format!("/foxden/SyncPlay/GuestLinks/{code}"))
         .await
     {
         Ok(()) | Err(ApiFailure::Status(StatusCode::NOT_FOUND | StatusCode::FORBIDDEN)) => {

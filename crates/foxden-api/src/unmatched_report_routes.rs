@@ -1,4 +1,4 @@
-//! `/rs/Library/Unmatched` (our extension, PLAN P13.4): movies and series
+//! `/foxden/Library/Unmatched` (our extension, PLAN P13.4): movies and series
 //! no provider id identifies (no NFO id, none in the path), for the
 //! dashboard, so the user can fix them in their media manager. The scan's
 //! `ScanReport::unmatched` counts the same items.
@@ -27,18 +27,18 @@ use crate::Authorized;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
+use crate::foxden_openapi::QueryDoc;
+use crate::foxden_openapi::QueryKind;
 use crate::items_request;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::QueryDoc;
-use crate::rs_openapi::QueryKind;
-use crate::rs_openapi::RsDoc;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const UNMATCHED_REPORT_DOCS: &[RsDoc] = &[RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const UNMATCHED_REPORT_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     method: Method::GET,
-    path: "/rs/Library/Unmatched",
+    path: "/foxden/Library/Unmatched",
     summary: "Library items no metadata provider matched.",
     access: Access::Administrator,
     query: &[
@@ -48,7 +48,7 @@ pub const UNMATCHED_REPORT_DOCS: &[RsDoc] = &[RsDoc {
     ],
     body: None,
     answers: &[
-        AnswerDoc::json(200, "The items.", rs_openapi::schema::<UnmatchedPage>),
+        AnswerDoc::json(200, "The items.", foxden_openapi::schema::<UnmatchedPage>),
         AnswerDoc::status(404, "The extension is switched off."),
     ],
 }];
@@ -56,7 +56,7 @@ pub const UNMATCHED_REPORT_DOCS: &[RsDoc] = &[RsDoc {
 /// The unmatched report routes.
 pub const UNMATCHED_REPORT_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
-    path: "/rs/Library/Unmatched",
+    path: "/foxden/Library/Unmatched",
     endpoint: |filter| routing::on(filter, unmatched_items),
 }];
 
@@ -103,7 +103,7 @@ struct UnmatchedPage {
     start_index: u32,
 }
 
-/// `GET /rs/Library/Unmatched?parentId=&startIndex=&limit=`
+/// `GET /foxden/Library/Unmatched?parentId=&startIndex=&limit=`
 /// (administrators): by sort name, 100 by default, at most 1000;
 /// `parentId` limits it to the items below a library or folder.
 async fn unmatched_items(

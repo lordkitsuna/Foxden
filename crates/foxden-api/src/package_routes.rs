@@ -1,6 +1,6 @@
 //! `/Packages` and `/Repositories` (Jellyfin's `PackageController`, ADR
 //! 0061). Nothing installs from repositories here: the packages are the
-//! plugins that registered themselves (`/rs/Plugins`), one version
+//! plugins that registered themselves (`/foxden/Plugins`), one version
 //! each, and installing one that is registered is a no-op (any other a
 //! 404). The repository list is kept in the server configuration and
 //! returned, but never fetched. For administrators.

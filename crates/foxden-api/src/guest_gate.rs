@@ -396,7 +396,7 @@ mod tests {
     fn every_rule_is_a_route() {
         let routes: Vec<(Method, &str)> = api_router::api_routes()
             .chain(api_router::hidden_routes())
-            .chain(api_router::rs_routes())
+            .chain(api_router::foxden_routes())
             .map(|route| (route.method.clone(), route.path))
             .collect();
         for (method, path, _) in RULES {

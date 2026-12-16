@@ -1,9 +1,9 @@
-//! The OpenAPI description of our own `/rs/` routes (PLAN P20.8),
-//! `docs/rs-openapi.json`: each route's `RsDoc` row (next to its
+//! The OpenAPI description of our own `/foxden/` routes (PLAN P20.8),
+//! `docs/foxden-openapi.json`: each route's `FoxdenDoc` row (next to its
 //! `ApiRoute` row) gives its summary, access, query, body and answers;
 //! the schemas come from the request and answer types themselves
 //! (`schemars`), so they follow the code. A test keeps the document
-//! current and every `/rs/` route described.
+//! current and every `/foxden/` route described.
 
 use std::collections::BTreeMap;
 
@@ -25,9 +25,9 @@ pub fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
     generator.subschema_for::<T>()
 }
 
-/// One `/rs/` route's description.
+/// One `/foxden/` route's description.
 #[derive(Debug, Clone)]
-pub struct RsDoc {
+pub struct FoxdenDoc {
     pub method: Method,
     pub path: &'static str,
     pub summary: &'static str,
@@ -134,7 +134,7 @@ impl QueryDoc {
 /// # Panics
 /// Never: a `serde_json::Value` always serializes.
 #[must_use]
-pub fn document(docs: &[&RsDoc]) -> String {
+pub fn document(docs: &[&FoxdenDoc]) -> String {
     let mut requests = settings(Contract::Deserialize).into_generator();
     let mut answers = settings(Contract::Serialize).into_generator();
     let mut paths: BTreeMap<String, serde_json::Map<String, Value>> = BTreeMap::new();
@@ -153,7 +153,7 @@ pub fn document(docs: &[&RsDoc]) -> String {
         "openapi": "3.0.4",
         "info": {
             "title": "Foxden extensions",
-            "description": "The routes Foxden adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
+            "description": "The routes Foxden adds under /foxden/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask foxden-openapi).",
             "version": "1"
         },
         "paths": paths,
@@ -180,7 +180,11 @@ fn settings(contract: Contract) -> SchemaSettings {
     settings
 }
 
-fn operation(doc: &RsDoc, requests: &mut SchemaGenerator, answers: &mut SchemaGenerator) -> Value {
+fn operation(
+    doc: &FoxdenDoc,
+    requests: &mut SchemaGenerator,
+    answers: &mut SchemaGenerator,
+) -> Value {
     let mut parameters = Vec::new();
     for name in path_parameters(doc.path) {
         parameters.push(json!({

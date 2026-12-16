@@ -87,7 +87,7 @@ impl UserTab {
             Self::Access => "TabAccess",
             Self::Parental => "TabParentalControl",
             Self::Password => "HeaderPassword",
-            Self::SignIn => "RsSignInTab",
+            Self::SignIn => "FoxdenSignInTab",
         }
     }
 }
@@ -178,7 +178,7 @@ impl TabContent {
                 config_form::render(sections, &policy, action, text).into_any()
             }
             Self::Password { local: false, .. } => view! {
-                <p class="settings-hint">{text.get("RsPasswordKeptByProvider")}</p>
+                <p class="settings-hint">{text.get("FoxdenPasswordKeptByProvider")}</p>
             }
             .into_any(),
             Self::Password { is_self, .. } => password_form(action, is_self, text).into_any(),

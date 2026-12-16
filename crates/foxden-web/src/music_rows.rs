@@ -87,7 +87,7 @@ pub fn MusicRows(lists: MusicLists) -> impl IntoView {
     let top = (!top_tracks.is_empty()).then(|| {
         view! {
             <section class="row">
-                <h2 class="section-title">{text.get("RsTopTracks")}</h2>
+                <h2 class="section-title">{text.get("FoxdenTopTracks")}</h2>
                 <SongTable songs=top_tracks query=None/>
             </section>
         }
@@ -111,10 +111,10 @@ pub fn MusicRows(lists: MusicLists) -> impl IntoView {
         }
     });
     let albums = (!albums.is_empty()).then(|| album_grid(text.get("Albums").to_owned(), albums));
-    let singles =
-        (!singles.is_empty()).then(|| album_grid(text.get("RsSinglesAndEps").to_owned(), singles));
+    let singles = (!singles.is_empty())
+        .then(|| album_grid(text.get("FoxdenSinglesAndEps").to_owned(), singles));
     let compilations = (!compilations.is_empty())
-        .then(|| album_grid(text.get("RsCompilations").to_owned(), compilations));
+        .then(|| album_grid(text.get("FoxdenCompilations").to_owned(), compilations));
     let more_title = if kind == BaseItemKind::MusicArtist {
         text.get("HeaderAppearsOn").to_owned()
     } else {

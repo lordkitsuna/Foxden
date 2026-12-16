@@ -1,4 +1,4 @@
-//! `/rs/Playback/StereoDownmix` (ADR 0011, our extension): the caller's
+//! `/foxden/Playback/StereoDownmix` (ADR 0011, our extension): the caller's
 //! choice, per device, to have audio mixed to stereo on the server.
 
 use axum::extract::State;
@@ -22,19 +22,19 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::QueryDoc;
-use crate::rs_openapi::QueryKind;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
+use crate::foxden_openapi::QueryDoc;
+use crate::foxden_openapi::QueryKind;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const STEREO_DOWNMIX_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const STEREO_DOWNMIX_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Playback/StereoDownmix",
+        path: "/foxden/Playback/StereoDownmix",
         summary: "Whether the signed-in user's device gets stereo downmixes.",
         access: Access::User,
         query: &[QueryDoc::optional(
@@ -47,19 +47,21 @@ pub const STEREO_DOWNMIX_DOCS: &[RsDoc] = &[
             AnswerDoc::json(
                 200,
                 "The setting.",
-                rs_openapi::schema::<StereoDownmixSetting>,
+                foxden_openapi::schema::<StereoDownmixSetting>,
             ),
             AnswerDoc::status(403, "No user is signed in."),
             AnswerDoc::status(404, "The extension is switched off."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Playback/StereoDownmix",
+        path: "/foxden/Playback/StereoDownmix",
         summary: "Sets whether the signed-in user's device gets stereo downmixes.",
         access: Access::User,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<StereoDownmixSetting>)),
+        body: Some(BodyDoc::Json(
+            foxden_openapi::schema::<StereoDownmixSetting>,
+        )),
         answers: &[
             AnswerDoc::status(204, "Saved."),
             AnswerDoc::status(403, "No user is signed in."),
@@ -72,12 +74,12 @@ pub const STEREO_DOWNMIX_DOCS: &[RsDoc] = &[
 pub const STEREO_DOWNMIX_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Playback/StereoDownmix",
+        path: "/foxden/Playback/StereoDownmix",
         endpoint: |filter| routing::on(filter, get_setting),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Playback/StereoDownmix",
+        path: "/foxden/Playback/StereoDownmix",
         endpoint: |filter| routing::on(filter, set_setting),
     },
 ];
@@ -92,7 +94,7 @@ pub struct StereoDownmixSetting {
     pub enabled: bool,
 }
 
-/// `GET /rs/Playback/StereoDownmix?deviceId=`: whether the caller wants
+/// `GET /foxden/Playback/StereoDownmix?deviceId=`: whether the caller wants
 /// stereo from the server on the device (the calling one by default).
 async fn get_setting(
     authorized: Authorized<DefaultPolicy>,
@@ -113,7 +115,7 @@ async fn get_setting(
     })
 }
 
-/// `POST /rs/Playback/StereoDownmix` with `{"DeviceId": ..., "Enabled":
+/// `POST /foxden/Playback/StereoDownmix` with `{"DeviceId": ..., "Enabled":
 /// true}`: turns the preference on or off (204).
 async fn set_setting(
     authorized: Authorized<DefaultPolicy>,

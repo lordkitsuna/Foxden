@@ -107,7 +107,7 @@ fn overview_block(paragraphs: Vec<String>, hidden: bool, text: Translations) -> 
     let block = if hidden {
         view! {
             <details class="spoiler">
-                <summary>{text.get("RsShowDescription")}</summary>
+                <summary>{text.get("FoxdenShowDescription")}</summary>
                 {overview}
             </details>
         }

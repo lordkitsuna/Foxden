@@ -1,9 +1,9 @@
 //! Route tables against the OpenAPI spec, `docs/api-coverage.md`, and
-//! the description of our `/rs/` routes, `docs/rs-openapi.json`.
+//! the description of our `/foxden/` routes, `docs/foxden-openapi.json`.
 //!
 //! `cargo xtask api-coverage` rewrites the coverage file
-//! (`UPDATE_API_COVERAGE=1`) and `cargo xtask rs-openapi` the `/rs/`
-//! description (`UPDATE_RS_OPENAPI=1`); without them the tests fail when
+//! (`UPDATE_API_COVERAGE=1`) and `cargo xtask foxden-openapi` the `/foxden/`
+//! description (`UPDATE_FOXDEN_OPENAPI=1`); without them the tests fail when
 //! the files are stale.
 
 use std::collections::BTreeMap;
@@ -136,13 +136,13 @@ fn api_coverage_document_is_current() {
 
 #[test]
 fn every_rs_route_is_described_once() {
-    let routes: BTreeSet<(String, String)> = foxden_api::RS_ROUTE_TABLES
+    let routes: BTreeSet<(String, String)> = foxden_api::FOXDEN_ROUTE_TABLES
         .iter()
         .flat_map(|table| table.iter())
         .map(|route| (route.method.to_string(), route.path.to_owned()))
         .collect();
     let mut described = BTreeSet::new();
-    for doc in foxden_api::RS_DOC_TABLES
+    for doc in foxden_api::FOXDEN_DOC_TABLES
         .iter()
         .flat_map(|table| table.iter())
     {
@@ -152,27 +152,30 @@ fn every_rs_route_is_described_once() {
     let undescribed: Vec<_> = routes.difference(&described).collect();
     assert!(
         undescribed.is_empty(),
-        "routes without an RsDoc row: {undescribed:?}"
+        "routes without a FoxdenDoc row: {undescribed:?}"
     );
     let unknown: Vec<_> = described.difference(&routes).collect();
-    assert!(unknown.is_empty(), "RsDoc rows of no route: {unknown:?}");
+    assert!(
+        unknown.is_empty(),
+        "FoxdenDoc rows of no route: {unknown:?}"
+    );
 }
 
 #[test]
-fn rs_openapi_document_is_current() {
-    let path = workspace_file("docs/rs-openapi.json");
-    let docs: Vec<_> = foxden_api::RS_DOC_TABLES
+fn foxden_openapi_document_is_current() {
+    let path = workspace_file("docs/foxden-openapi.json");
+    let docs: Vec<_> = foxden_api::FOXDEN_DOC_TABLES
         .iter()
         .flat_map(|table| table.iter())
         .collect();
-    let expected = foxden_api::rs_openapi::document(&docs);
-    if env::var_os("UPDATE_RS_OPENAPI").is_some() {
-        fs::write(&path, &expected).expect("writing docs/rs-openapi.json");
+    let expected = foxden_api::foxden_openapi::document(&docs);
+    if env::var_os("UPDATE_FOXDEN_OPENAPI").is_some() {
+        fs::write(&path, &expected).expect("writing docs/foxden-openapi.json");
         return;
     }
     let on_disk = fs::read_to_string(&path).unwrap_or_default();
     assert!(
         on_disk == expected,
-        "docs/rs-openapi.json is stale; run `cargo xtask rs-openapi`"
+        "docs/foxden-openapi.json is stale; run `cargo xtask foxden-openapi`"
     );
 }

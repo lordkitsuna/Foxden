@@ -70,7 +70,7 @@ fn EpisodeRow(episode: BaseItemDto, season_page: String) -> impl IntoView {
             if hides_overview {
                 view! {
                     <details class="spoiler">
-                        <summary>{text.get("RsShowDescription")}</summary>
+                        <summary>{text.get("FoxdenShowDescription")}</summary>
                         <p class="episode-overview">{overview}</p>
                     </details>
                 }

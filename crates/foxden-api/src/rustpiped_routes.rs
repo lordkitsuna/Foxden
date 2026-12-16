@@ -1,4 +1,4 @@
-//! `/rs/Rustpiped/Settings` and `/rs/Users/{userId}/Rustpiped` (ADR
+//! `/foxden/Rustpiped/Settings` and `/foxden/Users/{userId}/Rustpiped` (ADR
 //! 0010, our extension): an administrator names the rustpiped instance;
 //! each user links their own rustpiped account with an API key, which
 //! gives them a TV-shows library of their subscriptions that only they
@@ -37,12 +37,12 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
 use crate::collection_routes;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::named_configuration;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
 use crate::rustpiped_sync;
 use crate::user_checks;
 
@@ -52,11 +52,11 @@ const SETTINGS_KEY: &str = "rustpiped";
 /// The name of a user's library of subscriptions.
 const LIBRARY_NAME: &str = "Subscriptions";
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const RUSTPIPED_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const RUSTPIPED_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Rustpiped/Settings",
+        path: "/foxden/Rustpiped/Settings",
         summary: "The rustpiped instance subscriptions come from.",
         access: Access::Administrator,
         query: &[],
@@ -64,48 +64,48 @@ pub const RUSTPIPED_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The settings.",
-            rs_openapi::schema::<RustpipedSettings>,
+            foxden_openapi::schema::<RustpipedSettings>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Rustpiped/Settings",
+        path: "/foxden/Rustpiped/Settings",
         summary: "Sets the rustpiped instance subscriptions come from.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<RustpipedSettings>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<RustpipedSettings>)),
         answers: &[AnswerDoc::status(204, "Saved.")],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         summary: "Whether a user's rustpiped account is linked.",
         access: Access::User,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The link.", rs_openapi::schema::<LinkStatusDto>),
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<LinkStatusDto>),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(404, "No such user."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         summary: "Links a user's rustpiped account (checking the key), creating their Subscriptions library.",
         access: Access::User,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<LinkBody>)),
         answers: &[
-            AnswerDoc::json(200, "The link.", rs_openapi::schema::<LinkStatusDto>),
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<LinkStatusDto>),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(404, "No such user."),
             AnswerDoc::status(502, "rustpiped refused the key or cannot be reached."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         summary: "Unlinks a user's rustpiped account and removes their Subscriptions library.",
         access: Access::User,
         query: &[],
@@ -122,27 +122,27 @@ pub const RUSTPIPED_DOCS: &[RsDoc] = &[
 pub const RUSTPIPED_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Rustpiped/Settings",
+        path: "/foxden/Rustpiped/Settings",
         endpoint: |filter| routing::on(filter, settings),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Rustpiped/Settings",
+        path: "/foxden/Rustpiped/Settings",
         endpoint: |filter| routing::on(filter, save_settings),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         endpoint: |filter| routing::on(filter, link_status),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         endpoint: |filter| routing::on(filter, link),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Rustpiped",
+        path: "/foxden/Users/{userId}/Rustpiped",
         endpoint: |filter| routing::on(filter, unlink),
     },
 ];
@@ -191,7 +191,7 @@ fn rustpiped_settings(state: &AppState) -> Result<RustpipedSettings, ApiError> {
         .map_err(|error| ApiError::Internal(format!("reading {SETTINGS_KEY}.toml: {error}")))
 }
 
-/// `GET /rs/Rustpiped/Settings`.
+/// `GET /foxden/Rustpiped/Settings`.
 async fn settings(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -199,7 +199,7 @@ async fn settings(
     Ok(Json(rustpiped_settings(&state)?).into_response())
 }
 
-/// `POST /rs/Rustpiped/Settings` (204): an http(s) address without
+/// `POST /foxden/Rustpiped/Settings` (204): an http(s) address without
 /// credentials, or empty; 400 otherwise.
 async fn save_settings(
     _: Authorized<RequiresElevation>,
@@ -222,7 +222,7 @@ async fn save_settings(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// `GET /rs/Users/{userId}/Rustpiped`: the user's link.
+/// `GET /foxden/Users/{userId}/Rustpiped`: the user's link.
 async fn link_status(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -234,7 +234,7 @@ async fn link_status(
     Ok(Json(status_dto(available, account.as_ref())).into_response())
 }
 
-/// `POST /rs/Users/{userId}/Rustpiped`, body `{ApiKey}`: checks the key
+/// `POST /foxden/Users/{userId}/Rustpiped`, body `{ApiKey}`: checks the key
 /// against rustpiped, makes the user's library of subscriptions (or
 /// keeps the one there is) and links. 400 when no instance is named or
 /// rustpiped refuses the key, 502 when it cannot be asked.
@@ -290,7 +290,7 @@ async fn link(
     Ok(Json(status_dto(true, account.as_ref())).into_response())
 }
 
-/// `DELETE /rs/Users/{userId}/Rustpiped` (204): unlinks and deletes the
+/// `DELETE /foxden/Users/{userId}/Rustpiped` (204): unlinks and deletes the
 /// library of subscriptions; 404 when not linked.
 async fn unlink(
     authorized: Authorized<DefaultPolicy>,

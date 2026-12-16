@@ -212,7 +212,7 @@ async fn post_playback_info(
             .all(|source| !source.supports_direct_play && !source.supports_direct_stream);
     let play_session_id = response.play_session_id.as_deref().unwrap_or_default();
     if needs_the_server && stream_limit::is_at_limit(&state, user.id, play_session_id) {
-        // The user's stream limit (`/rs/Streaming/Settings`): clients
+        // The user's stream limit (`/foxden/Streaming/Settings`): clients
         // show this code as too many streams.
         response = PlaybackInfoResponse {
             error_code: Some(PlaybackErrorCode::RateLimitExceeded),

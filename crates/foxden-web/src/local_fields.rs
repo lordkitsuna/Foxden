@@ -119,7 +119,7 @@ pub fn language_field(caller: &Caller, user_id: &str, text: Translations) -> imp
 fn local_section(text: Translations, fields: impl IntoView) -> impl IntoView {
     view! {
         <section class="settings-form local-settings" id="local-settings">
-            <p class="settings-hint">{text.get("RsKeptInThisBrowser")}</p>
+            <p class="settings-hint">{text.get("FoxdenKeptInThisBrowser")}</p>
             {fields}
             <LocalSettings/>
         </section>

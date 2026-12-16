@@ -20,7 +20,7 @@ use crate::translations::Translations;
 const DEFAULT_PROVIDER: &str =
     "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider";
 
-/// An identity as `/rs/Users/{id}/Identities` answers it.
+/// An identity as `/foxden/Users/{id}/Identities` answers it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Identity {
@@ -69,9 +69,9 @@ pub async fn load(
     user_provider: String,
 ) -> Result<SignInTab, ApiFailure> {
     let identities = api
-        .get(caller, &format!("/rs/Users/{id}/Identities"))
+        .get(caller, &format!("/foxden/Users/{id}/Identities"))
         .await?;
-    let providers = api.get(caller, "/rs/AuthProviders").await?;
+    let providers = api.get(caller, "/foxden/AuthProviders").await?;
     Ok(SignInTab {
         identities,
         providers,
@@ -82,12 +82,12 @@ pub async fn load(
 /// The message key for a sign-in save's outcome (`?saved=`).
 pub fn message_key(saved: &str) -> Option<&'static str> {
     Some(match saved {
-        "linked" => "RsLinked",
-        "unlinked" => "RsUnlinked",
-        "link-refused" => "RsLinkRefused",
-        "link-conflict" => "RsLinkConflict",
-        "directory-down" => "RsDirectoryDown",
-        "unlink-refused" => "RsUnlinkRefused",
+        "linked" => "FoxdenLinked",
+        "unlinked" => "FoxdenUnlinked",
+        "link-refused" => "FoxdenLinkRefused",
+        "link-conflict" => "FoxdenLinkConflict",
+        "directory-down" => "FoxdenDirectoryDown",
+        "unlink-refused" => "FoxdenUnlinkRefused",
         _ => return None,
     })
 }
@@ -109,13 +109,13 @@ pub fn render(tab: SignInTab, action: &str, text: Translations) -> impl IntoView
             .iter()
             .find(|provider| same_provider(&provider.id, &tab.user_provider))
             .map_or_else(
-                || text.get("RsUnknownProvider").to_owned(),
+                || text.get("FoxdenUnknownProvider").to_owned(),
                 |provider| provider.name.clone(),
             );
         let identity = Identity {
             provider_id: tab.user_provider.clone(),
             provider_name: name,
-            subject: text.get("RsNotLinkedYet").to_owned(),
+            subject: text.get("FoxdenNotLinkedYet").to_owned(),
         };
         rows.push(identity_row(identity, action, text));
     }
@@ -124,10 +124,10 @@ pub fn render(tab: SignInTab, action: &str, text: Translations) -> impl IntoView
     }
     let none = rows
         .is_empty()
-        .then(|| view! { <p class="settings-hint">{text.get("RsNoIdentities")}</p> });
+        .then(|| view! { <p class="settings-hint">{text.get("FoxdenNoIdentities")}</p> });
     let link = (!tab.providers.is_empty()).then(|| link_form(tab.providers, action, text));
     view! {
-        <p class="settings-hint">{text.get("RsIdentitiesHelp")}</p>
+        <p class="settings-hint">{text.get("FoxdenIdentitiesHelp")}</p>
         {none}
         {rows}
         {link}
@@ -151,9 +151,9 @@ fn identity_row(identity: Identity, action: &str, text: Translations) -> impl In
     view! {
         <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
             <h2>{identity.provider_name}</h2>
-            <p>{text.get("RsSubject")}": "<code>{identity.subject}</code></p>
+            <p>{text.get("FoxdenSubject")}": "<code>{identity.subject}</code></p>
             <input type="hidden" name="unlink" value=identity.provider_id/>
-            <p class="settings-hint">{text.get("RsUnlinkHint")}</p>
+            <p class="settings-hint">{text.get("FoxdenUnlinkHint")}</p>
             <label class="settings-field">
                 {text.get("LabelNewPassword")}
                 <input class="text-field" type="password" name="new" required="" autocomplete="new-password"/>
@@ -162,7 +162,7 @@ fn identity_row(identity: Identity, action: &str, text: Translations) -> impl In
                 {text.get("LabelNewPasswordConfirm")}
                 <input class="text-field" type="password" name="confirm" required="" autocomplete="new-password"/>
             </label>
-            <button class="button danger" type="submit">{text.get("RsUnlink")}</button>
+            <button class="button danger" type="submit">{text.get("FoxdenUnlink")}</button>
         </form>
     }
 }
@@ -175,21 +175,21 @@ fn link_form(providers: Vec<Provider>, action: &str, text: Translations) -> impl
     }
     view! {
         <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
-            <h2>{text.get("RsLinkIdentity")}</h2>
-            <p class="settings-hint">{text.get("RsLinkHint")}</p>
+            <h2>{text.get("FoxdenLinkIdentity")}</h2>
+            <p class="settings-hint">{text.get("FoxdenLinkHint")}</p>
             <label class="settings-field">
-                {text.get("RsSignIn")}
+                {text.get("FoxdenSignIn")}
                 <select class="text-field" name="provider">{options}</select>
             </label>
             <label class="settings-field">
-                {text.get("RsDirectoryName")}
+                {text.get("FoxdenDirectoryName")}
                 <input class="text-field" type="text" name="username" maxlength="512" autocomplete="off"/>
             </label>
             <label class="settings-field">
-                {text.get("RsSubject")}
+                {text.get("FoxdenSubject")}
                 <input class="text-field" type="text" name="subject" maxlength="512" autocomplete="off"/>
             </label>
-            <button class="button" type="submit" name="link" value="true">{text.get("RsLink")}</button>
+            <button class="button" type="submit" name="link" value="true">{text.get("FoxdenLink")}</button>
         </form>
     }
 }
@@ -201,7 +201,7 @@ pub async fn save(
     id: &str,
     form: &PostedForm,
 ) -> Result<&'static str, ApiFailure> {
-    let path = format!("/rs/Users/{id}/Identities");
+    let path = format!("/foxden/Users/{id}/Identities");
     if let Some(provider) = form.text("unlink") {
         if !is_provider_id(&provider) {
             return Ok("unlink-refused");

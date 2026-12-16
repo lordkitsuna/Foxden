@@ -68,7 +68,7 @@ pub fn LibraryScans(scans: Vec<ScanningLibrary>) -> impl IntoView {
     let rows = scans
         .into_iter()
         .map(|scan| {
-            let title = text.get("RsScanningLibrary").replace("{0}", &scan.name);
+            let title = text.get("FoxdenScanningLibrary").replace("{0}", &scan.name);
             view! {
                 <div class="home-scan">
                     <strong>{title}</strong>
@@ -80,7 +80,7 @@ pub fn LibraryScans(scans: Vec<ScanningLibrary>) -> impl IntoView {
     Some(view! {
         <section class="home-scans" aria-live="polite">
             {rows}
-            <p class="settings-hint">{text.get("RsScanningLibraryHint")}</p>
+            <p class="settings-hint">{text.get("FoxdenScanningLibraryHint")}</p>
         </section>
     })
 }

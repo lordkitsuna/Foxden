@@ -84,8 +84,8 @@ fn UserRow(user: UserDto) -> impl IntoView {
             <span class="avatar">{name.chars().next().map(String::from).unwrap_or_default()}</span>
             <span class="user-text">
                 <a href=format!("web/dashboard/users/{}/profile", user.id)><strong>{name.clone()}</strong></a>
-                {policy.is_administrator.then(|| view! { <span class="pill">{text.get("RsAdministrator")}</span> })}
-                {policy.is_disabled.then(|| view! { <span class="pill">{text.get("RsDisabled")}</span> })}
+                {policy.is_administrator.then(|| view! { <span class="pill">{text.get("FoxdenAdministrator")}</span> })}
+                {policy.is_disabled.then(|| view! { <span class="pill">{text.get("FoxdenDisabled")}</span> })}
                 {last_seen.map(|line| view! { <span class="muted">{line}</span> })}
             </span>
             <button class="button secondary" type="button" popovertarget=open>{text.get("Delete")}</button>

@@ -3,7 +3,7 @@
 //! over: without a valid token it is refused (`SecurityException`, 403);
 //! otherwise the socket is accepted and served by
 //! `web_socket_connection`. Every other request goes on, and so does an
-//! upgrade to our event feed (`/rs/Events`), which its route serves.
+//! upgrade to our event feed (`/foxden/Events`), which its route serves.
 
 use axum::extract::FromRequestParts;
 use axum::extract::Request;

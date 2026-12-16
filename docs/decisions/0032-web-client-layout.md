@@ -38,7 +38,7 @@ above foxden-api in the layer table.
   came over HTTPS, as a trusted proxy says); pages read it from there. An island
   that calls the API gets the token as a prop.
 - The client lives under `/web/` in jellyfin-web's place (user decision
-  2026-12-07; it started under `/rs/web/` for the prototype). `--webdir`
+  2026-12-07; it started under `/foxden/web/` for the prototype). `--webdir`
   names its site folder. The server's `BaseUrl` reaches the pages as a
   request extension (`foxden_web::BasePath`): pages link relative to
   `<base href="{BaseUrl}/">`, redirects and the cookie path spell it out.
@@ -96,7 +96,7 @@ above foxden-api in the layer table.
 foxden-server depends on `foxden-web` with `ssr` and nests its router; the WASM
 package is a build artefact served from the site folder (`--webdir`). Page handlers cannot reach anything the public API
 does not offer, which keeps the web client honest but means a page
-needing a new read gets a new (possibly `/rs/`) endpoint first.
+needing a new read gets a new (possibly `/foxden/`) endpoint first.
 
 ## Measurements (P15.3b, 2026-12-07)
 

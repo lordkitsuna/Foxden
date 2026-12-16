@@ -1,4 +1,4 @@
-//! `/rs/SyncPlay/GuestLinks`: links into a SyncPlay group for people
+//! `/foxden/SyncPlay/GuestLinks`: links into a SyncPlay group for people
 //! without an account (P21.5, ADR 0066). A member with
 //! `CreateAndJoinGroups` makes one for its group; whoever has the link
 //! comes in under a name of their choosing and gets a guest token, which
@@ -35,11 +35,11 @@ use crate::ClientOrigin;
 use crate::IgnoreParentalControl;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::sync_play_access;
 use crate::sync_play_access::Need;
 
@@ -52,25 +52,25 @@ const MAX_HOURS: u32 = 7 * 24;
 /// The longest guest name, characters.
 const MAX_NAME_CHARS: usize = 32;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const GUEST_LINK_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const GUEST_LINK_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SyncPlay/GuestLinks",
+        path: "/foxden/SyncPlay/GuestLinks",
         summary: "Makes a link into the caller's SyncPlay group for guests without an account \
                   (needs SyncPlay access to create groups). Guests act with the caller's access, \
                   limited to the group's queue.",
         access: Access::User,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<NewGuestLinkDto>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<NewGuestLinkDto>)),
         answers: &[
-            AnswerDoc::json(200, "The link.", rs_openapi::schema::<GuestLinkDto>),
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<GuestLinkDto>),
             AnswerDoc::status(409, "The caller is in no group."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/SyncPlay/GuestLinks",
+        path: "/foxden/SyncPlay/GuestLinks",
         summary: "The links into the caller's SyncPlay group, oldest first.",
         access: Access::User,
         query: &[],
@@ -78,12 +78,12 @@ pub const GUEST_LINK_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The links.",
-            rs_openapi::schema::<Vec<GuestLinkDto>>,
+            foxden_openapi::schema::<Vec<GuestLinkDto>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/SyncPlay/GuestLinks/{code}",
+        path: "/foxden/SyncPlay/GuestLinks/{code}",
         summary: "Ends a link (its creator or an administrator): its guests leave the group.",
         access: Access::User,
         query: &[],
@@ -93,33 +93,33 @@ pub const GUEST_LINK_DOCS: &[RsDoc] = &[
             AnswerDoc::status(404, "No such link."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/SyncPlay/GuestLinks/{code}",
+        path: "/foxden/SyncPlay/GuestLinks/{code}",
         summary: "What a guest sees before coming in: the group's name, whether guests control \
                   playback, whether the link is full.",
         access: Access::Anonymous,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The link.", rs_openapi::schema::<GuestLinkInfoDto>),
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<GuestLinkInfoDto>),
             AnswerDoc::status(404, "No such link, or it ended."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SyncPlay/GuestLinks/{code}/Guests",
+        path: "/foxden/SyncPlay/GuestLinks/{code}/Guests",
         summary: "Comes in through a link under a name: a guest token for the group, valid until \
                   the guest leaves it or the link ends. The guest then opens a socket and joins \
                   the group (`/SyncPlay/Join`).",
         access: Access::Anonymous,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<NewGuestDto>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<NewGuestDto>)),
         answers: &[
             AnswerDoc::json(
                 200,
                 "The guest's access.",
-                rs_openapi::schema::<GuestAccessDto>,
+                foxden_openapi::schema::<GuestAccessDto>,
             ),
             AnswerDoc::status(404, "No such link, or it ended."),
             AnswerDoc::status(409, "The link has its most guests."),
@@ -131,27 +131,27 @@ pub const GUEST_LINK_DOCS: &[RsDoc] = &[
 pub const GUEST_LINK_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SyncPlay/GuestLinks",
+        path: "/foxden/SyncPlay/GuestLinks",
         endpoint: |filter| routing::on(filter, create),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/SyncPlay/GuestLinks",
+        path: "/foxden/SyncPlay/GuestLinks",
         endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/SyncPlay/GuestLinks/{code}",
+        path: "/foxden/SyncPlay/GuestLinks/{code}",
         endpoint: |filter| routing::on(filter, revoke),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/SyncPlay/GuestLinks/{code}",
+        path: "/foxden/SyncPlay/GuestLinks/{code}",
         endpoint: |filter| routing::on(filter, look),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SyncPlay/GuestLinks/{code}/Guests",
+        path: "/foxden/SyncPlay/GuestLinks/{code}/Guests",
         endpoint: |filter| routing::on(filter, come_in),
     },
 ];
@@ -224,7 +224,7 @@ pub struct GuestAccessDto {
     pub device_id: String,
 }
 
-/// `POST /rs/SyncPlay/GuestLinks`.
+/// `POST /foxden/SyncPlay/GuestLinks`.
 async fn create(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
@@ -265,7 +265,7 @@ async fn create(
     Ok(Json(dto).into_response())
 }
 
-/// `GET /rs/SyncPlay/GuestLinks`.
+/// `GET /foxden/SyncPlay/GuestLinks`.
 async fn list(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
@@ -287,7 +287,7 @@ async fn list(
     Ok(Json(links).into_response())
 }
 
-/// `DELETE /rs/SyncPlay/GuestLinks/{code}`.
+/// `DELETE /foxden/SyncPlay/GuestLinks/{code}`.
 async fn revoke(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
@@ -315,7 +315,7 @@ async fn revoke(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// `GET /rs/SyncPlay/GuestLinks/{code}` (anonymous).
+/// `GET /foxden/SyncPlay/GuestLinks/{code}` (anonymous).
 async fn look(
     State(state): State<AppState>,
     Path(code): Path<String>,
@@ -341,7 +341,7 @@ async fn look(
     }
 }
 
-/// `POST /rs/SyncPlay/GuestLinks/{code}/Guests` (anonymous).
+/// `POST /foxden/SyncPlay/GuestLinks/{code}/Guests` (anonymous).
 async fn come_in(
     State(state): State<AppState>,
     Path(code): Path<String>,

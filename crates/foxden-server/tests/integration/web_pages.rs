@@ -1816,7 +1816,7 @@ async fn dashboard_playback_settings(pool: PgPool) {
         Some("MaxStreamsPerUser=2"),
     )
     .await;
-    let limits = api_json(&f, &cookie, "/rs/Streaming/Settings").await;
+    let limits = api_json(&f, &cookie, "/foxden/Streaming/Settings").await;
     assert_eq!(limits["MaxStreamsPerUser"], 2, "{limits}");
     let transcoding = page_text(&f, &cookie, "/web/dashboard/playback/transcoding").await;
     for expected in [
@@ -2400,7 +2400,7 @@ async fn dashboard_webhooks(pool: PgPool) {
         "the form keeps what was typed: {kept}"
     );
     assert_eq!(
-        api_json(&f, &cookie, "/rs/Webhooks").await,
+        api_json(&f, &cookie, "/foxden/Webhooks").await,
         serde_json::json!([])
     );
 
@@ -2417,7 +2417,7 @@ async fn dashboard_webhooks(pool: PgPool) {
         created.contains("The secret of &lt;b&gt;Chat, shown only now:"),
         "{created}"
     );
-    let webhooks = api_json(&f, &cookie, "/rs/Webhooks").await;
+    let webhooks = api_json(&f, &cookie, "/foxden/Webhooks").await;
     let id = webhooks[0]["Id"]
         .as_str()
         .expect("the new webhook")
@@ -2441,7 +2441,7 @@ async fn dashboard_webhooks(pool: PgPool) {
     let enable = format!(r#"action="web/dashboard/webhooks/{id}/enable""#);
     assert!(shown.contains(&enable), "{shown}");
     assert_eq!(
-        api_json(&f, &cookie, "/rs/Webhooks").await[0]["EventTypes"]
+        api_json(&f, &cookie, "/foxden/Webhooks").await[0]["EventTypes"]
             .as_array()
             .map(Vec::len),
         Some(2),
@@ -2482,7 +2482,7 @@ async fn dashboard_webhooks(pool: PgPool) {
     let deleted = send(&f, "POST", &delete, Some(&cookie), None).await;
     assert_eq!(location(&deleted), page);
     assert_eq!(
-        api_json(&f, &cookie, "/rs/Webhooks").await,
+        api_json(&f, &cookie, "/foxden/Webhooks").await,
         serde_json::json!([])
     );
 }

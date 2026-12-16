@@ -1,5 +1,5 @@
 //! `/Plugins` (Jellyfin's `PluginsController`), answered from the
-//! plugins that registered themselves (ADR 0061, `/rs/Plugins`): the
+//! plugins that registered themselves (ADR 0061, `/foxden/Plugins`): the
 //! list, enable and disable (an event the plugin follows; nothing is
 //! loaded or unloaded here), uninstall (the registration forgotten),
 //! the configuration (read and written as the plugin's settings schema

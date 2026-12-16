@@ -260,7 +260,7 @@ SQL were never affected.
 - `OutputFormat::Jxl` always exists; `OutputFormat::is_available` says
   whether this build writes it, and `choose` never picks it otherwise.
 - `foxden_images::jxl_backend()` describes the build's backend for
-  `/rs/System/About` and the About page. A `jxl-rust` build must offer
+  `/foxden/System/About` and the About page. A `jxl-rust` build must offer
   its source (AGPL-3.0 network clause): build it with `FOXDEN_SOURCE_URL`
   set to where the server's source is published; without it the About
   page says that no source address was given.
@@ -2028,7 +2028,7 @@ SQL were never affected.
   activity logging, so it is never late. The startup wizard's user
   changes publish nothing: no plugin can be registered before it ends.
 - Jellyfin's WebSocket middleware takes every upgrade on any path; it
-  passes `/rs/Events` on to its route (compare the path, ignoring case,
+  passes `/foxden/Events` on to its route (compare the path, ignoring case,
   after the base URL is stripped). The feed's extractors run before the
   handler, so a request that is not an upgrade fails there.
 - Webhook reloads compare each webhook's stored row: an unchanged one

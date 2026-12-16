@@ -39,7 +39,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                 <LibraryScans scans=scans/>
                 <HomeRows sections=sections views=views/>
                 <p class="home-tools">
-                    <a class="button secondary" href="web/settings/home">{text.get("RsEditHome")}</a>
+                    <a class="button secondary" href="web/settings/home">{text.get("FoxdenEditHome")}</a>
                 </p>
                 // Refreshed when the server reports a change of the user's
                 // data (navigation.js, over the page's WebSocket).

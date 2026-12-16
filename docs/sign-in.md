@@ -7,15 +7,15 @@ providers (browser sign-in; other apps use Quick Connect). All are off
 until enabled. Setup guides for common directories and providers are
 at the end ("Setting up").
 
-## Providers: `/rs/AuthProviders` (administrators)
+## Providers: `/foxden/AuthProviders` (administrators)
 
 | Request | Does |
 |---|---|
-| `GET /rs/AuthProviders` | Every provider, oldest first (LDAP providers are tried in this order). |
-| `POST /rs/AuthProviders` | Adds one; answers it as stored. |
-| `GET /rs/AuthProviders/{id}` | One provider. |
-| `POST /rs/AuthProviders/{id}` | Changes the fields given; others are kept. |
-| `DELETE /rs/AuthProviders/{id}` | Removes it and its linked identities (204). |
+| `GET /foxden/AuthProviders` | Every provider, oldest first (LDAP providers are tried in this order). |
+| `POST /foxden/AuthProviders` | Adds one; answers it as stored. |
+| `GET /foxden/AuthProviders/{id}` | One provider. |
+| `POST /foxden/AuthProviders/{id}` | Changes the fields given; others are kept. |
+| `DELETE /foxden/AuthProviders/{id}` | Removes it and its linked identities (204). |
 
 A provider:
 
@@ -55,7 +55,7 @@ must include `openid`], `UsernameClaim` [`preferred_username`],
 provider by name, its `Id` being the provider's GUID without dashes: the
 `AuthenticationProviderId` of the users it signs in.
 
-`POST /rs/AuthProviders/{providerId}/Test` (`{Username}` optional)
+`POST /foxden/AuthProviders/{providerId}/Test` (`{Username}` optional)
 tests a provider's saved settings, enabled or not: an LDAP provider
 connects, binds its search account and reads its base DN, or looks the
 name up and answers the entry (`Dn`, `Subject`, `Username`, `Groups`).
@@ -137,7 +137,7 @@ error, which says more), the forgot-password PIN is not
 offered to them (answered as for an unknown name), and `HasPassword` is
 true, as Jellyfin answers for other providers.
 
-## Linking: `/rs/Users/{userId}/Identities` (administrators)
+## Linking: `/foxden/Users/{userId}/Identities` (administrators)
 
 - `GET`: the user's identities, `[{ProviderId, ProviderName, Subject,
   LinkedAt}]`, in the providers' order.
@@ -210,11 +210,11 @@ The server (foxden-auth `OidcClient`, `start_oidc_sign_in`,
 An administrator links a person by `Subject`: the provider's `sub`.
 ### Over the API and in the web client
 
-Anonymous routes (`/rs/SignIn`) let a web client drive the flow:
+Anonymous routes (`/foxden/SignIn`) let a web client drive the flow:
 
-- `GET /rs/SignIn/Providers`: `[{Id, Name}]`, the enabled OIDC
+- `GET /foxden/SignIn/Providers`: `[{Id, Name}]`, the enabled OIDC
   providers, for buttons.
-- `POST /rs/SignIn/Oidc/{providerId}/Start` with `ReturnTo`: `{Url,
+- `POST /foxden/SignIn/Oidc/{providerId}/Start` with `ReturnTo`: `{Url,
   Binding}`. The provider sends people back to the provider's
   `RedirectUri` setting, never to an address taken from the request: a
   forged `Host` would otherwise choose where codes go, and an attacker
@@ -227,7 +227,7 @@ Anonymous routes (`/rs/SignIn`) let a web client drive the flow:
   the login throttle holds the address back, 502 when discovery fails.
   Each client address keeps at most 100 sign-ins under way (its oldest
   is forgotten), so one address cannot push out others'.
-- `POST /rs/SignIn/Oidc/Finish` with the callback's `State`, `Code`,
+- `POST /foxden/SignIn/Oidc/Finish` with the callback's `State`, `Code`,
   `Iss` and the `Binding`: `AuthenticateByName`'s answer plus
   `ReturnTo`; the authorization header names the client and device. 401
   when unknown, used, from another browser, refused or matched to no
@@ -251,7 +251,7 @@ A signed-in user links their account to an OpenID Connect identity by
 signing in at the provider once, and keeps their password: either way
 signs them in afterwards.
 
-- `POST /rs/SignIn/Oidc/{providerId}/Link` with `ReturnTo` and
+- `POST /foxden/SignIn/Oidc/{providerId}/Link` with `ReturnTo` and
   `Password` (signed in): as `Start`. The password must be the caller's
   current one, checked as a sign-in is (throttled, logged): 403
   otherwise, so a stolen session token cannot add a lasting way in. A
@@ -260,15 +260,15 @@ signs them in afterwards.
   and asks the provider for `prompt=login`, so the person signs in
   there now rather than riding a provider session someone else left in
   the browser.
-- `POST /rs/SignIn/Oidc/Finish` then answers `{Linked: true, ReturnTo}`
+- `POST /foxden/SignIn/Oidc/Finish` then answers `{Linked: true, ReturnTo}`
   without starting a session, when the request is signed in as that
   same user (403 when signed in as another, 401 when not signed in: a
   callback carried to another browser links no one). The `AllowedGroup` rule applies; 409 when the person is
   linked to another user there, or the user to another person.
-- `DELETE /rs/SignIn/Oidc/{providerId}/Link` (signed in): 204, 404 when
+- `DELETE /foxden/SignIn/Oidc/{providerId}/Link` (signed in): 204, 404 when
   not linked, 409 when that provider keeps the user's password (an
   administrator unlinks those, setting a password).
-- `GET /rs/SignIn/Identities` (signed in): `[{ProviderId, ProviderName,
+- `GET /foxden/SignIn/Identities` (signed in): `[{ProviderId, ProviderName,
   Subject, LinkedAt, KeepsPassword}]`, the caller's links (disabled
   providers too).
 

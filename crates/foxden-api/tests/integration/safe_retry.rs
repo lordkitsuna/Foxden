@@ -24,7 +24,7 @@ use sqlx::PgPool;
 
 use common::Fixture;
 
-const LIMITS: &str = "/rs/Playback/LearnedLimits";
+const LIMITS: &str = "/foxden/Playback/LearnedLimits";
 
 fn track(index: i32, codec: &str, is_default: bool) -> MediaStream {
     let mut stream = MediaStream::new(index, MediaStreamType::Audio);
@@ -112,7 +112,7 @@ async fn a_retry_takes_the_layer_back(pool: PgPool) {
     let (_, body) = common::get(
         &f,
         "admin-token",
-        &format!("/rs/Playback/Decisions?playSessionId={session}"),
+        &format!("/foxden/Playback/Decisions?playSessionId={session}"),
     )
     .await;
     let records: Value = serde_json::from_str(&body).expect("JSON");

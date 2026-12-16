@@ -28,7 +28,7 @@ use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
-/// A webhook as `/rs/Webhooks` answers it.
+/// A webhook as `/foxden/Webhooks` answers it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Webhook {
@@ -40,7 +40,7 @@ struct Webhook {
     enabled: bool,
 }
 
-/// A new webhook as posted to `/rs/Webhooks`, and as the form holds it.
+/// A new webhook as posted to `/foxden/Webhooks`, and as the form holds it.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct Draft {
@@ -51,14 +51,14 @@ struct Draft {
     event_types: Vec<String>,
 }
 
-/// A change of state posted to `/rs/Webhooks/{id}` (other settings kept).
+/// A change of state posted to `/foxden/Webhooks/{id}` (other settings kept).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct EnabledChange {
     enabled: bool,
 }
 
-/// A test delivery's outcome as `/rs/Webhooks/{id}/Test` answers it.
+/// A test delivery's outcome as `/foxden/Webhooks/{id}/Test` answers it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct TestResult {
@@ -89,8 +89,8 @@ async fn render(
     draft: Draft,
 ) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, caller).await?;
-    let webhooks: Vec<Webhook> = state.api.get(caller, "/rs/Webhooks").await?;
-    let types: Vec<String> = state.api.get(caller, "/rs/Events/Types").await?;
+    let webhooks: Vec<Webhook> = state.api.get(caller, "/foxden/Webhooks").await?;
+    let types: Vec<String> = state.api.get(caller, "/foxden/Events/Types").await?;
     let text = caller.translations();
     let content = move || {
         let notice = notice.map(|notice| notice_view(notice, text));
@@ -100,16 +100,16 @@ async fn render(
         }
         let form = add_form(types, draft, text);
         view! {
-            <p class="settings-hint">{text.get("RsWebhooksHelp")}</p>
+            <p class="settings-hint">{text.get("FoxdenWebhooksHelp")}</p>
             {notice}
             {form}
             <table class="activity-table">
                 <thead>
                     <tr>
                         <th>{text.get("LabelName")}</th>
-                        <th>{text.get("RsUrl")}</th>
-                        <th>{text.get("RsEvents")}</th>
-                        <th><span class="visually-hidden">{text.get("RsActions")}</span></th>
+                        <th>{text.get("FoxdenUrl")}</th>
+                        <th>{text.get("FoxdenEvents")}</th>
+                        <th><span class="visually-hidden">{text.get("FoxdenActions")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -120,7 +120,7 @@ async fn render(
         state,
         caller,
         shell,
-        text.get("RsWebhooks"),
+        text.get("FoxdenWebhooks"),
         DashboardPage::Webhooks,
         content,
     ))
@@ -145,17 +145,17 @@ fn add_form(types: Vec<String>, draft: Draft, text: Translations) -> impl IntoVi
                 <input class="text-field" type="text" name="name" required="" maxlength="200" value=draft.name/>
             </label>
             <label class="settings-field">
-                {text.get("RsUrl")}
+                {text.get("FoxdenUrl")}
                 <input class="text-field" type="url" name="url" required="" maxlength="2048" pattern="https?://.+" placeholder="https://" value=draft.url/>
             </label>
             <label class="settings-field">
-                {text.get("RsWebhookSecret")}
+                {text.get("FoxdenWebhookSecret")}
                 <input class="text-field" type="text" name="secret" minlength="16" maxlength="512" autocomplete="off" value=draft.secret/>
-                <span class="settings-hint">{text.get("RsWebhookSecretHint")}</span>
+                <span class="settings-hint">{text.get("FoxdenWebhookSecretHint")}</span>
             </label>
             <fieldset class="settings-field event-types">
-                <legend>{text.get("RsEvents")}</legend>
-                <span class="settings-hint">{text.get("RsEventsHint")}</span>
+                <legend>{text.get("FoxdenEvents")}</legend>
+                <span class="settings-hint">{text.get("FoxdenEventsHint")}</span>
                 <div class="event-type-choices">{choices}</div>
             </fieldset>
             <button class="button" type="submit">{text.get("Add")}</button>
@@ -167,23 +167,23 @@ fn notice_view(notice: Notice, text: Translations) -> impl IntoView + use<> {
     match notice {
         Notice::Secret { name, secret } => view! {
             <p class="settings-hint" role="status">
-                {text.format("RsWebhookSecretShown", &name)}" "<code>{secret}</code>
+                {text.format("FoxdenWebhookSecretShown", &name)}" "<code>{secret}</code>
             </p>
         }
         .into_any(),
         Notice::Tested { name, result } => {
             let outcome = match (result.status_code, result.error) {
-                (Some(status), _) => text.format("RsWebhookTestAnswered", &status.to_string()),
+                (Some(status), _) => text.format("FoxdenWebhookTestAnswered", &status.to_string()),
                 (None, Some(error)) if !error.is_empty() => {
-                    text.format("RsWebhookTestFailed", &error)
+                    text.format("FoxdenWebhookTestFailed", &error)
                 }
-                (None, _) => text.get("RsWebhookTestNoAnswer").to_owned(),
+                (None, _) => text.get("FoxdenWebhookTestNoAnswer").to_owned(),
             };
             view! { <p class="settings-hint" role="status"><strong>{name}</strong>": "{outcome}</p> }
                 .into_any()
         }
         Notice::Refused => view! {
-            <p class="settings-hint" role="alert">{text.get("RsWebhookRefused")}</p>
+            <p class="settings-hint" role="alert">{text.get("FoxdenWebhookRefused")}</p>
         }
         .into_any(),
     }
@@ -194,21 +194,21 @@ fn webhook_row(webhook: Webhook, text: Translations) -> impl IntoView + use<> {
     let base = format!("web/dashboard/webhooks/{}", webhook.id);
     let confirm = format!("delete-webhook-{}", webhook.id);
     let events = if webhook.event_types.is_empty() {
-        text.get("RsAllEvents").to_owned()
+        text.get("FoxdenAllEvents").to_owned()
     } else {
         webhook.event_types.join(", ")
     };
     let (toggle, toggle_label) = if webhook.enabled {
-        ("disable", "RsDisable")
+        ("disable", "FoxdenDisable")
     } else {
-        ("enable", "RsEnable")
+        ("enable", "FoxdenEnable")
     };
     let named = |label: &'static str| format!("{} {}", text.get(label), webhook.name);
-    let test_name = named("RsTest");
+    let test_name = named("FoxdenTest");
     let toggle_name = named(toggle_label);
     let delete_name = named("Delete");
     let state = (!webhook.enabled).then(|| {
-        view! { " "<span class="muted">"("{text.get("RsDisabled")}")"</span> }
+        view! { " "<span class="muted">"("{text.get("FoxdenDisabled")}")"</span> }
     });
     view! {
         <tr>
@@ -218,14 +218,14 @@ fn webhook_row(webhook: Webhook, text: Translations) -> impl IntoView + use<> {
             <td>
                 <form method="post" action="web/dashboard/webhooks" data-in-place="" class="inline-form">
                     <input type="hidden" name="test" value=webhook.id/>
-                    <button class="button secondary" type="submit" aria-label=test_name>{text.get("RsTest")}</button>
+                    <button class="button secondary" type="submit" aria-label=test_name>{text.get("FoxdenTest")}</button>
                 </form>
                 <form method="post" action=format!("{base}/{toggle}") data-in-place="" class="inline-form">
                     <button class="button secondary" type="submit" aria-label=toggle_name>{text.get(toggle_label)}</button>
                 </form>
                 <button class="button secondary" type="button" popovertarget=confirm.clone() aria-label=delete_name>{text.get("Delete")}</button>
                 <div class="menu confirm" id=confirm popover="auto">
-                    <p><strong>{text.get("RsDeleteWebhook")}</strong></p>
+                    <p><strong>{text.get("FoxdenDeleteWebhook")}</strong></p>
                     <form method="post" action=format!("{base}/delete") data-in-place="">
                         <button class="button danger" type="submit">{text.get("Delete")}</button>
                     </form>
@@ -263,11 +263,11 @@ async fn test(state: &WebState, caller: &Caller, id: &str) -> Result<Response, P
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     dashboard_page::admin_shell(&state.api, caller).await?;
-    let webhooks: Vec<Webhook> = state.api.get(caller, "/rs/Webhooks").await?;
+    let webhooks: Vec<Webhook> = state.api.get(caller, "/foxden/Webhooks").await?;
     let Some(webhook) = webhooks.into_iter().find(|webhook| webhook.id == id) else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
-    let path = format!("/rs/Webhooks/{id}/Test");
+    let path = format!("/foxden/Webhooks/{id}/Test");
     let result: TestResult = state.api.post(caller, &path, &()).await?;
     let notice = Notice::Tested {
         name: webhook.name,
@@ -294,7 +294,7 @@ async fn create(
     dashboard_page::admin_shell(&state.api, caller).await?;
     match state
         .api
-        .post::<_, Webhook>(caller, "/rs/Webhooks", &draft)
+        .post::<_, Webhook>(caller, "/foxden/Webhooks", &draft)
         .await
     {
         Ok(created) => {
@@ -328,7 +328,7 @@ pub async fn act(
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     dashboard_page::admin_shell(&state.api, &caller).await?;
-    let path = format!("/rs/Webhooks/{id}");
+    let path = format!("/foxden/Webhooks/{id}");
     match action.as_str() {
         "enable" | "disable" => {
             let change = EnabledChange {

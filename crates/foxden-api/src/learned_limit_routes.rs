@@ -1,4 +1,4 @@
-//! `/rs/Playback/LearnedLimits` (ADR 0019 safe retry, our extension):
+//! `/foxden/Playback/LearnedLimits` (ADR 0019 safe retry, our extension):
 //! what devices learned from failed bolder decisions, and resetting it.
 
 use axum::extract::State;
@@ -19,18 +19,18 @@ use crate::Authorized;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::QueryDoc;
-use crate::rs_openapi::QueryKind;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
+use crate::foxden_openapi::QueryDoc;
+use crate::foxden_openapi::QueryKind;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const LEARNED_LIMIT_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const LEARNED_LIMIT_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Playback/LearnedLimits",
+        path: "/foxden/Playback/LearnedLimits",
         summary: "What devices were found unable to play (learned from their failures).",
         access: Access::Administrator,
         query: &[QueryDoc::optional(
@@ -40,13 +40,13 @@ pub const LEARNED_LIMIT_DOCS: &[RsDoc] = &[
         )],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The limits.", rs_openapi::schema::<LimitPage>),
+            AnswerDoc::json(200, "The limits.", foxden_openapi::schema::<LimitPage>),
             AnswerDoc::status(404, "The extension is switched off."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/Playback/LearnedLimits",
+        path: "/foxden/Playback/LearnedLimits",
         summary: "Forgets a device's learned limits.",
         access: Access::Administrator,
         query: &[
@@ -70,12 +70,12 @@ pub const LEARNED_LIMIT_DOCS: &[RsDoc] = &[
 pub const LEARNED_LIMIT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Playback/LearnedLimits",
+        path: "/foxden/Playback/LearnedLimits",
         endpoint: |filter| routing::on(filter, list_limits),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/Playback/LearnedLimits",
+        path: "/foxden/Playback/LearnedLimits",
         endpoint: |filter| routing::on(filter, reset_limits),
     },
 ];
@@ -120,7 +120,7 @@ fn enabled(state: &AppState) -> Result<(), ApiError> {
     }
 }
 
-/// `GET /rs/Playback/LearnedLimits?deviceId=` (administrators): what the
+/// `GET /foxden/Playback/LearnedLimits?deviceId=` (administrators): what the
 /// device (or every device) learned, newest first.
 async fn list_limits(
     _: Authorized<RequiresElevation>,
@@ -144,7 +144,7 @@ async fn list_limits(
     })
 }
 
-/// `DELETE /rs/Playback/LearnedLimits?deviceId=&layer=&characteristic=`
+/// `DELETE /foxden/Playback/LearnedLimits?deviceId=&layer=&characteristic=`
 /// (administrators): forgets what the device learned, all of it or only
 /// for a layer (and characteristic). 204.
 async fn reset_limits(

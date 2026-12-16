@@ -1,4 +1,4 @@
-//! `/rs/Users/{userId}/Items/.../Hidden` (our extension, ADR 0026, PLAN
+//! `/foxden/Users/{userId}/Items/.../Hidden` (our extension, ADR 0026, PLAN
 //! P14.2b): a user drops a series or video from Continue Watching
 //! (`/UserItems/Resume`) and Next Up (`/Shows/NextUp`) until playback of
 //! it, or of one of the series' episodes, starts again. An episode or a
@@ -28,18 +28,18 @@ use crate::AppState;
 use crate::Authorized;
 use crate::DefaultPolicy;
 use crate::Negotiation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::item_list;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::RsDoc;
 use crate::user_checks;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const HIDDEN_ITEM_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const HIDDEN_ITEM_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Items/Hidden",
+        path: "/foxden/Users/{userId}/Items/Hidden",
         summary: "The items the user hid from Continue Watching.",
         access: Access::User,
         query: &[],
@@ -48,15 +48,15 @@ pub const HIDDEN_ITEM_DOCS: &[RsDoc] = &[
             AnswerDoc::json(
                 200,
                 "The hidden items.",
-                rs_openapi::schema::<Vec<HiddenItemDto>>,
+                foxden_openapi::schema::<Vec<HiddenItemDto>>,
             ),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(404, "No such user, or the extension is switched off."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        path: "/foxden/Users/{userId}/Items/{itemId}/Hidden",
         summary: "Hides an item from the user's Continue Watching.",
         access: Access::User,
         query: &[],
@@ -70,9 +70,9 @@ pub const HIDDEN_ITEM_DOCS: &[RsDoc] = &[
             ),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        path: "/foxden/Users/{userId}/Items/{itemId}/Hidden",
         summary: "Shows a hidden item in the user's Continue Watching again.",
         access: Access::User,
         query: &[],
@@ -92,17 +92,17 @@ pub const HIDDEN_ITEM_DOCS: &[RsDoc] = &[
 pub const HIDDEN_ITEM_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Items/Hidden",
+        path: "/foxden/Users/{userId}/Items/Hidden",
         endpoint: |filter| routing::on(filter, list_hidden),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        path: "/foxden/Users/{userId}/Items/{itemId}/Hidden",
         endpoint: |filter| routing::on(filter, hide),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        path: "/foxden/Users/{userId}/Items/{itemId}/Hidden",
         endpoint: |filter| routing::on(filter, unhide),
     },
 ];
@@ -115,7 +115,7 @@ struct HiddenItemDto {
     hidden_date: JfDateTime,
 }
 
-/// `GET /rs/Users/{userId}/Items/Hidden`: the user's hidden items,
+/// `GET /foxden/Users/{userId}/Items/Hidden`: the user's hidden items,
 /// latest first.
 async fn list_hidden(
     authorized: Authorized<DefaultPolicy>,
@@ -135,7 +135,7 @@ async fn list_hidden(
     negotiation.json(&list)
 }
 
-/// `POST /rs/Users/{userId}/Items/{itemId}/Hidden` (204): a series or a
+/// `POST /foxden/Users/{userId}/Items/{itemId}/Hidden` (204): a series or a
 /// playable item; other folders are 400.
 async fn hide(
     authorized: Authorized<DefaultPolicy>,
@@ -152,7 +152,7 @@ async fn hide(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// `DELETE /rs/Users/{userId}/Items/{itemId}/Hidden` (204, hidden or not).
+/// `DELETE /foxden/Users/{userId}/Items/{itemId}/Hidden` (204, hidden or not).
 async fn unhide(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,

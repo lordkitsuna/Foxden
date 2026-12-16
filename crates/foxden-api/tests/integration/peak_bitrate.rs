@@ -69,7 +69,7 @@ async fn layers(f: &Fixture, session: &str) -> Value {
     let (_, body) = common::get(
         f,
         "admin-token",
-        &format!("/rs/Playback/Decisions?playSessionId={session}"),
+        &format!("/foxden/Playback/Decisions?playSessionId={session}"),
     )
     .await;
     let records: Value = serde_json::from_str(&body).expect("JSON");

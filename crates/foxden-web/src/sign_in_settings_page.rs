@@ -40,7 +40,7 @@ use crate::web_state::WebState;
 /// The page's address below the web root.
 const PAGE: &str = "settings/sign-in";
 
-/// One of the user's links, as `/rs/SignIn/Identities` lists it.
+/// One of the user's links, as `/foxden/SignIn/Identities` lists it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct OwnIdentity {
@@ -102,13 +102,13 @@ impl Outcome {
 
     fn message_key(self) -> &'static str {
         match self {
-            Self::Linked => "RsOwnLinked",
-            Self::Unlinked => "RsOwnUnlinked",
-            Self::Taken => "RsOwnLinkTaken",
-            Self::Kept => "RsOwnUnlinkRefused",
-            Self::WrongPassword => "RsOwnLinkPassword",
-            Self::Unavailable => "RsSignInUnavailable",
-            Self::Refused => "RsSignInRefused",
+            Self::Linked => "FoxdenOwnLinked",
+            Self::Unlinked => "FoxdenOwnUnlinked",
+            Self::Taken => "FoxdenOwnLinkTaken",
+            Self::Kept => "FoxdenOwnUnlinkRefused",
+            Self::WrongPassword => "FoxdenOwnLinkPassword",
+            Self::Unavailable => "FoxdenSignInUnavailable",
+            Self::Refused => "FoxdenSignInRefused",
         }
     }
 }
@@ -123,10 +123,10 @@ pub async fn show(
         ShellData::load(&state.api, &caller),
         state
             .api
-            .get::<Vec<ProviderButton>>(&caller, "/rs/SignIn/Providers"),
+            .get::<Vec<ProviderButton>>(&caller, "/foxden/SignIn/Providers"),
         state
             .api
-            .get::<Vec<OwnIdentity>>(&caller, "/rs/SignIn/Identities"),
+            .get::<Vec<OwnIdentity>>(&caller, "/foxden/SignIn/Identities"),
     );
     let shell = shell?.in_section(Section::Other);
     let spoilers = shell.spoilers;
@@ -154,14 +154,14 @@ pub async fn show(
         rows.push(linked_row(identity, text).into_any());
     }
     let empty = rows.is_empty().then(|| {
-        view! { <p class="settings-hint">{text.get("RsNoSignInProviders")}</p> }
+        view! { <p class="settings-hint">{text.get("FoxdenNoSignInProviders")}</p> }
     });
     let body = move || {
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
                 <SettingsNav current=SettingsPage::SignIn/>
-                <p class="settings-hint">{text.get("RsOwnSignInHint")}</p>
+                <p class="settings-hint">{text.get("FoxdenOwnSignInHint")}</p>
                 {notice.map(|message| view! { <p class="settings-hint" role="status">{message}</p> })}
                 {empty}
                 <ul class="sign-in-links">{rows}</ul>
@@ -185,7 +185,7 @@ fn linked_row(identity: OwnIdentity, text: Translations) -> impl IntoView + use<
         let action = format!("web/{PAGE}/{}/unlink", identity.provider_id);
         view! {
             <form method="post" action=action>
-                <button class="button secondary" type="submit">{text.get("RsUnlinkOwn")}</button>
+                <button class="button secondary" type="submit">{text.get("FoxdenUnlinkOwn")}</button>
             </form>
         }
     });
@@ -193,7 +193,7 @@ fn linked_row(identity: OwnIdentity, text: Translations) -> impl IntoView + use<
         <li>
             <span>{identity.provider_name}</span>
             <span class="settings-hint">
-                {text.get("RsLinked")} " " {text.get("RsSubject")} ": " <code>{identity.subject}</code>
+                {text.get("FoxdenLinked")} " " {text.get("FoxdenSubject")} ": " <code>{identity.subject}</code>
             </span>
             {unlink}
         </li>
@@ -211,7 +211,7 @@ fn unlinked_row(provider: ProviderButton, text: Translations) -> impl IntoView +
                     {text.get("LabelCurrentPassword")}
                     <input class="text-field" type="password" name="password" autocomplete="current-password"/>
                 </label>
-                <button class="button secondary" type="submit">{text.get("RsLink")}</button>
+                <button class="button secondary" type="submit">{text.get("FoxdenLink")}</button>
             </form>
         </li>
     }
@@ -224,7 +224,7 @@ pub struct LinkForm {
     password: String,
 }
 
-/// `/rs/SignIn/Oidc/{providerId}/Link`'s request.
+/// `/foxden/SignIn/Oidc/{providerId}/Link`'s request.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct LinkRequest<'a> {
@@ -250,7 +250,7 @@ pub async fn link(
         return_to: format!("/web/{PAGE}?done={}", Outcome::Linked.as_query()),
         password: &form.password,
     };
-    let path = format!("/rs/SignIn/Oidc/{provider_id}/Link");
+    let path = format!("/foxden/SignIn/Oidc/{provider_id}/Link");
     match state.api.post::<_, Started>(&caller, &path, &request).await {
         Ok(started) => oidc_sign_in_page::to_provider(&caller, &started, true),
         Err(ApiFailure::Status(StatusCode::FORBIDDEN)) => done(&caller, Outcome::WrongPassword),
@@ -271,7 +271,7 @@ pub async fn unlink(
     if !sign_in_tab::is_provider_id(&provider_id) {
         return done(&caller, Outcome::Refused);
     }
-    let path = format!("/rs/SignIn/Oidc/{provider_id}/Link");
+    let path = format!("/foxden/SignIn/Oidc/{provider_id}/Link");
     match state.api.delete(&caller, &path).await {
         Ok(()) | Err(ApiFailure::Status(StatusCode::NOT_FOUND)) => done(&caller, Outcome::Unlinked),
         Err(ApiFailure::Status(StatusCode::CONFLICT)) => done(&caller, Outcome::Kept),

@@ -154,19 +154,19 @@ token. Non-static streams answer 500 until Phase 12.
 P10.4c serves `/Audio/{itemId}/universal` (static only;
 `foxden_api::universal_audio_routes`), `/Items/{itemId}/File` and
 `/Items/{itemId}/Download` (`foxden_api::item_file_routes`). P10.4 is done.
-P10.5 adds the first `/rs/` routes (`RS_ROUTE_TABLES`, extension switches
-in `extensions.toml`): `/rs/Playback/StereoDownmix`, a per-user,
+P10.5 adds the first `/foxden/` routes (`FOXDEN_ROUTE_TABLES`, extension switches
+in `extensions.toml`): `/foxden/Playback/StereoDownmix`, a per-user,
 per-device preference (table `stereo_downmix_devices`) that makes
 playback decisions treat the device as stereo-only
 (`foxden_media::stereo_downmix`); the mixing itself comes with Phase 12. It
 also corrects Jellyfin's empty audio candidate list (docs/wire-format.md).
 P10.6 is split into a-f in PLAN.md. P10.6a records every playback
 decision (table `playback_decisions`, `playback_info::record_decisions`,
-`DecisionOutcome`) and lists them at `/rs/Playback/Decisions`.
+`DecisionOutcome`) and lists them at `/foxden/Playback/Decisions`.
 P10.6b adds the compatible audio track layer (`foxden_media::compatible_audio`,
 `playback_info::apply_layers`, switch `CompatibleAudioTrack`).
 P10.6c adds the safe retry (`foxden_api::safe_retry`, table
-`learned_device_limits`, `/rs/Playback/LearnedLimits`): failed bolder
+`learned_device_limits`, `/foxden/Playback/LearnedLimits`): failed bolder
 decisions teach the device, which then gets the faithful decision for
 media like it.
 P10.6d keeps the video for copying in transcodes needed only for the
@@ -178,7 +178,7 @@ P10.6e2 stores it per file (migration 0022, files probe again) and checks
 bitrate limits against it (`MediaOptions::use_peak_bitrate`, switch
 `PeakBitrate`, recorded as layer `PeakBitrate`).
 P10.6f adds administrators' per-device overrides
-(`foxden_api::device_override`, `/rs/Playback/DeviceOverrides`, switch
+(`foxden_api::device_override`, `/foxden/Playback/DeviceOverrides`, switch
 `DeviceOverrides`). P10.6 is done; Phase 10 is done.
 Phase 11 (playback II) has started; P11.1 is split into a-c in PLAN.md.
 P11.1a reads the first video track's keyframes in foxden-probe
@@ -412,7 +412,7 @@ image lists are empty (no remote provider), applying a result sets
 provider ids and queues a replacing refresh, downloads by URL are
 stored as uploaded images.
 
-P13.4 adds `/rs/Library/Unmatched`, the dashboard's list of movies and
+P13.4 adds `/foxden/Library/Unmatched`, the dashboard's list of movies and
 series no provider id identifies.
 
 P13.5 makes scans resolve folders with a content type override as that
@@ -502,7 +502,7 @@ type (extension `AudioSegments`). The server side of skip segments is
 done; the web client offers the skip in P15.9.
 
 P15.3a sets the web client's layout (ADR 0032): `foxden-web` is one crate with
-`ssr` pages (an axum router foxden-server nests under `/rs/web/` for now) and
+`ssr` pages (an axum router foxden-server nests under `/foxden/web/` for now) and
 `hydrate` islands (`cargo xtask web-build`). Pages call the API router in
 process with the browser's token from an `HttpOnly` cookie; the sign-in
 page, the libraries and a poster grid island work in Chrome. P15.3b adds
@@ -636,7 +636,7 @@ P15.13 is split into a-j in PLAN.md. P15.13a adds the dashboard for
 administrators (`/web/dashboard`, a drawer entry): the server card with
 Scan All Libraries, Restart and Shutdown (asked first), running tasks,
 devices, activity, alerts and paths; and the About page and block
-(`/rs/System/About`: versions, licence, the JPEG XL backend, ADR 0008).
+(`/foxden/System/About`: versions, licence, the JPEG XL backend, ADR 0008).
 P15.13b adds the General and Networking settings pages (`config_form`:
 forms over the server's configuration JSON, unknown fields kept).
 P15.13c adds the users list (delete behind a confirmation) and the
@@ -884,13 +884,13 @@ P19.2 (plugins as separate processes, ADR 0061) is planned as a-g in
 PLAN.md. P19.2a publishes server events (`foxden_api::EventHub`,
 `ServerEvent`): items, playback, user data, users, sign-ins, sessions
 and tasks, numbered, with a ring of recent ones for resuming.
-P19.2b streams them at `/rs/Events` (a WebSocket for administrators:
+P19.2b streams them at `/foxden/Events` (a WebSocket for administrators:
 type filter, resume by run instance and number; `docs/plugins.md`).
-P19.2c1 posts them to webhooks (`/rs/Webhooks`; foxden-db `webhooks`,
+P19.2c1 posts them to webhooks (`/foxden/Webhooks`; foxden-db `webhooks`,
 foxden-api `WebhookDelivery`: a queue and task per webhook, HMAC-SHA256
 signatures, retries).
 P19.2c2 added the dashboard's Webhooks page; P19.2d plugin
-registration (`/rs/Plugins`, a settings schema) behind Jellyfin's
+registration (`/foxden/Plugins`, a settings schema) behind Jellyfin's
 `/Plugins` endpoints; P19.2e `/Packages` and `/Repositories` from the
 registrations (nothing installs); P19.2f generated settings pages
 for jellyfin-web (`/web/ConfigurationPage`) and our dashboard's
@@ -902,7 +902,7 @@ copied per test). ADR 0063 decides external sign-in: LDAP first, then
 OIDC; identities linked by permanent id, existing accounts linked by an
 administrator, optional accounts on first sign-in, Quick Connect for
 apps without a browser.
-P19.3a adds sign-in providers (`/rs/AuthProviders`, settings checked
+P19.3a adds sign-in providers (`/foxden/AuthProviders`, settings checked
 in foxden-core `SignInSettings`, write-only secrets) and the identity table;
 `/Auth/Providers` lists enabled ones (`docs/sign-in.md`).
 P19.3b signs users in through LDAP (`ldap3`, rustls): users given an
@@ -912,7 +912,7 @@ in-process directory (`foxden-test-ldap`, on `ldap3_proto`).
 P19.3c makes accounts at a first LDAP sign-in (`CreateUsers`) and
 follows `AdminGroup` at each sign-in.
 P19.3d lets an administrator link and unlink a user's identity
-(`/rs/Users/{userId}/Identities`, a directory name looked up) and
+(`/foxden/Users/{userId}/Identities`, a directory name looked up) and
 refuses password changes and resets for users whose provider keeps
 their password.
 P19.3e adds the dashboard's sign-in provider pages (add, edit, test)
@@ -920,11 +920,11 @@ and a user's Sign-in tab (link, unlink).
 P19.3f adds the OpenID Connect core in foxden-auth (`OidcClient`: discovery,
 code flow with PKCE, ID token checks with ring, userinfo; people matched
 by `sub`), tested against an in-process provider (`foxden-test-oidc`).
-P19.3g adds `/rs/SignIn` (providers, start, finish) and the web
+P19.3g adds `/foxden/SignIn` (providers, start, finish) and the web
 client's "Sign in with ..." buttons and callback; no jellyfin-web
 credentials page (another origin, ADR 0063 amended).
 P19.3g2 lets a signed-in user link and unlink their own OIDC identity
-(`/rs/SignIn/Oidc/{providerId}/Link`, `/rs/SignIn/Identities`, the
+(`/foxden/SignIn/Oidc/{providerId}/Link`, `/foxden/SignIn/Identities`, the
 web client's Settings, Sign-in tab), keeping their password, and tests
 OIDC providers from the dashboard (discovery and keys fetched afresh).
 P19.3h adds the setup guides (docs/sign-in.md, "Setting up": OpenLDAP,
@@ -944,8 +944,8 @@ P20.5 (segment reuse) was dropped: little gain for gigabytes of disk.
 P20.9 (remote channels through rustpiped) is under way, against
 rustpiped's integration guide: P20.9a, the rustpiped client in
 foxden-providers, is done. P20.9b links accounts: the rustpiped address
-(`/rs/Rustpiped/Settings`, dashboard page), a user's key checked
-against rustpiped (`/rs/Users/{userId}/Rustpiped`, Settings,
+(`/foxden/Rustpiped/Settings`, dashboard page), a user's key checked
+against rustpiped (`/foxden/Users/{userId}/Rustpiped`, Settings,
 Subscriptions tab), and an owned "Subscriptions" TV-shows library only
 its owner sees (`libraries.owner_id`). P20.9c syncs it (the "Sync
 rustpiped subscriptions" task, every 15 minutes and at linking):
@@ -958,9 +958,9 @@ description and chapters; its subtitles are offered at play time.
 P20.9f: Twitch channels are series, their live broadcasts episodes
 while live (checked every 2 minutes). P20.9g shares resume positions
 both ways with the user's rustpiped history.
-P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
-decision). P20.8 is done: `docs/rs-openapi.json` describes the `/rs/`
-routes (`cargo xtask rs-openapi`). P20.9h waits on rustpiped's planned
+P20.6 (DASH) is dropped and P20.7 (`/foxden/Sync`) postponed (user
+decision). P20.8 is done: `docs/foxden-openapi.json` describes the `/foxden/`
+routes (`cargo xtask foxden-openapi`). P20.9h waits on rustpiped's planned
 parts.
 P20.10 adds the 16 missing Library operations. Phase 21 (SyncPlay,
 ADR 0064: the group keeps its own clock and late members catch up
@@ -980,7 +980,7 @@ mpv only.
 P21.5a lets guests in through links (ADR 0066): a guest token acts as
 the link's creator behind one gate (`foxden_api::guest_gate`) that allows
 only the group's queue, its SyncPlay and the socket;
-`/rs/SyncPlay/GuestLinks` makes, lists and revokes links and lets
+`/foxden/SyncPlay/GuestLinks` makes, lists and revokes links and lets
 guests in. P21.5b adds the web client's side: links on the SyncPlay page,
 and guest pages (a name, then the group's video or music), checked in
 two headless browsers. Phase 21 is done. A security review of guest
@@ -997,7 +997,7 @@ devices' encodings, reading the server configuration and the task feed,
 "now viewing" of other sessions or hidden items, hidden playlist
 entries, resetting one's password without the current one, and sockets
 outliving their token. The lower-priority hardening items follow, one
-commit each: a per-user stream limit (`/rs/Streaming/Settings`,
+commit each: a per-user stream limit (`/foxden/Streaming/Settings`,
 default 5), bounded downloads, a Content-Security-Policy with per-page
 nonces, the offline page cache emptied at the sign-in page, a size
 budget for the processed-image cache, and a ceiling of 50 guests per
@@ -1078,8 +1078,10 @@ Phase 23. P23.R1 renames what users and machines see: the program
 (`foxden`, `foxden import`), its data folder, our environment
 variables (`FOXDEN_*`), the web client ("Foxden Web"), user agents and
 our task keys. P23.R2 renames the crates `foxden-*` (and our cookies,
-browser storage keys and test database names). Next is P23.R3: `/rs/`
-becomes `/foxden/`; then P23.R4 (the Ember theme), then P23.5f.
+browser storage keys and test database names). P23.R3 moves our own
+routes from `/rs/` to `/foxden/` (`FoxdenDoc`, `FOXDEN_ROUTE_TABLES`,
+`docs/foxden-openapi.json`, string keys `Foxden*`). Next is P23.R4:
+the Ember theme and placeholder logo, then P23.5f.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

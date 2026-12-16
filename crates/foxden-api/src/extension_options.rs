@@ -1,6 +1,6 @@
 //! `ExtensionOptions`: the switches for our extensions to Jellyfin's API
 //! (ADR 0005), kept in `extensions.toml`. Each defaults to on; a switched
-//! off extension's `/rs/` routes answer 404 and plain Jellyfin requests
+//! off extension's `/foxden/` routes answer 404 and plain Jellyfin requests
 //! never see a difference either way.
 
 use serde::Deserialize;
@@ -12,17 +12,17 @@ use serde::Serialize;
 #[expect(clippy::struct_excessive_bools, reason = "one switch per extension")]
 pub struct ExtensionOptions {
     /// ADR 0011: users may have audio mixed to stereo on the server, per
-    /// device (`/rs/Playback/StereoDownmix`).
+    /// device (`/foxden/Playback/StereoDownmix`).
     pub stereo_downmix: bool,
     /// ADR 0019: playback decisions are stored for the dashboard
-    /// (`/rs/Playback/Decisions`).
+    /// (`/foxden/Playback/Decisions`).
     pub decision_records: bool,
     /// ADR 0019 layer 1: a same-language audio track that plays directly
     /// instead of transcoding the default one.
     pub compatible_audio_track: bool,
     /// ADR 0019: a device that fails with a bolder decision gets the
     /// faithful one for media like it from then on
-    /// (`/rs/Playback/LearnedLimits`).
+    /// (`/foxden/Playback/LearnedLimits`).
     pub safe_retry: bool,
     /// ADR 0019 layer 3: a transcode only for the audio keeps the video
     /// for copying.
@@ -31,14 +31,14 @@ pub struct ExtensionOptions {
     /// bitrate measured at scan time when it is above the average.
     pub peak_bitrate: bool,
     /// ADR 0019 item 8: administrators' per-device settings over the
-    /// profile (`/rs/Playback/DeviceOverrides`).
+    /// profile (`/foxden/Playback/DeviceOverrides`).
     pub device_overrides: bool,
     /// Movies and series no provider id identifies, for the dashboard
-    /// (`/rs/Library/Unmatched`).
+    /// (`/foxden/Library/Unmatched`).
     pub unmatched_report: bool,
     /// ADR 0026: users may drop a series or video from Continue Watching
     /// and Next Up until they play it again
-    /// (`/rs/Users/{userId}/Items/{itemId}/Hidden`).
+    /// (`/foxden/Users/{userId}/Items/{itemId}/Hidden`).
     pub hidden_resume_items: bool,
     /// ADR 0027: a video stopped during its end credits (an ending
     /// chapter after the middle) counts as played.

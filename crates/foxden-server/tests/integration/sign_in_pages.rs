@@ -94,7 +94,7 @@ async fn providers_are_added_tested_and_linked(pool: PgPool) {
     let shown = page_text(&f, &cookie, &back).await;
     assert!(shown.contains("Settings saved"), "{shown}");
     assert!(!shown.contains("<b>Office"), "names are escaped");
-    let provider = api_json(&f, &cookie, &format!("/rs/AuthProviders/{id}")).await;
+    let provider = api_json(&f, &cookie, &format!("/foxden/AuthProviders/{id}")).await;
     assert_eq!(provider["Enabled"], true);
     assert_eq!(provider["Settings"]["AllowPlaintext"], true);
 
@@ -199,7 +199,7 @@ async fn providers_are_added_tested_and_linked(pool: PgPool) {
     .await;
     assert_eq!(location(&deleted), page);
     assert_eq!(
-        api_json(&f, &cookie, "/rs/AuthProviders").await,
+        api_json(&f, &cookie, "/foxden/AuthProviders").await,
         serde_json::json!([])
     );
 }
@@ -225,7 +225,7 @@ async fn an_oidc_provider_round_trips_and_keeps_its_secret(pool: PgPool) {
         .and_then(|rest| rest.strip_suffix("?saved=1"))
         .expect("the new provider's page")
         .to_owned();
-    let api = format!("/rs/AuthProviders/{id}");
+    let api = format!("/foxden/AuthProviders/{id}");
     let stored = api_json(&f, &cookie, &api).await;
     assert_eq!(
         stored["Settings"]["Scopes"],

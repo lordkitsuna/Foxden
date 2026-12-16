@@ -854,9 +854,12 @@ async fn new_activity_entries_reach_subscribers_and_the_log(pool: PgPool) {
     assert_eq!(second["StartIndex"], 1);
 }
 
-/// The event feed (`/rs/Events`) with `query`, for the administrator.
+/// The event feed (`/foxden/Events`) with `query`, for the administrator.
 async fn follow_events(f: &Fixture, query: &str) -> Socket {
-    let url = format!("ws://{}/rs/Events?api_key=admin-token{query}", f.address);
+    let url = format!(
+        "ws://{}/foxden/Events?api_key=admin-token{query}",
+        f.address
+    );
     tokio_tungstenite::connect_async(url)
         .await
         .expect("connects")
@@ -886,7 +889,7 @@ async fn add_fred(f: &Fixture) {
 
 /// The feed's refusal status for `query`.
 async fn feed_refusal(f: &Fixture, query: &str) -> StatusCode {
-    let url = format!("ws://{}/rs/Events{query}", f.address);
+    let url = format!("ws://{}/foxden/Events{query}", f.address);
     match tokio_tungstenite::connect_async(url).await {
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status(),
         other => panic!("refused, got {other:?}"),
@@ -963,7 +966,7 @@ async fn a_plugin_follows_with_its_api_key(pool: PgPool) {
     let (status, keys) = call(&f, "GET", "/Auth/Keys", None).await;
     assert_eq!(status, StatusCode::OK, "{keys}");
     let key = keys["Items"][0]["AccessToken"].as_str().expect("a key");
-    let url = format!("ws://{}/rs/Events?api_key={key}&After=1000", f.address);
+    let url = format!("ws://{}/foxden/Events?api_key={key}&After=1000", f.address);
     let mut feed = tokio_tungstenite::connect_async(url)
         .await
         .expect("an API key may follow")

@@ -502,12 +502,12 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     let (status, _) = common::post(
         &f,
         "admin-token",
-        "/rs/Rustpiped/Settings",
+        "/foxden/Rustpiped/Settings",
         &json!({"Address": fake.address}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let link = format!("/rs/Users/{erin}/Rustpiped");
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
     let (status, body) = common::post(&f, "erin-token", &link, &json!({"ApiKey": "key"})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let library = json_body(&body)["LibraryId"]
@@ -623,12 +623,12 @@ async fn link_and_sync(f: &Fixture, fake: &Fake) -> String {
     let (status, _) = common::post(
         f,
         "admin-token",
-        "/rs/Rustpiped/Settings",
+        "/foxden/Rustpiped/Settings",
         &json!({"Address": fake.address}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "address saved");
-    let link = format!("/rs/Users/{erin}/Rustpiped");
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
     let (status, body) = common::post(f, "erin-token", &link, &json!({"ApiKey": "key"})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let task = sync_task(f).await;

@@ -82,7 +82,7 @@ impl Outcome {
         match self {
             Self::Approved => "QuickConnectAuthorizeSuccess",
             Self::Unknown => "QuickConnectAuthorizeFail",
-            Self::AlreadyApproved => "RsQuickConnectAlreadyApproved",
+            Self::AlreadyApproved => "FoxdenQuickConnectAlreadyApproved",
             Self::Invalid => "QuickConnectInvalidCode",
             Self::Disabled => "QuickConnectNotActive",
         }

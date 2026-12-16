@@ -2722,7 +2722,7 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 - `List` and `{id}` show only groups whose queue the caller may see
   (`{id}` answers 404 otherwise). An unknown item in a queue counts as
   unseen (Jellyfin throws).
-- `/rs/SyncPlay/Settings` (administrators) holds `WaitForEveryone` in
+- `/foxden/SyncPlay/Settings` (administrators) holds `WaitForEveryone` in
   `syncplay.toml`.
 - `Join` for the group the session is already in (Jellyfin: "restore")
   sends that session `GroupJoined` and where the group is. The others
@@ -2732,10 +2732,10 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 - A member that catches up slightly late (within its tolerance) is
   started with the group's position at the start time, not its own.
 
-## Extensions (`/rs/`, ADR 0005)
+## Extensions (`/foxden/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`
-(`foxden_api::RS_ROUTE_TABLES`). Each extension has a switch in
+(`foxden_api::FOXDEN_ROUTE_TABLES`). Each extension has a switch in
 `extensions.toml` (`foxden_api::ExtensionOptions`, every switch on by
 default, read at start); a switched-off extension's routes answer 404 and
 stored choices are ignored.
@@ -2755,17 +2755,17 @@ archive beside itself. Format: per log, a skippable frame (magic
 frame with its size recorded; `zstdcat archive.log.zst` prints every log.
 Archived logs appear in `/System/Logs` (above).
 
-### Hidden from Continue Watching (`/rs/Users/{userId}/Items/.../Hidden`, ADR 0026)
+### Hidden from Continue Watching (`/foxden/Users/{userId}/Items/.../Hidden`, ADR 0026)
 
 PLAN P14.2b, switch `HiddenResumeItems` (off: every route 404 and the
 lists as in Jellyfin). The route's user must exist (404) and be the
 caller or the caller must be an administrator (403).
-- `POST /rs/Users/{userId}/Items/{itemId}/Hidden` (204): marks the item,
+- `POST /foxden/Users/{userId}/Items/{itemId}/Hidden` (204): marks the item,
   which the user must see (404). An episode or season marks its series;
   a series or any non-folder item marks itself; other folders are 400.
   Marking again moves the date on.
 - `DELETE` the same path (204, marked or not) removes the mark.
-- `GET /rs/Users/{userId}/Items/Hidden`: `[{"ItemId":"<N>","HiddenDate":
+- `GET /foxden/Users/{userId}/Items/Hidden`: `[{"ItemId":"<N>","HiddenDate":
   "..."}]`, latest first.
 - `GET /UserItems/Resume` (both forms) leaves out marked items and the
   episodes of marked series (in the query, so paging and totals match);
@@ -2773,7 +2773,7 @@ caller or the caller must be an administrator (403).
   one. A playback start of an item clears the marks on it and its series
   for every user of the session (whether the extension is on or not).
 
-### Unmatched items (`/rs/Library/Unmatched`, PLAN P13.4)
+### Unmatched items (`/foxden/Library/Unmatched`, PLAN P13.4)
 
 - `GET ?parentId=&startIndex=&limit=` (administrators): movies and
   series without any provider id (no id from an NFO or the path), by
@@ -2783,7 +2783,7 @@ caller or the caller must be an administrator (403).
   "DateCreated"}], "TotalRecordCount", "StartIndex"}`. The scan's
   unmatched count uses the same rule. Switch: `UnmatchedReport`.
 
-### Stereo downmix (`/rs/Playback/StereoDownmix`, ADR 0011)
+### Stereo downmix (`/foxden/Playback/StereoDownmix`, ADR 0011)
 
 - `GET ?deviceId=`: `{"DeviceId": "<id>", "Enabled": false}` for the
   caller's user on the named device, else the calling device.
@@ -2800,7 +2800,7 @@ caller or the caller must be an administrator (403).
   stream's `Channels` reads 2. Devices without the preference see
   Jellyfin's decisions.
 
-### Decision records (`/rs/Playback/Decisions`, ADR 0019)
+### Decision records (`/foxden/Playback/Decisions`, ADR 0019)
 
 - Every PlaybackInfo POST with a device profile and every universal audio
   request stores one row per source decided (table `playback_decisions`,
@@ -2854,7 +2854,7 @@ bolder decision, no safe retry. When it changes the outcome (the average
 fits, the peak does not) the decision records layer `PeakBitrate`. The
 DTO's `Bitrate` stays the average.
 
-### Device overrides (`/rs/Playback/DeviceOverrides`, ADR 0019 item 8)
+### Device overrides (`/foxden/Playback/DeviceOverrides`, ADR 0019 item 8)
 
 `foxden_api::device_override`, switch `DeviceOverrides`, table
 `device_overrides` (one JSON document per device id). Settings:
@@ -2873,7 +2873,7 @@ DeviceId], "TotalRecordCount"}`; `POST` the settings with `DeviceId`
 (required; invalid settings: 400 validation problem), 204; `DELETE
 ?deviceId=` 204, or 404 without settings.
 
-### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
+### Safe retry (`/foxden/Playback/LearnedLimits`, ADR 0019)
 
 `foxden_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it
 acted on in the decision's `Bolder` (`Layer:characteristic`, e.g.
@@ -2897,15 +2897,15 @@ learned, learned limits are ignored, the routes answer 404. Which clients
 send which signal is checked per client at M3; a client that turns direct
 stream off on every request would teach its device too early.
 
-### Remote channels (`/rs/Rustpiped/...`, `/rs/Users/{userId}/Rustpiped`, ADR 0010)
+### Remote channels (`/foxden/Rustpiped/...`, `/foxden/Users/{userId}/Rustpiped`, ADR 0010)
 
 PLAN P20.9b. Not an extension switch: linking is off while no address
 is set.
-- `GET /rs/Rustpiped/Settings` (administrators): `{"Address": "..."}`,
+- `GET /foxden/Rustpiped/Settings` (administrators): `{"Address": "..."}`,
   empty by default (`rustpiped.toml`). `POST` the same (204) saves it
   trimmed; 400 for an address that is not http(s) or carries a user
   name or password (the message never repeats the address).
-- `GET /rs/Users/{userId}/Rustpiped` (the user or an administrator,
+- `GET /foxden/Users/{userId}/Rustpiped` (the user or an administrator,
   403 otherwise; 404 for an unknown user): `{"Available": <address
   set>, "Linked": bool, "LibraryId": "<N>"|null, "LinkedAt": date|null,
   "LastSync": date|null}`. The key is never sent back.
@@ -3022,7 +3022,7 @@ is set.
   chapter pictures or audio segments, and goes with its owner
   (deleting the user deletes its items in the same statement).
 
-### Stream limit (`/rs/Streaming/Settings`)
+### Stream limit (`/foxden/Streaming/Settings`)
 
 No switch (a safeguard). `streaming.toml`'s `MaxStreamsPerUser` (default
 5, 0 = no limit) caps the play sessions one user has transcoded or

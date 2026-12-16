@@ -23,5 +23,5 @@ on (level 0 on audio streams, `IsAVC` false, width 0 on subtitles) stay.
 
 Metadata is more complete than Jellyfin's for the same files. Tests
 comparing against Jellyfin output must allow these listed differences.
-A fix that would need a new field or shape goes under `/rs/` (ADR 0005)
+A fix that would need a new field or shape goes under `/foxden/` (ADR 0005)
 or not at all.

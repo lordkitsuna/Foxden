@@ -7213,3 +7213,13 @@ the letter bar took three lines (one scrolling row now).
 - Kept: the Jellyfin wire types `JfGuid` and `JfDateTime` (modules
   `jf_guid`, `jf_date_time`) and the dev container names in
   docs/dev-environment.md.
+
+## P23.R3: /rs/ becomes /foxden/
+
+- Our own routes moved from `/rs/` to `/foxden/` (the Jellyfin API is
+  untouched), with the web client, the example plugin and the docs.
+- The names that said "rs" followed: `FoxdenDoc`,
+  `FOXDEN_ROUTE_TABLES`, `FOXDEN_DOC_TABLES`, the `foxden_openapi`
+  modules, `cargo xtask foxden-openapi` writing
+  `docs/foxden-openapi.json`, and the web client's own string keys
+  (`Foxden*`, formerly `Rs*`).

@@ -73,7 +73,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
     let mut buttons = Vec::new();
     for provider in &login.providers {
         buttons.push(ProviderLink {
-            label: text.format("RsSignInWith", &provider.name),
+            label: text.format("FoxdenSignInWith", &provider.name),
             action: format!("web/login/oidc/{}", provider.id),
         });
     }

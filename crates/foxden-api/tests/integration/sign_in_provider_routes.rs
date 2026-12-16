@@ -1,4 +1,4 @@
-//! P19.3a: `/rs/AuthProviders`, `/Auth/Providers`, and users whose
+//! P19.3a: `/foxden/AuthProviders`, `/Auth/Providers`, and users whose
 //! provider is not available being refused (ADR 0063).
 
 use axum::body;
@@ -25,7 +25,7 @@ fn ldap() -> Value {
 }
 
 async fn create(f: &Fixture, body: &Value) -> Value {
-    let (status, text) = common::post(f, "admin-token", "/rs/AuthProviders", body).await;
+    let (status, text) = common::post(f, "admin-token", "/foxden/AuthProviders", body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     assert!(
         !text.contains("bind-password"),
@@ -72,7 +72,7 @@ async fn providers_are_kept_checked_and_listed(pool: PgPool) {
         "defaults filled in"
     );
     let id = provider["Id"].as_str().expect("id").to_owned();
-    let path = format!("/rs/AuthProviders/{id}");
+    let path = format!("/foxden/AuthProviders/{id}");
 
     let (status, listed) = common::get(&f, "admin-token", "/Auth/Providers").await;
     assert_eq!(status, StatusCode::OK);
@@ -107,7 +107,7 @@ async fn providers_are_kept_checked_and_listed(pool: PgPool) {
         json!({"Kind": "Oidc", "Name": "x", "Settings": {"Issuer": "http://id.example", "ClientId": "c"}}),
     ];
     for body in refusals {
-        let (status, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &body).await;
+        let (status, text) = common::post(&f, "admin-token", "/foxden/AuthProviders", &body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {text}");
     }
     let (status, _) = common::post(&f, "admin-token", &path, &json!({"Kind": "Oidc"})).await;
@@ -140,13 +140,16 @@ async fn providers_are_offered_by_name_and_odd_bodies_refused(pool: PgPool) {
     );
 
     let provider = create(&f, &ldap()).await;
-    let path = format!("/rs/AuthProviders/{}", provider["Id"].as_str().expect("id"));
+    let path = format!(
+        "/foxden/AuthProviders/{}",
+        provider["Id"].as_str().expect("id")
+    );
     let mut long_secret = ldap();
     long_secret["Secret"] = json!("x".repeat(4097));
     let mut as_array = ldap();
     as_array["Settings"] = json!(["ldaps://x", false, false, "", "dc=x"]);
     for body in [long_secret, as_array] {
-        let (status, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &body).await;
+        let (status, text) = common::post(&f, "admin-token", "/foxden/AuthProviders", &body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     }
     let (status, _) = common::post(&f, "admin-token", &path, &json!({"Kind": "Saml"})).await;
@@ -169,10 +172,13 @@ async fn providers_are_offered_by_name_and_odd_bodies_refused(pool: PgPool) {
 async fn providers_are_for_administrators(pool: PgPool) {
     let f = common::fixture(pool).await;
     let provider = create(&f, &ldap()).await;
-    let path = format!("/rs/AuthProviders/{}", provider["Id"].as_str().expect("id"));
-    let (status, _) = common::get(&f, "erin-token", "/rs/AuthProviders").await;
+    let path = format!(
+        "/foxden/AuthProviders/{}",
+        provider["Id"].as_str().expect("id")
+    );
+    let (status, _) = common::get(&f, "erin-token", "/foxden/AuthProviders").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = common::post(&f, "erin-token", "/rs/AuthProviders", &ldap()).await;
+    let (status, _) = common::post(&f, "erin-token", "/foxden/AuthProviders", &ldap()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = common::get(&f, "erin-token", &path).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -180,9 +186,9 @@ async fn providers_are_for_administrators(pool: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = common::send(&f, Method::DELETE, "erin-token", &path, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = common::get(&f, "admin-token", "/rs/AuthProviders/not-an-id").await;
+    let (status, _) = common::get(&f, "admin-token", "/foxden/AuthProviders/not-an-id").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let unknown = "/rs/AuthProviders/00000000000000000000000000000001";
+    let unknown = "/foxden/AuthProviders/00000000000000000000000000000001";
     let (status, _) = common::post(&f, "admin-token", unknown, &json!({"Enabled": true})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

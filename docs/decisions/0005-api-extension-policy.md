@@ -11,8 +11,8 @@ a sync endpoint) while every existing client keeps working unchanged.
   HTTP/2, `Alt-Svc` for HTTP/3, `Accept-Encoding` for Brotli/zstd,
   conditional requests for ETags. A client that asks for nothing gets
   exactly Jellyfin's behaviour.
-- New endpoints live only under `/rs/`, described by their own OpenAPI
-  file (`docs/rs-openapi.json`), outside `api-coverage`.
+- New endpoints live only under `/foxden/`, described by their own OpenAPI
+  file (`docs/foxden-openapi.json`), outside `api-coverage`.
 - Existing routes, DTOs, enums, status codes and playlist formats never
   change shape. Additive response headers are allowed when HTTP says
   clients must ignore unknown ones.
@@ -21,6 +21,6 @@ a sync endpoint) while every existing client keeps working unchanged.
 
 ## Consequences
 
-Clients that know about us opt in through `/rs/` or negotiation; legacy
+Clients that know about us opt in through `/foxden/` or negotiation; legacy
 clients are unaffected. Two API documents to maintain. HTTP/3 needs TLS
 in the server itself, so it only applies when we terminate TLS.

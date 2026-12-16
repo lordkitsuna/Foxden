@@ -36,7 +36,7 @@ const PAGE: &str = "settings/subscriptions";
 /// The longest key accepted.
 const MAX_KEY: usize = 512;
 
-/// The user's link, as `/rs/Users/{userId}/Rustpiped` gives it.
+/// The user's link, as `/foxden/Users/{userId}/Rustpiped` gives it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct LinkStatus {
@@ -101,10 +101,10 @@ impl Outcome {
 
     fn message_key(self) -> &'static str {
         match self {
-            Self::Linked => "RsRustpipedLinked",
-            Self::Unlinked => "RsRustpipedUnlinked",
-            Self::Refused => "RsRustpipedRefused",
-            Self::Unreachable => "RsRustpipedUnreachable",
+            Self::Linked => "FoxdenRustpipedLinked",
+            Self::Unlinked => "FoxdenRustpipedUnlinked",
+            Self::Refused => "FoxdenRustpipedRefused",
+            Self::Unreachable => "FoxdenRustpipedUnreachable",
         }
     }
 }
@@ -118,7 +118,7 @@ pub async fn show(
     let shell = ShellData::load(&state.api, &caller)
         .await?
         .in_section(Section::Other);
-    let path = format!("/rs/Users/{}/Rustpiped", shell.user_id);
+    let path = format!("/foxden/Users/{}/Rustpiped", shell.user_id);
     let status = state.api.get::<LinkStatus>(&caller, &path).await?;
     let spoilers = shell.spoilers;
     let text = caller.translations();
@@ -131,14 +131,14 @@ pub async fn show(
     let content = if status.available {
         forms(&status, text).into_any()
     } else {
-        view! { <p class="settings-hint">{text.get("RsRustpipedNotSetUp")}</p> }.into_any()
+        view! { <p class="settings-hint">{text.get("FoxdenRustpipedNotSetUp")}</p> }.into_any()
     };
     let body = move || {
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
                 <SettingsNav current=SettingsPage::Subscriptions/>
-                <p class="settings-hint">{text.get("RsRustpipedIntro")}</p>
+                <p class="settings-hint">{text.get("FoxdenRustpipedIntro")}</p>
                 {notice.map(|message| view! { <p class="settings-hint" role="status">{message}</p> })}
                 {content}
             </AppShell>
@@ -159,20 +159,20 @@ fn forms(status: &LinkStatus, text: Translations) -> impl IntoView {
     let action = format!("web/{PAGE}");
     let unlink_action = format!("web/{PAGE}/unlink");
     let submit = if status.linked {
-        "RsRustpipedReplaceKey"
+        "FoxdenRustpipedReplaceKey"
     } else {
-        "RsRustpipedLink"
+        "FoxdenRustpipedLink"
     };
     let linked = status.linked.then(|| {
         view! {
-            <p class="settings-hint">{text.get("RsRustpipedLinked")}</p>
+            <p class="settings-hint">{text.get("FoxdenRustpipedLinked")}</p>
         }
     });
     let unlink = status.linked.then(|| {
         view! {
             <form class="settings-form" method="post" action=unlink_action>
-                <p class="settings-hint">{text.get("RsRustpipedUnlinkHint")}</p>
-                <button class="button" type="submit">{text.get("RsRustpipedUnlink")}</button>
+                <p class="settings-hint">{text.get("FoxdenRustpipedUnlinkHint")}</p>
+                <button class="button" type="submit">{text.get("FoxdenRustpipedUnlink")}</button>
             </form>
         }
     });
@@ -180,7 +180,7 @@ fn forms(status: &LinkStatus, text: Translations) -> impl IntoView {
         {linked}
         <form class="settings-form" method="post" action=action>
             <label class="settings-field">
-                {text.get("RsRustpipedKey")}
+                {text.get("FoxdenRustpipedKey")}
                 <input class="text-field" type="password" name="key" maxlength=MAX_KEY.to_string() autocomplete="off" required=""/>
             </label>
             <button class="button" type="submit">{text.get(submit)}</button>
@@ -243,10 +243,10 @@ pub async fn unlink(State(state): State<WebState>, caller: Caller, headers: Head
     }
 }
 
-/// The caller's `/rs/Users/{userId}/Rustpiped`.
+/// The caller's `/foxden/Users/{userId}/Rustpiped`.
 async fn link_path(state: &WebState, caller: &Caller) -> Result<String, ApiFailure> {
     let me = state.api.get::<CurrentUser>(caller, "/Users/Me").await?;
-    Ok(format!("/rs/Users/{}/Rustpiped", me.id))
+    Ok(format!("/foxden/Users/{}/Rustpiped", me.id))
 }
 
 /// Back to this page, saying how the change ended.

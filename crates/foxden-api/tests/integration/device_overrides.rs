@@ -1,5 +1,5 @@
 //! ADR 0019 item 8: an administrator's per-device settings over the
-//! profile, through `/rs/Playback/DeviceOverrides` and PlaybackInfo.
+//! profile, through `/foxden/Playback/DeviceOverrides` and PlaybackInfo.
 
 use crate::common;
 
@@ -22,7 +22,7 @@ use sqlx::PgPool;
 
 use common::Fixture;
 
-const OVERRIDES: &str = "/rs/Playback/DeviceOverrides";
+const OVERRIDES: &str = "/foxden/Playback/DeviceOverrides";
 
 /// Heat as `video` with one `audio` track of `channels`, 5 Mbps.
 async fn heat(f: &Fixture, video: &str, audio: &str, channels: i32) {
@@ -74,7 +74,7 @@ async fn decide(f: &Fixture, query: &str, max_bitrate: i32) -> (Value, Value) {
     let (_, body) = common::get(
         f,
         "admin-token",
-        &format!("/rs/Playback/Decisions?playSessionId={session}"),
+        &format!("/foxden/Playback/Decisions?playSessionId={session}"),
     )
     .await;
     let records: Value = serde_json::from_str(&body).expect("JSON");

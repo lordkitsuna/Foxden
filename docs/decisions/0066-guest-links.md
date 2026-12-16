@@ -70,7 +70,7 @@ The user chose the guest token behind one gate (2026-12-12).
   listeners.
 - **Members** are named "{name} (guest)", so a guest cannot pass as a
   user.
-- **Routes** (`/rs/SyncPlay/GuestLinks`): make a link for the caller's
+- **Routes** (`/foxden/SyncPlay/GuestLinks`): make a link for the caller's
   group (watch-only or control, the most guests (10 by default, 0 for no
   limit), hours), list the group's links, revoke one, and, anonymously,
   read a link's group name and come in under a name.

@@ -43,7 +43,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         .await?;
     let layout = HomeLayout::from_prefs(&preferences.custom_prefs);
     let text = caller.translations();
-    let title = text.get("RsHomeScreen");
+    let title = text.get("FoxdenHomeScreen");
     let spoilers = shell.spoilers;
     let body = move || {
         view! {
@@ -93,11 +93,11 @@ fn SettingsForm(layout: HomeLayout, text: Translations) -> impl IntoView {
         .collect_view();
     view! {
         <form class="settings-form" method="post" action="web/settings/home">
-            <p class="settings-hint">{text.get("RsHomeSectionsHint")}</p>
+            <p class="settings-hint">{text.get("FoxdenHomeSectionsHint")}</p>
             <ol class="section-order" id="home-section-order">{rows}</ol>
             <label class="settings-toggle">
                 <input type="checkbox" name="merge" value="true" checked=layout.merged_resume/>
-                {text.get("RsMergeResumeNextUp")}
+                {text.get("FoxdenMergeResumeNextUp")}
             </label>
             <button class="button" type="submit">{text.get("Save")}</button>
             <SectionOrder/>

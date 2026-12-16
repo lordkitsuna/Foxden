@@ -1,14 +1,14 @@
-//! `/rs/SignIn` (ADR 0063, our extension): signing in through OpenID
+//! `/foxden/SignIn` (ADR 0063, our extension): signing in through OpenID
 //! Connect providers, for web clients, all anonymous.
 //!
-//! 1. `GET /rs/SignIn/Providers`: the enabled OIDC providers (buttons).
-//! 2. `POST /rs/SignIn/Oidc/{providerId}/Start` with `ReturnTo` (given
+//! 1. `GET /foxden/SignIn/Providers`: the enabled OIDC providers (buttons).
+//! 2. `POST /foxden/SignIn/Oidc/{providerId}/Start` with `ReturnTo` (given
 //!    back at the end, for the client to check before following): the
 //!    provider's address `Url`, and `Binding`, a secret the client keeps
 //!    for the browser (an `HttpOnly` cookie) so the sign-in ends only
 //!    there. The provider comes back to the provider's configured
 //!    `RedirectUri` (never an address from the request).
-//! 3. `POST /rs/SignIn/Oidc/Finish` with the callback's `State`, `Code`
+//! 3. `POST /foxden/SignIn/Oidc/Finish` with the callback's `State`, `Code`
 //!    and `Iss`, and the `Binding`: the session, as `AuthenticateByName`
 //!    answers it (the authorization header names the client), with
 //!    `ReturnTo`.
@@ -56,22 +56,22 @@ use crate::activity_entries::UserChange;
 use crate::activity_log;
 use crate::client_fields;
 use crate::client_fields::ClientFields;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::user_checks;
 use crate::user_checks::FailedLogin;
 
 /// The longest `ReturnTo` kept for a sign-in.
 const MAX_RETURN_TO: usize = 2048;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const OIDC_SIGN_IN_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/SignIn/Providers",
+        path: "/foxden/SignIn/Providers",
         summary: "The OpenID Connect providers to offer on the sign-in page.",
         access: Access::Anonymous,
         query: &[],
@@ -79,39 +79,39 @@ pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The providers.",
-            rs_openapi::schema::<Vec<ProviderButton>>,
+            foxden_openapi::schema::<Vec<ProviderButton>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/{providerId}/Start",
+        path: "/foxden/SignIn/Oidc/{providerId}/Start",
         summary: "Starts signing in with an OpenID Connect provider.",
         access: Access::Anonymous,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<StartRequest>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<StartRequest>)),
         answers: &[
             AnswerDoc::json(
                 200,
                 "Where to send the browser.",
-                rs_openapi::schema::<StartAnswer>,
+                foxden_openapi::schema::<StartAnswer>,
             ),
             AnswerDoc::status(404, "No such provider."),
             AnswerDoc::status(409, "The provider is switched off."),
             AnswerDoc::status(502, "The provider cannot be reached."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        path: "/foxden/SignIn/Oidc/{providerId}/Link",
         summary: "Starts linking the signed-in user to an OpenID Connect account.",
         access: Access::User,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkRequest>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<LinkRequest>)),
         answers: &[
             AnswerDoc::json(
                 200,
                 "Where to send the browser.",
-                rs_openapi::schema::<StartAnswer>,
+                foxden_openapi::schema::<StartAnswer>,
             ),
             AnswerDoc::status(403, "The password is wrong."),
             AnswerDoc::status(404, "No such provider."),
@@ -119,9 +119,9 @@ pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
             AnswerDoc::status(502, "The provider cannot be reached."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        path: "/foxden/SignIn/Oidc/{providerId}/Link",
         summary: "Unlinks the signed-in user from an OpenID Connect account.",
         access: Access::User,
         query: &[],
@@ -132,9 +132,9 @@ pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
             AnswerDoc::status(409, "The only way to sign in: set a password first."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/SignIn/Identities",
+        path: "/foxden/SignIn/Identities",
         summary: "The signed-in user's linked accounts.",
         access: Access::User,
         query: &[],
@@ -142,16 +142,16 @@ pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The accounts.",
-            rs_openapi::schema::<Vec<OwnIdentity>>,
+            foxden_openapi::schema::<Vec<OwnIdentity>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/Finish",
+        path: "/foxden/SignIn/Oidc/Finish",
         summary: "Finishes an OpenID Connect sign-in or link, with what the provider sent back.",
         access: Access::Anonymous,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<FinishRequest>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<FinishRequest>)),
         answers: &[
             AnswerDoc::json(
                 200,
@@ -171,32 +171,32 @@ pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
 pub const OIDC_SIGN_IN_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/SignIn/Providers",
+        path: "/foxden/SignIn/Providers",
         endpoint: |filter| routing::on(filter, providers),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/{providerId}/Start",
+        path: "/foxden/SignIn/Oidc/{providerId}/Start",
         endpoint: |filter| routing::on(filter, start),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        path: "/foxden/SignIn/Oidc/{providerId}/Link",
         endpoint: |filter| routing::on(filter, start_link),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        path: "/foxden/SignIn/Oidc/{providerId}/Link",
         endpoint: |filter| routing::on(filter, unlink),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/SignIn/Identities",
+        path: "/foxden/SignIn/Identities",
         endpoint: |filter| routing::on(filter, identities),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SignIn/Oidc/Finish",
+        path: "/foxden/SignIn/Oidc/Finish",
         endpoint: |filter| routing::on(filter, finish),
     },
 ];
@@ -209,7 +209,7 @@ struct ProviderButton {
     name: String,
 }
 
-/// `GET /rs/SignIn/Providers`: the enabled OpenID Connect providers,
+/// `GET /foxden/SignIn/Providers`: the enabled OpenID Connect providers,
 /// oldest first.
 async fn providers(
     State(state): State<AppState>,
@@ -252,7 +252,7 @@ struct StartAnswer {
     binding: String,
 }
 
-/// `POST /rs/SignIn/Oidc/{providerId}/Start`: 404 for no enabled OIDC
+/// `POST /foxden/SignIn/Oidc/{providerId}/Start`: 404 for no enabled OIDC
 /// provider of that id, 400 for a `ReturnTo` too long, 429 for an
 /// address the login throttle holds back, 502 when the provider cannot
 /// be reached.
@@ -273,7 +273,7 @@ async fn start(
     negotiation.json(&begin_sign_in(&state, begin).await?)
 }
 
-/// `POST /rs/SignIn/Oidc/{providerId}/Link` (signed in): as `Start`, for
+/// `POST /foxden/SignIn/Oidc/{providerId}/Link` (signed in): as `Start`, for
 /// linking the caller's account to the person they sign in as there.
 /// `Password` must be the caller's current password (checked as a
 /// sign-in is, throttled and logged): 403 otherwise, also for a user
@@ -362,7 +362,7 @@ async fn begin_sign_in(state: &AppState, begin: Begin<'_>) -> Result<StartAnswer
     })
 }
 
-/// `DELETE /rs/SignIn/Oidc/{providerId}/Link` (signed in): the caller's
+/// `DELETE /foxden/SignIn/Oidc/{providerId}/Link` (signed in): the caller's
 /// link to that provider removed. 404 when there is none, 409 when the
 /// provider keeps their password (an administrator unlinks those).
 async fn unlink(
@@ -403,7 +403,7 @@ struct OwnIdentity {
     keeps_password: bool,
 }
 
-/// `GET /rs/SignIn/Identities` (signed in): the caller's links, enabled
+/// `GET /foxden/SignIn/Identities` (signed in): the caller's links, enabled
 /// providers or not.
 async fn identities(
     authorized: Authorized<DefaultPolicy>,
@@ -490,7 +490,7 @@ struct LinkedAnswer {
     return_to: String,
 }
 
-/// `POST /rs/SignIn/Oidc/Finish`: 401 when the sign-in is unknown,
+/// `POST /foxden/SignIn/Oidc/Finish`: 401 when the sign-in is unknown,
 /// refused or matches no user, 502 when the provider cannot be reached,
 /// else as `AuthenticateByName` (disabled, remote access, schedules).
 /// A link (begun with `Link`) answers `{Linked: true, ReturnTo}`, when

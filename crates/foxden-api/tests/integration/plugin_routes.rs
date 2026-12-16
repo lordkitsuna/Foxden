@@ -1,4 +1,4 @@
-//! P19.2d: plugins register themselves (`/rs/Plugins`, with an API key)
+//! P19.2d: plugins register themselves (`/foxden/Plugins`, with an API key)
 //! and Jellyfin's `/Plugins` answers from the registrations (ADR 0061).
 
 use crate::common;
@@ -37,7 +37,7 @@ fn registration(version: &str) -> Value {
 
 /// Registers with the API key; the answer.
 async fn register(f: &Fixture, body: &Value) -> Value {
-    let (status, text) = common::post(f, "key-token", "/rs/Plugins", body).await;
+    let (status, text) = common::post(f, "key-token", "/foxden/Plugins", body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     serde_json::from_str(&text).expect("JSON")
 }
@@ -91,12 +91,12 @@ async fn plugins_register_and_are_listed_as_jellyfin_lists_them(pool: PgPool) {
     );
     let again = register(&f, &registration("01.1.0")).await;
     assert_eq!(again["Version"], "1.1.0", "as .NET writes it back");
-    let listed = json(&f, "admin-token", "/rs/Plugins").await;
+    let listed = json(&f, "admin-token", "/foxden/Plugins").await;
     assert_eq!(
         listed[0]["Settings"][0]["Label"], "Chat address",
         "{listed}"
     );
-    let one = json(&f, "key-token", &format!("/rs/Plugins/{ID}")).await;
+    let one = json(&f, "key-token", &format!("/foxden/Plugins/{ID}")).await;
     assert_eq!(one["Owner"], "someone", "{one}");
 
     let manifest = common::post(
@@ -119,7 +119,7 @@ async fn plugins_register_and_are_listed_as_jellyfin_lists_them(pool: PgPool) {
         "Version": "1",
         "Settings": [{"Name": "a b", "Type": "String"}],
     });
-    let (status, text) = common::post(&f, "key-token", "/rs/Plugins", &bad).await;
+    let (status, text) = common::post(&f, "key-token", "/foxden/Plugins", &bad).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     for field in ["Id", "Name", "Version", "\\\"a b\\\""] {
         assert!(text.contains(field), "{field} named: {text}");
@@ -284,11 +284,11 @@ async fn plugins_are_enabled_disabled_imaged_and_uninstalled(pool: PgPool) {
 async fn plugins_are_for_administrators(pool: PgPool) {
     let f = common::fixture(pool).await;
     register(&f, &registration("1.0")).await;
-    let (status, _) = common::post(&f, "erin-token", "/rs/Plugins", &registration("1.0")).await;
+    let (status, _) = common::post(&f, "erin-token", "/foxden/Plugins", &registration("1.0")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     for path in [
         "/Plugins",
-        "/rs/Plugins",
+        "/foxden/Plugins",
         &format!("/Plugins/{ID}/Configuration"),
     ] {
         let (status, _) = common::get(&f, "erin-token", path).await;
@@ -310,7 +310,7 @@ async fn plugins_are_for_administrators(pool: PgPool) {
 }
 
 async fn upload(f: &Fixture, content_type: &str, bytes: &[u8]) -> StatusCode {
-    let request = Request::post(format!("/rs/Plugins/{ID}/Image"))
+    let request = Request::post(format!("/foxden/Plugins/{ID}/Image"))
         .header(header::AUTHORIZATION, "MediaBrowser Token=\"key-token\"")
         .header(header::CONTENT_TYPE, content_type)
         .body(Body::from(bytes.to_vec()))

@@ -1,5 +1,5 @@
-//! `rs-openapi`: regenerate (or `--check`) `docs/rs-openapi.json`, the
-//! description of our `/rs/` routes (PLAN P20.8).
+//! `foxden-openapi`: regenerate (or `--check`) `docs/foxden-openapi.json`, the
+//! description of our `/foxden/` routes (PLAN P20.8).
 //!
 //! The document comes from foxden-api's route tables, so it is produced by the
 //! `route_tables` module of foxden-api's integration tests (xtask must not depend on foxden-api: a broken
@@ -24,10 +24,10 @@ pub fn run(mode: Mode) -> Result<i32> {
         "--test",
         "integration",
         "--",
-        "route_tables::rs_openapi_document_is_current",
+        "route_tables::foxden_openapi_document_is_current",
     ]);
     if mode == Mode::Write {
-        command.env("UPDATE_RS_OPENAPI", "1");
+        command.env("UPDATE_FOXDEN_OPENAPI", "1");
     }
     let status = command.status().context("running cargo test")?;
     Ok(status.code().unwrap_or(1))

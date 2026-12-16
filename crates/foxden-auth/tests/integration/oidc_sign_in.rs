@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 /// The browser's address.
 const BROWSER: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
-const CALLBACK: &str = "http://127.0.0.1:8096/rs/AuthProviders/Oidc/Callback";
+const CALLBACK: &str = "http://127.0.0.1:8096/foxden/AuthProviders/Oidc/Callback";
 
 fn context() -> LoginContext {
     LoginContext {

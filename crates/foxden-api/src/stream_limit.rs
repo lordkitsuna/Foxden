@@ -1,7 +1,7 @@
 //! The cap on one user's concurrent server-made streams (our own; Jellyfin
 //! has none): ffmpeg jobs and natively made HLS playbacks count by play
 //! session (or device when a request names none). A new one past
-//! `/rs/Streaming/Settings`' limit is refused; one already running goes
+//! `/foxden/Streaming/Settings`' limit is refused; one already running goes
 //! on, whatever the limit.
 
 use std::collections::BTreeSet;

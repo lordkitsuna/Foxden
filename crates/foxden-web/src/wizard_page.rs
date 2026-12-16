@@ -330,7 +330,7 @@ fn library_form(
     view! {
         <ul class="wizard-libraries">{names}</ul>
         {form}
-        <p class="settings-hint">{text.get("RsWizardLibraryNext")}</p>
+        <p class="settings-hint">{text.get("FoxdenWizardLibraryNext")}</p>
         <button class="button" type="submit" form=libraries_page::ADD_FORM formmethod="post"
             name="next" value="1">{text.get("Next")}</button>
     }

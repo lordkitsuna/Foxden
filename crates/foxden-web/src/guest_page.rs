@@ -46,7 +46,7 @@ use crate::web_state::WebState;
 /// The guest's cookies last as long as a link can.
 const COOKIE_SECONDS: u32 = 7 * 86_400;
 
-/// A link as a guest sees it (`GET /rs/SyncPlay/GuestLinks/{code}`).
+/// A link as a guest sees it (`GET /foxden/SyncPlay/GuestLinks/{code}`).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct LinkInfo {
@@ -61,7 +61,7 @@ struct NewGuest {
     name: String,
 }
 
-/// A guest's access (`POST /rs/SyncPlay/GuestLinks/{code}/Guests`).
+/// A guest's access (`POST /foxden/SyncPlay/GuestLinks/{code}/Guests`).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct GuestAccess {
@@ -104,7 +104,7 @@ pub async fn come_in(
     let Some(name) = PostedForm::parse(&body).text("name") else {
         return link_page(&state, &caller, &code).await;
     };
-    let path = format!("/rs/SyncPlay/GuestLinks/{code}/Guests");
+    let path = format!("/foxden/SyncPlay/GuestLinks/{code}/Guests");
     let anonymous = caller.without_token();
     let access: GuestAccess = match state.api.post(&anonymous, &path, &NewGuest { name }).await {
         Ok(access) => access,
@@ -143,7 +143,7 @@ pub async fn come_in(
 /// form; or why it cannot be used.
 async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Response, PageError> {
     let found = if is_code(code) {
-        let path = format!("/rs/SyncPlay/GuestLinks/{code}");
+        let path = format!("/foxden/SyncPlay/GuestLinks/{code}");
         match state
             .api
             .get::<LinkInfo>(&caller.without_token(), &path)
@@ -163,8 +163,8 @@ async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Resp
     };
     let text = caller.translations();
     let title = found.as_ref().map_or_else(
-        || text.get("RsGuestLinkEnded").to_owned(),
-        |info| text.format("RsGuestInvite", &info.group_name),
+        || text.get("FoxdenGuestLinkEnded").to_owned(),
+        |info| text.format("FoxdenGuestInvite", &info.group_name),
     );
     let control = found.as_ref().is_some_and(|info| info.control);
     let action = format!("web/guest/{code}");
@@ -173,9 +173,9 @@ async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Resp
         let content = match link_state {
             LinkState::Open => {
                 let rights = if control {
-                    "RsGuestControls"
+                    "FoxdenGuestControls"
                 } else {
-                    "RsGuestWatchAlong"
+                    "FoxdenGuestWatchAlong"
                 };
                 view! {
                     <p class="muted">{text.get(rights)}</p>
@@ -184,13 +184,13 @@ async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Resp
                             {text.get("LabelName")}
                             <input name="name" maxlength="32" autocomplete="nickname" required=true autofocus=true/>
                         </label>
-                        <button class="button" type="submit">{text.get("RsJoin")}</button>
+                        <button class="button" type="submit">{text.get("FoxdenJoin")}</button>
                     </form>
                 }
                 .into_any()
             }
             LinkState::Full => {
-                view! { <p class="error">{text.get("RsGuestLinkFull")}</p> }.into_any()
+                view! { <p class="error">{text.get("FoxdenGuestLinkFull")}</p> }.into_any()
             }
             LinkState::Ended => ().into_any(),
         };
@@ -230,7 +230,7 @@ pub async fn watch(State(state): State<WebState>, caller: Caller) -> Result<Resp
         view! {
             <GuestShell shell=shell>
                 <h1 class="page-title">{group.group_name}</h1>
-                <p class="muted">{text.get("RsGuestWaiting")}</p>
+                <p class="muted">{text.get("FoxdenGuestWaiting")}</p>
             </GuestShell>
         }
     };
@@ -335,10 +335,10 @@ pub async fn leave(
 /// `GET /web/guest/left`: the farewell; the guest's cookies go.
 pub async fn left(State(state): State<WebState>, caller: Caller) -> Response {
     let text = caller.translations();
-    let heading = text.get("RsGuestLeft").to_owned();
+    let heading = text.get("FoxdenGuestLeft").to_owned();
     let body = move || view! { <BarePage heading=heading.clone()/> };
     let page = Page {
-        title: text.get("RsGuestLeft"),
+        title: text.get("FoxdenGuestLeft"),
         caller: &caller,
         options: &state.options,
         hydration: Hydration::None,

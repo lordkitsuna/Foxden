@@ -32,7 +32,7 @@ const TABS: [Tab; 7] = [
     Tab {
         page: SettingsPage::Home,
         href: "web/settings/home",
-        label: "RsHomeScreen",
+        label: "FoxdenHomeScreen",
     },
     Tab {
         page: SettingsPage::Playback,
@@ -47,7 +47,7 @@ const TABS: [Tab; 7] = [
     Tab {
         page: SettingsPage::SignIn,
         href: "web/settings/sign-in",
-        label: "RsSignInTab",
+        label: "FoxdenSignInTab",
     },
     Tab {
         page: SettingsPage::QuickConnect,
@@ -57,7 +57,7 @@ const TABS: [Tab; 7] = [
     Tab {
         page: SettingsPage::Subscriptions,
         href: "web/settings/subscriptions",
-        label: "RsSubscriptions",
+        label: "FoxdenSubscriptions",
     },
 ];
 

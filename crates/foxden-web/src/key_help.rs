@@ -8,25 +8,25 @@ use crate::translations::Translations;
 
 /// The shortcuts: keys as shown, and what they do.
 const SHORTCUTS: [(&str, &str); 19] = [
-    ("Space, K", "RsKeyPlayPause"),
-    ("←, J", "RsKeyBack"),
-    ("→, L", "RsKeyForward"),
-    ("↑, ↓", "RsKeyVolume"),
-    ("0 – 9", "RsKeyJump"),
-    ("Home, End", "RsKeyStartEnd"),
-    ("Page Up, Page Down", "RsKeyChapters"),
-    ("<, >", "RsKeySpeed"),
-    (", .", "RsKeyFrames"),
-    ("C", "RsKeySubtitleTrack"),
-    ("A", "RsKeyAudioTrack"),
-    ("G, H", "RsKeySubtitleSync"),
-    ("F", "RsKeyFullscreen"),
-    ("M", "RsKeyMute"),
-    ("Shift + N", "RsKeyNextEpisode"),
-    ("Esc", "RsKeyLeave"),
-    ("/, S", "RsKeySearch"),
-    ("⌂", "RsKeyHome"),
-    ("?", "RsKeyHelp"),
+    ("Space, K", "FoxdenKeyPlayPause"),
+    ("←, J", "FoxdenKeyBack"),
+    ("→, L", "FoxdenKeyForward"),
+    ("↑, ↓", "FoxdenKeyVolume"),
+    ("0 – 9", "FoxdenKeyJump"),
+    ("Home, End", "FoxdenKeyStartEnd"),
+    ("Page Up, Page Down", "FoxdenKeyChapters"),
+    ("<, >", "FoxdenKeySpeed"),
+    (", .", "FoxdenKeyFrames"),
+    ("C", "FoxdenKeySubtitleTrack"),
+    ("A", "FoxdenKeyAudioTrack"),
+    ("G, H", "FoxdenKeySubtitleSync"),
+    ("F", "FoxdenKeyFullscreen"),
+    ("M", "FoxdenKeyMute"),
+    ("Shift + N", "FoxdenKeyNextEpisode"),
+    ("Esc", "FoxdenKeyLeave"),
+    ("/, S", "FoxdenKeySearch"),
+    ("⌂", "FoxdenKeyHome"),
+    ("?", "FoxdenKeyHelp"),
 ];
 
 /// The popover.
@@ -44,7 +44,7 @@ pub fn KeyHelp() -> impl IntoView {
         .collect_view();
     view! {
         <div id="key-help" class="menu key-help" popover="auto">
-            <p class="menu-title">{text.get("RsKeysTitle")}</p>
+            <p class="menu-title">{text.get("FoxdenKeysTitle")}</p>
             <dl>{rows}</dl>
         </div>
     }

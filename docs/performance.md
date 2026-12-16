@@ -138,5 +138,5 @@ A series page lists the directors and writers of its episodes, read from
 in process. Release build, demo server: a 500-episode series with 12
 credits per episode answers that list in 26 ms (800 KB of JSON, decoded
 in process), and its whole page in 70-90 ms against 35-40 ms for a
-7-episode series. No dedicated `/rs/` route is needed; revisit if very
+7-episode series. No dedicated `/foxden/` route is needed; revisit if very
 long series (several thousand episodes) show up.

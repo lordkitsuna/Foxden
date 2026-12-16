@@ -629,7 +629,7 @@ AllowEmbeddedSubtitlesAllowAllOption
 AllowEmbeddedSubtitlesAllowTextOption
 AllowEmbeddedSubtitlesAllowImageOption
 AllowEmbeddedSubtitlesAllowNoneOption
-RsBooksNotKept
+FoxdenBooksNotKept
 LabelAutomaticallyAddToCollection
 LabelAutomaticallyAddToCollectionHelp
 LabelOriginalTitle
@@ -686,9 +686,9 @@ LabelAirsBeforeEpisode
 MessageItemSaved
 LabelPath
 EditMetadata
-RsAlternate
-RsRegional
-RsAlternateDvd
+FoxdenAlternate
+FoxdenRegional
+FoxdenAlternateDvd
 LabelPersonRole
 EditImages
 Images
@@ -726,7 +726,7 @@ HeaderDeleteLyrics
 ConfirmDeleteLyrics
 Download
 Preview
-RsLyricsNeedPermission
+FoxdenLyricsNeedPermission
 AddToCollection
 AddToPlaylist
 HeaderAddToCollection

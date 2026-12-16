@@ -33,7 +33,7 @@ use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
-/// A provider as `/rs/AuthProviders` answers it.
+/// A provider as `/foxden/AuthProviders` answers it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Provider {
@@ -49,7 +49,7 @@ pub struct Provider {
     pub has_secret: bool,
 }
 
-/// A provider as posted to `/rs/AuthProviders`.
+/// A provider as posted to `/foxden/AuthProviders`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct ProviderBody {
@@ -63,7 +63,7 @@ struct ProviderBody {
     secret: Option<String>,
 }
 
-/// A change of state posted to `/rs/AuthProviders/{id}`.
+/// A change of state posted to `/foxden/AuthProviders/{id}`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct EnabledChange {
@@ -77,7 +77,7 @@ struct TestBody {
     username: Option<String>,
 }
 
-/// A test's outcome as `/rs/AuthProviders/{id}/Test` answers it.
+/// A test's outcome as `/foxden/AuthProviders/{id}/Test` answers it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct TestResult {
@@ -140,55 +140,60 @@ const fn field(
 }
 
 const LDAP_FIELDS: [Field; 11] = [
-    field("Url", "RsLdapUrl", Some("RsLdapUrlHint"), FieldKind::Text),
-    field("StartTls", "RsLdapStartTls", None, FieldKind::Switch),
+    field(
+        "Url",
+        "FoxdenLdapUrl",
+        Some("FoxdenLdapUrlHint"),
+        FieldKind::Text,
+    ),
+    field("StartTls", "FoxdenLdapStartTls", None, FieldKind::Switch),
     field(
         "AllowPlaintext",
-        "RsLdapAllowPlaintext",
-        Some("RsLdapAllowPlaintextHint"),
+        "FoxdenLdapAllowPlaintext",
+        Some("FoxdenLdapAllowPlaintextHint"),
         FieldKind::Switch,
     ),
     field(
         "BindDn",
-        "RsLdapBindDn",
-        Some("RsLdapBindDnHint"),
+        "FoxdenLdapBindDn",
+        Some("FoxdenLdapBindDnHint"),
         FieldKind::Text,
     ),
-    field("BaseDn", "RsLdapBaseDn", None, FieldKind::Text),
+    field("BaseDn", "FoxdenLdapBaseDn", None, FieldKind::Text),
     field(
         "UserFilter",
-        "RsLdapUserFilter",
-        Some("RsLdapUserFilterHint"),
+        "FoxdenLdapUserFilter",
+        Some("FoxdenLdapUserFilterHint"),
         FieldKind::Text,
     ),
     field(
         "UsernameAttribute",
-        "RsLdapUsernameAttribute",
+        "FoxdenLdapUsernameAttribute",
         None,
         FieldKind::Text,
     ),
     field(
         "SubjectAttribute",
-        "RsLdapSubjectAttribute",
-        Some("RsLdapSubjectAttributeHint"),
+        "FoxdenLdapSubjectAttribute",
+        Some("FoxdenLdapSubjectAttributeHint"),
         FieldKind::Text,
     ),
     field(
         "AllowedGroup",
-        "RsAllowedGroup",
-        Some("RsAllowedGroupHint"),
+        "FoxdenAllowedGroup",
+        Some("FoxdenAllowedGroupHint"),
         FieldKind::Text,
     ),
     field(
         "AdminGroup",
-        "RsAdminGroup",
-        Some("RsAdminGroupHint"),
+        "FoxdenAdminGroup",
+        Some("FoxdenAdminGroupHint"),
         FieldKind::Text,
     ),
     field(
         "CreateUsers",
-        "RsCreateUsers",
-        Some("RsCreateUsersHint"),
+        "FoxdenCreateUsers",
+        Some("FoxdenCreateUsersHint"),
         FieldKind::Switch,
     ),
 ];
@@ -196,46 +201,51 @@ const LDAP_FIELDS: [Field; 11] = [
 const OIDC_FIELDS: [Field; 9] = [
     field(
         "Issuer",
-        "RsOidcIssuer",
-        Some("RsOidcIssuerHint"),
+        "FoxdenOidcIssuer",
+        Some("FoxdenOidcIssuerHint"),
         FieldKind::Text,
     ),
-    field("ClientId", "RsOidcClientId", None, FieldKind::Text),
+    field("ClientId", "FoxdenOidcClientId", None, FieldKind::Text),
     field(
         "RedirectUri",
-        "RsOidcRedirectUri",
-        Some("RsOidcRedirectUriHint"),
+        "FoxdenOidcRedirectUri",
+        Some("FoxdenOidcRedirectUriHint"),
         FieldKind::Text,
     ),
     field(
         "Scopes",
-        "RsOidcScopes",
-        Some("RsOidcScopesHint"),
+        "FoxdenOidcScopes",
+        Some("FoxdenOidcScopesHint"),
         FieldKind::Words,
     ),
     field(
         "UsernameClaim",
-        "RsOidcUsernameClaim",
+        "FoxdenOidcUsernameClaim",
         None,
         FieldKind::Text,
     ),
-    field("GroupsClaim", "RsOidcGroupsClaim", None, FieldKind::Text),
+    field(
+        "GroupsClaim",
+        "FoxdenOidcGroupsClaim",
+        None,
+        FieldKind::Text,
+    ),
     field(
         "AllowedGroup",
-        "RsAllowedGroup",
-        Some("RsAllowedGroupHint"),
+        "FoxdenAllowedGroup",
+        Some("FoxdenAllowedGroupHint"),
         FieldKind::Text,
     ),
     field(
         "AdminGroup",
-        "RsAdminGroup",
-        Some("RsAdminGroupHint"),
+        "FoxdenAdminGroup",
+        Some("FoxdenAdminGroupHint"),
         FieldKind::Text,
     ),
     field(
         "CreateUsers",
-        "RsCreateUsers",
-        Some("RsCreateUsersHint"),
+        "FoxdenCreateUsers",
+        Some("FoxdenCreateUsersHint"),
         FieldKind::Switch,
     ),
 ];
@@ -252,7 +262,7 @@ fn fields_of(kind: &str) -> Option<&'static [Field]> {
 /// `GET /web/dashboard/signin`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
-    let providers: Vec<Provider> = state.api.get(&caller, "/rs/AuthProviders").await?;
+    let providers: Vec<Provider> = state.api.get(&caller, "/foxden/AuthProviders").await?;
     let text = caller.translations();
     let content = move || {
         let mut rows = Vec::new();
@@ -260,17 +270,17 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
             rows.push(provider_row(provider, text));
         }
         view! {
-            <p class="settings-hint">{text.get("RsSignInHelp")}</p>
+            <p class="settings-hint">{text.get("FoxdenSignInHelp")}</p>
             <div class="dashboard-actions">
-                <a class="button" href="web/dashboard/signin/new/ldap">{text.get("RsAddLdap")}</a>
-                <a class="button" href="web/dashboard/signin/new/oidc">{text.get("RsAddOidc")}</a>
+                <a class="button" href="web/dashboard/signin/new/ldap">{text.get("FoxdenAddLdap")}</a>
+                <a class="button" href="web/dashboard/signin/new/oidc">{text.get("FoxdenAddOidc")}</a>
             </div>
             <table class="activity-table">
                 <thead>
                     <tr>
                         <th>{text.get("LabelName")}</th>
-                        <th>{text.get("RsKind")}</th>
-                        <th><span class="visually-hidden">{text.get("RsActions")}</span></th>
+                        <th>{text.get("FoxdenKind")}</th>
+                        <th><span class="visually-hidden">{text.get("FoxdenActions")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -281,7 +291,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         &state,
         &caller,
         shell,
-        text.get("RsSignIn"),
+        text.get("FoxdenSignIn"),
         DashboardPage::SignIn,
         content,
     ))
@@ -292,16 +302,16 @@ fn provider_row(provider: Provider, text: Translations) -> impl IntoView + use<>
     let base = format!("web/dashboard/signin/{}", provider.id);
     let confirm = format!("delete-provider-{}", provider.id);
     let (toggle, toggle_label) = if provider.enabled {
-        ("disable", "RsDisable")
+        ("disable", "FoxdenDisable")
     } else {
-        ("enable", "RsEnable")
+        ("enable", "FoxdenEnable")
     };
     let named = |label: &'static str| format!("{} {}", text.get(label), provider.name);
     let edit_name = named("Edit");
     let toggle_name = named(toggle_label);
     let delete_name = named("Delete");
     let state = (!provider.enabled).then(|| {
-        view! { " "<span class="muted">"("{text.get("RsDisabled")}")"</span> }
+        view! { " "<span class="muted">"("{text.get("FoxdenDisabled")}")"</span> }
     });
     view! {
         <tr>
@@ -314,7 +324,7 @@ fn provider_row(provider: Provider, text: Translations) -> impl IntoView + use<>
                 </form>
                 <button class="button secondary" type="button" popovertarget=confirm.clone() aria-label=delete_name>{text.get("Delete")}</button>
                 <div class="menu confirm" id=confirm popover="auto">
-                    <p><strong>{text.get("RsDeleteProvider")}</strong></p>
+                    <p><strong>{text.get("FoxdenDeleteProvider")}</strong></p>
                     <form method="post" action=format!("{base}/delete") data-in-place="">
                         <button class="button danger" type="submit">{text.get("Delete")}</button>
                     </form>
@@ -339,7 +349,7 @@ pub async fn act(
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     dashboard_page::admin_shell(&state.api, &caller).await?;
-    let path = format!("/rs/AuthProviders/{id}");
+    let path = format!("/foxden/AuthProviders/{id}");
     match action.as_str() {
         "enable" | "disable" => {
             let change = EnabledChange {
@@ -422,7 +432,7 @@ pub async fn show_provider(
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
     let provider: Provider = state
         .api
-        .get(&caller, &format!("/rs/AuthProviders/{id}"))
+        .get(&caller, &format!("/foxden/AuthProviders/{id}"))
         .await?;
     let notice = outcome.saved.map(|_| Notice::Saved);
     Ok(render_provider(
@@ -490,8 +500,8 @@ fn render_provider(
     let text = caller.translations();
     let title = match (&editing.id, &editing.title) {
         (Some(_), title) => title.clone(),
-        (None, _) if is_ldap(&editing.kind) => text.get("RsAddLdap").to_owned(),
-        (None, _) => text.get("RsAddOidc").to_owned(),
+        (None, _) if is_ldap(&editing.kind) => text.get("FoxdenAddLdap").to_owned(),
+        (None, _) => text.get("FoxdenAddOidc").to_owned(),
     };
     let content = move || {
         let notice = notice.map(|notice| notice_view(notice, text));
@@ -504,7 +514,7 @@ fn render_provider(
             {notice}
             {form}
             {test}
-            <p><a href="web/dashboard/signin">{text.get("RsAllProviders")}</a></p>
+            <p><a href="web/dashboard/signin">{text.get("FoxdenAllProviders")}</a></p>
         }
     };
     let mut response =
@@ -528,9 +538,9 @@ fn notice_view(notice: Notice, text: Translations) -> impl IntoView + use<> {
             }
             view! {
                 <div class="settings-hint" role="alert">
-                    <p>{text.get("RsProviderRefused")}</p>
+                    <p>{text.get("FoxdenProviderRefused")}</p>
                     <ul>{items}</ul>
-                    <p>{text.get("RsSecretAgain")}</p>
+                    <p>{text.get("FoxdenSecretAgain")}</p>
                 </div>
             }
             .into_any()
@@ -542,40 +552,40 @@ fn notice_view(notice: Notice, text: Translations) -> impl IntoView + use<> {
 fn test_view(result: TestResult, text: Translations) -> impl IntoView + use<> {
     if !result.success {
         return view! {
-            <p class="settings-hint" role="alert">{text.format("RsTestFailed", &result.message)}</p>
+            <p class="settings-hint" role="alert">{text.format("FoxdenTestFailed", &result.message)}</p>
         }
         .into_any();
     }
     if let Some(provider) = result.provider {
         let userinfo = text.get(if provider.has_userinfo {
-            "RsUserinfoYes"
+            "FoxdenUserinfoYes"
         } else {
-            "RsUserinfoNo"
+            "FoxdenUserinfoNo"
         });
         return view! {
             <dl class="settings-hint test-entry" role="status">
-                <dt>{text.get("RsOidcIssuer")}</dt><dd><code>{provider.issuer}</code></dd>
-                <dt>{text.get("RsSigningKeys")}</dt><dd>{provider.key_count}</dd>
-                <dt>{text.get("RsUserinfo")}</dt><dd>{userinfo}</dd>
+                <dt>{text.get("FoxdenOidcIssuer")}</dt><dd><code>{provider.issuer}</code></dd>
+                <dt>{text.get("FoxdenSigningKeys")}</dt><dd>{provider.key_count}</dd>
+                <dt>{text.get("FoxdenUserinfo")}</dt><dd>{userinfo}</dd>
             </dl>
         }
         .into_any();
     }
     let Some(entry) = result.entry else {
-        return view! { <p class="settings-hint" role="status">{text.get("RsTestConnected")}</p> }
+        return view! { <p class="settings-hint" role="status">{text.get("FoxdenTestConnected")}</p> }
             .into_any();
     };
     let groups = if entry.groups.is_empty() {
-        text.get("RsNoGroups").to_owned()
+        text.get("FoxdenNoGroups").to_owned()
     } else {
         entry.groups.join("; ")
     };
     view! {
         <dl class="settings-hint test-entry" role="status">
-            <dt>{text.get("RsDn")}</dt><dd><code>{entry.dn}</code></dd>
+            <dt>{text.get("FoxdenDn")}</dt><dd><code>{entry.dn}</code></dd>
             <dt>{text.get("LabelUsername")}</dt><dd>{entry.username}</dd>
-            <dt>{text.get("RsSubject")}</dt><dd><code>{entry.subject}</code></dd>
-            <dt>{text.get("RsGroups")}</dt><dd>{groups}</dd>
+            <dt>{text.get("FoxdenSubject")}</dt><dd><code>{entry.subject}</code></dd>
+            <dt>{text.get("FoxdenGroups")}</dt><dd>{groups}</dd>
         </dl>
     }
     .into_any()
@@ -589,20 +599,20 @@ fn provider_form(editing: &Editing, text: Translations) -> impl IntoView + use<>
         inputs.push(setting_input(field, editing.settings.get(field.key), text));
     }
     let secret_label = if is_ldap(&editing.kind) {
-        "RsLdapBindPassword"
+        "FoxdenLdapBindPassword"
     } else {
-        "RsOidcClientSecret"
+        "FoxdenOidcClientSecret"
     };
     let secret_hint = text.get(if editing.has_secret {
-        "RsSecretKept"
+        "FoxdenSecretKept"
     } else {
-        "RsSecretNone"
+        "FoxdenSecretNone"
     });
     let clear = editing.has_secret.then(|| {
         view! {
             <label class="settings-toggle">
                 <input type="checkbox" name="clear-secret"/>
-                {text.get("RsRemoveSecret")}
+                {text.get("FoxdenRemoveSecret")}
             </label>
         }
     });
@@ -614,7 +624,7 @@ fn provider_form(editing: &Editing, text: Translations) -> impl IntoView + use<>
             </label>
             <label class="settings-toggle">
                 <input type="checkbox" name="enabled" checked=editing.enabled/>
-                {text.get("RsEnabled")}
+                {text.get("FoxdenEnabled")}
             </label>
             {inputs}
             <label class="settings-field">
@@ -672,9 +682,9 @@ fn setting_input(field: &'static Field, value: Option<&Value>, text: Translation
 /// Testing the saved settings: the connection, or (LDAP) a name looked up.
 fn test_form(action: &str, is_ldap: bool, text: Translations) -> impl IntoView + use<> {
     let hint = text.get(if is_ldap {
-        "RsTestHint"
+        "FoxdenTestHint"
     } else {
-        "RsTestOidcHint"
+        "FoxdenTestOidcHint"
     });
     let username = is_ldap.then(|| {
         view! {
@@ -686,10 +696,10 @@ fn test_form(action: &str, is_ldap: bool, text: Translations) -> impl IntoView +
     });
     view! {
         <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
-            <h2>{text.get("RsTest")}</h2>
+            <h2>{text.get("FoxdenTest")}</h2>
             <p class="settings-hint">{hint}</p>
             {username}
-            <button class="button secondary" type="submit" name="test" value="true">{text.get("RsTest")}</button>
+            <button class="button secondary" type="submit" name="test" value="true">{text.get("FoxdenTest")}</button>
         </form>
     }
 }
@@ -709,7 +719,7 @@ pub async fn post_provider(
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
-    let path = format!("/rs/AuthProviders/{id}");
+    let path = format!("/foxden/AuthProviders/{id}");
     let stored: Provider = state.api.get(&caller, &path).await?;
     let form = PostedForm::parse(&body);
     if form.has("test") {
@@ -788,7 +798,7 @@ pub async fn post_new(
     let body = posted_body(&kind, &form, Some(kind.clone()));
     match state
         .api
-        .post_or_problems::<_, Provider>(&caller, "/rs/AuthProviders", &body)
+        .post_or_problems::<_, Provider>(&caller, "/foxden/AuthProviders", &body)
         .await?
     {
         Ok(created) => {

@@ -15,7 +15,7 @@ plain mix.
 - Implement all five algorithms and the boost as Jellyfin does, with
   Dave750 (centre kept, surrounds lowered) as our default.
 - Add a per-user and per-device preference, "downmix on the server", off
-  by default (ADR 0005: set through `/rs/` and our web client). When on,
+  by default (ADR 0005: set through `/foxden/` and our web client). When on,
   playback decisions treat that device as stereo-only, so it receives a
   server-mixed stereo track; video still direct-plays or remuxes.
 

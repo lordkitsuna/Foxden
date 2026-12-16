@@ -85,7 +85,7 @@ pub async fn show(
     let heading = title.clone();
     let failed = outcome.failed().then(|| {
         let message = if outcome.forbidden() {
-            text.get("RsLyricsNeedPermission")
+            text.get("FoxdenLyricsNeedPermission")
         } else {
             text.get("ErrorDefault")
         };
@@ -210,7 +210,7 @@ fn search_results(
     let results = match results {
         Ok(results) => results,
         Err(ApiFailure::Status(StatusCode::FORBIDDEN)) => {
-            return view! { <p class="settings-hint" role="alert">{text.get("RsLyricsNeedPermission")}</p> }
+            return view! { <p class="settings-hint" role="alert">{text.get("FoxdenLyricsNeedPermission")}</p> }
                 .into_any();
         }
         Err(_) => {

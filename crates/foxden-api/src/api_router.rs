@@ -39,6 +39,7 @@ use crate::event_feed_routes::EVENT_FEED_DOCS;
 use crate::event_feed_routes::EVENT_FEED_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
 use crate::forgot_password_routes::FORGOT_PASSWORD_ROUTES;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::guest_gate;
 use crate::guest_link_routes::GUEST_LINK_DOCS;
 use crate::guest_link_routes::GUEST_LINK_ROUTES;
@@ -93,7 +94,6 @@ use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
-use crate::rs_openapi::RsDoc;
 use crate::rustpiped_routes::RUSTPIPED_DOCS;
 use crate::rustpiped_routes::RUSTPIPED_ROUTES;
 use crate::scheduled_tasks_routes::SCHEDULED_TASKS_ROUTES;
@@ -250,9 +250,9 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_USER_IMAGE_ROUTES,
 ];
 
-/// Our extensions (ADR 0005): routes under `/rs/`, outside Jellyfin's spec
+/// Our extensions (ADR 0005): routes under `/foxden/`, outside Jellyfin's spec
 /// and its coverage.
-pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
+pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     DEVICE_OVERRIDE_ROUTES,
     LEARNED_LIMIT_ROUTES,
     PLAYBACK_DECISION_ROUTES,
@@ -272,9 +272,9 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     PLUGIN_REGISTRATION_ROUTES,
 ];
 
-/// The descriptions of the `/rs/` routes (`docs/rs-openapi.json`), one
+/// The descriptions of the `/foxden/` routes (`docs/foxden-openapi.json`), one
 /// table per route table above.
-pub const RS_DOC_TABLES: &[&[RsDoc]] = &[
+pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     DEVICE_OVERRIDE_DOCS,
     LEARNED_LIMIT_DOCS,
     PLAYBACK_DECISION_DOCS,
@@ -307,14 +307,14 @@ pub fn hidden_routes() -> impl Iterator<Item = &'static ApiRoute> {
     HIDDEN_ROUTE_TABLES.iter().flat_map(|table| table.iter())
 }
 
-/// Every `/rs/` route row.
-pub fn rs_routes() -> impl Iterator<Item = &'static ApiRoute> {
-    RS_ROUTE_TABLES.iter().flat_map(|table| table.iter())
+/// Every `/foxden/` route row.
+pub fn foxden_routes() -> impl Iterator<Item = &'static ApiRoute> {
+    FOXDEN_ROUTE_TABLES.iter().flat_map(|table| table.iter())
 }
 
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
-    router_from(api_routes().chain(hidden_routes()).chain(rs_routes()))
+    router_from(api_routes().chain(hidden_routes()).chain(foxden_routes()))
         .route("/health", routing::get(health))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -375,7 +375,7 @@ pub(crate) fn path_shape(path: &str) -> String {
 pub fn api_route_paths() -> RoutePaths {
     let api = api_routes()
         .chain(hidden_routes())
-        .chain(rs_routes())
+        .chain(foxden_routes())
         .map(|route| route.path);
     RoutePaths::new(INFRASTRUCTURE_PATHS.iter().copied().chain(api))
 }

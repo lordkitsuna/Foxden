@@ -237,7 +237,7 @@ clients see, what the tests check), never its C# *structure*.
   shape; values Jellyfin gets plainly wrong when parsing user data may be
   corrected (ADR 0012).
 - Extensions follow ADR 0005: negotiated upgrades or new routes under
-  `/rs/`, never a changed shape on an existing route.
+  `/foxden/`, never a changed shape on an existing route.
 - Plain HTTP only (HTTP/1.1, cleartext HTTP/2); internet access goes through
   a reverse proxy (ADR 0006). Jellyfin's HTTPS settings round-trip but do
   nothing.
@@ -749,7 +749,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     `/Items/{itemId}/File`.
 - P10.5 Server-side stereo downmix preference (ADR 0011): per-user and
   per-device setting (off by default) stored in the database, read and
-  written through `/rs/`; when on, the playback decision caps the device's
+  written through `/foxden/`; when on, the playback decision caps the device's
   audio channels at 2 so multichannel audio is mixed by the server, while
   video keeps its direct-play or remux decision.
 - P10.6 Smarter decisions (ADR 0019), layered on the faithful port: a
@@ -764,7 +764,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - a) decision records: every PlaybackInfo and universal audio decision
     stored per play session (user, device, item, source, method,
     reasons, the layers that changed it), pruned by age; an admin
-    `/rs/` route lists them for the dashboard.
+    `/foxden/` route lists them for the dashboard.
   - b) the compatible audio track: with no track chosen by the client,
     a same-language track the device plays directly becomes the default
     instead of transcoding the default one; marked as a bolder layer.
@@ -772,7 +772,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     characteristics; a failure (PlaybackInfo again for the item with
     direct play or direct stream off, a stop report with `Failed`, or a
     stop within seconds of the start) marks it, the retry and later
-    files like it get the faithful decision; `/rs/` routes to list and
+    files like it get the faithful decision; `/foxden/` routes to list and
     reset what a device learned.
   - d) audio-only work: where the faithful decision transcodes video
     only because of the audio, keep the video copyable.
@@ -786,7 +786,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     - e2) stored per file (migration, a re-probe of files lacking it)
       and the decision layer.
   - f) per-device overrides set by an administrator (relax or tighten
-    what a device's profile claims), with `/rs/` routes.
+    what a device's profile claims), with `/foxden/` routes.
 - **Milestone M3:** direct play works in official clients and Jellyfin web.
 
 ### Phase 11: Playback II: native remux and subtitles
@@ -1115,7 +1115,7 @@ are replaced by the GPU pipeline (Phase 16).
     - P14.2a3b `Play`: item expansion (folders, by-name items, instant
       mix, shuffle), play access, next-episode autoplay.
 - P14.2b Hide from Continue Watching / Next Up (our extension, the
-  user's request 2026-12-07): `POST`/`DELETE /rs/Users/{userId}/Items/
+  user's request 2026-12-07): `POST`/`DELETE /foxden/Users/{userId}/Items/
   {itemId}/Hidden` marks a series (or a movie or video, for Continue
   Watching) as dropped for that user; resume and next-up results leave
   it out until playback of it (or an episode of it) starts again, which
@@ -1196,13 +1196,13 @@ memory, a modern feel.
   `ssr`/`hydrate` crate layout and the layer table (ADR if it changes).
   - P15.3a Layout (ADR 0032): `foxden-web` features `ssr`/`hydrate`,
     `cargo xtask web-build`, pages over the API router in process, sign-in
-    cookie, the poster grid under `/rs/web/`, one small island.
+    cookie, the poster grid under `/foxden/web/`, one small island.
   - P15.3b Details page and the player island; measure page weight, first
     paint and hydration on a throttled connection (headless Chrome) and
     the in-process API cost; record the results.
 - P15.4 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
   loader for strings, service worker (app shell, recent pages, images).
-  The client moves from `/rs/web/` to `/web/`, taking jellyfin-web's place
+  The client moves from `/foxden/web/` to `/web/`, taking jellyfin-web's place
   (user decision 2026-12-07); desktop apps that load `/web/` from the
   server show ours.
   - P15.4a Address: the client serves `/web/` (`--webdir` is its site
@@ -1810,7 +1810,7 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     updated, deleted, password changed, locked out, sign-in success and
     failure, sessions started and ended, tasks completed. No consumer
     yet but tests.
-  - P19.2b The event feed: `/rs/Events`, a WebSocket for administrators
+  - P19.2b The event feed: `/foxden/Events`, a WebSocket for administrators
     (an API key or an admin token) streaming events as JSON
     (`{Sequence, Type, Date, Data}`), filtered by the types asked for,
     resuming after a sequence number while the ring still holds it (a
@@ -1819,11 +1819,11 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   - P19.2c Webhooks: stored targets (URL, secret, event types,
     enabled), delivered as JSON POSTs signed with HMAC-SHA256 over the
     timestamp and body, retried with backoff from a bounded queue.
-    - P19.2c1 Storage, delivery and `/rs/Webhooks` for administrators
+    - P19.2c1 Storage, delivery and `/foxden/Webhooks` for administrators
       (with a test delivery).
     - P19.2c2 A dashboard page for them.
   - P19.2d Plugin registration: a plugin registers itself with its API
-    key (`/rs/Plugins`: id, name, version, description, a settings
+    key (`/foxden/Plugins`: id, name, version, description, a settings
     schema, an image); Jellyfin's `/Plugins` endpoints answer from the
     registrations (list, enable/disable, uninstall forgets it,
     configuration read and written as the schema allows, image,
@@ -1844,7 +1844,7 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   needs plugins for them), off by default (ADR 0063): local accounts,
   including those imported from Jellyfin, stay the default and keep
   working alongside them.
-  - P19.3a Providers: the table, `/rs/AuthProviders` (secrets
+  - P19.3a Providers: the table, `/foxden/AuthProviders` (secrets
     write-only), the identity table, `/Auth/Providers` listing them.
   - P19.3b LDAP sign-in through `AuthenticateByName`: search and bind,
     TLS, identity lookup, refusal when a local name is unlinked, tests
@@ -1894,10 +1894,10 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
 - P20.6 Dropped (user decision 2026-12-11): every client that plays
   DASH also plays HLS, which already serves fMP4 segments.
 - P20.7 Postponed (user decision 2026-12-11) until a client of ours
-  polls full lists: `/rs/Sync`, changes since a cursor (items, user
+  polls full lists: `/foxden/Sync`, changes since a cursor (items, user
   data).
-- P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables
-  (to build after P20.9, user decision 2026-12-11). Done: `RsDoc` rows
+- P20.8 `docs/foxden-openapi.json` generated from the `/foxden/` route tables
+  (to build after P20.9, user decision 2026-12-11). Done: `FoxdenDoc` rows
   beside the route rows, schemas from the types (`schemars`).
 - P20.9 Remote channels (ADR 0010): a library of the user's YouTube and
   Twitch subscriptions through rustpiped (its API guide, 2026-12-10:
@@ -2030,7 +2030,7 @@ whole group. A new item's first start waits for everyone, at most
   move through the queue, never add to it.
   - P21.5a Server: links and passes (`foxden_sync_play::GuestLinks`), the
     guest token, the gate, guest members and sessions,
-    `/rs/SyncPlay/GuestLinks`. Done.
+    `/foxden/SyncPlay/GuestLinks`. Done.
   - P21.5b Web client: making, copying and revoking links on the
     SyncPlay page; the guest's page (a name, then a player following
     the group, video or music); a two-browser check. Done.
@@ -2168,8 +2168,8 @@ answers for clients.
       docs.
     - P23.R2 (done) The crates `jf-*` become `foxden-*` (and `jf_` names in
       cookies, browser storage and test databases).
-    - P23.R3 Our `/rs/` routes move to `/foxden/`, with the `Rs` names
-      in code, strings and `docs/rs-openapi.json`.
+    - P23.R3 (done) Our `/rs/` routes move to `/foxden/`, with the `Rs` names
+      in code, strings and `docs/foxden-openapi.json`.
     - P23.R4 The "Ember" default theme and placeholder logo and
       favicon; `docs/branding.md` lists the assets to design.
   - P23.5f The item menu and multi-select: delete, refresh metadata,

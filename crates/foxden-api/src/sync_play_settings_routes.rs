@@ -1,4 +1,4 @@
-//! `/rs/SyncPlay/Settings`: the server's SyncPlay settings
+//! `/foxden/SyncPlay/Settings`: the server's SyncPlay settings
 //! (`syncplay.toml`, ADR 0064).
 
 use axum::Json;
@@ -21,21 +21,21 @@ use crate::ConfigStore;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::named_configuration;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
 
 /// The configuration file's name: `syncplay.toml`.
 const SETTINGS_KEY: &str = "syncplay";
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const SYNC_PLAY_SETTINGS_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const SYNC_PLAY_SETTINGS_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/SyncPlay/Settings",
+        path: "/foxden/SyncPlay/Settings",
         summary: "How SyncPlay groups treat a member that falls behind.",
         access: Access::Administrator,
         query: &[],
@@ -43,16 +43,16 @@ pub const SYNC_PLAY_SETTINGS_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The settings.",
-            rs_openapi::schema::<SyncPlaySettingsDto>,
+            foxden_openapi::schema::<SyncPlaySettingsDto>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/SyncPlay/Settings",
+        path: "/foxden/SyncPlay/Settings",
         summary: "Sets how SyncPlay groups treat a member that falls behind, for every group.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<SyncPlaySettingsDto>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<SyncPlaySettingsDto>)),
         answers: &[AnswerDoc::status(204, "Saved.")],
     },
 ];
@@ -61,12 +61,12 @@ pub const SYNC_PLAY_SETTINGS_DOCS: &[RsDoc] = &[
 pub const SYNC_PLAY_SETTINGS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/SyncPlay/Settings",
+        path: "/foxden/SyncPlay/Settings",
         endpoint: |filter| routing::on(filter, settings),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/SyncPlay/Settings",
+        path: "/foxden/SyncPlay/Settings",
         endpoint: |filter| routing::on(filter, save_settings),
     },
 ];
@@ -102,12 +102,12 @@ pub fn load(config: &ConfigStore) -> SyncPlaySettingsDto {
         })
 }
 
-/// `GET /rs/SyncPlay/Settings`.
+/// `GET /foxden/SyncPlay/Settings`.
 async fn settings(_: Authorized<RequiresElevation>, State(state): State<AppState>) -> Response {
     Json(load(&state.config)).into_response()
 }
 
-/// `POST /rs/SyncPlay/Settings` (204): saved and applied to every group.
+/// `POST /foxden/SyncPlay/Settings` (204): saved and applied to every group.
 async fn save_settings(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,

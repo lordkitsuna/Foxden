@@ -49,7 +49,7 @@ impl Mark {
         match self {
             Self::Played => format!("/UserPlayedItems/{id}"),
             Self::Favorite => format!("/UserFavoriteItems/{id}"),
-            Self::Hidden => format!("/rs/Users/{user}/Items/{id}/Hidden"),
+            Self::Hidden => format!("/foxden/Users/{user}/Items/{id}/Hidden"),
         }
     }
 }
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(Mark::Favorite.api_path("ab", ""), "/UserFavoriteItems/ab");
         assert_eq!(
             Mark::Hidden.api_path("ab", "u1"),
-            "/rs/Users/u1/Items/ab/Hidden",
+            "/foxden/Users/u1/Items/ab/Hidden",
             "ours (ADR 0026)"
         );
     }

@@ -1161,13 +1161,13 @@
     }
   },
   "info": {
-    "description": "The routes Foxden adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
+    "description": "The routes Foxden adds under /foxden/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask foxden-openapi).",
     "title": "Foxden extensions",
     "version": "1"
   },
   "openapi": "3.0.4",
   "paths": {
-    "/rs/AuthProviders": {
+    "/foxden/AuthProviders": {
       "get": {
         "responses": {
           "200": {
@@ -1240,7 +1240,7 @@
         "summary": "Adds a sign-in provider."
       }
     },
-    "/rs/AuthProviders/{providerId}": {
+    "/foxden/AuthProviders/{providerId}": {
       "delete": {
         "parameters": [
           {
@@ -1374,7 +1374,7 @@
         "summary": "Changes a sign-in provider (not its kind)."
       }
     },
-    "/rs/AuthProviders/{providerId}/Test": {
+    "/foxden/AuthProviders/{providerId}/Test": {
       "post": {
         "parameters": [
           {
@@ -1429,7 +1429,7 @@
         "summary": "Tries a sign-in provider's settings."
       }
     },
-    "/rs/Events": {
+    "/foxden/Events": {
       "get": {
         "parameters": [
           {
@@ -1483,7 +1483,7 @@
         "summary": "A WebSocket of server events (plugins): a Hello notice, then each event as it happens."
       }
     },
-    "/rs/Events/Types": {
+    "/foxden/Events/Types": {
       "get": {
         "responses": {
           "200": {
@@ -1517,7 +1517,7 @@
         "summary": "The event types the feed sends."
       }
     },
-    "/rs/Library/Unmatched": {
+    "/foxden/Library/Unmatched": {
       "get": {
         "parameters": [
           {
@@ -1583,7 +1583,7 @@
         "summary": "Library items no metadata provider matched."
       }
     },
-    "/rs/Playback/Decisions": {
+    "/foxden/Playback/Decisions": {
       "get": {
         "parameters": [
           {
@@ -1667,7 +1667,7 @@
         "summary": "Recent playback decisions and why they were made, newest first."
       }
     },
-    "/rs/Playback/DeviceOverrides": {
+    "/foxden/Playback/DeviceOverrides": {
       "delete": {
         "parameters": [
           {
@@ -1783,7 +1783,7 @@
         "summary": "Sets a device's playback override."
       }
     },
-    "/rs/Playback/LearnedLimits": {
+    "/foxden/Playback/LearnedLimits": {
       "delete": {
         "parameters": [
           {
@@ -1882,7 +1882,7 @@
         "summary": "What devices were found unable to play (learned from their failures)."
       }
     },
-    "/rs/Playback/StereoDownmix": {
+    "/foxden/Playback/StereoDownmix": {
       "get": {
         "parameters": [
           {
@@ -1962,7 +1962,7 @@
         "summary": "Sets whether the signed-in user's device gets stereo downmixes."
       }
     },
-    "/rs/Plugins": {
+    "/foxden/Plugins": {
       "get": {
         "responses": {
           "200": {
@@ -2035,7 +2035,7 @@
         "summary": "Registers an outside plugin (or updates it, by id)."
       }
     },
-    "/rs/Plugins/{pluginId}": {
+    "/foxden/Plugins/{pluginId}": {
       "get": {
         "parameters": [
           {
@@ -2080,7 +2080,7 @@
         "summary": "One registered plugin."
       }
     },
-    "/rs/Plugins/{pluginId}/Image": {
+    "/foxden/Plugins/{pluginId}/Image": {
       "post": {
         "parameters": [
           {
@@ -2147,7 +2147,7 @@
         "summary": "Sets a plugin's picture (up to 1 MiB)."
       }
     },
-    "/rs/Rustpiped/Settings": {
+    "/foxden/Rustpiped/Settings": {
       "get": {
         "responses": {
           "200": {
@@ -2210,7 +2210,7 @@
         "summary": "Sets the rustpiped instance subscriptions come from."
       }
     },
-    "/rs/SignIn/Identities": {
+    "/foxden/SignIn/Identities": {
       "get": {
         "responses": {
           "200": {
@@ -2241,7 +2241,7 @@
         "summary": "The signed-in user's linked accounts."
       }
     },
-    "/rs/SignIn/Oidc/Finish": {
+    "/foxden/SignIn/Oidc/Finish": {
       "post": {
         "requestBody": {
           "content": {
@@ -2313,7 +2313,7 @@
         "summary": "Finishes an OpenID Connect sign-in or link, with what the provider sent back."
       }
     },
-    "/rs/SignIn/Oidc/{providerId}/Link": {
+    "/foxden/SignIn/Oidc/{providerId}/Link": {
       "delete": {
         "parameters": [
           {
@@ -2410,7 +2410,7 @@
         "summary": "Starts linking the signed-in user to an OpenID Connect account."
       }
     },
-    "/rs/SignIn/Oidc/{providerId}/Start": {
+    "/foxden/SignIn/Oidc/{providerId}/Start": {
       "post": {
         "parameters": [
           {
@@ -2460,7 +2460,7 @@
         "summary": "Starts signing in with an OpenID Connect provider."
       }
     },
-    "/rs/SignIn/Providers": {
+    "/foxden/SignIn/Providers": {
       "get": {
         "responses": {
           "200": {
@@ -2483,7 +2483,7 @@
         "summary": "The OpenID Connect providers to offer on the sign-in page."
       }
     },
-    "/rs/Streaming/Settings": {
+    "/foxden/Streaming/Settings": {
       "get": {
         "responses": {
           "200": {
@@ -2546,7 +2546,7 @@
         "summary": "Sets how many transcodes and remuxes one user may run at a time."
       }
     },
-    "/rs/SyncPlay/GuestLinks": {
+    "/foxden/SyncPlay/GuestLinks": {
       "get": {
         "responses": {
           "200": {
@@ -2616,7 +2616,7 @@
         "summary": "Makes a link into the caller's SyncPlay group for guests without an account (needs SyncPlay access to create groups). Guests act with the caller's access, limited to the group's queue."
       }
     },
-    "/rs/SyncPlay/GuestLinks/{code}": {
+    "/foxden/SyncPlay/GuestLinks/{code}": {
       "delete": {
         "parameters": [
           {
@@ -2683,7 +2683,7 @@
         "summary": "What a guest sees before coming in: the group's name, whether guests control playback, whether the link is full."
       }
     },
-    "/rs/SyncPlay/GuestLinks/{code}/Guests": {
+    "/foxden/SyncPlay/GuestLinks/{code}/Guests": {
       "post": {
         "parameters": [
           {
@@ -2730,7 +2730,7 @@
         "summary": "Comes in through a link under a name: a guest token for the group, valid until the guest leaves it or the link ends. The guest then opens a socket and joins the group (`/SyncPlay/Join`)."
       }
     },
-    "/rs/SyncPlay/Settings": {
+    "/foxden/SyncPlay/Settings": {
       "get": {
         "responses": {
           "200": {
@@ -2793,7 +2793,7 @@
         "summary": "Sets how SyncPlay groups treat a member that falls behind, for every group."
       }
     },
-    "/rs/System/About": {
+    "/foxden/System/About": {
       "get": {
         "responses": {
           "200": {
@@ -2813,7 +2813,7 @@
         "summary": "What this server is and which of its extensions are on."
       }
     },
-    "/rs/Users/{userId}/Identities": {
+    "/foxden/Users/{userId}/Identities": {
       "get": {
         "parameters": [
           {
@@ -2920,7 +2920,7 @@
         "summary": "Links a user to an account of a sign-in provider."
       }
     },
-    "/rs/Users/{userId}/Identities/{providerId}": {
+    "/foxden/Users/{userId}/Identities/{providerId}": {
       "delete": {
         "parameters": [
           {
@@ -2977,7 +2977,7 @@
         "summary": "Unlinks a user from a sign-in provider."
       }
     },
-    "/rs/Users/{userId}/Items/Hidden": {
+    "/foxden/Users/{userId}/Items/Hidden": {
       "get": {
         "parameters": [
           {
@@ -3025,7 +3025,7 @@
         "summary": "The items the user hid from Continue Watching."
       }
     },
-    "/rs/Users/{userId}/Items/{itemId}/Hidden": {
+    "/foxden/Users/{userId}/Items/{itemId}/Hidden": {
       "delete": {
         "parameters": [
           {
@@ -3117,7 +3117,7 @@
         "summary": "Hides an item from the user's Continue Watching."
       }
     },
-    "/rs/Users/{userId}/Rustpiped": {
+    "/foxden/Users/{userId}/Rustpiped": {
       "delete": {
         "parameters": [
           {
@@ -3254,7 +3254,7 @@
         "summary": "Links a user's rustpiped account (checking the key), creating their Subscriptions library."
       }
     },
-    "/rs/Webhooks": {
+    "/foxden/Webhooks": {
       "get": {
         "responses": {
           "200": {
@@ -3327,7 +3327,7 @@
         "summary": "Adds a webhook."
       }
     },
-    "/rs/Webhooks/{webhookId}": {
+    "/foxden/Webhooks/{webhookId}": {
       "delete": {
         "parameters": [
           {
@@ -3418,7 +3418,7 @@
         "summary": "Changes a webhook."
       }
     },
-    "/rs/Webhooks/{webhookId}/Test": {
+    "/foxden/Webhooks/{webhookId}/Test": {
       "post": {
         "parameters": [
           {

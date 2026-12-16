@@ -132,7 +132,7 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
     let shown = u32::try_from(listing.items.items.len()).unwrap_or(0);
     // jellyfin-web's string has no singular.
     let item_count = if total == 1 {
-        text.get("RsOneItem").to_owned()
+        text.get("FoxdenOneItem").to_owned()
     } else {
         text.format("ItemCount", &total.to_string())
     };

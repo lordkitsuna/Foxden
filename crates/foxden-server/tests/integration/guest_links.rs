@@ -82,7 +82,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         &f,
         Method::POST,
         admin_token,
-        "/rs/SyncPlay/GuestLinks",
+        "/foxden/SyncPlay/GuestLinks",
         Some(&json!({"MaxGuests": 1})),
     )
     .await;
@@ -94,7 +94,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         &f,
         Method::GET,
         None,
-        &format!("/rs/SyncPlay/GuestLinks/{code}"),
+        &format!("/foxden/SyncPlay/GuestLinks/{code}"),
         None,
     )
     .await;
@@ -103,7 +103,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         seen,
         json!({"GroupName": "film", "Control": false, "IsFull": false})
     );
-    let come_in = format!("/rs/SyncPlay/GuestLinks/{code}/Guests");
+    let come_in = format!("/foxden/SyncPlay/GuestLinks/{code}/Guests");
     let (status, access) = call(
         &f,
         Method::POST,
@@ -173,7 +173,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         ),
         (
             Method::GET,
-            "/rs/SyncPlay/GuestLinks".to_owned(),
+            "/foxden/SyncPlay/GuestLinks".to_owned(),
             StatusCode::FORBIDDEN,
         ),
         (Method::GET, "/GetUtcTime".to_owned(), StatusCode::OK),
@@ -293,7 +293,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         &f,
         Method::DELETE,
         admin_token,
-        &format!("/rs/SyncPlay/GuestLinks/{code}"),
+        &format!("/foxden/SyncPlay/GuestLinks/{code}"),
         None,
     )
     .await;
@@ -310,7 +310,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         &f,
         Method::POST,
         admin_token,
-        "/rs/SyncPlay/GuestLinks",
+        "/foxden/SyncPlay/GuestLinks",
         Some(&json!({"Control": true, "MaxGuests": 0})),
     )
     .await;
@@ -320,7 +320,7 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         "no limit given (the ceiling applies)"
     );
     let come_in = format!(
-        "/rs/SyncPlay/GuestLinks/{}/Guests",
+        "/foxden/SyncPlay/GuestLinks/{}/Guests",
         link["Code"].as_str().expect("a code")
     );
     let (_, access) = call(

@@ -58,7 +58,7 @@ pub fn ItemMenu() -> impl IntoView {
     } else {
         view! {
             <form method="post" data-menu-action="web/item/{id}/together" data-menu-video="">
-                <button class="menu-item" type="submit">{text.get("RsWatchTogether")}</button>
+                <button class="menu-item" type="submit">{text.get("FoxdenWatchTogether")}</button>
             </form>
         }
         .into_any()
@@ -74,7 +74,7 @@ pub fn ItemMenu() -> impl IntoView {
             <form method="post" data-menu-action="web/item/{id}/favorite" data-in-place="" data-menu-favorite="">
                 <input type="hidden" name="value" data-menu-field="value"/>
                 <input type="hidden" name="next" data-menu-field="next"/>
-                <button class="menu-item" type="submit" data-label-on=text.get("RsRemoveFromFavorites") data-label-off=text.get("AddToFavorites")></button>
+                <button class="menu-item" type="submit" data-label-on=text.get("FoxdenRemoveFromFavorites") data-label-off=text.get("AddToFavorites")></button>
             </form>
         </div>
     }

@@ -11,7 +11,7 @@ they play it again.
 ## Decision
 
 A per-user mark on a series or a video, set and cleared through
-`/rs/Users/{userId}/Items/{itemId}/Hidden` (an episode or season marks
+`/foxden/Users/{userId}/Items/{itemId}/Hidden` (an episode or season marks
 its series). Marked videos and the episodes of marked series leave
 `/UserItems/Resume`; marked series leave `/Shows/NextUp` unless asked for
 by `seriesId`. Starting playback of the item or any episode of the series

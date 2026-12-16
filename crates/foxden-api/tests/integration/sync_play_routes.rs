@@ -221,7 +221,7 @@ async fn sync_play_access_follows_the_user_setting(pool: PgPool) {
 #[foxden_test_database::test]
 async fn the_settings_apply_to_groups(pool: PgPool) {
     let f = common::fixture(pool).await;
-    let (status, text) = common::get(&f, "admin-token", "/rs/SyncPlay/Settings").await;
+    let (status, text) = common::get(&f, "admin-token", "/foxden/SyncPlay/Settings").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         serde_json::from_str::<Value>(&text).expect("JSON"),
@@ -230,7 +230,7 @@ async fn the_settings_apply_to_groups(pool: PgPool) {
     let (status, _) = common::post(
         &f,
         "erin-token",
-        "/rs/SyncPlay/Settings",
+        "/foxden/SyncPlay/Settings",
         &json!({"WaitForEveryone": true}),
     )
     .await;
@@ -238,11 +238,11 @@ async fn the_settings_apply_to_groups(pool: PgPool) {
     let (status, _) = common::post(
         &f,
         "admin-token",
-        "/rs/SyncPlay/Settings",
+        "/foxden/SyncPlay/Settings",
         &json!({"WaitForEveryone": true}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (_, text) = common::get(&f, "admin-token", "/rs/SyncPlay/Settings").await;
+    let (_, text) = common::get(&f, "admin-token", "/foxden/SyncPlay/Settings").await;
     assert!(text.contains("true"), "{text}");
 }

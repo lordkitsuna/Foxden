@@ -1,4 +1,4 @@
-//! `/rs/Users/{userId}/Identities` (ADR 0063, our extension): an
+//! `/foxden/Users/{userId}/Identities` (ADR 0063, our extension): an
 //! administrator links a user to an identity at a sign-in provider, or
 //! unlinks it. Linking makes the provider the user's
 //! `AuthenticationProviderId`; unlinking gives them their local password
@@ -32,49 +32,53 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::user_admin_routes;
 use crate::user_checks;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const USER_IDENTITY_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const USER_IDENTITY_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Identities",
+        path: "/foxden/Users/{userId}/Identities",
         summary: "A user's linked sign-in accounts.",
         access: Access::Administrator,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The accounts.", rs_openapi::schema::<Vec<IdentityDto>>),
+            AnswerDoc::json(
+                200,
+                "The accounts.",
+                foxden_openapi::schema::<Vec<IdentityDto>>,
+            ),
             AnswerDoc::status(404, "No such user."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Identities",
+        path: "/foxden/Users/{userId}/Identities",
         summary: "Links a user to an account of a sign-in provider.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<LinkBody>)),
         answers: &[
-            AnswerDoc::json(200, "The link.", rs_openapi::schema::<IdentityDto>),
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<IdentityDto>),
             AnswerDoc::status(404, "No such user or provider."),
             AnswerDoc::status(409, "The account is linked to another user."),
             AnswerDoc::status(502, "The provider cannot be reached."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Identities/{providerId}",
+        path: "/foxden/Users/{userId}/Identities/{providerId}",
         summary: "Unlinks a user from a sign-in provider.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<UnlinkBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<UnlinkBody>)),
         answers: &[
             AnswerDoc::status(204, "Unlinked."),
             AnswerDoc::status(404, "Not linked."),
@@ -86,17 +90,17 @@ pub const USER_IDENTITY_DOCS: &[RsDoc] = &[
 pub const USER_IDENTITY_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Users/{userId}/Identities",
+        path: "/foxden/Users/{userId}/Identities",
         endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Users/{userId}/Identities",
+        path: "/foxden/Users/{userId}/Identities",
         endpoint: |filter| routing::on(filter, link),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/Users/{userId}/Identities/{providerId}",
+        path: "/foxden/Users/{userId}/Identities/{providerId}",
         endpoint: |filter| routing::on(filter, unlink),
     },
 ];
@@ -122,7 +126,7 @@ struct LinkBody {
     subject: Option<String>,
 }
 
-/// `GET /rs/Users/{userId}/Identities`: the user's identities, in the
+/// `GET /foxden/Users/{userId}/Identities`: the user's identities, in the
 /// providers' order.
 async fn list(
     _: Authorized<RequiresElevation>,
@@ -141,7 +145,7 @@ async fn list(
     Ok(Json(dtos).into_response())
 }
 
-/// `POST /rs/Users/{userId}/Identities`: links the identity (a directory
+/// `POST /foxden/Users/{userId}/Identities`: links the identity (a directory
 /// name is looked up as the provider's search account sees it). 400 for
 /// a provider or person not found, 409 when the identity or the user is
 /// linked already, 502 when the directory cannot be asked.
@@ -181,7 +185,7 @@ async fn link(
     Ok(Json(identity_dto(identity)).into_response())
 }
 
-/// `DELETE /rs/Users/{userId}/Identities/{providerId}`, body `{NewPw}`:
+/// `DELETE /foxden/Users/{userId}/Identities/{providerId}`, body `{NewPw}`:
 /// unlinks, and a user who signed in through the provider (linked or not:
 /// a deleted provider's users too) gets `NewPw` as their local password,
 /// never none. 204, 400 for a blank password, 404 when neither applies.

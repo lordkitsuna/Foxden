@@ -1,7 +1,7 @@
 //! The About page (`/web/about`, the user menu) and its block on the
 //! dashboard: this server's version and licence, the Jellyfin release it
 //! speaks for, and the JPEG XL backend it was built with, with the source
-//! offer an AGPL backend asks for (ADR 0008; `GET /rs/System/About`).
+//! offer an AGPL backend asks for (ADR 0008; `GET /foxden/System/About`).
 
 use axum::extract::State;
 use axum::response::Response;
@@ -21,7 +21,7 @@ use crate::shell_data::ShellData;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
-/// The answer of `GET /rs/System/About`.
+/// The answer of `GET /foxden/System/About`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct AboutFacts {
@@ -45,7 +45,7 @@ pub struct JpegXlFacts {
 impl AboutFacts {
     /// Asks the server.
     pub async fn load(api: &ApiClient, caller: &Caller) -> Result<Self, ApiFailure> {
-        api.get(caller, "/rs/System/About").await
+        api.get(caller, "/foxden/System/About").await
     }
 }
 
@@ -58,7 +58,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let shell = shell?.in_section(Section::Other);
     let facts = facts?;
     let text = caller.translations();
-    let title = text.get("RsAbout");
+    let title = text.get("FoxdenAbout");
     let spoilers = shell.spoilers;
     let body = move || {
         view! {
@@ -87,11 +87,11 @@ pub fn AboutBlock(facts: AboutFacts) -> impl IntoView {
         <dl class="facts-list">
             <dt>{text.get("LabelServerVersion")}</dt>
             <dd>{format!("Foxden {}", facts.version)}</dd>
-            <dt>{text.get("RsCompatibleWith")}</dt>
+            <dt>{text.get("FoxdenCompatibleWith")}</dt>
             <dd>{format!("Jellyfin {}", facts.jellyfin_version)}</dd>
-            <dt>{text.get("RsLicence")}</dt>
+            <dt>{text.get("FoxdenLicence")}</dt>
             <dd>{facts.licence}</dd>
-            <dt>{text.get("RsJpegXl")}</dt>
+            <dt>{text.get("FoxdenJpegXl")}</dt>
             <dd>{jpeg_xl}</dd>
         </dl>
     }
@@ -105,14 +105,14 @@ fn jpeg_xl_line(
     text: Translations,
 ) -> impl IntoView + use<> {
     let Some(backend) = backend else {
-        return view! { <span>{text.get("RsJpegXlNone")}</span> }.into_any();
+        return view! { <span>{text.get("FoxdenJpegXlNone")}</span> }.into_any();
     };
     let offer = backend.source_required.then(|| match source_url {
         Some(url) => view! {
-            <span>" · "<a href=url.to_owned() rel="noopener">{text.get("RsSourceCode")}</a></span>
+            <span>" · "<a href=url.to_owned() rel="noopener">{text.get("FoxdenSourceCode")}</a></span>
         }
         .into_any(),
-        None => view! { <span>" · "{text.get("RsSourceMissing")}</span> }.into_any(),
+        None => view! { <span>" · "{text.get("FoxdenSourceMissing")}</span> }.into_any(),
     });
     view! {
         <span>

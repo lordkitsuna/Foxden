@@ -20,11 +20,11 @@ pub fn CardMenu(item: BaseItemDto, next: &'static str) -> impl IntoView {
     let id = format!("card-menu-{}", item.id);
     let (hidden_id, hide_label) = match item.series_id {
         Some(series) if item.r#type == BaseItemKind::Episode => {
-            (series.to_string(), text.get("RsStopTrackingSeries"))
+            (series.to_string(), text.get("FoxdenStopTrackingSeries"))
         }
         _ => (
             item.id.to_string(),
-            text.get("RsRemoveFromContinueWatching"),
+            text.get("FoxdenRemoveFromContinueWatching"),
         ),
     };
     view! {

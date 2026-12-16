@@ -153,7 +153,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                         <ActivityList title="Alerts" entries=overview.alerts/>
                         <Paths storage=overview.storage/>
                         <section class="dashboard-card">
-                            <h2>{text.get("RsAbout")}</h2>
+                            <h2>{text.get("FoxdenAbout")}</h2>
                             <AboutBlock facts=overview.about/>
                         </section>
                     </div>
@@ -335,7 +335,7 @@ fn space(folder: &FolderStorageDto, text: Translations) -> String {
     }
     let total = folder.free_space.saturating_add(folder.used_space);
     let line = text
-        .get("RsSpaceFree")
+        .get("FoxdenSpaceFree")
         .replace("{0}", &bytes(folder.free_space))
         .replace("{1}", &bytes(total));
     format!(" · {line}")

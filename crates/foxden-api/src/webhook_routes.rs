@@ -1,4 +1,4 @@
-//! `/rs/Webhooks` (ADR 0061, our extension): the outgoing webhooks,
+//! `/foxden/Webhooks` (ADR 0061, our extension): the outgoing webhooks,
 //! for administrators. A webhook is a name, an `http`/`https` URL, the
 //! secret deliveries are signed with (made when none is given; shown
 //! only in the answer that set it), the event types it wants (all when
@@ -30,11 +30,11 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::server_event::ServerEvent;
 use crate::user_checks;
 use crate::webhook_delivery::DeliveryResult;
@@ -47,11 +47,11 @@ const MAX_URL: usize = 2048;
 /// The shortest and longest secret.
 const SECRET_LENGTHS: std::ops::RangeInclusive<usize> = 16..=512;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const WEBHOOK_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const WEBHOOK_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Webhooks",
+        path: "/foxden/Webhooks",
         summary: "The webhooks.",
         access: Access::Administrator,
         query: &[],
@@ -59,37 +59,37 @@ pub const WEBHOOK_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The webhooks (without their secrets).",
-            rs_openapi::schema::<Vec<WebhookDto>>,
+            foxden_openapi::schema::<Vec<WebhookDto>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Webhooks",
+        path: "/foxden/Webhooks",
         summary: "Adds a webhook.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<WebhookBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<WebhookBody>)),
         answers: &[AnswerDoc::json(
             200,
             "The webhook, its secret shown once.",
-            rs_openapi::schema::<WebhookDto>,
+            foxden_openapi::schema::<WebhookDto>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Webhooks/{webhookId}",
+        path: "/foxden/Webhooks/{webhookId}",
         summary: "Changes a webhook.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<WebhookBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<WebhookBody>)),
         answers: &[
-            AnswerDoc::json(200, "The webhook.", rs_openapi::schema::<WebhookDto>),
+            AnswerDoc::json(200, "The webhook.", foxden_openapi::schema::<WebhookDto>),
             AnswerDoc::status(404, "No such webhook."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/Webhooks/{webhookId}",
+        path: "/foxden/Webhooks/{webhookId}",
         summary: "Removes a webhook.",
         access: Access::Administrator,
         query: &[],
@@ -99,9 +99,9 @@ pub const WEBHOOK_DOCS: &[RsDoc] = &[
             AnswerDoc::status(404, "No such webhook."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Webhooks/{webhookId}/Test",
+        path: "/foxden/Webhooks/{webhookId}/Test",
         summary: "Sends a test event to a webhook.",
         access: Access::Administrator,
         query: &[],
@@ -110,7 +110,7 @@ pub const WEBHOOK_DOCS: &[RsDoc] = &[
             AnswerDoc::json(
                 200,
                 "How the delivery went.",
-                rs_openapi::schema::<TestResult>,
+                foxden_openapi::schema::<TestResult>,
             ),
             AnswerDoc::status(404, "No such webhook."),
         ],
@@ -121,27 +121,27 @@ pub const WEBHOOK_DOCS: &[RsDoc] = &[
 pub const WEBHOOK_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Webhooks",
+        path: "/foxden/Webhooks",
         endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Webhooks",
+        path: "/foxden/Webhooks",
         endpoint: |filter| routing::on(filter, create),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Webhooks/{webhookId}",
+        path: "/foxden/Webhooks/{webhookId}",
         endpoint: |filter| routing::on(filter, update),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/Webhooks/{webhookId}",
+        path: "/foxden/Webhooks/{webhookId}",
         endpoint: |filter| routing::on(filter, delete),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Webhooks/{webhookId}/Test",
+        path: "/foxden/Webhooks/{webhookId}/Test",
         endpoint: |filter| routing::on(filter, test),
     },
 ];
@@ -213,7 +213,7 @@ struct TestResult {
     error: Option<String>,
 }
 
-/// `GET /rs/Webhooks`: every webhook, oldest first.
+/// `GET /foxden/Webhooks`: every webhook, oldest first.
 async fn list(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -226,7 +226,7 @@ async fn list(
     Ok(Json(dtos).into_response())
 }
 
-/// `POST /rs/Webhooks`: a new webhook, answered as stored.
+/// `POST /foxden/Webhooks`: a new webhook, answered as stored.
 async fn create(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -239,7 +239,7 @@ async fn create(
     Ok(Json(WebhookDto::from_webhook(webhook, true)).into_response())
 }
 
-/// `POST /rs/Webhooks/{webhookId}`: changes the settings given.
+/// `POST /foxden/Webhooks/{webhookId}`: changes the settings given.
 async fn update(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -261,7 +261,7 @@ async fn update(
     Ok(Json(WebhookDto::from_webhook(webhook, new_secret)).into_response())
 }
 
-/// `DELETE /rs/Webhooks/{webhookId}`; 204.
+/// `DELETE /foxden/Webhooks/{webhookId}`; 204.
 async fn delete(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -275,7 +275,7 @@ async fn delete(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// `POST /rs/Webhooks/{webhookId}/Test`: posts a `Test` event once (even
+/// `POST /foxden/Webhooks/{webhookId}/Test`: posts a `Test` event once (even
 /// to a disabled webhook) and answers how it went.
 async fn test(
     _: Authorized<RequiresElevation>,

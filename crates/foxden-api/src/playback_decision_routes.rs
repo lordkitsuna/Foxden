@@ -1,4 +1,4 @@
-//! `/rs/Playback/Decisions` (ADR 0019, our extension): the stored
+//! `/foxden/Playback/Decisions` (ADR 0019, our extension): the stored
 //! playback decisions, newest first, for the dashboard.
 
 use axum::extract::State;
@@ -20,18 +20,18 @@ use crate::Authorized;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::FoxdenDoc;
+use crate::foxden_openapi::QueryDoc;
+use crate::foxden_openapi::QueryKind;
 use crate::items_request;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::QueryDoc;
-use crate::rs_openapi::QueryKind;
-use crate::rs_openapi::RsDoc;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const PLAYBACK_DECISION_DOCS: &[RsDoc] = &[RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const PLAYBACK_DECISION_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     method: Method::GET,
-    path: "/rs/Playback/Decisions",
+    path: "/foxden/Playback/Decisions",
     summary: "Recent playback decisions and why they were made, newest first.",
     access: Access::Administrator,
     query: &[
@@ -47,7 +47,11 @@ pub const PLAYBACK_DECISION_DOCS: &[RsDoc] = &[RsDoc {
     ],
     body: None,
     answers: &[
-        AnswerDoc::json(200, "The decisions.", rs_openapi::schema::<DecisionPage>),
+        AnswerDoc::json(
+            200,
+            "The decisions.",
+            foxden_openapi::schema::<DecisionPage>,
+        ),
         AnswerDoc::status(404, "The extension is switched off."),
     ],
 }];
@@ -55,7 +59,7 @@ pub const PLAYBACK_DECISION_DOCS: &[RsDoc] = &[RsDoc {
 /// The decision record routes.
 pub const PLAYBACK_DECISION_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
-    path: "/rs/Playback/Decisions",
+    path: "/foxden/Playback/Decisions",
     endpoint: |filter| routing::on(filter, list_decisions),
 }];
 
@@ -107,7 +111,7 @@ struct DecisionPage {
     total_record_count: usize,
 }
 
-/// `GET /rs/Playback/Decisions?userId=&deviceId=&itemId=&playSessionId=
+/// `GET /foxden/Playback/Decisions?userId=&deviceId=&itemId=&playSessionId=
 /// &limit=` (administrators): the newest decisions matching every given
 /// filter, 100 by default, at most 1000.
 async fn list_decisions(

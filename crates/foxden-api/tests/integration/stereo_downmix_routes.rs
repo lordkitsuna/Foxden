@@ -1,4 +1,4 @@
-//! ADR 0011's stereo downmix preference: `/rs/Playback/StereoDownmix` and
+//! ADR 0011's stereo downmix preference: `/foxden/Playback/StereoDownmix` and
 //! its effect on playback decisions.
 
 use crate::common;
@@ -23,7 +23,7 @@ use sqlx::PgPool;
 
 use common::Fixture;
 
-const URI: &str = "/rs/Playback/StereoDownmix";
+const URI: &str = "/foxden/Playback/StereoDownmix";
 
 fn setting(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")

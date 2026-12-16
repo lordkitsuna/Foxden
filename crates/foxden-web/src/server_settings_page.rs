@@ -67,8 +67,8 @@ impl SettingsKind {
             }
             Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
-            Self::Subscriptions => "/rs/Rustpiped/Settings",
-            Self::StreamLimits => "/rs/Streaming/Settings",
+            Self::Subscriptions => "/foxden/Rustpiped/Settings",
+            Self::StreamLimits => "/foxden/Streaming/Settings",
         }
     }
 
@@ -103,10 +103,10 @@ impl SettingsKind {
             Self::General => "General",
             Self::Networking => "TabNetworking",
             Self::Metadata => "LabelMetadata",
-            Self::Subscriptions => "RsSubscriptions",
+            Self::Subscriptions => "FoxdenSubscriptions",
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
-            Self::StreamLimits => "RsStreamLimits",
+            Self::StreamLimits => "FoxdenStreamLimits",
             Self::Transcoding => "Transcoding",
         }
     }
@@ -127,23 +127,23 @@ impl SettingsKind {
             }
             Self::Networking => Ok(network_settings::sections(text)),
             Self::Subscriptions => Ok(vec![ConfigSection {
-                title: "RsSubscriptions",
+                title: "FoxdenSubscriptions",
                 fields: vec![
-                    ConfigField::new("Address", "RsRustpipedAddress", FieldKind::Text)
-                        .with_help("RsRustpipedAddressHelp"),
+                    ConfigField::new("Address", "FoxdenRustpipedAddress", FieldKind::Text)
+                        .with_help("FoxdenRustpipedAddressHelp"),
                 ],
             }]),
             Self::Resume => Ok(playback_settings::resume_sections()),
             Self::Streaming => Ok(playback_settings::streaming_sections()),
             Self::StreamLimits => Ok(vec![ConfigSection {
-                title: "RsStreamLimits",
+                title: "FoxdenStreamLimits",
                 fields: vec![
                     ConfigField::new(
                         "MaxStreamsPerUser",
-                        "RsMaxStreamsPerUser",
+                        "FoxdenMaxStreamsPerUser",
                         FieldKind::Number,
                     )
-                    .with_help("RsMaxStreamsPerUserHelp"),
+                    .with_help("FoxdenMaxStreamsPerUserHelp"),
                 ],
             }]),
             Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),

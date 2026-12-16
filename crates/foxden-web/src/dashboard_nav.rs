@@ -72,7 +72,7 @@ const ENTRIES: [Entry; 20] = [
     Entry {
         page: DashboardPage::Subscriptions,
         href: "web/dashboard/subscriptions",
-        label: "RsSubscriptions",
+        label: "FoxdenSubscriptions",
     },
     Entry {
         page: DashboardPage::Transcoding,
@@ -92,7 +92,7 @@ const ENTRIES: [Entry; 20] = [
     Entry {
         page: DashboardPage::StreamLimits,
         href: "web/dashboard/playback/streamlimits",
-        label: "RsStreamLimits",
+        label: "FoxdenStreamLimits",
     },
     Entry {
         page: DashboardPage::Tasks,
@@ -122,12 +122,12 @@ const ENTRIES: [Entry; 20] = [
     Entry {
         page: DashboardPage::Webhooks,
         href: "web/dashboard/webhooks",
-        label: "RsWebhooks",
+        label: "FoxdenWebhooks",
     },
     Entry {
         page: DashboardPage::SignIn,
         href: "web/dashboard/signin",
-        label: "RsSignIn",
+        label: "FoxdenSignIn",
     },
     Entry {
         page: DashboardPage::Plugins,

@@ -1,4 +1,4 @@
-//! `/rs/Streaming/Settings`: how many streams the server prepares for one
+//! `/foxden/Streaming/Settings`: how many streams the server prepares for one
 //! user at a time (`streaming.toml`; `stream_limit` applies it).
 
 use axum::Json;
@@ -20,12 +20,12 @@ use crate::ConfigStore;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::named_configuration;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
 
 /// The configuration file's name: `streaming.toml`.
 const SETTINGS_KEY: &str = "streaming";
@@ -33,11 +33,11 @@ const SETTINGS_KEY: &str = "streaming";
 /// Streams per user when nothing is saved.
 const DEFAULT_MAX_STREAMS_PER_USER: u32 = 5;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const STREAM_LIMIT_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const STREAM_LIMIT_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/Streaming/Settings",
+        path: "/foxden/Streaming/Settings",
         summary: "How many transcodes and remuxes one user may run at a time.",
         access: Access::Administrator,
         query: &[],
@@ -45,16 +45,18 @@ pub const STREAM_LIMIT_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The settings.",
-            rs_openapi::schema::<StreamingSettingsDto>,
+            foxden_openapi::schema::<StreamingSettingsDto>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/Streaming/Settings",
+        path: "/foxden/Streaming/Settings",
         summary: "Sets how many transcodes and remuxes one user may run at a time.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<StreamingSettingsDto>)),
+        body: Some(BodyDoc::Json(
+            foxden_openapi::schema::<StreamingSettingsDto>,
+        )),
         answers: &[AnswerDoc::status(204, "Saved.")],
     },
 ];
@@ -63,12 +65,12 @@ pub const STREAM_LIMIT_DOCS: &[RsDoc] = &[
 pub const STREAM_LIMIT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/Streaming/Settings",
+        path: "/foxden/Streaming/Settings",
         endpoint: |filter| routing::on(filter, settings),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/Streaming/Settings",
+        path: "/foxden/Streaming/Settings",
         endpoint: |filter| routing::on(filter, save_settings),
     },
 ];
@@ -103,12 +105,12 @@ pub fn load(config: &ConfigStore) -> StreamingSettingsDto {
         })
 }
 
-/// `GET /rs/Streaming/Settings`.
+/// `GET /foxden/Streaming/Settings`.
 async fn settings(_: Authorized<RequiresElevation>, State(state): State<AppState>) -> Response {
     Json(load(&state.config)).into_response()
 }
 
-/// `POST /rs/Streaming/Settings` (204): applies to streams started from
+/// `POST /foxden/Streaming/Settings` (204): applies to streams started from
 /// then on.
 async fn save_settings(
     _: Authorized<RequiresElevation>,

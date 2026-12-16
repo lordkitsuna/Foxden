@@ -13,12 +13,12 @@ header, or `?api_key=<key>` where headers are awkward (WebSockets).
 
 A plugin's life, in order:
 
-1. Register at each start (`POST /rs/Plugins`, below): its fixed id,
+1. Register at each start (`POST /foxden/Plugins`, below): its fixed id,
    name, version and settings schema. The server keeps its
    configuration and state across registrations.
-2. Open the event feed (`/rs/Events`), then read its configuration
+2. Open the event feed (`/foxden/Events`), then read its configuration
    (`GET /Plugins/{id}/Configuration`) and whether it is enabled
-   (`GET /rs/Plugins/{id}`, `Enabled`): in that order, no change can
+   (`GET /foxden/Plugins/{id}`, `Enabled`): in that order, no change can
    slip between the two.
 3. Handle events. Its own `PluginConfigurationChanged` says to read the
    configuration again; its own `PluginEnabled` and `PluginDisabled`
@@ -39,7 +39,7 @@ server.
 
 ## The event feed
 
-`GET /rs/Events` is a WebSocket for administrators (an API key or an
+`GET /foxden/Events` is a WebSocket for administrators (an API key or an
 administrator's token). Query parameters, all optional:
 
 | Parameter | Meaning |
@@ -76,7 +76,7 @@ marking a whole series played can pass 1024 events.
 
 ### Event types
 
-`GET /rs/Events/Types` (administrators) lists them.
+`GET /foxden/Events/Types` (administrators) lists them.
 
 The names follow Jellyfin's Webhook plugin, so plugins written for it
 map over. Ids are GUIDs without dashes, as in Jellyfin's API; the data is
@@ -100,7 +100,7 @@ No event carries a token, password or API key.
 
 ## Registration
 
-A plugin registers itself at each start with `POST /rs/Plugins` (its
+A plugin registers itself at each start with `POST /foxden/Plugins` (its
 API key):
 
 ```json
@@ -135,9 +135,9 @@ API key):
   are whole numbers (`2.0` is not one; bounds within ±2^53). The
   default, given or not, must fit the setting. Up to 100 settings;
   anything else is a 400.
-- `POST /rs/Plugins/{id}/Image`: the body is a PNG, JPEG, WebP or GIF
+- `POST /foxden/Plugins/{id}/Image`: the body is a PNG, JPEG, WebP or GIF
   (up to 1 MiB) with its `Content-Type`.
-- `GET /rs/Plugins` and `GET /rs/Plugins/{id}`: the registrations with
+- `GET /foxden/Plugins` and `GET /foxden/Plugins/{id}`: the registrations with
   `Settings`, `Enabled`, `HasImage`, `RegisteredAt`, `UpdatedAt`.
 
 The plugin reads its configuration with
@@ -199,7 +199,7 @@ first registered.
 
 For a receiver that only takes HTTP, the server posts events to
 webhooks an administrator sets up, on the dashboard's Webhooks page or
-through `/rs/Webhooks`. Each delivery is a
+through `/foxden/Webhooks`. Each delivery is a
 `POST` of one event, its body exactly as the feed sends it, with:
 
 | Header | Value |
@@ -220,9 +220,9 @@ does not resume after a restart: use the feed for that.
 
 | Request | Meaning |
 |---|---|
-| `GET /rs/Webhooks` | Every webhook: `Id`, `Name`, `Url`, `EventTypes`, `Enabled`, `CreatedAt` (never the secret). |
-| `POST /rs/Webhooks` | A new one from `Name` (up to 200 characters), `Url` (`http` or `https`, up to 2048), `Secret` (16 to 512 characters; made, 32 random bytes in hex, when absent), `EventTypes` (all when empty), `Enabled` (default true); answered as stored, with `Secret`. A problem is a 400 naming it. |
-| `POST /rs/Webhooks/{id}` | Changes the settings given (absent ones kept: `{"Enabled": false}` only disables); the secret is shown in the answer only when given. |
-| `DELETE /rs/Webhooks/{id}` | Removes it (204). |
-| `POST /rs/Webhooks/{id}/Test` | Posts a `Test` event once, also when disabled; answers `StatusCode` or `Error`. |
+| `GET /foxden/Webhooks` | Every webhook: `Id`, `Name`, `Url`, `EventTypes`, `Enabled`, `CreatedAt` (never the secret). |
+| `POST /foxden/Webhooks` | A new one from `Name` (up to 200 characters), `Url` (`http` or `https`, up to 2048), `Secret` (16 to 512 characters; made, 32 random bytes in hex, when absent), `EventTypes` (all when empty), `Enabled` (default true); answered as stored, with `Secret`. A problem is a 400 naming it. |
+| `POST /foxden/Webhooks/{id}` | Changes the settings given (absent ones kept: `{"Enabled": false}` only disables); the secret is shown in the answer only when given. |
+| `DELETE /foxden/Webhooks/{id}` | Removes it (204). |
+| `POST /foxden/Webhooks/{id}/Test` | Posts a `Test` event once, also when disabled; answers `StatusCode` or `Error`. |
 

@@ -75,7 +75,7 @@ pub async fn show(
     };
     let links = state
         .api
-        .get::<Vec<GuestLink>>(&caller, "/rs/SyncPlay/GuestLinks")
+        .get::<Vec<GuestLink>>(&caller, "/foxden/SyncPlay/GuestLinks")
         .await
         .ok();
     let text = caller.translations();
@@ -124,9 +124,9 @@ pub fn room_labels(text: Translations) -> RoomLabels {
     RoomLabels {
         title: label("ButtonSyncPlay"),
         leave: label("LabelSyncPlayLeaveGroup"),
-        members: label("RsSyncPlayWatching"),
-        queue: label("RsSyncPlayQueue"),
-        empty: label("RsSyncPlayQueueEmpty"),
+        members: label("FoxdenSyncPlayWatching"),
+        queue: label("FoxdenSyncPlayQueue"),
+        empty: label("FoxdenSyncPlayQueueEmpty"),
         play: label("Play"),
         remove: label("ButtonRemove"),
         up: label("Up"),
@@ -135,6 +135,6 @@ pub fn room_labels(text: Translations) -> RoomLabels {
         repeat: label("Repeat"),
         repeat_all: label("RepeatAll"),
         repeat_one: label("RepeatOne"),
-        minutes: label("RsMinutes"),
+        minutes: label("FoxdenMinutes"),
     }
 }

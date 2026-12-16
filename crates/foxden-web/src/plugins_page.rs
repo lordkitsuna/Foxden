@@ -23,7 +23,7 @@ use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
-/// A plugin as `/rs/Plugins` answers it.
+/// A plugin as `/foxden/Plugins` answers it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct RegisteredPlugin {
@@ -53,18 +53,18 @@ impl RegisteredPlugin {
 /// `GET /web/dashboard/plugins`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
-    let plugins: Vec<RegisteredPlugin> = state.api.get(&caller, "/rs/Plugins").await?;
+    let plugins: Vec<RegisteredPlugin> = state.api.get(&caller, "/foxden/Plugins").await?;
     let text = caller.translations();
     let content = move || {
         let empty = plugins
             .is_empty()
-            .then(|| view! { <p class="settings-hint">{text.get("RsNoPlugins")}</p> });
+            .then(|| view! { <p class="settings-hint">{text.get("FoxdenNoPlugins")}</p> });
         let mut rows = Vec::new();
         for plugin in plugins {
             rows.push(plugin_row(plugin, text));
         }
         view! {
-            <p class="settings-hint">{text.get("RsPluginsHelp")}</p>
+            <p class="settings-hint">{text.get("FoxdenPluginsHelp")}</p>
             {empty}
             <div class="plugin-list">{rows}</div>
         }
@@ -102,7 +102,7 @@ fn plugin_row(plugin: RegisteredPlugin, text: Translations) -> impl IntoView + u
     let state = if plugin.enabled {
         text.get("LabelInstalled")
     } else {
-        text.get("RsDisabled")
+        text.get("FoxdenDisabled")
     };
     let developer = (!plugin.owner.is_empty()).then(|| {
         view! { " · "{text.get("LabelDeveloper")}" "{plugin.owner} }
@@ -147,7 +147,10 @@ pub async fn act(
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     dashboard_page::admin_shell(&state.api, &caller).await?;
-    let plugin: RegisteredPlugin = state.api.get(&caller, &format!("/rs/Plugins/{id}")).await?;
+    let plugin: RegisteredPlugin = state
+        .api
+        .get(&caller, &format!("/foxden/Plugins/{id}"))
+        .await?;
     let versioned = format!("/Plugins/{id}/{}", plugin.version);
     match action.as_str() {
         "enable" => {

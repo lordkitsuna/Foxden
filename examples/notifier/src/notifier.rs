@@ -136,7 +136,7 @@ impl Notifier {
         }
     }
 
-    /// `POST /rs/Plugins`: who the plugin is and the settings it takes.
+    /// `POST /foxden/Plugins`: who the plugin is and the settings it takes.
     async fn register(&self) -> anyhow::Result<()> {
         let registration = json!({
             "Id": PLUGIN_ID,
@@ -153,7 +153,7 @@ impl Notifier {
                 {"Name": "Prefix", "Type": "String", "Label": "Message prefix", "Default": "Jellyfin: "},
             ],
         });
-        let request = self.api(Method::POST, "/rs/Plugins");
+        let request = self.api(Method::POST, "/foxden/Plugins");
         let response = json_request(request, &registration)
             .send()
             .await
@@ -176,7 +176,7 @@ impl Notifier {
     /// Reads whether an administrator enabled the plugin.
     async fn load_state(&mut self) -> anyhow::Result<()> {
         let plugin: Value = self
-            .get(&format!("/rs/Plugins/{PLUGIN_ID}"))
+            .get(&format!("/foxden/Plugins/{PLUGIN_ID}"))
             .await
             .context("reading the plugin's state")?;
         self.paused = plugin["Enabled"] == false;
@@ -187,7 +187,7 @@ impl Notifier {
     async fn follow(&mut self, on_ready: &mut Option<impl FnOnce()>) -> anyhow::Result<()> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-        let mut url = format!("{}/rs/Events", self.websocket_base());
+        let mut url = format!("{}/foxden/Events", self.websocket_base());
         if let Some(resume) = &self.resume {
             url = format!("{url}?Instance={}&After={}", resume.instance, resume.after);
         }

@@ -1,4 +1,4 @@
-//! `/rs/AuthProviders` (ADR 0063, our extension): external sign-in
+//! `/foxden/AuthProviders` (ADR 0063, our extension): external sign-in
 //! providers, for administrators. A provider is a kind (`Ldap` or
 //! `Oidc`, fixed at creation), a name, whether it is enabled (off when
 //! made), the kind's settings (foxden-core `SignInSettings`) and a secret
@@ -34,11 +34,11 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
-use crate::rs_openapi;
-use crate::rs_openapi::Access;
-use crate::rs_openapi::AnswerDoc;
-use crate::rs_openapi::BodyDoc;
-use crate::rs_openapi::RsDoc;
+use crate::foxden_openapi;
+use crate::foxden_openapi::Access;
+use crate::foxden_openapi::AnswerDoc;
+use crate::foxden_openapi::BodyDoc;
+use crate::foxden_openapi::FoxdenDoc;
 use crate::user_checks;
 
 /// The longest name.
@@ -46,11 +46,11 @@ const MAX_NAME: usize = 200;
 /// The longest secret.
 const MAX_SECRET: usize = 4096;
 
-/// The descriptions of these routes (`docs/rs-openapi.json`).
-pub const SIGN_IN_PROVIDER_DOCS: &[RsDoc] = &[
-    RsDoc {
+/// The descriptions of these routes (`docs/foxden-openapi.json`).
+pub const SIGN_IN_PROVIDER_DOCS: &[FoxdenDoc] = &[
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/AuthProviders",
+        path: "/foxden/AuthProviders",
         summary: "The sign-in providers (LDAP, OpenID Connect).",
         access: Access::Administrator,
         query: &[],
@@ -58,49 +58,49 @@ pub const SIGN_IN_PROVIDER_DOCS: &[RsDoc] = &[
         answers: &[AnswerDoc::json(
             200,
             "The providers.",
-            rs_openapi::schema::<Vec<ProviderDto>>,
+            foxden_openapi::schema::<Vec<ProviderDto>>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/AuthProviders",
+        path: "/foxden/AuthProviders",
         summary: "Adds a sign-in provider.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<ProviderBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<ProviderBody>)),
         answers: &[AnswerDoc::json(
             200,
             "The provider.",
-            rs_openapi::schema::<ProviderDto>,
+            foxden_openapi::schema::<ProviderDto>,
         )],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::GET,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         summary: "One sign-in provider.",
         access: Access::Administrator,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::json(200, "The provider.", rs_openapi::schema::<ProviderDto>),
+            AnswerDoc::json(200, "The provider.", foxden_openapi::schema::<ProviderDto>),
             AnswerDoc::status(404, "No such provider."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         summary: "Changes a sign-in provider (not its kind).",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<ProviderBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<ProviderBody>)),
         answers: &[
-            AnswerDoc::json(200, "The provider.", rs_openapi::schema::<ProviderDto>),
+            AnswerDoc::json(200, "The provider.", foxden_openapi::schema::<ProviderDto>),
             AnswerDoc::status(404, "No such provider."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::DELETE,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         summary: "Removes a sign-in provider.",
         access: Access::Administrator,
         query: &[],
@@ -110,18 +110,18 @@ pub const SIGN_IN_PROVIDER_DOCS: &[RsDoc] = &[
             AnswerDoc::status(404, "No such provider."),
         ],
     },
-    RsDoc {
+    FoxdenDoc {
         method: Method::POST,
-        path: "/rs/AuthProviders/{providerId}/Test",
+        path: "/foxden/AuthProviders/{providerId}/Test",
         summary: "Tries a sign-in provider's settings.",
         access: Access::Administrator,
         query: &[],
-        body: Some(BodyDoc::Json(rs_openapi::schema::<TestBody>)),
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<TestBody>)),
         answers: &[
             AnswerDoc::json(
                 200,
                 "What each step came to.",
-                rs_openapi::schema::<TestResult>,
+                foxden_openapi::schema::<TestResult>,
             ),
             AnswerDoc::status(404, "No such provider."),
         ],
@@ -132,32 +132,32 @@ pub const SIGN_IN_PROVIDER_DOCS: &[RsDoc] = &[
 pub const SIGN_IN_PROVIDER_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
-        path: "/rs/AuthProviders",
+        path: "/foxden/AuthProviders",
         endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/AuthProviders",
+        path: "/foxden/AuthProviders",
         endpoint: |filter| routing::on(filter, create),
     },
     ApiRoute {
         method: Method::GET,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         endpoint: |filter| routing::on(filter, get),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         endpoint: |filter| routing::on(filter, update),
     },
     ApiRoute {
         method: Method::DELETE,
-        path: "/rs/AuthProviders/{providerId}",
+        path: "/foxden/AuthProviders/{providerId}",
         endpoint: |filter| routing::on(filter, delete),
     },
     ApiRoute {
         method: Method::POST,
-        path: "/rs/AuthProviders/{providerId}/Test",
+        path: "/foxden/AuthProviders/{providerId}/Test",
         endpoint: |filter| routing::on(filter, test),
     },
 ];
@@ -217,7 +217,7 @@ impl fmt::Debug for ProviderBody {
     }
 }
 
-/// `GET /rs/AuthProviders`: every provider, oldest first.
+/// `GET /foxden/AuthProviders`: every provider, oldest first.
 async fn list(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -230,7 +230,7 @@ async fn list(
     Ok(Json(dtos).into_response())
 }
 
-/// `GET /rs/AuthProviders/{providerId}`.
+/// `GET /foxden/AuthProviders/{providerId}`.
 async fn get(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -243,7 +243,7 @@ async fn get(
     Ok(Json(ProviderDto::from_provider(provider)).into_response())
 }
 
-/// `POST /rs/AuthProviders`: a new provider, answered as stored.
+/// `POST /foxden/AuthProviders`: a new provider, answered as stored.
 async fn create(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -261,7 +261,7 @@ async fn create(
     Ok(Json(ProviderDto::from_provider(provider)).into_response())
 }
 
-/// `POST /rs/AuthProviders/{providerId}`: changes the fields given.
+/// `POST /foxden/AuthProviders/{providerId}`: changes the fields given.
 async fn update(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -296,7 +296,7 @@ async fn update(
     Ok(Json(ProviderDto::from_provider(provider)).into_response())
 }
 
-/// `DELETE /rs/AuthProviders/{providerId}`; 204. Its linked identities
+/// `DELETE /foxden/AuthProviders/{providerId}`; 204. Its linked identities
 /// go with it; users who signed in through it cannot sign in until an
 /// administrator gives them another provider or a password.
 async fn delete(
@@ -350,7 +350,7 @@ struct TestEntry {
     groups: Vec<String>,
 }
 
-/// `POST /rs/AuthProviders/{providerId}/Test` (`{Username}` optional):
+/// `POST /foxden/AuthProviders/{providerId}/Test` (`{Username}` optional):
 /// an LDAP provider, enabled or not, connects, binds its search account
 /// and reads its base DN, or looks the name up. Answered 200 either way
 /// (`Success`, `Message`); 404 for an unknown provider.

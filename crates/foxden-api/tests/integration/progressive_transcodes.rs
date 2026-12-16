@@ -242,7 +242,7 @@ async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
     assert!(learned.speed > 0.0, "{learned:?}");
 }
 
-/// `/rs/Streaming/Settings`: a user's streams past the limit are refused
+/// `/foxden/Streaming/Settings`: a user's streams past the limit are refused
 /// (429), and `PlaybackInfo` answers `RateLimitExceeded` when the
 /// server would have to make the stream.
 #[foxden_test_database::test]
@@ -253,11 +253,11 @@ async fn streams_past_the_users_limit_are_refused(pool: PgPool) {
     let temp = tempfile::tempdir().expect("temp dir");
     common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
     let id = f.heat.id;
-    let (status, settings) = common::get(&f, "admin-token", "/rs/Streaming/Settings").await;
+    let (status, settings) = common::get(&f, "admin-token", "/foxden/Streaming/Settings").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(settings, r#"{"MaxStreamsPerUser":5}"#, "the default");
     let one = json!({"MaxStreamsPerUser": 1});
-    let (status, _) = common::post(&f, "admin-token", "/rs/Streaming/Settings", &one).await;
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Streaming/Settings", &one).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     let first = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "first"));

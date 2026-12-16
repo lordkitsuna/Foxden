@@ -2,7 +2,7 @@
 //! page's buttons post to `web/login/oidc/{providerId}`, which sends the
 //! browser to the provider and keeps the sign-in's binding secret in an
 //! `HttpOnly` cookie; the provider comes back to `web/login/oidc/callback`,
-//! which ends the sign-in through `/rs/SignIn/Oidc/Finish` and stores the
+//! which ends the sign-in through `/foxden/SignIn/Oidc/Finish` and stores the
 //! token as a password sign-in does. No script needed.
 
 use axum::Form;
@@ -39,7 +39,7 @@ const MAX_LOGGED_ERROR: usize = 100;
 pub async fn buttons(state: &WebState, caller: &Caller) -> Vec<ProviderButton> {
     state
         .api
-        .get(caller, "/rs/SignIn/Providers")
+        .get(caller, "/foxden/SignIn/Providers")
         .await
         .unwrap_or_default()
 }
@@ -75,14 +75,14 @@ pub async fn start(
 ) -> Response {
     let next = form.next;
     if !sign_in_tab::is_provider_id(&provider_id) {
-        return login_page::form(&state, &caller, Some("RsSignInRefused"), next).await;
+        return login_page::form(&state, &caller, Some("FoxdenSignInRefused"), next).await;
     }
     // An address too long to keep is dropped (home afterwards).
     let next = next.filter(|next| next.len() <= MAX_NEXT);
     let request = StartRequest {
         return_to: next.clone().unwrap_or_default(),
     };
-    let path = format!("/rs/SignIn/Oidc/{provider_id}/Start");
+    let path = format!("/foxden/SignIn/Oidc/{provider_id}/Start");
     let started: Started = match state.api.post(&caller, &path, &request).await {
         Ok(started) => started,
         Err(failure) => return failed(&state, &caller, &failure, next).await,
@@ -168,7 +168,8 @@ pub async fn callback(
             let error: String = error.chars().take(MAX_LOGGED_ERROR).collect();
             tracing::info!(?error, "the provider ended the sign-in");
         }
-        let mut response = login_page::form(&state, &caller, Some("RsSignInRefused"), None).await;
+        let mut response =
+            login_page::form(&state, &caller, Some("FoxdenSignInRefused"), None).await;
         forget_binding(&caller, &mut response);
         return response;
     };
@@ -180,7 +181,7 @@ pub async fn callback(
     };
     let finished: Result<Finished, ApiFailure> = state
         .api
-        .post(&caller, "/rs/SignIn/Oidc/Finish", &request)
+        .post(&caller, "/foxden/SignIn/Oidc/Finish", &request)
         .await;
     let mut response = match finished {
         Ok(Finished {
@@ -197,7 +198,7 @@ pub async fn callback(
             return_to,
             ..
         }) => login_page::signed_in(&caller, &token, Some(&return_to)),
-        Ok(_) => login_page::form(&state, &caller, Some("RsSignInRefused"), None).await,
+        Ok(_) => login_page::form(&state, &caller, Some("FoxdenSignInRefused"), None).await,
         // A link of the signed-in user that failed.
         Err(failure) if caller.is_oidc_linking() => {
             sign_in_settings_page::link_failed(&caller, &failure)
@@ -216,8 +217,8 @@ async fn failed(
     next: Option<String>,
 ) -> Response {
     let key = match failure {
-        ApiFailure::Status(StatusCode::BAD_GATEWAY) => "RsSignInUnavailable",
-        _ => "RsSignInRefused",
+        ApiFailure::Status(StatusCode::BAD_GATEWAY) => "FoxdenSignInUnavailable",
+        _ => "FoxdenSignInRefused",
     };
     login_page::form(state, caller, Some(key), next).await
 }
