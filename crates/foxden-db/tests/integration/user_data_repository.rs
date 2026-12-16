@@ -72,3 +72,88 @@ async fn saved_data_reads_back(pool: PgPool) {
         "other users have their own data"
     );
 }
+
+async fn add_item(pool: &PgPool, parent: Option<Uuid>, key: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO items (id, kind, name, parent_id, user_data_key)
+         VALUES ($1, 'Movie', 'Heat', $2, $3)",
+    )
+    .bind(id)
+    .bind(parent)
+    .bind(key)
+    .execute(pool)
+    .await
+    .expect("item");
+    id
+}
+
+async fn retention_set(pool: &PgPool, key: &str) -> bool {
+    sqlx::query_scalar("SELECT retention_date IS NOT NULL FROM user_data WHERE data_key = $1")
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .expect("row")
+}
+
+#[foxden_test_database::test]
+async fn data_of_removed_media_is_marked_and_pruned(pool: PgPool) {
+    let (db, user) = database_with_user(pool.clone()).await;
+    let folder = add_item(&pool, None, "folder").await;
+    add_item(&pool, Some(folder), "child").await;
+    let shared = add_item(&pool, None, "shared").await;
+    add_item(&pool, None, "shared").await;
+    let renamed = add_item(&pool, None, "old-id").await;
+    for key in ["folder", "child", "shared", "old-id", "new-id"] {
+        db.user_data()
+            .save(user, &UserItemData::new(key.to_owned()))
+            .await
+            .expect("saves");
+    }
+    sqlx::query("DELETE FROM items WHERE id = ANY($1)")
+        .bind(vec![folder, shared])
+        .execute(&pool)
+        .await
+        .expect("deletes");
+    sqlx::query("UPDATE items SET user_data_key = 'new-id' WHERE id = $1")
+        .bind(renamed)
+        .execute(&pool)
+        .await
+        .expect("takes another key");
+    assert!(retention_set(&pool, "folder").await, "a removed item");
+    assert!(retention_set(&pool, "child").await, "its child, by cascade");
+    assert!(
+        !retention_set(&pool, "shared").await,
+        "another item keeps it"
+    );
+    assert!(retention_set(&pool, "old-id").await, "a key given up");
+    assert!(!retention_set(&pool, "new-id").await, "a key taken");
+
+    assert_eq!(
+        db.user_data()
+            .prune_detached(Utc::now() - chrono::TimeDelta::days(90))
+            .await
+            .expect("prunes"),
+        0,
+        "nothing old enough yet"
+    );
+    add_item(&pool, None, "child").await;
+    sqlx::query("UPDATE user_data SET retention_date = now() - interval '91 days'")
+        .execute(&pool)
+        .await
+        .expect("ages");
+    db.user_data()
+        .prune_detached(Utc::now() - chrono::TimeDelta::days(90))
+        .await
+        .expect("prunes");
+    let mut left: Vec<String> = sqlx::query_scalar("SELECT data_key FROM user_data")
+        .fetch_all(&pool)
+        .await
+        .expect("keys");
+    left.sort();
+    assert_eq!(
+        left,
+        ["child", "new-id", "shared"],
+        "data an item uses again stays"
+    );
+}

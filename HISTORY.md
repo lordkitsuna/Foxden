@@ -7382,3 +7382,17 @@ plays, and a message form (shown for 5 seconds): plain forms posting to
 `/web/dashboard/sessions/{id}/playstate` and `/message`, which pass them
 to `/Sessions/{id}/Playing/{command}` and `/Sessions/{id}/Message`. No
 logo images or live refresh: the page shows the state when it loads.
+
+## P23.8a: user data cleanup
+The user chose P23.8's gaps (PLAN.md: thirteen sub-steps; `/metrics`,
+`metadata/People` images, the Upcoming tab, local trailers and the
+controls settings dropped) and dropped P23.7b2 and P23.7b3 for now.
+User data is keyed by the item's user data key, so it outlives removed
+items and comes back with a re-added one; it never went away. Migration
+0042 adds triggers on `items`: a delete (statement-level, so a cascade
+costs one update per statement) or a changed key dates the data of keys
+no item uses any more (`retention_date`, which Jellyfin's import already
+fills). `CleanupUserDataTask` (`UserDataRepository::prune_detached`)
+deletes data dated over 90 days ago whose key is still unused, so data
+an item took back in the meantime stays. Jellyfin gives the task no
+trigger; ours runs daily, as the data otherwise stays for good.

@@ -227,6 +227,7 @@ mod unmatched_report_routes;
 mod user_admin_routes;
 mod user_checks;
 mod user_data_batch;
+mod user_data_cleanup_task;
 mod user_data_notifier;
 mod user_dto;
 mod user_identity_routes;

@@ -2197,24 +2197,38 @@ answers for clients.
     - P23.7b1 (done) The dashboard's session cards: what plays, where
       and how (play method, transcode reasons), play/pause, stop and a
       message.
-    - P23.7b2 A "play on" choice: the sessions the user may control,
-      and play buttons sending `Play` to the chosen one.
-    - P23.7b3 The remote control panel for the chosen session: now
-      playing, position, play state, volume, tracks.
-- P23.8 Smaller gaps, each questioned before it is built.
-  - Server: the audio normalization scan (EBU R128, `EnableLUFSScan`);
-    user data cleanup for removed items; Prometheus `/metrics`
-    (`EnableMetrics`); the Folders view (`EnableFolderView`); person
-    images from `metadata/People`.
-  - foxden-web: the library filter dialog (genres, years, ratings, tags,
-    HD/4K, features, series status); library tabs (Suggestions,
-    Upcoming, Networks, Episodes, music Playlists and Artists); the
-    rest of the display, home, playback and subtitle style settings;
-    controls settings; branding (custom CSS, login disclaimer) and its
-    dashboard page; the dashboard's library display, NFO and trickplay
-    pages; trailers, theme songs and videos, screensavers; media info
-    and scenes on item pages; the user policy fields left out
-    (deletion, SyncPlay, access schedules, sign-in provider, image).
+    - P23.7b2 and P23.7b3 (dropped for now, user decision 2026-12-16; a
+      later option): a "play on" choice sending `Play` to another
+      session, and a remote control panel for it. Jellyfin's apps cast
+      with their own embedded jellyfin-web, so these would serve only a
+      desktop browser driving a TV; the dashboard cards cover pause,
+      stop and messages.
+- P23.8 Smaller gaps, chosen by the user (2026-12-16); each is still
+  questioned before it is built. Dropped: Prometheus `/metrics`, person
+  images from `metadata/People` (nothing writes there without remote
+  providers), the Upcoming tab (future episodes come from providers),
+  local trailers, the controls settings page.
+  - P23.8a (done) User data cleanup: removing an item's last use of a
+    user data key dates the data; `CleanupUserDataTask` deletes it after
+    90 days (daily, where Jellyfin has no trigger).
+  - P23.8b The Folders view (`EnableFolderView`).
+  - P23.8c The audio normalization scan (EBU R128, `EnableLUFSScan`).
+  - P23.8d foxden-web: the library filter dialog (genres, years,
+    ratings, tags, HD/4K, features, series status).
+  - P23.8e foxden-web: the Suggestions and Episodes tabs.
+  - P23.8f foxden-web: the Networks tab and the music Artists and
+    Playlists tabs.
+  - P23.8g foxden-web: media info and scenes on item pages.
+  - P23.8h foxden-web: theme songs and videos (opt-in).
+  - P23.8i foxden-web: the screensaver.
+  - P23.8j foxden-web: the rest of the display, home, playback and
+    subtitle style settings our client acts on.
+  - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its
+    dashboard page.
+  - P23.8l foxden-web: the dashboard's library display, NFO and
+    trickplay pages.
+  - P23.8m foxden-web: the user policy fields left out (deletion,
+    SyncPlay, access schedules, sign-in provider, image).
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

@@ -185,4 +185,22 @@ impl<'pool> UserDataRepository<'pool> {
         .await?;
         Ok(())
     }
+
+    /// `CleanupUserDataTask`: deletes the data of every user whose key
+    /// no item has used since `before` (the retention date a removal
+    /// sets); how many rows.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn prune_detached(&self, before: DateTime<Utc>) -> Result<u64, Error> {
+        let removed = sqlx::query!(
+            "DELETE FROM user_data ud
+             WHERE ud.retention_date < $1
+               AND NOT EXISTS (SELECT 1 FROM items i WHERE i.user_data_key = ud.data_key)",
+            before,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(removed.rows_affected())
+    }
 }

@@ -80,6 +80,7 @@ use crate::transcode_summaries::TranscodeSummaries;
 use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
 use crate::trickplay_refresh::RefreshMode;
+use crate::user_data_cleanup_task::UserDataCleanupTask;
 use crate::user_data_notifier::UserDataNotifier;
 use crate::webhook_delivery::WebhookDelivery;
 
@@ -445,6 +446,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(FileCleanupTask::Cache),
             Box::new(FileCleanupTask::Logs),
             Box::new(ActivityLogCleanupTask),
+            Box::new(UserDataCleanupTask),
             Box::new(SplashscreenTask),
             Box::new(MediaSegmentExtractionTask),
             Box::new(TrickplayImagesTask),

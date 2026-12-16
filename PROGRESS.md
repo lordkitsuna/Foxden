@@ -1102,10 +1102,13 @@ chapter and the trickplay thumbnail under the pointer) and a
 picture-in-picture button. P23.7a makes a user's browser a session other
 clients control: it reports its capabilities, follows `Play`,
 `Playstate` and the `GeneralCommand`s it lists in the video and music
-players, and opens pages and shows messages on request. P23.7b is split
-in three; P23.7b1 makes the dashboard's devices jellyfin-web's session
-cards (what plays and how, play/pause, stop, a message). Next is
-P23.7b2: the "play on" choice.
+players, and opens pages and shows messages on request. P23.7b1 makes the
+dashboard's devices jellyfin-web's session cards (what plays and how,
+play/pause, stop, a message); the "play on" choice and remote control
+panel are dropped for now. P23.8 lists the smaller gaps the user chose,
+P23.8a-P23.8m. P23.8a dates the user data of removed media (database
+triggers) and `CleanupUserDataTask` deletes it after 90 days. Next is
+P23.8b: the Folders view.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

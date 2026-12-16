@@ -591,6 +591,14 @@ async fn cleanup_tasks_remove_old_files_and_entries(pool: PgPool) {
         .await
         .expect("names");
     assert_eq!(names, ["new"], "30 days kept by default");
+    let task = run_task(
+        &fixture,
+        "Emby.Server.Implementations.ScheduledTasks.Tasks.CleanupUserDataTask",
+    )
+    .await;
+    assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
+    assert_eq!(task["Name"], "User data cleanup task");
+    assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger", "daily");
     let logs = json_of(send(&fixture, "GET", "/ScheduledTasks?isHidden=false", None).await).await;
     let description = logs
         .as_array()
