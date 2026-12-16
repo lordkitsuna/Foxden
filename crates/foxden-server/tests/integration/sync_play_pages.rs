@@ -440,6 +440,10 @@ async fn guests_come_in_through_a_link(pool: PgPool) {
     for expected in ["Film night", "SyncPlayBar", "web/guest/leave"] {
         assert!(watch.contains(expected), "{expected}: {watch}");
     }
+    assert!(
+        !watch.contains("data-remote"),
+        "no other client controls a guest"
+    );
     let elsewhere = web_pages::send(&f, "GET", "/web/", Some(&guest), None).await;
     assert_eq!(web_pages::location(&elsewhere), "/web/guest/watch");
 

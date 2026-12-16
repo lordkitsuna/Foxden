@@ -1284,6 +1284,20 @@ SQL were never affected.
 - The trickplay bubble's thumbnail is a CSS background positioned in
   pixels: don't let CSS scale `.seek-thumb` (e.g. `max-width`), or the
   offsets point at the wrong tile.
+- Remote control (P23.7a): the server sends a session's commands to the
+  socket that last received data, and a browser in a SyncPlay group has
+  two (the page's and the SyncPlay bar's), so the bar passes `Play`,
+  `Playstate` and `GeneralCommand` on to `navigation.js`
+  (`foxden-socket-message`). Capabilities live in the server's memory
+  only: they are reported again whenever the socket opens.
+- A paused video stays "active" for docking (`activePlayer`), so it is
+  not the test for who follows a remote command: a video playing or in
+  the theatre view, else a showing music bar, else a paused video.
+- Most pages load no WebAssembly: a remote `Play` of tracks on such a
+  page sets the music cookie and loads the page again, which brings the
+  music player; the request waits in session storage
+  (`remote_command::PENDING_PLAY`). Browsers play without a gesture
+  only in a tab the viewer has used.
 ## Native audio codecs (Phase 17)
 
 - The harness's reference is jellyfin-ffmpeg's decode of the same

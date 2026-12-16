@@ -1099,8 +1099,11 @@ bar, and their password when they sign in with one); P23.5g2 adds the
 forgot password pages linked from sign-in (`/web/login/forgot-password`
 and `/pin`). P23.5 is done. P23.6 adds the seek bar's bubble (the time, the
 chapter and the trickplay thumbnail under the pointer) and a
-picture-in-picture button. Next is P23.7a: foxden-web as a session other
-clients can control.
+picture-in-picture button. P23.7a makes a user's browser a session other
+clients control: it reports its capabilities, follows `Play`,
+`Playstate` and the `GeneralCommand`s it lists in the video and music
+players, and opens pages and shows messages on request. Next is P23.7b:
+foxden-web controlling another session.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

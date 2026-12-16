@@ -99,6 +99,7 @@
     socket = new WebSocket(address.href);
     socket.addEventListener("open", () => {
       reopenDelay = 1000;
+      reportCapabilities(address.searchParams.get("api_key"));
     });
     socket.addEventListener("message", (event) => {
       let message;
@@ -107,6 +108,7 @@
       } catch {
         return;
       }
+      if (remote(message, event.data)) return;
       if (message.MessageType === "ForceKeepAlive") {
         clearInterval(keepAlive);
         const seconds = Number(message.Data) || 60;
@@ -130,6 +132,129 @@
       reopenDelay = Math.min(reopenDelay * 2, 60000);
     });
   }
+
+  // Remote control (P23.7a): a user's browser (<body data-remote>) tells
+  // the server, each time its socket opens (the server forgets on a
+  // restart), that other clients may control it, as jellyfin-web does
+  // (only the commands followed here). Their messages come over this
+  // socket or the SyncPlay bar's (`foxden-socket-message`). Navigation and
+  // messages are handled here; player commands go to the playing video,
+  // else to the music player (`remote_command`); a `Play` opens a video's
+  // page to play, or leaves tracks for the music player, which a page
+  // brings first when there is none.
+  const capabilities = {
+    PlayableMediaTypes: ["Audio", "Video"],
+    SupportedCommands: [
+      "GoHome", "GoToSettings", "GoToSearch", "DisplayContent", "DisplayMessage",
+      "VolumeUp", "VolumeDown", "Mute", "Unmute", "ToggleMute", "SetVolume",
+      "SetAudioStreamIndex", "SetSubtitleStreamIndex", "SetRepeatMode", "SetShuffleQueue",
+    ],
+    SupportsMediaControl: true,
+    SupportsPersistentIdentifier: false,
+  };
+  let apiKey = null;
+  function reportCapabilities(key) {
+    if (document.body.dataset.remote === undefined || !key) return;
+    apiKey = key;
+    fetch(api("Sessions/Capabilities/Full"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(capabilities),
+    }).catch(() => {});
+  }
+  const api = (path) => {
+    const url = new URL(path, base);
+    url.searchParams.set("api_key", apiKey);
+    return url.href;
+  };
+  const plainId = (id) => String(id || "").replaceAll("-", "").toLowerCase();
+  const tell = (name, message) =>
+    window.dispatchEvent(new CustomEvent(name, { detail: JSON.stringify(message) }));
+  // Who follows a player command: a video playing or filling the window,
+  // else the music player while it shows, else a video paused midway.
+  function playerFor() {
+    const video = activePlayer(document)?.querySelector("video");
+    if ((video && !video.paused) || document.querySelector(".player-frame.theatre")) return "foxden-remote-video";
+    if (document.querySelector("#music-bar .music-bar:not([hidden])")) return "foxden-remote-music";
+    return video ? "foxden-remote-video" : "foxden-remote-music";
+  }
+  // Whether `message` was another client's (and is handled).
+  function remote(message, text) {
+    if (document.body.dataset.remote === undefined) return false;
+    const data = message.Data || {};
+    const args = data.Arguments || {};
+    switch (message.MessageType) {
+      case "Play":
+        play(data);
+        return true;
+      case "GeneralCommand":
+        if (data.Name === "GoHome") go(webRoot.href);
+        else if (data.Name === "GoToSettings") go(new URL("web/settings/profile", base).href);
+        else if (data.Name === "GoToSearch") go(new URL("web/search", base).href);
+        else if (data.Name === "DisplayContent" && args.ItemId) go(new URL(`web/item/${plainId(args.ItemId)}`, base).href);
+        else if (data.Name === "DisplayMessage") show(args.Header, args.Text, Number(args.TimeoutMs));
+        else break;
+        return true;
+      case "Playstate":
+        break;
+      default:
+        return false;
+    }
+    window.dispatchEvent(new CustomEvent(playerFor(), { detail: text }));
+    return true;
+  }
+  async function play(data) {
+    const ids = data.ItemIds || [];
+    const id = plainId(ids[data.StartIndex || 0] ?? ids[0]);
+    if (!id || !apiKey) return;
+    let item;
+    try {
+      const answer = await fetch(api(`Items?Ids=${id}`));
+      item = (await answer.json()).Items?.[0];
+    } catch {
+      return;
+    }
+    if (item?.MediaType === "Audio") {
+      sessionStorage.setItem("foxden-remote-play", JSON.stringify(data));
+      if (document.querySelector("#music-bar leptos-island")) window.dispatchEvent(new Event("foxden-remote-play"));
+      else {
+        // The music player comes with pages while the browser keeps a
+        // queue (`music_queue::MUSIC_COOKIE`): this page again, with it.
+        document.cookie = `foxden-music=1; Path=${webRoot.pathname.replace(/\/$/, "")}; Max-Age=31536000; SameSite=Lax`;
+        go(location.href, { replace: true, keepScroll: true });
+      }
+    } else if (item && (!data.PlayCommand || data.PlayCommand === "PlayNow")) {
+      // Whatever plays stops first (a playing video would dock).
+      tell("foxden-remote-video", { MessageType: "Playstate", Data: { Command: "Stop" } });
+      tell("foxden-remote-music", { MessageType: "Playstate", Data: { Command: "Pause" } });
+      const seconds = Math.max(0, Number(data.StartPositionTicks) || 0) / 1e7;
+      go(new URL(`web/item/${id}`, base).href, { autoplay: String(seconds) });
+    }
+  }
+  // A message from another client: until clicked, or for `timeout` ms.
+  function show(header, text, timeout) {
+    const box = document.createElement("div");
+    box.className = "remote-message";
+    box.setAttribute("role", "status");
+    if (header) {
+      const title = document.createElement("strong");
+      title.textContent = header;
+      box.append(title);
+    }
+    const body = document.createElement("p");
+    body.textContent = text || "";
+    box.append(body);
+    box.addEventListener("click", () => box.remove());
+    document.body.append(box);
+    if (timeout > 0) setTimeout(() => box.remove(), timeout);
+  }
+  window.addEventListener("foxden-socket-message", (event) => {
+    try {
+      remote(JSON.parse(event.detail), event.detail);
+    } catch {
+      // Not JSON: nothing to do.
+    }
+  });
 
   function hydrate(roots, page) {
     const islands = roots
@@ -190,7 +315,8 @@
       // A desktop app's mpv stops (nothing could show it while browsing).
       window.dispatchEvent(new Event("foxden-navigate"));
       dock(activePlayer(main));
-      if (options.autoplay) next.dataset.autoplay = "";
+      // `true` from a link; the seconds to start at from another client.
+      if (options.autoplay) next.dataset.autoplay = options.autoplay === true ? "" : options.autoplay;
       main.replaceWith(next);
       undock(next);
       // Media parsed into the detached document refused to load there

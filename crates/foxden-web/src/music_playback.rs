@@ -48,14 +48,26 @@ use crate::playback_info::PlaybackPlan;
 use crate::playback_info::RequestProfile;
 use crate::playback_info::StreamCaller;
 use crate::playback_report::PlaybackReport;
+use crate::remote_command;
+use crate::remote_command::PlayMode;
+use crate::remote_command::RemoteCommand;
+use crate::remote_command::RemotePlay;
 use crate::sync_play_follower::PlayerStep;
 use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::MusicHandle;
 use crate::sync_play_link::PendingLoad;
 use crate::sync_play_link::PlayerHandle;
+use crate::track_item::TrackItem;
+use crate::track_item::TrackItems;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
+/// Ids per `Items?Ids=` request (the address stays short).
+const LOOKUP_CHUNK: usize = 100;
+/// What another client's `Rewind` and `FastForward` skip, in seconds
+/// (jellyfin-web's defaults).
+const REWIND_SECONDS: f64 = 10.0;
+const FAST_FORWARD_SECONDS: f64 = 30.0;
 
 /// Seconds between progress reports while playing.
 const REPORT_INTERVAL: f64 = 10.0;
@@ -188,33 +200,44 @@ impl MusicPlayback {
             return;
         };
         close_menu(&button);
-        let mode = button.get_attribute("data-music-mode");
-        if mode.is_some() && button.has_attribute("data-music-index") {
+        let mode = match button.get_attribute("data-music-mode").as_deref() {
+            Some("next") => PlayMode::Next,
+            Some("add") => PlayMode::Last,
+            _ => PlayMode::Now,
+        };
+        if mode != PlayMode::Now && button.has_attribute("data-music-index") {
             // A row queues its own track only.
             entries = entries.into_iter().skip(index).take(1).collect();
         }
+        self.take(entries, index, mode, 0.0);
+    }
+
+    /// Plays `entries` from entry `index` at `at` seconds instead of the
+    /// queue, or queues them after the current track or at the end (the
+    /// group's queue in a SyncPlay group).
+    fn take(self, entries: Vec<QueueEntry>, index: usize, mode: PlayMode, at: f64) {
         if self.plays_for_group() {
             let item_ids: Vec<String> = entries.into_iter().map(|entry| entry.id).collect();
-            sync_play_link::request(match mode.as_deref() {
-                Some("next") => GroupRequest::Queue {
+            sync_play_link::request(match mode {
+                PlayMode::Next => GroupRequest::Queue {
                     item_ids,
                     next: true,
                 },
-                Some("add") => GroupRequest::Queue {
+                PlayMode::Last => GroupRequest::Queue {
                     item_ids,
                     next: false,
                 },
-                _ => GroupRequest::NewQueue { item_ids, index },
+                PlayMode::Now => GroupRequest::NewQueue { item_ids, index },
             });
             return;
         }
         let was_empty = self.queue.with_untracked(|queue| queue.entries.is_empty());
-        match mode.as_deref() {
-            Some("next") => self.queue.update(|queue| queue.insert_next(entries)),
-            Some("add") => self.queue.update(|queue| queue.append(entries)),
-            _ => {
+        match mode {
+            PlayMode::Next => self.queue.update(|queue| queue.insert_next(entries)),
+            PlayMode::Last => self.queue.update(|queue| queue.append(entries)),
+            PlayMode::Now => {
                 self.queue.update(|queue| queue.replace(entries, index));
-                self.play_current(0.0);
+                self.play_current(at);
                 return;
             }
         }
@@ -222,6 +245,66 @@ impl MusicPlayback {
             self.play_current(0.0);
         } else {
             self.save(true);
+        }
+    }
+
+    /// Plays or queues the tracks of the `Play` another client sent
+    /// (P23.7a), which navigation.js left in session storage.
+    pub fn take_remote_play(self) {
+        let storage = web_sys::window().and_then(|window| window.session_storage().ok().flatten());
+        let Some(storage) = storage else {
+            return;
+        };
+        let text = storage
+            .get_item(remote_command::PENDING_PLAY)
+            .ok()
+            .flatten();
+        drop(storage.remove_item(remote_command::PENDING_PLAY));
+        let Some(play) = text.as_deref().and_then(RemotePlay::parse) else {
+            return;
+        };
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            let entries = look_up_tracks(&target, &play.item_ids).await;
+            let start = &play.item_ids[play.start_index];
+            let index = entries
+                .iter()
+                .position(|entry| &entry.id == start)
+                .unwrap_or(0);
+            if !entries.is_empty() {
+                self.take(entries, index, play.mode, play.start_seconds);
+            }
+        });
+    }
+
+    /// A command from another client (P23.7a), when there is a queue.
+    pub fn remote(self, command: RemoteCommand) {
+        if self.queue.with_untracked(|queue| queue.entries.is_empty()) {
+            return;
+        }
+        let (paused, muted) = (self.paused.get_untracked(), self.muted.get_untracked());
+        let (position, volume) = (self.position.get_untracked(), self.volume.get_untracked());
+        match command {
+            RemoteCommand::Pause | RemoteCommand::Stop if !paused => self.toggle_play(),
+            RemoteCommand::Unpause if paused => self.toggle_play(),
+            RemoteCommand::PlayPause => self.toggle_play(),
+            RemoteCommand::NextTrack => self.next(),
+            RemoteCommand::PreviousTrack => self.previous(),
+            RemoteCommand::Seek(seconds) => self.seek_to(seconds),
+            RemoteCommand::Rewind => self.seek_to(position - REWIND_SECONDS),
+            RemoteCommand::FastForward => self.seek_to(position + FAST_FORWARD_SECONDS),
+            RemoteCommand::SetVolume(to) => self.set_volume(to),
+            RemoteCommand::VolumeUp => self.set_volume(volume + remote_command::VOLUME_STEP),
+            RemoteCommand::VolumeDown => self.set_volume(volume - remote_command::VOLUME_STEP),
+            RemoteCommand::Mute if !muted => self.toggle_mute(),
+            RemoteCommand::Unmute if muted => self.toggle_mute(),
+            RemoteCommand::ToggleMute => self.toggle_mute(),
+            RemoteCommand::SetRepeat(repeat) => self.set_repeat(repeat),
+            RemoteCommand::SetShuffle(on) => self.set_shuffle(on),
+            _ => {}
+        }
+        if command == RemoteCommand::Stop {
+            self.finish_report();
         }
     }
 
@@ -260,6 +343,10 @@ impl MusicPlayback {
         let on = self
             .queue
             .with_untracked(|queue| queue.unshuffled.is_none());
+        self.set_shuffle(on);
+    }
+
+    fn set_shuffle(self, on: bool) {
         if self.group.is_active() {
             sync_play_link::request(GroupRequest::Shuffle(on));
             return;
@@ -270,13 +357,15 @@ impl MusicPlayback {
     }
 
     pub fn cycle_repeat(self) {
+        self.set_repeat(self.queue.with_untracked(|queue| queue.repeat.cycled()));
+    }
+
+    fn set_repeat(self, repeat: Repeat) {
         if self.group.is_active() {
-            let repeat = self.queue.with_untracked(|queue| queue.repeat.cycled());
             sync_play_link::request(GroupRequest::Repeat(repeat));
             return;
         }
-        self.queue
-            .update(|queue| queue.repeat = queue.repeat.cycled());
+        self.queue.update(|queue| queue.repeat = repeat);
         self.save(true);
     }
 
@@ -1087,6 +1176,26 @@ async fn ask_server(target: &MusicTarget, id: &str) -> Option<PlaybackPlan> {
         api_key: &target.api_key,
     };
     PlaybackPlan::choose(&answer, caller)
+}
+
+/// The tracks among `ids`, in that order (unknown ones, videos and
+/// folders left out).
+async fn look_up_tracks(target: &MusicTarget, ids: &[String]) -> Vec<QueueEntry> {
+    let mut found = Vec::new();
+    for chunk in ids.chunks(LOOKUP_CHUNK) {
+        let path = format!("Items?Ids={}&UserId={}", chunk.join(","), target.user_id);
+        let Ok(answer) = target.api.get_json::<TrackItems>(&path).await else {
+            return Vec::new();
+        };
+        found.extend(answer.items.into_iter().filter(TrackItem::is_track));
+    }
+    let mut entries = Vec::new();
+    for id in ids {
+        if let Some(at) = found.iter().position(|item| &item.id == id) {
+            entries.push(found.swap_remove(at).into_entry());
+        }
+    }
+    entries
 }
 
 /// The path the web client's cookies are set under (`{base}web`).

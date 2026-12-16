@@ -114,6 +114,9 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
             page.caller.device_id()
         )
     });
+    // A user's browser (not a guest's) can be controlled from other
+    // clients (P23.7a): navigation.js reports its capabilities.
+    let remote = (page.caller.token().is_some() && !page.caller.is_guest()).then_some("");
     view! {
         <html lang=language.code() dir=language.direction()>
             <head>
@@ -128,7 +131,7 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <script type="module" src=asset::NAVIGATION.href() nonce=use_nonce()></script>
                 {scripts}
             </head>
-            <body data-socket=socket>{body}</body>
+            <body data-socket=socket data-remote=remote>{body}</body>
         </html>
     }
 }

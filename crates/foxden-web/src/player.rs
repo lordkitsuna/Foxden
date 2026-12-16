@@ -46,6 +46,8 @@ use crate::playback_session::PlaybackSession;
 use crate::player_keys;
 use crate::player_keys::KeyAction;
 use crate::player_stats::StatsLabels;
+use crate::remote_command;
+use crate::remote_command::RemoteCommand;
 use crate::segment_skipper::SegmentSkipper;
 use crate::sleep_timer::AtEnd;
 use crate::sleep_timer::SleepTimer;
@@ -203,6 +205,8 @@ pub enum StartAt {
     /// The resume position, if any.
     Resume,
     Beginning,
+    /// A position another client asked for (P23.7a), in ticks.
+    Ticks(i64),
 }
 
 /// A track menu.
@@ -313,6 +317,7 @@ impl Player {
         let ticks = match at {
             StartAt::Resume => self.target.with_value(|target| target.start_ticks),
             StartAt::Beginning => 0,
+            StartAt::Ticks(ticks) => ticks.max(0),
         };
         #[expect(
             clippy::cast_precision_loss,
@@ -758,19 +763,31 @@ impl Player {
     }
 
     /// Starts playback if the page was opened to play (`data-autoplay` on
-    /// its content, set by `navigation.js`).
+    /// its content, set by `navigation.js`: empty, or the seconds to start
+    /// at that another client asked for).
     pub fn autoplay(self) {
         let Some(frame) = self.frame.get_untracked() else {
             return;
         };
         if let Ok(Some(main)) = frame.closest("main[data-autoplay]") {
+            let at = main
+                .get_attribute("data-autoplay")
+                .and_then(|seconds| seconds.parse::<f64>().ok())
+                .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
             drop(main.remove_attribute("data-autoplay"));
             let item_id = self.target.with_value(|target| target.item_id.clone());
             match sync_play_link::take_pending() {
                 Some(pending) if pending.item_id == item_id => {
                     self.start_in_group(pending.position)
                 }
-                _ => self.start(StartAt::Beginning),
+                _ => self.start(at.map_or(StartAt::Beginning, |seconds| {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "positions are far below 2^63 ticks"
+                    )]
+                    let ticks = (seconds * TICKS_PER_SECOND) as i64;
+                    StartAt::Ticks(ticks)
+                })),
             }
         }
     }
@@ -829,6 +846,51 @@ impl Player {
             }
             FollowOutcome::Stop => self.group.end(),
         }
+    }
+
+    /// A command from another client (P23.7a); none while idle.
+    pub fn remote(self, command: RemoteCommand) {
+        if self.state.get_untracked() == PlayerState::Idle {
+            return;
+        }
+        let (paused, muted) = (self.paused.get_untracked(), self.muted.get_untracked());
+        let volume = self.volume.get_untracked();
+        match command {
+            RemoteCommand::Pause if !paused => self.toggle_play(),
+            RemoteCommand::Unpause if paused => self.toggle_play(),
+            RemoteCommand::PlayPause => self.toggle_play(),
+            RemoteCommand::Stop => self.stop(),
+            RemoteCommand::NextTrack => self.play_next(),
+            RemoteCommand::PreviousTrack => self.seek_to(0.0),
+            RemoteCommand::Seek(seconds) => self.seek_to(seconds),
+            RemoteCommand::Rewind => self.skip(false),
+            RemoteCommand::FastForward => self.skip(true),
+            RemoteCommand::SetVolume(to) => self.set_volume(to),
+            RemoteCommand::VolumeUp => self.set_volume(volume + remote_command::VOLUME_STEP),
+            RemoteCommand::VolumeDown => self.set_volume(volume - remote_command::VOLUME_STEP),
+            RemoteCommand::Mute if !muted => self.toggle_mute(),
+            RemoteCommand::Unmute if muted => self.toggle_mute(),
+            RemoteCommand::ToggleMute => self.toggle_mute(),
+            RemoteCommand::SetAudioStream(index) => self.change_streams(StreamChoice {
+                audio: Some(index),
+                subtitle: None,
+            }),
+            RemoteCommand::SetSubtitleStream(index) => self.change_streams(StreamChoice {
+                audio: None,
+                subtitle: Some(index),
+            }),
+            _ => {}
+        }
+    }
+
+    /// Playback stops (another client's `Stop`): paused, reported as
+    /// stopped, and out of the theatre view.
+    pub fn stop(self) {
+        if let Some(element) = self.video.get_untracked() {
+            drop(element.pause());
+        }
+        self.target.with_value(|target| self.session.stop(target));
+        self.set_theatre(false);
     }
 
     pub fn seek_by(self, seconds: f64) {

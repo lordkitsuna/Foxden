@@ -15,9 +15,12 @@ use leptos::serde_json;
 use leptos::serde_json::Value;
 use serde::Deserialize;
 use serde::Serialize;
+use web_sys::CustomEvent;
+use web_sys::CustomEventInit;
 use web_sys::MessageEvent;
 use web_sys::WebSocket;
 use web_sys::wasm_bindgen::JsCast;
+use web_sys::wasm_bindgen::JsValue;
 use web_sys::wasm_bindgen::closure::Closure;
 
 use crate::base_url;
@@ -48,6 +51,17 @@ const REOPEN_AFTER: i32 = 3000;
 const NOTICE_FOR: i32 = 5000;
 /// Where a guest goes when its group ends or puts it out.
 const GUEST_LEFT: &str = "web/guest/left";
+
+/// Gives navigation.js a message of the server's
+/// (`foxden-socket-message`, its text as the detail).
+fn pass_on(text: &str) {
+    let init = CustomEventInit::new();
+    init.set_detail(&JsValue::from_str(text));
+    let event = CustomEvent::new_with_event_init_dict("foxden-socket-message", &init);
+    if let (Some(window), Ok(event)) = (web_sys::window(), event) {
+        drop(window.dispatch_event(&event));
+    }
+}
 
 /// `GET /GetUtcTime`'s answer.
 #[derive(Deserialize)]
@@ -230,6 +244,14 @@ impl SyncPlayClient {
         if message["MessageType"] == "ForceKeepAlive" {
             let seconds = message["Data"].as_i64().unwrap_or(60);
             self.keep_alive(generation, seconds);
+        } else if matches!(
+            message["MessageType"].as_str(),
+            Some("Play" | "Playstate" | "GeneralCommand")
+        ) {
+            // Another client's command reached this socket rather than
+            // the page's (the server picks one): navigation.js handles
+            // it as its own (P23.7a).
+            pass_on(text);
         }
     }
 

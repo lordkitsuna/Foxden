@@ -69,6 +69,8 @@ web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "CanvasRenderingContext2d",
     "CanvasWindingRule",
+    "CustomEvent",
+    "CustomEventInit",
     "Document",
     "DocumentFragment",
     "DomRect",

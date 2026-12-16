@@ -2189,7 +2189,7 @@ answers for clients.
 - P23.6 (done) foxden-web player: trickplay thumbnails on the seek bar;
   picture-in-picture.
 - P23.7 Remote control.
-  - P23.7a foxden-web as a controllable session: capabilities
+  - P23.7a (done) foxden-web as a controllable session: capabilities
     (`SupportsMediaControl`, playable types, commands) and the
     `Play`, `Playstate` and `GeneralCommand` messages in the video and
     music players.

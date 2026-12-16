@@ -16,6 +16,7 @@ use crate::player::PlayerState;
 use crate::player::StartAt;
 use crate::player_osd::PlayerOsd;
 use crate::player_stats::PlayerStats;
+use crate::remote_command::RemoteCommand;
 
 /// The player.
 #[island(lazy)]
@@ -31,6 +32,13 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     // navigation.js is about to swap the page: mpv, which no page shows,
     // stops (a browser player docks instead).
     let navigate = window_event_listener_untyped("foxden-navigate", move |_| player.stop_native());
+    // Another client's command, which navigation.js gives the playing
+    // video (P23.7a).
+    let remote = window_event_listener_untyped("foxden-remote-video", move |event| {
+        if let Some(command) = RemoteCommand::from_event(&event) {
+            player.remote(command);
+        }
+    });
     on_cleanup(move || {
         if player.group.is_active() {
             player.group.end();
@@ -38,6 +46,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         leave.remove();
         keys.remove();
         navigate.remove();
+        remote.remove();
     });
     // In the browser only: the viewer's subtitle size, the tab's sleep
     // timer, and playback when the page was opened to play (the next

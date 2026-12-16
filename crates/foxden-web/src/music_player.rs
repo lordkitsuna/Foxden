@@ -12,6 +12,7 @@ use crate::media_session::MediaSession;
 use crate::music_now_playing::NowPlayingView;
 use crate::music_playback::FollowEvent;
 use crate::music_playback::MusicPlayback;
+use crate::remote_command::RemoteCommand;
 use crate::sync_play_link;
 
 /// What the music player is given by the shell.
@@ -66,6 +67,15 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     let music = MusicPlayback::new(target);
     let clicks = window_event_listener(ev::click, move |event| music.on_click(&event));
     let leave = window_event_listener(ev::pagehide, move |_| music.leave());
+    // Another client's commands and `Play` of tracks (P23.7a), which
+    // navigation.js passes on.
+    let remote = window_event_listener_untyped("foxden-remote-music", move |event| {
+        if let Some(command) = RemoteCommand::from_event(&event) {
+            music.remote(command);
+        }
+    });
+    let remote_play =
+        window_event_listener_untyped("foxden-remote-play", move |_| music.take_remote_play());
     let keys = window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" && music.open.get_untracked() {
             music.open.set(false);
@@ -75,6 +85,8 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
         clicks.remove();
         leave.remove();
         keys.remove();
+        remote.remove();
+        remote_play.remove();
         sync_play_link::leave_music();
     });
     // In the browser only: the queue and crossfade kept there, and the
@@ -82,6 +94,8 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     let media_session = StoredValue::new_local(None::<MediaSession>);
     Effect::new(move |_| {
         music.restore();
+        // A `Play` that brought the player with this page.
+        music.take_remote_play();
         music.deck.restore_crossfade();
         sync_play_link::attach_music(music.music_handle());
         media_session.set_value(MediaSession::install(move |action| {

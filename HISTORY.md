@@ -7327,3 +7327,23 @@ the letter bar took three lines (one scrolling row now).
   page rather than a desktop app's mpv; called through `Reflect`, as
   web-sys keeps PiP among its unstable APIs.
 
+## P23.7a: foxden-web as a controllable session
+
+- A user's pages (`<body data-remote>`, not a guest's) report
+  capabilities whenever their WebSocket opens: audio and video, media
+  control, no persistent identifier (as jellyfin-web), and the commands
+  followed here (navigation, messages, volume, audio and subtitle
+  streams, repeat and shuffle; not fullscreen, which browsers refuse
+  without a gesture, nor the TV layout's key commands).
+- `navigation.js` takes the messages, also from the SyncPlay bar's
+  socket: it opens the home, settings, search and item pages, shows
+  `DisplayMessage`, and passes player commands to the playing video,
+  else the music player (`remote_command::RemoteCommand`, parsed in
+  Rust). A `Play` of a video opens its page to play at the position
+  asked (`data-autoplay` now carries seconds); tracks go to the music
+  player, which plays or queues them (`PlayNow`, `PlayNext`,
+  `PlayLast`; the group's queue in SyncPlay), loading the page again
+  with the music player first when there is none.
+- Checked in headless Chromium against a preview server, driven from
+  another session over the API.
+
