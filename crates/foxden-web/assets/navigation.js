@@ -286,6 +286,69 @@
     }
   }
 
+  // Theme songs and videos (P23.8h), when the page's marker names some:
+  // songs play on one element outside the page, kept while pages of the
+  // same owner follow; a video plays behind the hero. Nothing starts
+  // while other media plays, and other media starting stops them.
+  const theme = { owner: null, element: null };
+  const isTheme = (media) => media.hasAttribute("data-theme");
+  function stopTheme() {
+    if (theme.element) {
+      theme.element.pause();
+      theme.element.remove();
+    }
+    theme.owner = null;
+    theme.element = null;
+  }
+  function themeMedia() {
+    const marker = document.querySelector("main#content [data-theme-media]");
+    const video = marker?.dataset.themeMedia === "video";
+    if (marker && !video && theme.element?.isConnected && marker.dataset.themeOwner === theme.owner) return;
+    stopTheme();
+    if (!marker) return;
+    const busy = [...document.querySelectorAll("audio, video")].some((media) => !isTheme(media) && !media.paused);
+    let sources = [];
+    try {
+      sources = JSON.parse(marker.dataset.themeSources);
+    } catch {}
+    const hero = document.querySelector("main#content .hero");
+    if (busy || !sources.length || (video && !hero)) return;
+    const element = document.createElement(video ? "video" : "audio");
+    element.dataset.theme = "";
+    element.playsInline = true;
+    if (video) element.className = "theme-video";
+    let index = 0;
+    const play = () => {
+      element.src = new URL(sources[index], base).href;
+      element.play().catch(() => {
+        // Not allowed to play aloud yet: a video plays muted.
+        if (!video) return;
+        element.muted = true;
+        element.play().catch(() => {});
+      });
+    };
+    // The songs in turn, once; videos over again.
+    element.addEventListener("ended", () => {
+      index += 1;
+      if (index < sources.length || video) {
+        index %= sources.length;
+        play();
+      } else stopTheme();
+    });
+    if (video) hero.prepend(element);
+    else document.body.append(element);
+    theme.owner = marker.dataset.themeOwner;
+    theme.element = element;
+    play();
+  }
+  document.addEventListener(
+    "play",
+    (event) => {
+      if (event.target instanceof HTMLMediaElement && !isTheme(event.target) && theme.element) stopTheme();
+    },
+    true,
+  );
+
   async function go(url, options = {}) {
     const current = ++navigation;
     let response;
@@ -340,6 +403,7 @@
       }
       hydrate(roots, page);
       live();
+      themeMedia();
       const field = next.querySelector("input[autofocus]");
       if (field) {
         field.focus();
@@ -555,6 +619,7 @@
 
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;
   live();
+  themeMedia();
 
   // The theme came inlined (no theme cookie): once the page is loaded,
   // fetch it into the browser's caches and say so, so later pages link

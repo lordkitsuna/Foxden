@@ -2219,7 +2219,7 @@ answers for clients.
   - P23.8f (done) foxden-web: the Networks tab and the music Artists and
     Playlists tabs.
   - P23.8g (done) foxden-web: media info and scenes on item pages.
-  - P23.8h foxden-web: theme songs and videos (opt-in).
+  - P23.8h (done) foxden-web: theme songs and videos (opt-in).
   - P23.8i foxden-web: the screensaver.
   - P23.8j foxden-web: the rest of the display, home, playback and
     subtitle style settings our client acts on.
@@ -2229,6 +2229,15 @@ answers for clients.
     trickplay pages.
   - P23.8m foxden-web: the user policy fields left out (deletion,
     SyncPlay, access schedules, sign-in provider, image).
+  - P23.8n Per-library audio and subtitle defaults (user decision
+    2026-12-16; our own, Jellyfin has only per-user ones): per user and
+    library, an audio language, a subtitle language and a subtitle mode,
+    each set or "as my settings"; the server's default track choice
+    (`media_batch`) takes them before the user's settings, so every
+    client gets them through `DefaultAudioStreamIndex` and
+    `DefaultSubtitleStreamIndex`; remembered selections still win. Set
+    on foxden-web's playback and subtitle settings pages (a section per
+    library), stored in a table of their own.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

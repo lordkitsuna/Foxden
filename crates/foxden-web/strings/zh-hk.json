@@ -137,6 +137,8 @@
  "EnableNextVideoInfoOverlay": "顯示下一條影片的資訊",
  "EnablePlugin": "啟用",
  "EnableQuickConnect": "啟用 Quick Connect",
+ "EnableThemeSongsHelp": "瀏覽媒體庫時，在背景播放主題曲。",
+ "EnableThemeVideosHelp": "瀏覽媒體庫時，在背景播放主題影片。",
  "EnableTonemapping": "啟用色調映射（Tone Mapping）",
  "EncoderPresetHelp": "速度越慢品質越好；速度越快效率越高。",
  "Ended": "已完結",

@@ -142,6 +142,8 @@
  "EnableNextVideoInfoOverlay": "Shfaq informacionin e videos së radhës gjatë luatjes",
  "EnablePlugin": "Aktivizo",
  "EnableQuickConnect": "Mundëso (ndize) lidhjen e shpejtë në këtë server",
+ "EnableThemeSongsHelp": "Luaj këngën prezantuese në prapavijë deri sa je duke shëtitur librarinë.",
+ "EnableThemeVideosHelp": "Luani video tematike ne prapaskenë përgjatë navigimit të librarisë.",
  "EnableTonemapping": "Lejo akordimin e tonaliteteve",
  "EncoderPresetHelp": "Zgjedh një vlerë më të shpejtë për të përmirsuar performancën, ose një vlerë më të ngadaltë për të përmirsuar kualitetin.",
  "Ended": "Përfundoi",

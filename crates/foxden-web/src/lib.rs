@@ -289,6 +289,8 @@ mod sync_play_room_page;
 #[cfg(feature = "ssr")]
 mod tasks_page;
 #[cfg(feature = "ssr")]
+mod theme_media;
+#[cfg(feature = "ssr")]
 mod track_list;
 #[cfg(feature = "ssr")]
 mod translation_table;

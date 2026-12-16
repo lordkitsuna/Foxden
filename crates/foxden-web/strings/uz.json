@@ -120,6 +120,8 @@
  "EnableNextVideoInfoOverlay": "Ijro paytida keyingi video tafsilotlarini ko'rsatish",
  "EnablePlugin": "Yoqish",
  "EnableQuickConnect": "Ushbu serverda Quick Connect-ni yoqish",
+ "EnableThemeSongsHelp": "Media kutubxonasini navigatsiya qilishda fon rejimida tematik kompozitsiyalarni ijro etish.",
+ "EnableThemeVideosHelp": "Media kutubxonasini navigatsiya qilishda fon rejimida anik videolarni ijro etish.",
  "EnableTonemapping": "Tonemappingni yoqish",
  "EncoderPresetHelp": "Yaxshiroq ishlash uchun tezroq qiymatni yoki yaxshiroq sifat uchun sekinroq qiymatni tanlang.",
  "Ended": "Bekor qilingan",

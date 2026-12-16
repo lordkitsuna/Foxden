@@ -39,6 +39,11 @@ Folders (case-insensitive) → `ExtraType`, from Jellyfin `NamingOptions.cs`:
 Files: `trailer.<video>` Trailer, `sample.<video>` Sample, `theme.<audio>`
 ThemeSong.
 
+Theme songs and videos come only from these files: Jellyfin downloads
+none, and neither does Foxden. Denkeeper writes them (`theme.mp3` in
+the series folder, with the NFOs and artwork); a Foxden provider is
+left until it proves needed (user decision 2026-12-16).
+
 ## The user's naming formats
 
 Sonarr (Settings → Media Management):

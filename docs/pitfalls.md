@@ -913,10 +913,14 @@ SQL were never affected.
   also sees background tasks polled while the request waits (the
   picture queue and image refreshes of new items). It counts only
   events inside the request's span (`common::query_counter`); counting
-  them all made the counts depend on timing (fixed 2026-12-15). Once,
-  in the full checks, a request counted 0 statements (unexplained;
-  perhaps tracing's cached callsite interest); the test now fails
-  with "no statements counted" if that recurs.
+  them all made the counts depend on timing (fixed 2026-12-15). Twice,
+  in the full checks, a request counted 0 statements: most likely a
+  stale cached callsite interest (tracing-core stores a callsite's
+  interest without a lock, so a callsite another test's thread
+  registers while this test sets its subscriber can keep "never").
+  `count_queries` now rebuilds the interest cache after setting its
+  subscriber (2026-12-16); the test still fails with "no statements
+  counted" if it recurs.
 - Flaky under load (seen 2026-12-15): foxden-media's
   `transcode_manager::a_finished_encode_teaches_its_speed` found the
   learned speed not yet kept on disk once in the full checks; it

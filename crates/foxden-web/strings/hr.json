@@ -152,6 +152,8 @@
  "EnableNextVideoInfoOverlay": "Informacije o sljedećem videu tijekom reprodukcije",
  "EnablePlugin": "Omogući",
  "EnableQuickConnect": "Omogućite brzo povezivanje na ovom serveru",
+ "EnableThemeSongsHelp": "Reprodukcija tematskih pjesama u pozadini za vrijeme pregleda biblioteke.",
+ "EnableThemeVideosHelp": "Reprodukcija tematskih videa u pozadini za vrijeme pregleda biblioteke.",
  "EnableTonemapping": "Omogući mapiranje tona",
  "EncoderPresetHelp": "Odaberite bržu vrijednost za poboljšanje performansi ili sporiju za poboljšanje kvalitete.",
  "EncodingFormatHelp": "Odaberite video kodiranje u koje Foxden treba transkodirati. Foxden će koristiti softversko kodiranje kada hardversko ubrzanje za odabrani format nije dostupno. H264 kodiranje će uvijek biti aktivirano.",

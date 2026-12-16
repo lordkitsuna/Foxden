@@ -17,6 +17,7 @@ use crate::music_player::MusicTarget;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::sync_play_bar::SyncPlayLabels;
 use crate::sync_play_bar::SyncPlayTarget;
+use crate::theme_media::ThemeChoice;
 
 /// The shell's data.
 #[derive(Debug, Clone)]
@@ -47,6 +48,8 @@ pub struct ShellData {
     pub deletes_content: bool,
     /// The user's spoiler protection (ADR 0039).
     pub spoilers: SpoilerProtection,
+    /// The theme media the user wants played.
+    pub theme: ThemeChoice,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
     /// The music player's props, when the shell shows it (a music page,
@@ -78,8 +81,13 @@ impl ShellData {
             api.get::<DisplayPreferencesDto>(caller, home_layout::PREFERENCES_PATH),
         );
         let (user, views) = (user?, views?);
-        let spoilers = preferences
-            .map(|preferences| SpoilerProtection::from_prefs(&preferences.custom_prefs))
+        let (spoilers, theme) = preferences
+            .map(|preferences| {
+                let prefs = &preferences.custom_prefs;
+                let theme =
+                    ThemeChoice::from_prefs(|key| prefs.get(key).and_then(Option::as_deref));
+                (SpoilerProtection::from_prefs(prefs), theme)
+            })
             .unwrap_or_default();
         let latest_excludes = user
             .configuration
@@ -129,6 +137,7 @@ impl ShellData {
             manages_collections,
             deletes_content,
             spoilers,
+            theme,
             section: Section::Home,
         })
     }
@@ -160,6 +169,7 @@ impl ShellData {
             manages_collections: false,
             deletes_content: false,
             spoilers: SpoilerProtection::default(),
+            theme: ThemeChoice::default(),
             section: Section::Other,
             music,
             sync_play,

@@ -47,6 +47,8 @@ use crate::poster_card::PosterCard;
 use crate::scene_row::SceneRow;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
+use crate::theme_media::ThemeMedia;
+use crate::theme_media::ThemeMediaMarker;
 use crate::translations::Translations;
 use crate::tv_rows::TvRows;
 use crate::user_data_change;
@@ -76,6 +78,10 @@ pub async fn show(
     let list = ListEntries::load(&state.api, &caller, &item, &shell).await?;
     let target = video_target(&state.api, &caller, &item, &shell.user_id).await?;
     let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
+    let theme = match caller.token() {
+        Some(token) => ThemeMedia::load(&state.api, &caller, &item, shell.theme, token).await?,
+        None => None,
+    };
     let shell = if music_queue.is_some() {
         shell.with_music_player(&caller)
     } else {
@@ -107,6 +113,7 @@ pub async fn show(
         view! {
             <AppShell shell=shell>
                 <ItemHero item=item.clone() actions=actions/>
+                {theme.map(|media| view! { <ThemeMediaMarker media=media/> })}
                 <ItemDetails item=item rows=rows/>
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
                 <TvRows lists=tv/>

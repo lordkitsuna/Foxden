@@ -55,6 +55,11 @@ pub async fn count_queries<F: Future>(future: F) -> (F::Output, usize) {
     let subscriber = tracing_subscriber::registry().with(counter.with_filter(filter));
     let output = {
         let _guard = tracing::subscriber::set_default(subscriber);
+        // A callsite registered by another test's thread while this
+        // subscriber was being set may keep a stale "never" interest
+        // (tracing-core computes and stores them without a lock), and
+        // sqlx's statements would go uncounted: compute them again now.
+        tracing_core::callsite::rebuild_interest_cache();
         let span = tracing::info_span!(target: "query_counter", "counted request");
         future.instrument(span).await
     };

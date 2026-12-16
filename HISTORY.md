@@ -7494,3 +7494,24 @@ level, resolution, frame rate, layout, bit rate, Dolby Vision fields,
 colour, default/forced/external, ...); sizes as `getReadableSize`
 writes them. Checked on the real anime library after the chapter
 picture task: a scene card starts playback at its chapter.
+
+## P23.8h: theme songs and videos
+jellyfin-web's theme media, opt-in as there: the display settings get
+its "Theme songs" and "Theme videos" toggles (`enableThemeSongs`,
+`enableThemeVideos`, off by default), kept with the user's display
+preferences rather than in the browser, so the server asks for theme
+media (`/Items/{id}/ThemeMedia?InheritFromParent=true&SortBy=Random`)
+only for users who want it (`foxden_web::theme_media`). Item pages
+other than libraries, people, channels and programmes carry a marker
+naming the owner and the streams (videos before songs, as
+`themeMediaPlayer`). The page script plays songs on one `<audio>`
+outside the page, kept while pages of the same owner follow (a series,
+its seasons and episodes), and a video behind the hero (muted when the
+browser refuses sound); nothing starts while other media plays, and
+other media starting stops it. Checked in a browser on a generated show
+with `theme.mp3` and `backdrops/opening.mp4`.
+Also: foxden-api's `query_counts` test counted no statements once more
+in the full checks; `count_queries` now rebuilds tracing's callsite
+interest cache after setting its subscriber (a stale "never" interest
+is the likely cause), with `tracing-core` (already in the lockfile, MIT)
+added as a dev-dependency for it (docs/pitfalls.md).

@@ -865,3 +865,7 @@ MediaInfoExternal
 MediaInfoTimestamp
 Yes
 No
+ThemeSongs
+ThemeVideos
+EnableThemeSongsHelp
+EnableThemeVideosHelp
