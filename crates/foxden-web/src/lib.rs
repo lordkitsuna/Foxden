@@ -231,6 +231,8 @@ mod posted_form;
 #[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]
+mod profile_settings_page;
+#[cfg(feature = "ssr")]
 mod provider_button;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;

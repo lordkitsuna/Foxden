@@ -27,6 +27,14 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .next()
         .map(String::from)
         .unwrap_or_default();
+    // The user's image, else their initial.
+    let avatar = match &shell.image_tag {
+        Some(tag) => {
+            let src = format!("UserImage?userId={}&tag={tag}", shell.user_id);
+            view! { <img src=src alt=""/> }.into_any()
+        }
+        None => initial.into_any(),
+    };
     let music = shell.music.clone();
     let sync_play = shell.sync_play.clone();
     let rights = MenuRights {
@@ -51,7 +59,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             <a class="icon-button" href="web/search" aria-label=text.get("Search")>
                 <Icon name=IconName::Search/>
             </a>
-            <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
+            <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{avatar}</button>
             <UserMenu name=shell.user_name/>
         </header>
         <Drawer views=shell.views section=shell.section is_administrator=shell.is_administrator/>

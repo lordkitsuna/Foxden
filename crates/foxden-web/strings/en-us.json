@@ -383,6 +383,7 @@
  "FoxdenWebhooks": "Webhooks",
  "FoxdenWebhooksHelp": "Each server event is posted to these addresses as JSON, signed with the webhook's secret (HMAC-SHA256). Plugins can also follow the events over a WebSocket at /foxden/Events.",
  "FoxdenWizardLibraryNext": "OK adds the library above and stays here for another. Next adds it too, if filled in, and goes on. Libraries can be added later from the dashboard.",
+ "FoxdenWrongCurrentPassword": "Not saved: the current password is wrong.",
  "Friday": "Friday",
  "Fullscreen": "Full screen",
  "General": "General",

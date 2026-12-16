@@ -17,6 +17,7 @@ mod localization_routes;
 mod lyrics_editor_pages;
 mod metadata_editor_pages;
 mod oidc_sign_in_pages;
+mod profile_pages;
 mod quick_connect;
 mod quick_connect_pages;
 mod sessions;

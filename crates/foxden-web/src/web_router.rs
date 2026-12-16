@@ -54,6 +54,7 @@ use crate::page_guard;
 use crate::playlist_add_page;
 use crate::plugin_page;
 use crate::plugins_page;
+use crate::profile_settings_page;
 use crate::quick_connect_page;
 use crate::quick_connect_settings_page;
 use crate::search_page;
@@ -216,6 +217,24 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/settings/subscriptions/unlink"),
             routing::post(subscriptions_settings_page::unlink),
+        )
+        .route(
+            &format!("{ROOT}/settings/profile"),
+            routing::get(profile_settings_page::show),
+        )
+        .route(
+            &format!("{ROOT}/settings/profile/password"),
+            routing::post(profile_settings_page::save_password),
+        )
+        .route(
+            &format!("{ROOT}/settings/profile/image"),
+            routing::post(profile_settings_page::upload_image).layer(DefaultBodyLimit::max(
+                profile_settings_page::MAX_UPLOAD_BYTES,
+            )),
+        )
+        .route(
+            &format!("{ROOT}/settings/profile/image/delete"),
+            routing::post(profile_settings_page::delete_image),
         )
         .route(
             &format!("{ROOT}/settings/sign-in"),

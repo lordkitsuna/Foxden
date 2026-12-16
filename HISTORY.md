@@ -7293,3 +7293,13 @@ the letter bar took three lines (one scrolling row now).
   delete and refresh pages; the card's Delete and the selection's Add
   to playlist open their pages with the right ids and `next`.
 
+## P23.5g1: the Profile settings tab
+
+- `/web/settings/profile`, the first settings tab (jellyfin-web's
+  "Profile"): the user's image (upload, delete; `POST`/`DELETE
+  /UserImage`) and, for users signing in with a password, the password
+  form (the current one when they have one, the new one twice). A wrong
+  current password (403) or a refused image says so on the page.
+- The top bar's avatar shows the user's image when they have one
+  (`ShellData::image_tag`), else their initial.
+

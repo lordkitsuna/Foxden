@@ -29,6 +29,8 @@ pub struct ShellData {
     /// The user's id (32 hex digits), for settings kept per user in the
     /// browser.
     pub user_id: String,
+    /// The tag of the user's image, when they have one.
+    pub image_tag: Option<String>,
     /// The user's libraries (`/UserViews`), in their order.
     pub views: Vec<BaseItemDto>,
     /// Libraries the user left out of the home page's Latest rows.
@@ -119,6 +121,7 @@ impl ShellData {
             music,
             sync_play,
             user_id,
+            image_tag: user.primary_image_tag,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
             is_administrator,
@@ -149,6 +152,7 @@ impl ShellData {
         Self {
             user_name: String::new(),
             user_id: String::new(),
+            image_tag: None,
             views: Vec::new(),
             latest_excludes: Vec::new(),
             is_administrator: false,

@@ -19,7 +19,7 @@ use crate::web_pages::Fixture;
 const BOUNDARY: &str = "foxden-test-boundary";
 
 /// A 16x16 PNG of one colour.
-fn png(red: u8) -> Vec<u8> {
+pub(crate) fn png(red: u8) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     image::RgbImage::from_pixel(16, 16, image::Rgb([red, 8, 7]))
         .write_to(&mut bytes, image::ImageFormat::Png)
@@ -28,7 +28,7 @@ fn png(red: u8) -> Vec<u8> {
 }
 
 /// Posts the upload form: `kind` and a file of `content_type`.
-async fn upload(
+pub(crate) async fn upload(
     f: &Fixture,
     cookie: &str,
     uri: &str,

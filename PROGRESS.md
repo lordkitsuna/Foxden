@@ -1093,8 +1093,10 @@ pages of their own (`/web/delete`, `/web/refresh`, taking several
 P23.5f2 gives the cards' shared menu and the library's selection bar
 the same entries (download on cards; the selection's delete by the
 user's deletion policy, the cards' by each item's `CanDelete`), so
-P23.5f is done. Next is P23.5g: the user's own profile (image,
-password) and the forgot password pages.
+P23.5f is done. P23.5g is split: P23.5g1 adds the Profile settings
+tab (`/web/settings/profile`: the user's image, also shown in the top
+bar, and their password when they sign in with one). Next is P23.5g2:
+the forgot password pages.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).
