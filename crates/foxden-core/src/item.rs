@@ -107,7 +107,7 @@ pub struct SeriesData {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AudioData {
     pub album: Option<String>,
-    pub lufs: Option<f32>,
+    /// The `REPLAYGAIN_TRACK_GAIN` tag, in dB.
     pub normalization_gain: Option<f32>,
     /// Whether a lyrics stream is stored for the track (`HasLyrics`): read
     /// from its media streams, not saved with the item.
@@ -183,6 +183,11 @@ pub struct Item {
     pub episode: Option<EpisodeData>,
     pub series: Option<SeriesData>,
     pub audio: Option<AudioData>,
+    /// The measured integrated loudness of a track or album, in LUFS
+    /// (`item_loudness`): read with the item, but written only by the
+    /// normalization task and the importer, never by a save; the
+    /// database drops it when what it measured changes.
+    pub lufs: Option<f32>,
     pub file: Option<FileData>,
     /// `Tmdb`, `Imdb`, `Tvdb`, ... (`item_provider_ids`).
     pub provider_ids: ProviderIds,
@@ -316,6 +321,7 @@ impl Item {
             episode: None,
             series: None,
             audio: None,
+            lufs: None,
             file: None,
             provider_ids: ProviderIds::default(),
             values: ItemValues::default(),

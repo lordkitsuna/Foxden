@@ -19,6 +19,7 @@ gpu = ["foxden-gpu/vulkan", "dep:foxden-ass"]
 [dependencies]
 chardetng = { workspace = true }
 chrono = { workspace = true }
+ebur128 = { workspace = true }
 encoding_rs = { workspace = true }
 foxden-ass = { path = "../foxden-ass", features = ["raster"], optional = true }
 foxden-audio = { path = "../foxden-audio" }

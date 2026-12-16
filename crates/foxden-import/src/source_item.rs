@@ -328,6 +328,8 @@ impl SourceItem {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         };
+        // Tracks and albums, measured by `AudioNormalizationTask`.
+        item.lufs = source_values::narrow_float(self.lufs);
         match item.kind {
             ItemKind::Episode => {
                 item.episode = Some(EpisodeData {
@@ -348,7 +350,6 @@ impl SourceItem {
             ItemKind::Audio => {
                 item.audio = Some(AudioData {
                     album: self.album.clone(),
-                    lufs: source_values::narrow_float(self.lufs),
                     normalization_gain: source_values::narrow_float(self.normalization_gain),
                     // Read from the imported streams.
                     has_lyrics: false,

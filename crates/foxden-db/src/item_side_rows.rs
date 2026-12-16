@@ -124,7 +124,6 @@ async fn save_audio(
     let mut without = Vec::new();
     let mut ids = Vec::new();
     let mut album = Vec::new();
-    let mut lufs = Vec::new();
     let mut gain = Vec::new();
     for item in items {
         let Some(audio) = &item.audio else {
@@ -133,22 +132,20 @@ async fn save_audio(
         };
         ids.push(item.id.as_uuid());
         album.push(audio.album.as_deref());
-        lufs.push(audio.lufs);
         gain.push(audio.normalization_gain);
     }
     let deleted = sqlx::query!("DELETE FROM audio_items WHERE item_id = ANY($1)", &without)
         .execute(&mut **transaction)
         .await?;
     let saved = sqlx::query!(
-        "INSERT INTO audio_items (item_id, album, lufs, normalization_gain)
-         SELECT * FROM unnest($1::uuid[], $2::text[], $3::real[], $4::real[])
+        "INSERT INTO audio_items (item_id, album, normalization_gain)
+         SELECT * FROM unnest($1::uuid[], $2::text[], $3::real[])
          ON CONFLICT (item_id) DO UPDATE SET
-             album = EXCLUDED.album, lufs = EXCLUDED.lufs,
+             album = EXCLUDED.album,
              normalization_gain = EXCLUDED.normalization_gain
          WHERE ROW(audio_items.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
         &ids,
         &album as &[Option<&str>],
-        &lufs as &[Option<f32>],
         &gain as &[Option<f32>],
     )
     .execute(&mut **transaction)
@@ -269,4 +266,30 @@ async fn save_files(
     .execute(&mut **transaction)
     .await?;
     Ok(deleted.rows_affected() + saved.rows_affected())
+}
+
+/// Stores the measured loudness of `items` that have one (`Item::lufs`);
+/// the rest keep theirs.
+pub(crate) async fn save_loudness(
+    transaction: &mut Transaction<'_, Postgres>,
+    items: &[Item],
+) -> Result<u64, Error> {
+    let mut ids = Vec::new();
+    let mut lufs = Vec::new();
+    for item in items {
+        if let Some(measured) = item.lufs {
+            ids.push(item.id.as_uuid());
+            lufs.push(measured);
+        }
+    }
+    let saved = sqlx::query!(
+        "INSERT INTO item_loudness (item_id, lufs)
+         SELECT * FROM unnest($1::uuid[], $2::real[])
+         ON CONFLICT (item_id) DO UPDATE SET lufs = EXCLUDED.lufs",
+        &ids,
+        &lufs,
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(saved.rows_affected())
 }

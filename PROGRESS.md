@@ -1109,8 +1109,12 @@ panel are dropped for now. P23.8 lists the smaller gaps the user chose,
 P23.8a-P23.8m. P23.8a dates the user data of removed media (database
 triggers) and `CleanupUserDataTask` deletes it after 90 days. P23.8b
 adds the Folders view (`foxden_api::folders_view`, made on request; as a
-parent it is the user root folder). Next is P23.8c: the audio
-normalization scan.
+parent it is the user root folder). P23.8c adds
+`AudioNormalizationTask`: ffmpeg decodes, `foxden_media::Loudness`
+measures (EBU R128), each file once, albums from their tracks' blocks;
+values live in `item_loudness`, dropped by triggers when what they
+measured changes. Scans now store the `REPLAYGAIN_TRACK_GAIN` tag. Next
+is P23.8d: the library filter dialog.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

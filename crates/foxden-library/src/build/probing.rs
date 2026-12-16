@@ -224,6 +224,7 @@ fn plan_probes(
                 if unchanged(previous, item.file.as_ref()) && previous.sidecar_files == paths =>
             {
                 keep_facts(item, previous);
+                keep_tag_gain(item, stored.get(&item.id));
             }
             _ => {
                 if let Some(file) = &mut item.file {
@@ -351,6 +352,16 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
         file.has_subtitles = previous.has_subtitles;
         file.timestamp = previous.timestamp;
         file.sidecar_files.clone_from(&previous.sidecar_files);
+    }
+}
+
+/// Keeps the ReplayGain the tags of an unchanged track gave.
+fn keep_tag_gain(item: &mut Item, stored: Option<&Item>) {
+    let gain = stored
+        .and_then(|stored| stored.audio.as_ref())
+        .and_then(|audio| audio.normalization_gain);
+    if let Some(audio) = &mut item.audio {
+        audio.normalization_gain = gain;
     }
 }
 
@@ -557,5 +568,9 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
         };
         metadata::apply_audio_tags(&mut merged, &tags, refresh);
         metadata::set_item_metadata(item, &merged, &options.person_ids);
+        // `AudioFileProber`: the `REPLAYGAIN_TRACK_GAIN` tag.
+        if let Some(audio) = &mut item.audio {
+            audio.normalization_gain = tags.normalization_gain;
+        }
     }
 }

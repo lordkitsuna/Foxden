@@ -58,6 +58,7 @@ use crate::SubtitleExtractions;
 use crate::SyncPlayHub;
 use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
 use crate::activity_log_listener::ActivityLogListener;
+use crate::audio_normalization_task::AudioNormalizationTask;
 use crate::automatic_progress::AutomaticProgress;
 use crate::chapter_images_task::ChapterImagesTask;
 use crate::event_hub::EventHub;
@@ -447,6 +448,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(FileCleanupTask::Logs),
             Box::new(ActivityLogCleanupTask),
             Box::new(UserDataCleanupTask),
+            Box::new(AudioNormalizationTask),
             Box::new(SplashscreenTask),
             Box::new(MediaSegmentExtractionTask),
             Box::new(TrickplayImagesTask),

@@ -4,6 +4,7 @@
 mod explain_review;
 mod item_keyframes;
 mod item_lists;
+mod item_loudness;
 mod item_media;
 mod item_query;
 mod item_query_filters;

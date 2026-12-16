@@ -13,6 +13,7 @@ mod api_route;
 mod api_router;
 mod app_state;
 mod attachment_routes;
+mod audio_normalization_task;
 mod authorized;
 mod auto_discovery;
 mod automatic_progress;

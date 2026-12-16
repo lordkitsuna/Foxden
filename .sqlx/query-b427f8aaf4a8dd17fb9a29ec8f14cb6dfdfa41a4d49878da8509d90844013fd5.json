@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audio_items (item_id, album, normalization_gain)\n         SELECT * FROM unnest($1::uuid[], $2::text[], $3::real[])\n         ON CONFLICT (item_id) DO UPDATE SET\n             album = EXCLUDED.album,\n             normalization_gain = EXCLUDED.normalization_gain\n         WHERE ROW(audio_items.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Float4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b427f8aaf4a8dd17fb9a29ec8f14cb6dfdfa41a4d49878da8509d90844013fd5"
+}

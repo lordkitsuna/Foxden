@@ -125,7 +125,6 @@ async fn every_field_round_trips(pool: PgPool) {
     let mut track = item(ItemKind::Audio, "/music/a/01.flac", "Track");
     track.audio = Some(AudioData {
         album: Some("Album".to_owned()),
-        lufs: Some(-14.0),
         normalization_gain: Some(-2.5),
         has_lyrics: false,
     });

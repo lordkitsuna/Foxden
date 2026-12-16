@@ -17,6 +17,7 @@ use crate::ItemRepository;
 use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
+use crate::LoudnessRepository;
 use crate::LyricsMissRepository;
 use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
@@ -209,6 +210,12 @@ impl Database {
     #[must_use]
     pub const fn webhooks(&self) -> WebhookRepository<'_> {
         WebhookRepository::new(&self.pool)
+    }
+
+    /// Measured loudness (`AudioNormalizationTask`).
+    #[must_use]
+    pub const fn loudness(&self) -> LoudnessRepository<'_> {
+        LoudnessRepository::new(&self.pool)
     }
 
     /// The activity log.

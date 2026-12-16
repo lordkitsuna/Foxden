@@ -222,6 +222,12 @@ impl JellyfinImport {
                 .await
                 .map_err(ImportError::target)?;
         }
+        for batch in self.items.chunks(ITEM_BATCH) {
+            insert
+                .save_loudness(batch)
+                .await
+                .map_err(ImportError::target)?;
+        }
         imported.push(ImportedRows {
             table: "items",
             rows: u64::try_from(items).unwrap_or(u64::MAX),

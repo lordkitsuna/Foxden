@@ -7408,3 +7408,23 @@ answers it, and `item_list::parent` reads it as the user root folder,
 so its children are the libraries the user may see and its descendants
 everything in them. The setting gets its page in P23.8l (library
 display); until then it is set through `/System/Configuration`.
+
+## P23.8c: the audio normalization scan
+`AudioNormalizationTask` (Jellyfin's "Audio Normalization", daily)
+measures the integrated loudness (EBU R128) of the tracks and albums
+of libraries with `EnableLUFSScan`; DTOs give `NormalizationGain` as
+-18 less it, else the track's ReplayGain tag. Jellyfin runs ffmpeg's
+`ebur128` filter per track and again over each album joined; here
+ffmpeg only decodes to raw float samples and `foxden_media::Loudness`
+(the `ebur128` crate, MIT, histogram mode) measures in-process, so each
+file is decoded once and an album's value comes from its tracks' gating
+blocks gated together. Our native demuxers read only Matroska and MP4,
+so ffmpeg still decodes. As in Jellyfin an album needs two tracks, and
+a track with a tag gain or a value is skipped. Values moved from
+`audio_items.lufs` to `item_loudness` (migration 0043), which item
+saves never write (the task and the importer do, the importer after
+every item is in, and now for albums too), so rescans keep them;
+triggers drop a track's value when its file changes and an album's when
+one of its tracks changes, joins or leaves (Jellyfin never measures
+again). Found on the way: the `REPLAYGAIN_TRACK_GAIN` tag was read but
+never stored; probing now stores it and unchanged tracks keep it.

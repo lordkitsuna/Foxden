@@ -80,7 +80,6 @@ impl Library {
         track.ratings.community_rating = Some(7.3);
         track.audio = Some(AudioData {
             album: Some("Album".to_owned()),
-            lufs: Some(-14.1),
             normalization_gain: None,
             has_lyrics: false,
         });

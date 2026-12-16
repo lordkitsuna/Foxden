@@ -100,6 +100,15 @@ impl BulkInsert {
         Ok(written)
     }
 
+    /// Stores the loudness of `items` that have one: after every item is
+    /// in, as adding a track drops its album's.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn save_loudness(&mut self, items: &[Item]) -> Result<u64, Error> {
+        item_side_rows::save_loudness(&mut self.transaction, items).await
+    }
+
     /// Stores each item's ancestors, parent first; returns the rows
     /// written.
     ///

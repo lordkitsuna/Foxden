@@ -53,6 +53,7 @@ needless_for_each = "warn"               # [Iteration] a for loop instead of .fo
 axum = { version = "0.8.9", features = ["ws", "macros", "http2"] }
 anyhow = "1.0.104"
 base64 = "0.22.1"
+ebur128 = "0.1.11"
 # Build-time bindings of system C libraries (foxden-placebo-sys, ADR 0042).
 bindgen = { version = "0.73.2", default-features = false, features = ["runtime"] }
 cargo_metadata = "0.23.1"

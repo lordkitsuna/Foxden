@@ -191,10 +191,10 @@ impl TryFrom<ItemRow> for Item {
             },
             audio: row.has_audio.then_some(AudioData {
                 album: row.album,
-                lufs: row.lufs,
                 normalization_gain: row.normalization_gain,
                 has_lyrics: row.has_lyrics,
             }),
+            lufs: row.lufs,
             file: row.has_file.then_some(FileData {
                 size: row.size,
                 file_modified: row.file_modified,

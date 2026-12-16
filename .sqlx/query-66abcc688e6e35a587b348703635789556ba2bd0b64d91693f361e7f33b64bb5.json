@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH albums AS (\n                   SELECT album.id FROM items album\n                   WHERE album.top_parent_id = $1 AND album.kind = 'MusicAlbum'\n                     AND NOT EXISTS (SELECT 1 FROM item_loudness l WHERE l.item_id = album.id)\n                     AND (SELECT count(*) FROM items t\n                          WHERE t.parent_id = album.id AND t.kind = 'Audio') > 1\n               )\n               SELECT t.id, albums.id AS \"album_id?\", t.path AS \"path!\",\n                      s.channels AS \"channels!\", s.sample_rate AS \"sample_rate!\",\n                      (NOT EXISTS (SELECT 1 FROM item_loudness l WHERE l.item_id = t.id)\n                       AND a.normalization_gain IS NULL) AS \"unmeasured!\"\n               FROM items t\n               LEFT JOIN albums ON albums.id = t.parent_id\n               LEFT JOIN audio_items a ON a.item_id = t.id\n               JOIN LATERAL (\n                   SELECT channels, sample_rate FROM media_streams m\n                   WHERE m.item_id = t.id AND m.stream_type = 'Audio' AND NOT m.is_external\n                   ORDER BY m.stream_index LIMIT 1\n               ) s ON true\n               WHERE t.top_parent_id = $1 AND t.kind = 'Audio' AND t.path IS NOT NULL\n                 AND s.channels IS NOT NULL AND s.sample_rate IS NOT NULL\n                 AND (albums.id IS NOT NULL\n                      OR (NOT EXISTS (SELECT 1 FROM item_loudness l WHERE l.item_id = t.id)\n                          AND a.normalization_gain IS NULL))\n               ORDER BY albums.id NULLS LAST, t.parent_id, t.path",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "album_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "path!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "channels!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "channels"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "sample_rate!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "sample_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "unmeasured!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "66abcc688e6e35a587b348703635789556ba2bd0b64d91693f361e7f33b64bb5"
+}

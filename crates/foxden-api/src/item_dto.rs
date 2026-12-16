@@ -71,12 +71,11 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
         collection_type: context.collection_types.get(&item.id).copied(),
         ..BaseItemDto::default()
     };
-    if let Some(audio) = &item.audio {
-        dto.normalization_gain = audio
-            .lufs
-            .map(|lufs| -18.0 - lufs)
-            .or(audio.normalization_gain);
-    }
+    // -18 LUFS is the reference, as in ReplayGain 2.0.
+    dto.normalization_gain = item.lufs.map(|lufs| -18.0 - lufs).or(item
+        .audio
+        .as_ref()
+        .and_then(|audio| audio.normalization_gain));
     if item.kind == ItemKind::Audio {
         dto.album = item.audio.as_ref().and_then(|audio| audio.album.clone());
         // `DtoService`: every track says whether it has a lyrics stream.

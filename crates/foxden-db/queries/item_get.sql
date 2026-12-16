@@ -25,7 +25,7 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        s.display_order AS "display_order?",
        a.item_id IS NOT NULL AS "has_audio!",
        a.album AS "album?",
-       a.lufs AS "lufs?",
+       l.lufs AS "lufs?",
        a.normalization_gain AS "normalization_gain?",
        CASE WHEN a.item_id IS NULL THEN false
             ELSE EXISTS (SELECT 1 FROM media_streams m
@@ -47,6 +47,7 @@ FROM items i
 LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id
 LEFT JOIN audio_items a ON a.item_id = i.id
+LEFT JOIN item_loudness l ON l.item_id = i.id
 LEFT JOIN item_files f ON f.item_id = i.id
 WHERE i.id = ANY($1)
 ORDER BY array_position($1, i.id)
