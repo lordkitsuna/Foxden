@@ -251,6 +251,8 @@ mod selection_bar;
 #[cfg(feature = "ssr")]
 mod server_settings_page;
 #[cfg(feature = "ssr")]
+mod session_card;
+#[cfg(feature = "ssr")]
 mod settings_nav;
 #[cfg(feature = "ssr")]
 mod settings_store;

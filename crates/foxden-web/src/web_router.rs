@@ -60,6 +60,7 @@ use crate::quick_connect_page;
 use crate::quick_connect_settings_page;
 use crate::search_page;
 use crate::server_settings_page;
+use crate::session_card;
 use crate::sign_in_page;
 use crate::sign_in_settings_page;
 use crate::subscriptions_settings_page;
@@ -329,6 +330,14 @@ fn dashboard_routes() -> Router<WebState> {
         .merge(dashboard_task_routes())
         .merge(dashboard_system_routes())
         .merge(sign_in_routes())
+        .route(
+            &format!("{ROOT}/dashboard/sessions/{{id}}/playstate"),
+            routing::post(session_card::play_state),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/sessions/{{id}}/message"),
+            routing::post(session_card::message),
+        )
         .route(
             &format!("{ROOT}/dashboard/scan"),
             routing::post(dashboard_page::scan),

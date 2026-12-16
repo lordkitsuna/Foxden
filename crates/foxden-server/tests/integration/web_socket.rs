@@ -993,3 +993,58 @@ async fn a_plugin_follows_with_its_api_key(pool: PgPool) {
         "what plugins send is ignored: {created}"
     );
 }
+
+/// A form posted to the web client as the administrator's browser
+/// (its token and device in the cookies); the redirect's target.
+async fn post_form(f: &Fixture, uri: &str, form: &str) -> String {
+    let request = Request::post(uri)
+        .header(
+            header::COOKIE,
+            "foxden_token=admin-token; foxden_device=admin-dev",
+        )
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("sec-fetch-site", "same-origin")
+        .body(Body::from(form.to_owned()))
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{uri}");
+    response
+        .headers()
+        .get(header::LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// P23.7b1: the dashboard's stop and message buttons reach the session's
+/// socket.
+#[foxden_test_database::test]
+async fn the_dashboard_controls_a_session(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect_admin(&f).await;
+    let capabilities = json!({"PlayableMediaTypes": ["Video"], "SupportsMediaControl": true});
+    let (status, _) = call(
+        &f,
+        "POST",
+        "/Sessions/Capabilities/Full",
+        Some(capabilities),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let id = sessions(&f).await[0]["Id"]
+        .as_str()
+        .expect("the session")
+        .to_owned();
+    let base = format!("/web/dashboard/sessions/{id}");
+
+    let back = post_form(&f, &format!("{base}/message"), "text=Dinner+is+ready").await;
+    assert_eq!(back, "/web/dashboard");
+    let message = next_of_type(&mut socket, "GeneralCommand").await;
+    assert_eq!(message["Data"]["Name"], "DisplayMessage", "{message}");
+    assert_eq!(message["Data"]["Arguments"]["Text"], "Dinner is ready");
+    assert_eq!(message["Data"]["Arguments"]["TimeoutMs"], "5000");
+
+    post_form(&f, &format!("{base}/playstate"), "command=Stop").await;
+    let stop = next_of_type(&mut socket, "Playstate").await;
+    assert_eq!(stop["Data"]["Command"], "Stop", "{stop}");
+}

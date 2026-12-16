@@ -776,3 +776,13 @@ LabelPasswordRecoveryPinCode
 MessagePasswordResetForUsers
 MessageInvalidForgotPasswordPin
 PictureInPicture
+HeaderSendMessage
+LabelMessageText
+ButtonSend
+RemuxHelp1
+RemuxHelp2
+DirectStreamHelp1
+DirectStreamHelp2
+DirectPlayHelp
+MediaIsBeingConverted
+Framerate

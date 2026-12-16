@@ -2193,9 +2193,14 @@ answers for clients.
     (`SupportsMediaControl`, playable types, commands) and the
     `Play`, `Playstate` and `GeneralCommand` messages in the video and
     music players.
-  - P23.7b foxden-web controlling another session: a "play on" choice,
-    the remote control panel, and controls and messages on the
-    dashboard's session cards.
+  - P23.7b foxden-web controlling another session, split:
+    - P23.7b1 (done) The dashboard's session cards: what plays, where
+      and how (play method, transcode reasons), play/pause, stop and a
+      message.
+    - P23.7b2 A "play on" choice: the sessions the user may control,
+      and play buttons sending `Play` to the chosen one.
+    - P23.7b3 The remote control panel for the chosen session: now
+      playing, position, play state, volume, tracks.
 - P23.8 Smaller gaps, each questioned before it is built.
   - Server: the audio normalization scan (EBU R128, `EnableLUFSScan`);
     user data cleanup for removed items; Prometheus `/metrics`

@@ -748,7 +748,24 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .facts-list dt { color: var(--muted); }
 .facts-list dd { margin: 0; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
+.dashboard-list.sessions { gap: 14px; }
+.dashboard-list li.session { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.dashboard-list li.session:last-child { border-bottom: 0; padding-bottom: 0; }
+.session-device, .session-playing { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .session-playing { color: var(--accent); }
+.session-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--fg); }
+.session-progress { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.session-progress span { position: absolute; inset: 0 auto 0 0; }
+.session-progress .transcoded { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.session-progress .played { background: var(--accent); }
+.session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.session-actions form { margin: 0; }
+.session-actions details { flex-basis: 100%; }
+.session-actions details:not([open]) { flex-basis: auto; }
+.session-actions summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.session-actions details p { margin: 6px 0 0; font-size: 0.9rem; white-space: pre-line; }
+.session-message form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+.session-message label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 160px; }
 .button.danger { background: #c0392b; color: #fff; }
 .menu.confirm { max-width: 320px; padding: 14px; }
 .menu.confirm p { margin: 0 0 12px; }

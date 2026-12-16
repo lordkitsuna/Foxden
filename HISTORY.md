@@ -7366,3 +7366,19 @@ the generated test media did not:
   pixel.
 - Signing in with an empty name showed the bare error page (the API's
   400): the sign-in form now says the name or password is wrong.
+
+## P23.7b1: the dashboard's session cards
+P23.7b is split in three (dashboard cards, the "play on" choice, the
+remote control panel). The dashboard's devices are now jellyfin-web's
+`DeviceCard` (`foxden_web::session_card`): the device, app and user,
+what plays (artist, series or album over the item's name, or the name
+over its year), position and running time, a bar with the transcode's
+progress behind the played part, and how it plays
+(`DisplayPlayMethod`, `getDisplayPlayMethod`'s rules) in a disclosure
+with jellyfin-web's explanation and, for a transcode, what it makes and
+why. A session that takes remote control (a socket open and media
+control reported, as in Jellyfin) gets play/pause and stop while it
+plays, and a message form (shown for 5 seconds): plain forms posting to
+`/web/dashboard/sessions/{id}/playstate` and `/message`, which pass them
+to `/Sessions/{id}/Playing/{command}` and `/Sessions/{id}/Message`. No
+logo images or live refresh: the page shows the state when it loads.

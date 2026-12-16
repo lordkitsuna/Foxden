@@ -33,6 +33,7 @@ use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::session_card::SessionCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
@@ -250,30 +251,15 @@ fn RunningTasks(tasks: Vec<TaskInfo>) -> impl IntoView {
     })
 }
 
-/// The devices active lately: name, app, user and what plays.
+/// The devices active lately, with their controls.
 #[component]
 fn Devices(sessions: Vec<SessionInfoDto>) -> impl IntoView {
     let text = expect_context::<Translations>();
     view! {
         <section class="dashboard-card">
             <h2>{text.get("HeaderDevices")}</h2>
-            <ul class="dashboard-list">
-                {sessions.into_iter().map(|session| {
-                    let app = [session.client.clone(), session.application_version.clone()]
-                        .into_iter()
-                        .flatten()
-                        .collect::<Vec<String>>()
-                        .join(" ");
-                    let playing = session.now_playing_item.and_then(|item| item.name);
-                    view! {
-                        <li>
-                            <strong>{session.device_name.unwrap_or_default()}</strong>
-                            <span class="muted">{app}</span>
-                            <span>{session.user_name.unwrap_or_default()}</span>
-                            {playing.map(|name| view! { <span class="session-playing">{format!("▶ {name}")}</span> })}
-                        </li>
-                    }
-                }).collect_view()}
+            <ul class="dashboard-list sessions">
+                {sessions.into_iter().map(|session| view! { <SessionCard session/> }).collect_view()}
             </ul>
         </section>
     }
