@@ -7303,3 +7303,13 @@ the letter bar took three lines (one scrolling row now).
 - The top bar's avatar shows the user's image when they have one
   (`ShellData::image_tag`), else their initial.
 
+## P23.5g2: the forgot password pages
+
+- The sign-in page links "Forgot Password": `/web/login/forgot-password`
+  sends the user name to `POST /Users/ForgotPassword` and shows its
+  answer as jellyfin-web's alerts do (ask an administrator, try again
+  at home, or the PIN file written on the server, with a link on);
+  `/web/login/forgot-password/pin` redeems the PIN and lists the users
+  whose password is now the PIN, or says the PIN was wrong (a wrong or
+  throttled PIN alike).
+

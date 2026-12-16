@@ -56,6 +56,7 @@
  "ButtonBack": "પાછળ",
  "ButtonCancel": "રદ કરો",
  "ButtonClose": "બંધ કરો",
+ "ButtonForgotPassword": "પાસવર્ડ ભૂલી ગયા",
  "LabelSegmentKeepSeconds": "સેગમેન્ટ્સ રાખવાનો સમય",
  "LabelSegmentKeepSecondsHelp": "ક્લાયન્ટ દ્વારા ડાઉનલોડ કર્યા પછી સેગમેન્ટ્સ કયા માટે રાખવા જોઈએ તે સેકન્ડમાં સમય. જો સેગમેન્ટ ડિલીટ કરવાનું સક્ષમ હોય તો જ તે કાર્ય કરે છે.",
  "LabelThrottleDelaySeconds": "થ્રોટલ પછી",

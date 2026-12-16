@@ -102,6 +102,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                     </form>
                     {provider_forms(&buttons, &next)}
                     {quick_connect}
+                    <a class="button secondary" href="web/login/forgot-password">{text.get("ButtonForgotPassword")}</a>
                 </div>
             </div>
         }

@@ -453,6 +453,8 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .quick-connect-code { margin: 4px 0; text-align: center; font-size: 2.4rem; font-weight: 700; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
 .quick-connect-prompt { margin: 0 0 8px; text-align: center; color: var(--muted); }
 .login h1 { font-size: 1.3rem; margin: 0 0 4px; text-align: center; }
+.login p { margin: 0; }
+.login .hint { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.85rem; }
 .field input {
   padding: 11px 12px; border-radius: 8px; border: 1px solid var(--line); background: #17120e; color: var(--fg);

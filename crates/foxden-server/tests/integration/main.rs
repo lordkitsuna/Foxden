@@ -4,6 +4,7 @@
 mod branding_routes;
 mod devices_and_keys;
 mod example_plugin;
+mod forgot_password_pages;
 mod guest_links;
 mod http_shell;
 mod image_editor_pages;

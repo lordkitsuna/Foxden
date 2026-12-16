@@ -2184,8 +2184,8 @@ answers for clients.
   - P23.5g The user's own profile and the forgot password pages, split:
     - P23.5g1 (done) The Profile settings tab: the user's image (upload,
       delete; shown in the top bar) and password.
-    - P23.5g2 The forgot password pages: a PIN file for the user name,
-      then the PIN.
+    - P23.5g2 (done) The forgot password pages: a PIN file for the user
+      name, then the PIN.
 - P23.6 foxden-web player: trickplay thumbnails on the seek bar;
   picture-in-picture.
 - P23.7 Remote control.

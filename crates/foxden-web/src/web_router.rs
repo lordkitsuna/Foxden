@@ -31,6 +31,7 @@ use crate::dashboard_page;
 use crate::devices_page;
 use crate::display_settings_page;
 use crate::favorites_page;
+use crate::forgot_password_page;
 use crate::guest_page;
 use crate::home_page;
 use crate::home_settings_page;
@@ -154,6 +155,14 @@ fn login_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/login/oidc/{{providerId}}"),
             routing::post(oidc_sign_in_page::start),
+        )
+        .route(
+            &format!("{ROOT}/login/forgot-password"),
+            routing::get(forgot_password_page::show).post(forgot_password_page::submit),
+        )
+        .route(
+            &format!("{ROOT}/login/forgot-password/pin"),
+            routing::get(forgot_password_page::show_pin).post(forgot_password_page::submit_pin),
         )
         .route(
             &format!("{ROOT}/login/quick-connect"),

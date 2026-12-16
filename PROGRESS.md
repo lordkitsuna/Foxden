@@ -1095,8 +1095,10 @@ the same entries (download on cards; the selection's delete by the
 user's deletion policy, the cards' by each item's `CanDelete`), so
 P23.5f is done. P23.5g is split: P23.5g1 adds the Profile settings
 tab (`/web/settings/profile`: the user's image, also shown in the top
-bar, and their password when they sign in with one). Next is P23.5g2:
-the forgot password pages.
+bar, and their password when they sign in with one); P23.5g2 adds the
+forgot password pages linked from sign-in (`/web/login/forgot-password`
+and `/pin`). P23.5 is done. Next is P23.6: trickplay thumbnails on the
+player's seek bar, and picture-in-picture.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -111,6 +111,8 @@ mod favorites_page;
 #[cfg(feature = "ssr")]
 mod folder_browser;
 #[cfg(feature = "ssr")]
+mod forgot_password_page;
+#[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]
 mod guest_page;
