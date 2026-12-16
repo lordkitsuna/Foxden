@@ -47,6 +47,7 @@ use crate::list_entries;
 use crate::login_page;
 use crate::logs_page;
 use crate::lyrics_editor_page;
+use crate::media_info_page;
 use crate::metadata_editor_page;
 use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
@@ -589,6 +590,10 @@ fn user_data_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/item/{{id}}/edit"),
             routing::get(metadata_editor_page::show).post(metadata_editor_page::save),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/mediainfo"),
+            routing::get(media_info_page::show),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/download"),

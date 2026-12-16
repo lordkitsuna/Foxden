@@ -85,6 +85,7 @@
  "CopyStreamURL": "Afrita vefslóð streymis",
  "CopyStreamURLSuccess": "Afrit af vefslóð tókst.",
  "DailyAt": "Daglega um {0}",
+ "Data": "Gögn",
  "DateAdded": "Dagsetning bætt við",
  "DeathDateValue": "Dó: {0}",
  "Default": "Sjálfgefið",
@@ -213,6 +214,7 @@
  "Mute": "Þagga",
  "Name": "Nafn",
  "NextUp": "Næst á dagskrá",
+ "No": "Nei",
  "OnApplicationStartup": "Við ræsingu forrits",
  "OptionBluray": "BD",
  "OptionCommunityRating": "Einkunn almennings",
@@ -280,5 +282,6 @@
  "ValueSeconds": "{0} sekúndur",
  "ValueSongCount": "{0} lög",
  "ValueSpecialEpisodeName": "Sérstaktur - {0}",
- "WelcomeToProject": "Velkomin/n í Foxden!"
+ "WelcomeToProject": "Velkomin/n í Foxden!",
+ "Yes": "Já"
 }

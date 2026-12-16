@@ -7478,3 +7478,19 @@ its forms as one list (`LibraryQuery::narrowing_fields`). Checked on
 the real anime library and a generated music library: an artist tag
 "A; B" stays one artist, as in Jellyfin while the library's
 `UseCustomTagDelimiters` is off (its default).
+
+## P23.8g: media info and scenes
+Item pages get jellyfin-web's Scenes row (`foxden_web::scene_row`,
+after the people): the chapters with pictures (only when the first has
+one, as `renderScenes`), each with its name and start time; a card
+reloads the page's player starting at its chapter (`data-autoplay` now
+carries a position from links too). The "⋯" menu gets "Media Info" for
+items with media sources, a page of its own
+(`/web/item/{id}/mediainfo`, `media_info_page`) listing what
+jellyfin-web's `itemMediaInfo` dialog does: each version's container,
+path (administrators only) and size, then its streams in `sortTracks`
+order without data streams, with each type's facts (codec, profile,
+level, resolution, frame rate, layout, bit rate, Dolby Vision fields,
+colour, default/forced/external, ...); sizes as `getReadableSize`
+writes them. Checked on the real anime library after the chapter
+picture task: a scene card starts playback at its chapter.

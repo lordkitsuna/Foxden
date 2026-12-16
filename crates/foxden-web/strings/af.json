@@ -98,6 +98,7 @@
  "CoverArtist": "Omslag kunstenaar",
  "Creator": "Skepper",
  "DailyAt": "Daagliks teen {0}",
+ "Data": "Data",
  "DateAdded": "Datum toegevoeg",
  "DateModified": "Datum gewysig",
  "DeathDateValue": "Oorlede: {0}",
@@ -235,6 +236,7 @@
  "HeaderRemoteControl": "Afstandbeheer",
  "HeaderRemoveMediaFolder": "Verwyder Media Gidslêer",
  "HeaderRunningTasks": "Aktiewe Take",
+ "HeaderScenes": "Tonele",
  "HeaderSeasons": "Reekse",
  "HeaderSecondsValue": "{0} Sekondes",
  "HeaderSelectPath": "Kies Lêerpad",
@@ -258,6 +260,7 @@
  "Hide": "Verberg",
  "Home": "Huis",
  "Illustrator": "Illustreerder",
+ "Image": "Foto",
  "Images": "Foto's",
  "ItemCount": "{0} items",
  "Items": "Items",
@@ -417,5 +420,6 @@
  "WelcomeToProject": "Welkom tot Foxden!",
  "Whitelist": "Witlys",
  "WizardCompleted": "Dit is al wat ons benodig vir nou. Foxden het begin om inligting van jou media biblioteek te versamel. Kyk na van ons toeps, en klik dan <b>Finaliseer</b> om die <b>Paneelbord</b> te verkry.",
- "Writer": "Skrywer"
+ "Writer": "Skrywer",
+ "Yes": "Ja"
 }

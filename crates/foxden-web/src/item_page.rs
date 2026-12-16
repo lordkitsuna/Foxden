@@ -44,6 +44,7 @@ use crate::person_card::PersonCard;
 use crate::playback_target;
 use crate::player::PlaybackTarget;
 use crate::poster_card::PosterCard;
+use crate::scene_row::SceneRow;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
@@ -92,6 +93,7 @@ pub async fn show(
     let more = MoreMenu::for_item(&item, &shell, caller.base(), caller.token());
     actions = actions.with_more(more);
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
+    let scenes = item.clone();
     let people = People::from_item(&item);
     let ItemSections {
         special_features,
@@ -112,6 +114,7 @@ pub async fn show(
                 <ItemGroups groups=groups/>
                 {list.map(|list| view! { <ListEntriesView list=list/> })}
                 <PeopleRows people=people/>
+                <SceneRow item=scenes/>
                 <ExtraRows special_features=special_features similar=similar/>
             </AppShell>
         }

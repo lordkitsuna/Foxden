@@ -199,6 +199,8 @@ mod logs_page;
 #[cfg(feature = "ssr")]
 mod lyrics_editor_page;
 #[cfg(feature = "ssr")]
+mod media_info_page;
+#[cfg(feature = "ssr")]
 mod metadata_editor_page;
 #[cfg(feature = "ssr")]
 mod music_entries;
@@ -250,6 +252,8 @@ mod quick_connect_page;
 mod quick_connect_settings_page;
 #[cfg(feature = "ssr")]
 mod rich_text;
+#[cfg(feature = "ssr")]
+mod scene_row;
 #[cfg(feature = "ssr")]
 mod search_page;
 #[cfg(feature = "ssr")]

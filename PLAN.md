@@ -2218,7 +2218,7 @@ answers for clients.
   - P23.8e (done) foxden-web: the Suggestions and Episodes tabs.
   - P23.8f (done) foxden-web: the Networks tab and the music Artists and
     Playlists tabs.
-  - P23.8g foxden-web: media info and scenes on item pages.
+  - P23.8g (done) foxden-web: media info and scenes on item pages.
   - P23.8h foxden-web: theme songs and videos (opt-in).
   - P23.8i foxden-web: the screensaver.
   - P23.8j foxden-web: the rest of the display, home, playback and

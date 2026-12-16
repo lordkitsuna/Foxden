@@ -1118,7 +1118,8 @@ P23.8d adds the library filter panel (`foxden_web::LibraryFilters`,
 `FilterPanel`); P23.8e the Suggestions tab of movie, show and music
 libraries (`LibrarySuggestions`) and the shows' Episodes tab; P23.8f
 the shows' Networks tab and the music Album Artists, Artists and
-Playlists tabs. Next is P23.8g: media info and scenes on item pages.
+Playlists tabs; P23.8g the Scenes row and the Media Info page. Next is
+P23.8h: theme songs and videos (opt-in).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

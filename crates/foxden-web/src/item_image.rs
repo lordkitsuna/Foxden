@@ -71,6 +71,16 @@ impl CardImage {
     }
 }
 
+/// The picture of chapter `index` of `item`, tagged `tag` (a scene).
+pub fn chapter(item: &BaseItemDto, index: usize, tag: &str) -> CardImage {
+    let mut image = CardImage::new(&item.id, "Chapter", tag, item.image_blur_hashes.as_ref());
+    image.address = format!(
+        "Items/{}/Images/Chapter/{index}?quality=90&tag={tag}",
+        item.id
+    );
+    image
+}
+
 /// The item's own primary image (an episode's still).
 pub fn own_primary(item: &BaseItemDto) -> Option<CardImage> {
     own_tag(item, "Primary").map(|tag| image(item, &item.id, "Primary", tag))

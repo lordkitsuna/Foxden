@@ -859,3 +859,12 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
   background: rgb(28 22 18 / 0.96); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
 }
 .remote-message p { margin: 0; overflow-wrap: anywhere; }
+
+/* Media info (P23.8g) */
+.media-info { display: flex; flex-direction: column; gap: 28px; max-width: 760px; }
+.media-source h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.media-stream { margin-top: 18px; }
+.media-stream h3 { margin: 0 0 6px; font-size: 1rem; }
+.media-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 0.9rem; }
+.media-facts dt { color: var(--muted); }
+.media-facts dd { margin: 0; overflow-wrap: anywhere; }

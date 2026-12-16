@@ -2,7 +2,7 @@
 //! jellyfin-web's `itemContextMenu` offers them there and with its
 //! conditions: add to a collection or playlist, download and copy the
 //! stream address (`CanDownload`), delete (`CanDelete`), the image,
-//! subtitle and lyrics editors, and refresh metadata. The entries are
+//! subtitle and lyrics editors, media info, and refresh metadata. The entries are
 //! links to pages of their own (`/web/add/...`, `/web/delete`,
 //! `/web/refresh`), so the menu works without script; only copying
 //! needs it.
@@ -34,6 +34,7 @@ enum MoreEntry {
     EditImages,
     EditSubtitles,
     EditLyrics,
+    MediaInfo,
     Refresh,
 }
 
@@ -81,6 +82,13 @@ impl MoreMenu {
         }
         if administrator && item.media_type == MediaType::Audio {
             entries.push(MoreEntry::EditLyrics);
+        }
+        if item
+            .media_sources
+            .as_ref()
+            .is_some_and(|sources| !sources.is_empty())
+        {
+            entries.push(MoreEntry::MediaInfo);
         }
         if administrator && !is_live(item) {
             entries.push(MoreEntry::Refresh);
@@ -220,6 +228,7 @@ fn entry_view(entry: MoreEntry, id: &str, text: Translations) -> AnyView {
         MoreEntry::EditImages => link(format!("web/item/{id}/images"), text.get("EditImages")),
         MoreEntry::EditSubtitles => link(format!("web/item/{id}/subtitles"), text.get("EditSubtitles")),
         MoreEntry::EditLyrics => link(format!("web/item/{id}/lyrics"), text.get("EditLyrics")),
+        MoreEntry::MediaInfo => link(format!("web/item/{id}/mediainfo"), text.get("MoreMediaInfo")),
         MoreEntry::Refresh => link(format!("web/refresh?id={id}"), text.get("RefreshMetadata")),
     }
 }

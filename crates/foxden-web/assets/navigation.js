@@ -378,9 +378,9 @@
     const url = new URL(link.href, document.baseURI);
     if (!inClient(url) || (url.hash && url.pathname === location.pathname)) return;
     event.preventDefault();
-    // `data-autoplay` (the player's next episode): the new page's player
-    // starts once hydrated.
-    go(url.href, { autoplay: link.hasAttribute("data-autoplay") });
+    // `data-autoplay` (the player's next episode; a scene, with the
+    // seconds to start at): the new page's player starts once hydrated.
+    go(url.href, { autoplay: link.getAttribute("data-autoplay") || link.hasAttribute("data-autoplay") });
   });
 
   // GET forms navigate; POST forms marked `data-in-place` (an item's
