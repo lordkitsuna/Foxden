@@ -7264,3 +7264,11 @@ the letter bar took three lines (one scrolling row now).
   `/Items/{id}/Download?api_key=...`, keeping the token out of pages;
   "Copy stream URL" copies that address (`data-copy-url`, made absolute
   by the page script).
+
+## Test fix: query_counts counts only the request's statements
+
+- foxden-api's `query_counts` test counted every `sqlx::query` event on
+  its thread, background tasks' included (the picture queue and image
+  refreshes of the items it adds), so its counts depended on timing and
+  it failed about two runs in three. It now counts only statements
+  inside a span around the request, and fails if it counts none.

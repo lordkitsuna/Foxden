@@ -908,15 +908,15 @@ SQL were never affected.
   `rustpiped_sync::opened_videos_show_their_detail` (the opened video's
   detail not yet fetched) failed once in the full checks; both pass
   alone.
-- Flaky under load (seen 2026-12-15): foxden-api's
-  `query_counts::list_endpoints_run_the_same_queries_for_more_items`
-  counted 0 statements for a request once in the full checks; it
-  passes alone. Suspect tracing's cached callsite interest racing the
-  thread-local subscriber `count_queries` sets; not yet looked into.
-  A second symptom (seen 2026-12-15, also alone, about one run in
-  three): recursive `/Items` with many `fields` ran 45 statements for
-  29 items and 50 for 59, so some statement depends on the items or
-  their random ids; not yet looked into.
+- foxden-api's `query_counts` counts the `sqlx::query` events of a
+  thread-local subscriber on the current-thread test runtime, which
+  also sees background tasks polled while the request waits (the
+  picture queue and image refreshes of new items). It counts only
+  events inside the request's span (`common::query_counter`); counting
+  them all made the counts depend on timing (fixed 2026-12-15). Once,
+  in the full checks, a request counted 0 statements (unexplained;
+  perhaps tracing's cached callsite interest); the test now fails
+  with "no statements counted" if that recurs.
 - Flaky under load (seen 2026-12-15): foxden-media's
   `transcode_manager::a_finished_encode_teaches_its_speed` found the
   learned speed not yet kept on disk once in the full checks; it

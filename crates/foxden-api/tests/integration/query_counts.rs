@@ -272,6 +272,7 @@ async fn list_endpoints_run_the_same_queries_for_more_items(pool: PgPool) {
     for (uri, (count, items)) in uris.iter().zip(before) {
         let (after, more_items) = statements(&f, uri).await;
         assert!(more_items > items, "{uri}: {items} then {more_items} items");
+        assert!(count > 0, "{uri}: no statements counted");
         assert_eq!(
             count, after,
             "{uri}: {count} statements for {items} items, {after} for {more_items}"
