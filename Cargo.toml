@@ -148,7 +148,6 @@ tower-http = { version = "0.7.1", features = [
 ] }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
-tracing-core = "0.1.36"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.8"
 uuid = { version = "1.29.0", features = ["v4", "serde"] }
@@ -165,6 +164,15 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Debug info is most of what a debug build writes (each test program
+# links to several GB with it): file and line for our own code's
+# backtraces, none for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.dev.package.sha2]
 opt-level = 3

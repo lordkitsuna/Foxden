@@ -2255,12 +2255,15 @@ answers for clients.
     episode that seems to be missing and does not play on by itself;
     the user chooses to go on. Built where the next episode is picked
     (`playback_target`), from the numbers the server already sends.
-  - P23.8p foxden-web: a parametric equalizer (user request 2026-12-16;
-    our own). Profiles kept per browser (headphones belong to the
-    device), imported from AutoEQ's `ParametricEq.txt` (EqualizerAPO's
+  - P23.8p A parametric equalizer (user requests 2026-12-16; our own).
+    Profiles kept per user on the server (headphones move between
+    devices; a first-party phone app will read them too): a table and
+    `/foxden/equalizer` routes with typed filters, in
+    `docs/foxden-openapi.json`. Which one is active (or none) is kept
+    per device. Imported from AutoEQ's `ParametricEq.txt` (EqualizerAPO's
     format: `Preamp`, then `PK`, `LSC`/`HSC`, `LS`/`HS`, `LP`/`HP`
     filters with Fc, Gain and Q; `OFF` lines skipped) by pasting or
-    choosing the file; one is active, or none. Each filter an
+    choosing the file. Each filter an
     `IIRFilterNode` with the RBJ cookbook's coefficients at the audio
     context's rate (the built-in shelves ignore Q, unlike EasyEffects
     and EqualizerAPO), after the normalization gain and the preamp, in

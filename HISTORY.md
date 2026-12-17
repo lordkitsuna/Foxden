@@ -7559,3 +7559,18 @@ listing those left out) and gains P23.8o, a missing episode warning
 before the player goes on (user request 2026-12-16).
 PLAN also gains P23.8p, a parametric equalizer with AutoEQ import
 (user request 2026-12-16).
+
+## Build: less debug info, and query_counts' missed statements
+
+Debug builds keep file and line tables for our own crates and no debug
+info for dependencies (`[profile.dev]`): each test program linked to
+several GB before, and the debug build's writes stalled the machine's
+disk. foxden-api's `query_counts` test counted no statements once more:
+while only one dispatcher is registered, tracing-core computes a new
+callsite's interest from the registering thread's default subscriber
+alone, so a sqlx callsite first reached by another test's thread during
+a counted request was cached as "never"; `count_queries` now keeps a
+second, do-nothing dispatcher registered for the run (and drops the
+interest cache rebuild and the `tracing-core` dev-dependency tried
+before). P23.8p's profiles are now kept per user on the server (user
+request 2026-12-16).
