@@ -2546,7 +2546,8 @@ async fn tv_pages(pool: PgPool) {
     assert!(
         episode_page.contains("&quot;next&quot;:null"),
         "the last has none"
-    );    assert!(
+    );
+    assert!(
         first_page.contains("&quot;missing&quot;:null"),
         "nothing missing: {first_page}"
     );
