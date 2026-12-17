@@ -74,6 +74,24 @@ Everything else (item pages, a season's episodes, an album's tracks,
 search, genres, persons, people's items, filters2) answered in 5 to 53
 ms; the floor of a trivial authenticated request was about 8 ms.
 
+### Next Up (P24.2a)
+
+960 ms to 74 ms (median; the home page 1121 ms to 286 ms). Three
+causes, each measured with statement timings (`RUST_LOG=sqlx::query=debug`):
+- Loading the 120 recently watched series' 14,400 episodes in full
+  (lists, files, images) to pick one each: Next Up now loads outlines
+  (`ItemRepository::episode_outlines`: numbers, names, flags, the episode
+  data) and then only the chosen episodes. Without a total
+  (`enableTotalRecordCount=false`, which every client's home page sends)
+  the series go in batches, the page size first and doubling, until the
+  page is filled.
+- `item_get.sql` kept the order of the ids with `array_position`,
+  quadratic: 460 ms for those 14,400 ids; now a join on `unnest ... WITH
+  ORDINALITY`.
+- The recently watched series query switched to a generic plan on its
+  sixth run (pitfalls, "Query plans on large libraries"), 40 ms to 210
+  ms; reshaped, 30 ms under either plan.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

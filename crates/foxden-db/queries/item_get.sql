@@ -1,4 +1,6 @@
--- One item with its side-table data (ItemRepository::get).
+-- Items with their side-table data (ItemRepository::get), in the order
+-- of $1 (ids without duplicates): numbered once, as array_position per
+-- row costs time quadratic in the ids (half a second for 14k).
 SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        i.series_id, i.season_id,
        i.is_folder, i.is_virtual, i.is_locked, i.media_type,
@@ -43,12 +45,12 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        f.peak_bitrate AS "peak_bitrate?",
        f.sidecar_files AS "sidecar_files?",
        f.hidden_sidecars AS "hidden_sidecars?"
-FROM items i
+FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted (id, position)
+JOIN items i ON i.id = wanted.id
 LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id
 LEFT JOIN audio_items a ON a.item_id = i.id
 LEFT JOIN item_loudness l ON l.item_id = i.id
 LEFT JOIN item_files f ON f.item_id = i.id
-WHERE i.id = ANY($1)
-ORDER BY array_position($1, i.id)
+ORDER BY wanted.position
 

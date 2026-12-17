@@ -7829,3 +7829,20 @@ median and 95th percentile of 33 API requests and 12 foxden-web pages,
 and an unchanged rescan. The baseline is in docs/performance.md: the
 home page takes 1.1 s, almost all of it next up (0.96 s) and the shows'
 latest row (0.37 s); the first scan 34 s, an unchanged rescan 20 s.
+
+## P24.2a: Next Up on a large library
+
+960 ms to 74 ms on the 120k-item library (the home page 1121 ms to 286
+ms). Next Up loaded the full items of every episode of the 120
+recently watched series (14,400) to choose one each: it now loads
+outlines (`ItemRepository::episode_outlines`) and then the chosen
+episodes; without a total the series go in batches (the page size,
+then doubling) until the page is full. `item_get.sql` ordered by
+`array_position`, quadratic in the ids (460 ms for 14,400); it joins
+`unnest ... WITH ORDINALITY` instead, and fetching an id twice gives
+it once. The recently watched series query fell to a generic plan from
+its sixth run (40 ms to 210 ms): reshaped to start from the user's
+played episodes and check each one's ancestors, 30 ms under either
+plan. Forcing custom plans for every statement was measured and
+rejected (item pages 15 to 25 ms slower). The harness gained `--reuse`
+to time requests again without a new scan.

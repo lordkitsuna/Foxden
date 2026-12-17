@@ -14,6 +14,7 @@ mod device_listing;
 mod device_override_repository;
 mod device_repository;
 mod display_preferences_repository;
+mod episode_outlines;
 mod equalizer_profile_repository;
 mod error;
 mod hidden_resume_repository;

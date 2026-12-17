@@ -1148,8 +1148,12 @@ started: P24.1 adds `scripts/measure-large-library.py` and the baseline
 of a 120k-item library in docs/performance.md (the home page takes 1.1
 s, mostly next up; scans 34 s, rescans 20 s). The home page's live
 refresh now patches only what changed (it made the page blink after
-each track change). Phase 23's planned steps
-are done: next is the end-of-phase check-in with the user.
+each track change). P24.2a took Next Up from 960 ms to 74 ms (the home
+page to 286 ms): outlines instead of full episodes, series in batches,
+no quadratic `array_position`, and a query reshaped against
+PostgreSQL's generic plans (docs/pitfalls.md). Next: P24.2b, the
+shows' Latest row (240 ms), then latest music, filters, the series and
+album artist lists, the scans; then P24.3 and a check-in.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

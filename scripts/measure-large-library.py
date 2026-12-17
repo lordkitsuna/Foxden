@@ -316,16 +316,19 @@ def main():
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--runs", type=int, default=10)
     parser.add_argument("--keep", action="store_true", help="leave the server running")
+    parser.add_argument("--reuse", action="store_true",
+                        help="time the requests on the last run's library, without scanning")
     args = parser.parse_args()
     sizes = Sizes(args.scale)
     work = args.work.resolve()
     media = work / "media"
-    print(f"writing {sizes.items()} media files ...", file=sys.stderr)
-    write_tree(media, sizes)
-    psql(f"DROP DATABASE IF EXISTS {DATABASE}", "postgres")
-    psql(f"CREATE DATABASE {DATABASE}", "postgres")
     data = work / "data"
-    subprocess.run(["rm", "-rf", str(data)], check=True)
+    if not args.reuse:
+        print(f"writing {sizes.items()} media files ...", file=sys.stderr)
+        write_tree(media, sizes)
+        psql(f"DROP DATABASE IF EXISTS {DATABASE}", "postgres")
+        psql(f"CREATE DATABASE {DATABASE}", "postgres")
+        subprocess.run(["rm", "-rf", str(data)], check=True)
     url = urllib.parse.urlparse(os.environ["DATABASE_URL"])._replace(path=f"/{DATABASE}")
     binary = os.environ.get("FOXDEN_BIN", "target/release/foxden")
     log = open(work / "server.log", "w")
@@ -334,7 +337,7 @@ def main():
          "--bind", f"127.0.0.1:{PORT}", "--webdir", "crates/foxden-web/site"],
         stdout=log, stderr=subprocess.STDOUT)
     try:
-        report = run(server, sizes, media, args.runs)
+        report = run(server, sizes, media, args.runs, args.reuse)
     finally:
         if not args.keep:
             server.terminate()
@@ -343,7 +346,7 @@ def main():
     print(report)
 
 
-def run(server, sizes, media, runs):
+def run(server, sizes, media, runs, reuse):
     client = Client()
     for _ in range(120):
         try:
@@ -351,6 +354,8 @@ def run(server, sizes, media, runs):
             break
         except OSError:
             time.sleep(0.5)
+    if reuse:
+        return timings(client, sizes, runs, "Requests on the last run's library.")
     client.call("POST", "/Startup/Configuration", {"UICulture": "en-US", "MetadataCountryCode": "US",
                                                   "PreferredMetadataLanguage": "en"})
     client.call("GET", "/Startup/User")
@@ -375,14 +380,28 @@ def run(server, sizes, media, runs):
     credits = psql("SELECT count(*) FROM item_people", DATABASE)
     add_user_data(users)
     user_rows = psql("SELECT count(*) FROM user_data", DATABASE)
-    views = {view["CollectionType"]: view["Id"] for view in client.json("/UserViews")["Items"]}
-    api, web = requests(client, views, user, sizes)
-    lines = [
+    header = "\n".join([
         f"Library: {sizes.items()} media files ({sizes.key()}); items by kind: "
         + ", ".join(counts.splitlines()) + f"; {people} people, {credits} credits; "
         + f"{len(users)} users, {user_rows} user data rows.",
         "",
         f"First scan: {first_scan:.1f} s; server peak memory after it: {memory_after_scan} MiB.",
+    ])
+    report = timings(client, sizes, runs, header)
+    rescan = scan_libraries(client)
+    return report + f"\nUnchanged rescan: {rescan:.1f} s; server peak memory: {peak_memory(server.pid)} MiB.\n"
+
+
+def timings(client, sizes, runs, header):
+    """The report's tables: each request timed `runs` times, as the administrator."""
+    if client.token is None:
+        login = json.loads(client.call("POST", "/Users/AuthenticateByName", {"Username": "admin", "Pw": "pw"}))
+        client.token = login["AccessToken"]
+    user = client.json("/Users/Me")["Id"]
+    views = {view["CollectionType"]: view["Id"] for view in client.json("/UserViews")["Items"]}
+    api, web = requests(client, views, user, sizes)
+    lines = [
+        header,
         "",
         f"| API request ({runs} runs) | median ms | p95 ms | bytes |",
         "|---|---:|---:|---:|",
@@ -395,8 +414,6 @@ def run(server, sizes, media, runs):
     for name, path in web:
         median, p95, size = timed(client, runs, "GET", path)
         lines.append(f"| {name} | {median:.1f} | {p95:.1f} | {size} |")
-    rescan = scan_libraries(client)
-    lines += ["", f"Unchanged rescan: {rescan:.1f} s; server peak memory: {peak_memory(server.pid)} MiB."]
     return "\n".join(lines) + "\n"
 
 

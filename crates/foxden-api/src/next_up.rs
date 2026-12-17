@@ -39,9 +39,13 @@ struct Candidate<'a> {
 
 /// The next episode of each of `series` (in the given order); with
 /// rewatching, the played variants too, everything ordered by when the
-/// series was last watched. Two queries for any number of series: their
-/// episodes and the user's data for them; the rest is decided here, as
-/// the per-series queries of `GetNextUp` would.
+/// series was last watched. With `wanted`, only until that many are
+/// found (not with rewatching, which orders them all): the series are
+/// taken in batches, `wanted` first and twice as many each time after,
+/// as a user may have watched hundreds of series of hundreds of episodes
+/// and a page shows a few dozen (most watched series have a next
+/// episode). A few queries per batch: the series' episodes as outlines
+/// and the user's data for them; then the chosen episodes in full.
 ///
 /// # Errors
 /// A query fails.
@@ -50,7 +54,32 @@ pub async fn next_up_episodes(
     user: &UserDetails,
     series: &[ItemId],
     settings: NextUpSettings,
+    wanted: Option<usize>,
 ) -> Result<Vec<Item>, ApiError> {
+    let wanted = wanted.filter(|_| !settings.include_rewatching);
+    let mut batch = wanted.unwrap_or(series.len()).max(1);
+    let mut chosen = Vec::new();
+    let mut rest = series;
+    while !rest.is_empty() {
+        let (taken, left) = rest.split_at(batch.min(rest.len()));
+        chosen.extend(next_up_ids(state, user, taken, settings).await?);
+        if wanted.is_some_and(|wanted| chosen.len() >= wanted) {
+            break;
+        }
+        rest = left;
+        batch = batch.saturating_mul(2);
+    }
+    Ok(state.database.items().get_many(&chosen).await?)
+}
+
+/// The ids of [`next_up_episodes`] among `series`, as the per-series
+/// queries of `GetNextUp` would choose them.
+async fn next_up_ids(
+    state: &AppState,
+    user: &UserDetails,
+    series: &[ItemId],
+    settings: NextUpSettings,
+) -> Result<Vec<ItemId>, ApiError> {
     if series.is_empty() {
         return Ok(Vec::new());
     }
@@ -62,7 +91,9 @@ pub async fn next_up_episodes(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let episodes = state.database.items().query(&query).await?.items;
+    // Outlines: the series' episodes run to tens of thousands, and only
+    // one of each series is shown.
+    let episodes = state.database.items().episode_outlines(&query).await?;
     let keys: Vec<String> = episodes
         .iter()
         .map(|episode| episode.user_data_key.clone())
@@ -94,8 +125,8 @@ pub async fn next_up_episodes(
         candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.last_watched));
     }
     Ok(candidates
-        .into_iter()
-        .filter_map(|candidate| candidate.episode.cloned())
+        .iter()
+        .filter_map(|candidate| candidate.episode.map(|episode| episode.id))
         .collect())
 }
 

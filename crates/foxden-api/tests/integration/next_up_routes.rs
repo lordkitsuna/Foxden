@@ -224,6 +224,51 @@ async fn rewatching_offers_the_episode_after_the_last_played(pool: PgPool) {
     );
 }
 
+/// The series names of a list's items.
+fn series_names(list: &serde_json::Value) -> Vec<&str> {
+    list["Items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["SeriesName"].as_str().expect("a series name"))
+        .collect()
+}
+
+#[foxden_test_database::test]
+async fn a_short_page_without_a_total_looks_past_watched_series(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
+    // Twenty series, the eighteen most recently watched finished: the
+    // two with something next are past the first batch of series.
+    for number in 0..20 {
+        let name = format!("Show {number:02}");
+        let episodes = add_series(
+            &f,
+            &shows,
+            &name,
+            &[episode(1, 1, "E1"), episode(1, 2, "E2")],
+        )
+        .await;
+        play(&f, &episodes[0], &format!("2024-01-02T{number:02}:00:00Z")).await;
+        if number >= 2 {
+            play(&f, &episodes[1], &format!("2024-01-02T{number:02}:30:00Z")).await;
+        }
+    }
+    let counted = common::list(&f, "admin-token", "/Shows/NextUp?limit=2").await;
+    assert_eq!(series_names(&counted), ["Show 01", "Show 00"]);
+    assert_eq!(counted["TotalRecordCount"], 2);
+    let page = "/Shows/NextUp?limit=2&enableTotalRecordCount=false";
+    let uncounted = common::list(&f, "admin-token", page).await;
+    assert_eq!(
+        series_names(&uncounted),
+        ["Show 01", "Show 00"],
+        "the same page"
+    );
+    let page = "/Shows/NextUp?startIndex=1&limit=1&enableTotalRecordCount=false";
+    let second = common::list(&f, "admin-token", page).await;
+    assert_eq!(series_names(&second), ["Show 00"]);
+}
+
 #[foxden_test_database::test]
 async fn next_up_for_one_series(pool: PgPool) {
     let f = common::fixture(pool).await;

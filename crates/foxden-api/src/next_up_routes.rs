@@ -76,14 +76,17 @@ async fn get_next_up(
         specials_in_seasons: state.config.server().display_specials_within_seasons,
     };
     let series = next_up_series(&state, &user, &params).await?;
-    let episodes = next_up::next_up_episodes(&state, &user, &series, settings).await?;
-    let total = if params.optional_bool("enableTotalRecordCount")? == Some(false) {
-        0
-    } else {
-        episodes.len()
-    };
+    let counted = params.optional_bool("enableTotalRecordCount")? != Some(false);
     let start_index = params.optional::<i32>("startIndex")?;
-    let page = page(episodes, start_index, params.optional::<i32>("limit")?);
+    let limit = params.optional::<i32>("limit")?;
+    // Without a total, only as many as the page reaches.
+    let wanted = limit.filter(|_| !counted).map(|limit| {
+        let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
+        skip.saturating_add(usize::try_from(limit).unwrap_or(0))
+    });
+    let episodes = next_up::next_up_episodes(&state, &user, &series, settings, wanted).await?;
+    let total = if counted { episodes.len() } else { 0 };
+    let page = page(episodes, start_index, limit);
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &page, &options, Some(&user)).await?;
     negotiation.json(&BaseItemDtoQueryResult {

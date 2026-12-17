@@ -2,6 +2,7 @@
 //! and ancestor rows.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use chrono::DateTime;
 use chrono::Utc;
@@ -467,7 +468,16 @@ impl<'pool> ItemRepository<'pool> {
 /// The items with these ids, in the order given (`queries/item_get.sql`),
 /// with their provider ids, values and people.
 async fn fetch_items(connection: &mut PgConnection, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
-    let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+    // Each item once (the query joins the ids, so a repeated id would
+    // repeat its row), in the order given.
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut unique = Vec::with_capacity(ids.len());
+    for id in ids {
+        if seen.insert(*id) {
+            unique.push(id.as_uuid());
+        }
+    }
+    let ids = unique;
     let rows = sqlx::query_file_as!(ItemRow, "queries/item_get.sql", &ids)
         .fetch_all(&mut *connection)
         .await?;

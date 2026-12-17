@@ -2317,7 +2317,9 @@ fix is a sub-step with before and after numbers in
   genres and studios lists) and of foxden-web's pages, and an unchanged
   rescan. Results go to `docs/performance.md`.
 - P24.2 Fixes, one sub-step each, in the order of the measured cost
-  (lettered as they are found).
+  (lettered as they are found). The harness's `--reuse` times the
+  requests again on the last run's library.
+  - P24.2a (done) Next Up: outlines, batches, generic plans.
 - P24.3 Measure again with the harness, record it, and check in with
   the user.
 

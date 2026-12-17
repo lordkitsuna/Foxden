@@ -170,6 +170,25 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `foxden_api::api_router` (foxden-server may not depend on foxden-model, which the
   shape checks need).
 
+## Query plans on large libraries (Phase 24)
+- sqlx prepares every statement once per connection, and PostgreSQL
+  plans a prepared statement for its parameters only for the first five
+  runs; after that it may keep a generic plan, which guesses an array
+  parameter's matches. `ancestor_id = ANY($2)` with the libraries' ids
+  matches nearly every item, the guess is a few hundred, and the
+  generic plan reads every item through them (Next Up went from 85 ms
+  to 260 ms on the sixth request). Measure a query past its fifth run
+  (`scripts/measure-large-library.py` does), compare `SET plan_cache_mode
+  = force_generic_plan` in psql, and shape the query so the generic plan
+  cannot go wrong: start from the small side (the user's rows) in a
+  `MATERIALIZED` CTE and check each row's ancestors (`ARRAY(SELECT
+  ancestor_id ...) && $2`) instead of a semi-join over the libraries.
+  Forcing custom plans everywhere was tried: it costs 15 to 25 ms of
+  planning on each item page.
+- `array_position($1, id)` to keep a list of ids in order is quadratic:
+  half a second for 14k ids. Join `unnest($1) WITH ORDINALITY` and order
+  by the position (`item_get.sql`).
+
 ## User data (`UserDataManager`)
 - `Likes` is not stored on its own in Jellyfin: it reads `Rating >= 6.5`
   and writing it sets the rating to 10 or 1. An update with both applies

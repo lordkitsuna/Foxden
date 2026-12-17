@@ -294,16 +294,22 @@ impl ItemRepository<'_> {
     ) -> Result<Vec<ItemId>, Error> {
         let ancestors: Vec<Uuid> = ancestors.iter().map(|id| id.as_uuid()).collect();
         let rows = sqlx::query_scalar!(
-            r#"SELECT i.series_id AS "series_id!"
-               FROM items i
-               JOIN user_data ud ON ud.user_id = $1 AND ud.data_key = i.user_data_key
-               WHERE i.kind = 'Episode' AND i.series_id IS NOT NULL
-                 AND EXISTS (SELECT 1 FROM item_ancestors a
-                             WHERE a.item_id = i.id AND a.ancestor_id = ANY($2))
-               GROUP BY i.series_id
-               HAVING max(ud.last_played_date) IS NOT NULL
-                  AND ($3::timestamptz IS NULL OR max(ud.last_played_date) >= $3)
-               ORDER BY max(ud.last_played_date) DESC, i.series_id"#,
+            // The user's played episodes first, then each one's own
+            // ancestors: libraries match most items, and a semi-join on
+            // them (the generic plan's choice) reads every one.
+            r#"WITH played AS MATERIALIZED (
+                   SELECT i.id, i.series_id, ud.last_played_date
+                   FROM user_data ud
+                   JOIN items i ON i.user_data_key = ud.data_key
+                   WHERE ud.user_id = $1 AND ud.last_played_date IS NOT NULL
+                     AND ($3::timestamptz IS NULL OR ud.last_played_date >= $3)
+                     AND i.kind = 'Episode' AND i.series_id IS NOT NULL)
+               SELECT p.series_id AS "series_id!"
+               FROM played p
+               WHERE ARRAY(SELECT a.ancestor_id FROM item_ancestors a
+                           WHERE a.item_id = p.id) && $2
+               GROUP BY p.series_id
+               ORDER BY max(p.last_played_date) DESC, p.series_id"#,
             user,
             &ancestors,
             cutoff,
