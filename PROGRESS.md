@@ -1153,9 +1153,11 @@ page to 286 ms): outlines instead of full episodes, series in batches,
 no quadratic `array_position`, and a query reshaped against
 PostgreSQL's generic plans (docs/pitfalls.md). P24.2b filters a
 library's items by their library column instead of the ancestor table
-(home page 154 ms, most lists 30 to 60% faster). Next: P24.2c, the
-by-name lists (album artists 118 ms, slower after P24.2b), then the
-remaining slow lists and the scans; then P24.3 and a check-in.
+(home page 154 ms, most lists 30 to 60% faster). P24.2c checks each
+by-name item's use and stops at the first (album artists 31 ms). Next:
+the remaining slow requests (latest shows 108 ms, the movies library
+page 106 ms, next up 77 ms, resume 59 ms) and the scans (34 s, rescan
+20 s); then P24.3 and a check-in.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -119,6 +119,15 @@ checking all 39,000 album-artist links' items, and the plan with the
 library column probes items once per link. Its fix (an artist at a
 time, stopping at the first use) is the next sub-step.
 
+### By-name lists (P24.2c)
+
+A by-name list under a library (album artists, studios, genres, a
+filter's values) kept the by-name items whose name is among the values
+the library's items use, listing every use first (`clean_name IN
+(SELECT ...)`: 39,000 album-artist links). It now asks, for each
+by-name item, whether any item uses it, stopping at the first: album
+artists 118 to 31 ms, studios 26 to 13 ms; the rest unchanged.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

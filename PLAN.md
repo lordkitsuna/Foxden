@@ -2321,6 +2321,8 @@ fix is a sub-step with before and after numbers in
   requests again on the last run's library.
   - P24.2a (done) Next Up: outlines, batches, generic plans.
   - P24.2b (done) Library filters by `top_parent_id`.
+  - P24.2c (done) By-name lists check each name's use, stopping at
+    the first.
 - P24.3 Measure again with the harness, record it, and check in with
   the user.
 

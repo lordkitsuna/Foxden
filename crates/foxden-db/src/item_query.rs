@@ -152,16 +152,20 @@ pub struct ItemPage {
 }
 
 impl UsedBy {
-    /// `SELECT v.clean_value ...` of the matching items' values.
-    fn push_values(&self, sql: &mut QueryBuilder<Postgres>) {
+    /// Whether the by-name item `i` is used: checked one by-name item at
+    /// a time and stopping at the first use, as a value is used by many
+    /// items (an album artist by every track) and listing every use
+    /// first took ten times as long (P24.2c). `by_name` names the outer
+    /// row, as the inner query's items are `i` too.
+    fn push_used(&self, sql: &mut QueryBuilder<Postgres>) {
         sql.push(
-            "SELECT v.clean_value FROM items i \
-             JOIN item_value_links l ON l.item_id = i.id JOIN item_values v ON v.id = l.value_id",
+            "(SELECT EXISTS (SELECT 1 FROM item_values v \
+             JOIN item_value_links l ON l.value_id = v.id JOIN items i ON i.id = l.item_id",
         );
         self.items.push_from_and_filters(sql);
-        sql.push(" AND v.kind = ANY(")
+        sql.push(" AND v.clean_value = by_name.clean_name AND v.kind = ANY(")
             .push_bind(self.value_kinds.clone())
-            .push(")");
+            .push(")) FROM (SELECT i.clean_name) by_name)");
     }
 }
 
@@ -344,9 +348,8 @@ impl ItemQuery {
         self.push_user_filters(sql);
         name_filters::push_conditions(self, sql);
         if let Some(used_by) = &self.used_by {
-            sql.push(" AND i.clean_name IN (");
-            used_by.push_values(sql);
-            sql.push(")");
+            sql.push(" AND ");
+            used_by.push_used(sql);
         }
     }
 

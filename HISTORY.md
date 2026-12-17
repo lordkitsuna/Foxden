@@ -7860,3 +7860,14 @@ library: the home page 286 to 154 ms, latest shows 238 to 109, latest
 music 137 to 45, filters 97 to 49, the series list 97 to 53, albums
 63 to 26, library pages 15 to 50% faster; album artists 90 to 118 ms,
 fixed next. A foxden-db test compares both paths.
+
+## P24.2c: by-name lists stop at the first use
+
+By-name lists under a library (album artists, studios, genres, a
+filter's values) kept the names among every value the library's items
+use (`clean_name IN (SELECT ...)`), which listed all 39,000
+album-artist links first. `UsedBy` now writes a correlated `EXISTS`
+per by-name item, stopping at its first use (the inner query's items
+are `i` as well, so the outer row is reached through `by_name`). On
+the 120k-item library album artists went from 118 to 31 ms (89 before
+P24.2b), studios from 26 to 13 ms.
