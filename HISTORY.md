@@ -7658,3 +7658,18 @@ jellyfin-web's NFO page (we write no NFO files, ADR 0018), its date
 added choice (our scans take the file's write time), and the trickplay
 hardware acceleration, key-frame-only extraction, scan behaviour,
 priority, threads and qscale (our generator decodes natively).
+
+## P23.8m: user policy fields
+
+A user's dashboard pages gain the policy fields left out before. The
+Profile tab: the user's image (the profile page's image block, now
+shared, posting to the user's own routes), SyncPlay access (create and
+join, join, none) and where media may be deleted (all libraries, or the
+ticked ones: an `AccessList` like the library and device access, whose
+help text is now optional). The Parental Control tab: access schedules
+as jellyfin-web's (a day, every day, weekdays or weekends, from and to
+a half hour), each with a form removing it and a form adding one that
+refuses an end before the start. The sign-in provider stays the
+Sign-in tab's (ADR 0063) and the single password reset provider is not
+offered, as jellyfin-web hides a choice of one. `UploadedImage` reads a
+form's posted image for the profile, branding and user pages.

@@ -308,6 +308,8 @@ mod translations;
 #[cfg(feature = "ssr")]
 mod tv_rows;
 #[cfg(feature = "ssr")]
+mod uploaded_image;
+#[cfg(feature = "ssr")]
 mod user_data_change;
 #[cfg(feature = "ssr")]
 mod user_edit_page;

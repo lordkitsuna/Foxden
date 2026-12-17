@@ -14,6 +14,7 @@
  "Alerts": "သတိပေးချက်များ",
  "All": "အားလုံး",
  "AllComplexFormats": "ရှုပ်ထွေးသော ဖော်မတ်များအားလုံး (ASS၊ SSA၊ VobSub၊ PGS၊ SUB၊ IDX၊ …)",
+ "AllLibraries": "စာကြည့်တိုက်အားလုံး",
  "AllowCollectionManagement": "ယခု အသုံးပြုသူကို စုစည်းမှုများကို စီမံခန်ခွဲခွင့် ပေးမည်",
  "AllowContentWithTagsHelp": "သတ်မှတ်ထားသည့် တဂ်များထဲမှ အနည်းဆုံး တစ်ခုနှင့် ကိုက်ညီသည့် မီဒီယာများကိုသာ ပြသမည်။",
  "AllowFfmpegThrottling": "Throttle Transcodes",

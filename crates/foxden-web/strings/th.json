@@ -14,6 +14,7 @@
  "Alerts": "แจ้งเตือน",
  "All": "ทั้งหมด",
  "AllComplexFormats": "ฟอร์แมตที่ซับซ้อนทั้งหมด (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
+ "AllLibraries": "ทุกไลบรารี",
  "AllowCollectionManagement": "อนุญาตให้ผู้ใช้นี้จัดการคอลเลกชัน",
  "AllowContentWithTagsHelp": "แสดงสื่อที่สอดคล้องกับ Tag เฉพาะทางอย่างน้อย 1 Tag",
  "AllowFfmpegThrottling": "กำลังเข้ารหัส",

@@ -30,6 +30,7 @@ use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::sign_in_tab;
 use crate::translations::Translations;
+use crate::uploaded_image::UploadedImage;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
@@ -121,7 +122,12 @@ pub async fn show(
                 <h1 class="page-title">{title}</h1>
                 <SettingsNav current=SettingsPage::Profile/>
                 {notice.map(|message| view! { <p class="settings-hint" role="status">{message}</p> })}
-                {image_section(&user, text)}
+                {image_section(
+                    &user.id.to_string(),
+                    user.primary_image_tag.as_deref(),
+                    &format!("web/{PAGE}/image"),
+                    text,
+                )}
                 {password}
             </AppShell>
         }
@@ -136,13 +142,20 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
-/// The user's image, a form replacing it and one deleting it.
-fn image_section(user: &UserDto, text: Translations) -> impl IntoView + use<> {
-    let image = user.primary_image_tag.as_ref().map(|tag| {
-        let src = format!("UserImage?userId={}&tag={tag}", user.id);
+/// A user's image (`image_tag` when they have one), a form replacing it
+/// (posted to `action`) and one deleting it (`{action}/delete`); also
+/// on the dashboard's user pages.
+pub fn image_section(
+    user_id: &str,
+    image_tag: Option<&str>,
+    action: &str,
+    text: Translations,
+) -> impl IntoView + use<> {
+    let image = image_tag.map(|tag| {
+        let src = format!("UserImage?userId={user_id}&tag={tag}");
         view! {
             <img class="profile-image" src=src alt="" width="120" height="120"/>
-            <form method="post" action=format!("web/{PAGE}/image/delete")>
+            <form method="post" action=format!("{action}/delete")>
                 <button class="button danger" type="submit">{text.get("DeleteImage")}</button>
             </form>
         }
@@ -150,7 +163,7 @@ fn image_section(user: &UserDto, text: Translations) -> impl IntoView + use<> {
     view! {
         <section class="settings-form">
             {image}
-            <form class="settings-form" method="post" action=format!("web/{PAGE}/image") enctype="multipart/form-data">
+            <form class="settings-form" method="post" action=action.to_owned() enctype="multipart/form-data">
                 <input type="file" name="file" accept="image/*" required=""/>
                 <button class="button" type="submit">{text.get("Upload")}</button>
             </form>
@@ -254,28 +267,14 @@ pub async fn upload_image(
     if user_data_change::is_cross_site(&headers) {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
-    let mut file = None;
-    while let Ok(Some(field)) = multipart.next_field().await {
-        if field.name() == Some("file") {
-            let content_type = field.content_type().unwrap_or_default().to_owned();
-            if let Ok(bytes) = field.bytes().await {
-                file = Some((content_type, bytes));
-            }
-        }
-    }
-    let Some((content_type, bytes)) = file.filter(|(_, bytes)| !bytes.is_empty()) else {
+    let Some(image) = UploadedImage::read(&mut multipart).await else {
         return Ok(back(&caller, Some(Outcome::ImageFailed)));
-    };
-    let encoded = {
-        use base64::Engine;
-
-        base64::engine::general_purpose::STANDARD.encode(&bytes)
     };
     let id = own_id(&state, &caller).await?;
     let path = format!("/UserImage?userId={id}");
     let result = state
         .api
-        .post_text(&caller, &path, &content_type, encoded)
+        .post_text(&caller, &path, &image.content_type, image.base64)
         .await;
     Ok(back(&caller, refused(result, Outcome::ImageFailed)?))
 }

@@ -2239,8 +2239,10 @@ answers for clients.
     the NFO page (we write no NFO files, ADR 0018), the date added
     choice (scans take the file's write time) and the trickplay
     settings our native generator has no use for.
-  - P23.8m foxden-web: the user policy fields left out (deletion,
-    SyncPlay, access schedules, sign-in provider, image).
+  - P23.8m (done) foxden-web: the user policy fields left out
+    (deletion, SyncPlay, access schedules, image). The sign-in provider
+    is the Sign-in tab's (ADR 0063); the password reset provider, of
+    which there is one, is not offered (jellyfin-web hides it then).
   - P23.8n Per-library audio and subtitle defaults (user decision
     2026-12-16; our own, Jellyfin has only per-user ones): per user and
     library, an audio language, a subtitle language and a subtitle mode,

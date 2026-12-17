@@ -20,6 +20,7 @@ use crate::caller::Caller;
 use crate::dashboard_page;
 use crate::page_error::PageError;
 use crate::translations::Translations;
+use crate::uploaded_image::UploadedImage;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
@@ -68,24 +69,15 @@ pub async fn upload_splashscreen(
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
     dashboard_page::admin_shell(&state.api, &caller).await?;
-    let mut file = None;
-    while let Ok(Some(field)) = multipart.next_field().await {
-        if field.name() == Some("file") {
-            let content_type = field.content_type().unwrap_or_default().to_owned();
-            if let Ok(bytes) = field.bytes().await {
-                file = Some((content_type, bytes));
-            }
-        }
-    }
-    if let Some((content_type, bytes)) = file.filter(|(_, bytes)| !bytes.is_empty()) {
-        let encoded = {
-            use base64::Engine;
-
-            base64::engine::general_purpose::STANDARD.encode(&bytes)
-        };
+    if let Some(image) = UploadedImage::read(&mut multipart).await {
         let result = state
             .api
-            .post_text(&caller, "/Branding/Splashscreen", &content_type, encoded)
+            .post_text(
+                &caller,
+                "/Branding/Splashscreen",
+                &image.content_type,
+                image.base64,
+            )
             .await;
         accept_refusal(result)?;
     }

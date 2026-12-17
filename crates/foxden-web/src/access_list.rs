@@ -2,7 +2,8 @@
 //! user's policy, as jellyfin-web's `AccessContainer`: libraries
 //! (`EnableAllFolders`, `EnabledFolders`) on the add-user and access
 //! pages, devices (`EnableAllDevices`, `EnabledDevices`) on the access
-//! page. The policy is kept as JSON, as the server answers it.
+//! page, deletion (`EnableContentDeletion`,
+//! `EnableContentDeletionFromFolders`) on the profile page. The policy is kept as JSON, as the server answers it.
 
 use leptos::prelude::*;
 use serde_json::Value;
@@ -17,7 +18,7 @@ use crate::translations::Translations;
 pub struct AccessList {
     pub legend: &'static str,
     pub all_label: &'static str,
-    pub help: &'static str,
+    pub help: Option<&'static str>,
     /// The policy's "all" flag.
     pub all_key: &'static str,
     /// The policy's list of ids.
@@ -66,7 +67,7 @@ pub fn AccessFieldset(list: AccessList, policy: Value) -> impl IntoView {
                 {text.get(list.all_label)}
             </label>
             {boxes}
-            <p class="settings-hint"><RichText text=text.get(list.help)/></p>
+            {list.help.map(|help| view! { <p class="settings-hint"><RichText text=text.get(help)/></p> })}
         </fieldset>
     }
 }
@@ -76,7 +77,7 @@ pub fn libraries(entries: Vec<Choice>) -> AccessList {
     AccessList {
         legend: "HeaderLibraryAccess",
         all_label: "OptionEnableAccessToAllLibraries",
-        help: "LibraryAccessHelp",
+        help: Some("LibraryAccessHelp"),
         all_key: "EnableAllFolders",
         list_key: "EnabledFolders",
         entries,
@@ -88,9 +89,22 @@ pub fn devices(entries: Vec<Choice>) -> AccessList {
     AccessList {
         legend: "HeaderDeviceAccess",
         all_label: "OptionEnableAccessFromAllDevices",
-        help: "DeviceAccessHelp",
+        help: Some("DeviceAccessHelp"),
         all_key: "EnableAllDevices",
         list_key: "EnabledDevices",
+        entries,
+    }
+}
+
+/// The deletion fieldset over `libraries` (ids and names): where the
+/// user may delete media.
+pub fn deletion(entries: Vec<Choice>) -> AccessList {
+    AccessList {
+        legend: "HeaderAllowMediaDeletionFrom",
+        all_label: "AllLibraries",
+        help: None,
+        all_key: "EnableContentDeletion",
+        list_key: "EnableContentDeletionFromFolders",
         entries,
     }
 }

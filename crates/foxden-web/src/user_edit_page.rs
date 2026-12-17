@@ -1,11 +1,13 @@
 //! One user's dashboard pages (`/web/dashboard/users/{id}/...`), as
-//! jellyfin-web's, with tabs between them: Profile (name and the
-//! policy's switches; Live TV, deletion, SyncPlay and login providers
-//! left out), Access (libraries and devices), Parental Control (highest
-//! rating, unrated items, allowed and blocked tags; access schedules left
-//! out) and Password. The policy is edited as the server answers it
+//! jellyfin-web's, with tabs between them: Profile (the image, the name
+//! and the policy's switches, SyncPlay and where media may be deleted;
+//! Live TV left out, the sign-in provider set by the Sign-in tab, the
+//! one password reset provider not offered), Access (libraries and
+//! devices), Parental Control (highest rating, unrated items, allowed
+//! and blocked tags, access schedules) and Password. The policy is edited as the server answers it
 //! (`config_form`, `access_list`) and sent back whole.
 
+use axum::extract::Multipart;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
@@ -42,9 +44,11 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
+use crate::profile_settings_page;
 use crate::sign_in_tab;
 use crate::sign_in_tab::SignInTab;
 use crate::translations::Translations;
+use crate::uploaded_image::UploadedImage;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
@@ -116,10 +120,13 @@ pub async fn show(
     let policy = user.get("Policy").cloned().unwrap_or(Value::Null);
     let action = format!("web/dashboard/users/{id}/{}", tab.path());
     let content = match tab {
-        UserTab::Profile => TabContent::Profile(user.clone()),
+        UserTab::Profile => {
+            TabContent::Profile(user.clone(), deletion_list(&state.api, &caller).await?)
+        }
         UserTab::Access => TabContent::Access(access_lists(&state.api, &caller).await?, policy),
         UserTab::Parental => {
-            TabContent::Parental(parental_sections(&state.api, &caller, text).await?, policy)
+            let sections = parental_sections(&state.api, &caller, text).await?;
+            TabContent::Parental(sections, policy, id.clone())
         }
         UserTab::Password => TabContent::Password {
             is_self,
@@ -162,21 +169,27 @@ pub async fn show(
 
 /// What a tab shows, loaded before the page is drawn.
 enum TabContent {
-    Profile(Value),
+    Profile(Value, AccessList),
     Access(Vec<AccessList>, Value),
-    Parental(Vec<ConfigSection>, Value),
-    Password { is_self: bool, local: bool },
+    /// The fields, the policy and the user's id (for the schedules).
+    Parental(Vec<ConfigSection>, Value, String),
+    Password {
+        is_self: bool,
+        local: bool,
+    },
     SignIn(SignInTab),
 }
 
 impl TabContent {
     fn render(self, action: &str, text: Translations) -> AnyView {
         match self {
-            Self::Profile(user) => profile_form(&user, action, text).into_any(),
+            Self::Profile(user, deletion) => profile_form(&user, deletion, action, text).into_any(),
             Self::Access(lists, policy) => access_form(lists, policy, action, text).into_any(),
-            Self::Parental(sections, policy) => {
-                config_form::render(sections, &policy, action, text).into_any()
+            Self::Parental(sections, policy, id) => view! {
+                {config_form::render(sections, &policy, action, text)}
+                {schedule_section(&id, &policy, text)}
             }
+            .into_any(),
             Self::Password { local: false, .. } => view! {
                 <p class="settings-hint">{text.get("FoxdenPasswordKeptByProvider")}</p>
             }
@@ -193,6 +206,7 @@ fn saved_message(saved: &str) -> &'static str {
         "mismatch" => "PasswordMatchError",
         "reset" => "PasswordResetComplete",
         "password" => "PasswordSaved",
+        "schedule-error" => "ErrorStartHourGreaterThanEnd",
         other => sign_in_tab::message_key(other).unwrap_or("SettingsSaved"),
     }
 }
@@ -227,9 +241,23 @@ fn user_tabs(id: &str, current: UserTab, text: Translations) -> impl IntoView + 
 }
 
 /// The profile's switches (jellyfin-web's, those we have).
-fn profile_sections() -> Vec<ConfigSection> {
+fn profile_sections(text: Translations) -> Vec<ConfigSection> {
     let flag =
         |key: &'static str, label: &'static str| ConfigField::new(key, label, FieldKind::Flag);
+    let sync_play = [
+        (
+            "CreateAndJoinGroups",
+            "LabelSyncPlayAccessCreateAndJoinGroups",
+        ),
+        ("JoinGroups", "LabelSyncPlayAccessJoinGroups"),
+        ("None", "LabelSyncPlayAccessNone"),
+    ]
+    .into_iter()
+    .map(|(value, label)| Choice {
+        value: value.to_owned(),
+        label: text.get(label).to_owned(),
+    })
+    .collect();
     vec![
         ConfigSection {
             title: "HeaderFeatureAccess",
@@ -238,6 +266,12 @@ fn profile_sections() -> Vec<ConfigSection> {
                 flag("IsAdministrator", "OptionAllowUserToManageServer"),
                 flag("EnableCollectionManagement", "AllowCollectionManagement"),
                 flag("EnableSubtitleManagement", "AllowSubtitleManagement"),
+                ConfigField::new(
+                    "SyncPlayAccess",
+                    "LabelSyncPlayAccess",
+                    FieldKind::Choice(sync_play),
+                )
+                .with_help("SyncPlayAccessHelp"),
             ],
         },
         ConfigSection {
@@ -315,21 +349,45 @@ fn more_profile_sections() -> Vec<ConfigSection> {
     ]
 }
 
-/// The profile: the name, then the policy's switches.
-fn profile_form(user: &Value, action: &str, text: Translations) -> impl IntoView + use<> {
+/// The profile: the user's image, then a form with the name, the
+/// policy's switches and where they may delete media.
+fn profile_form(
+    user: &Value,
+    deletion: AccessList,
+    action: &str,
+    text: Translations,
+) -> impl IntoView + use<> {
     let name = title_of(user);
     let policy = user.get("Policy").cloned().unwrap_or(Value::Null);
-    let fields = config_form::fields_view(profile_sections(), &policy, text);
+    let fields = config_form::fields_view(profile_sections(text), &policy, text);
+    let id = user.get("Id").and_then(Value::as_str).unwrap_or_default();
+    let tag = user.get("PrimaryImageTag").and_then(Value::as_str);
+    let image = profile_settings_page::image_section(id, tag, &image_action(id), text);
     view! {
+        {image}
         <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
             <label class="settings-field">
                 {text.get("LabelName")}
                 <input class="text-field" type="text" name="Name" value=name required="" autocomplete="off"/>
             </label>
             {fields}
+            <AccessFieldset list=deletion policy=policy/>
             <button class="button" type="submit">{text.get("Save")}</button>
         </form>
     }
+}
+
+/// Where a user's image form posts.
+fn image_action(id: &str) -> String {
+    format!("web/dashboard/users/{id}/image")
+}
+
+/// Where the user may delete media: all libraries, or those ticked.
+async fn deletion_list(api: &ApiClient, caller: &Caller) -> Result<AccessList, ApiFailure> {
+    let libraries: Vec<VirtualFolderInfo> = api.get(caller, "/Library/VirtualFolders").await?;
+    Ok(access_list::deletion(crate::users_page::library_choices(
+        libraries,
+    )))
 }
 
 /// The access page's lists: the libraries and the known devices.
@@ -529,7 +587,8 @@ async fn save_policy(
     let mut policy = user.get("Policy").cloned().unwrap_or(Value::Null);
     match tab {
         UserTab::Profile => {
-            config_form::apply(&profile_sections(), &mut policy, form);
+            config_form::apply(&profile_sections(caller.translations()), &mut policy, form);
+            access_list::apply(&deletion_list(api, caller).await?, &mut policy, form);
             if let (Some(name), Some(object)) = (form.text("Name"), user.as_object_mut())
                 && object.get("Name").and_then(Value::as_str) != Some(name.as_str())
             {
@@ -554,6 +613,261 @@ async fn save_policy(
     }
     api.post_ignoring_answer(caller, &format!("/Users/{id}/Policy"), &policy)
         .await
+}
+
+/// jellyfin-web's access schedule days: values and labels.
+const SCHEDULE_DAYS: [(&str, &str); 10] = [
+    ("Sunday", "Sunday"),
+    ("Monday", "Monday"),
+    ("Tuesday", "Tuesday"),
+    ("Wednesday", "Wednesday"),
+    ("Thursday", "Thursday"),
+    ("Friday", "Friday"),
+    ("Saturday", "Saturday"),
+    ("Everyday", "OptionEveryday"),
+    ("Weekday", "OptionWeekdays"),
+    ("Weekend", "OptionWeekends"),
+];
+
+/// The hours a schedule can start or end at: every half hour of a day.
+fn schedule_hours() -> impl Iterator<Item = f64> {
+    (0..=48).map(|half_hours| f64::from(half_hours) / 2.0)
+}
+
+/// `hours` as a time of day ("08:30"; the day's end is "24:00").
+fn hour_label(hours: f64) -> String {
+    let minutes = (hours * 60.0).round();
+    #[expect(clippy::cast_possible_truncation, reason = "at most 24 hours")]
+    let minutes = minutes as u32;
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// The parental tab's access schedules (jellyfin-web's): each with a
+/// form removing it, and a form adding one.
+fn schedule_section(id: &str, policy: &Value, text: Translations) -> impl IntoView + use<> {
+    let day_label = |day: &str| {
+        SCHEDULE_DAYS
+            .iter()
+            .find(|(value, _)| *value == day)
+            .map_or_else(|| day.to_owned(), |(_, label)| text.get(label).to_owned())
+    };
+    let action = format!("web/dashboard/users/{id}/parental/schedule");
+    let schedules = policy
+        .get("AccessSchedules")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut rows = Vec::new();
+    for (index, schedule) in schedules.iter().enumerate() {
+        let day = day_label(schedule["DayOfWeek"].as_str().unwrap_or_default());
+        let start = hour_label(schedule["StartHour"].as_f64().unwrap_or_default());
+        let end = hour_label(schedule["EndHour"].as_f64().unwrap_or_default());
+        let remove = format!("{action}/remove");
+        rows.push(view! {
+            <li class="schedule">
+                <span>{format!("{day}: {start} – {end}")}</span>
+                <form method="post" action=remove>
+                    <input type="hidden" name="index" value=index.to_string()/>
+                    <button class="button secondary" type="submit">{text.get("Delete")}</button>
+                </form>
+            </li>
+        });
+    }
+    let days = SCHEDULE_DAYS
+        .iter()
+        .map(|(value, label)| view! { <option value=*value>{text.get(label)}</option> })
+        .collect_view();
+    let hours = |selected: f64| {
+        schedule_hours()
+            .map(|hour| {
+                view! { <option value=hour.to_string() selected=hour == selected>{hour_label(hour)}</option> }
+            })
+            .collect_view()
+    };
+    view! {
+        <section class="settings-form">
+            <h2>{text.get("HeaderAccessSchedule")}</h2>
+            <p class="settings-hint">{text.get("HeaderAccessScheduleHelp")}</p>
+            <ul class="schedule-list">{rows}</ul>
+            <form class="schedule-add" method="post" action=action>
+                <label class="settings-field">
+                    {text.get("LabelAccessDay")}
+                    <select name="day">{days}</select>
+                </label>
+                <label class="settings-field">
+                    {text.get("LabelAccessStart")}
+                    <select name="start">{hours(0.0)}</select>
+                </label>
+                <label class="settings-field">
+                    {text.get("LabelAccessEnd")}
+                    <select name="end">{hours(24.0)}</select>
+                </label>
+                <button class="button" type="submit">{text.get("Add")}</button>
+            </form>
+        </section>
+    }
+}
+
+/// `POST /web/dashboard/users/{id}/parental/schedule`: adds an access
+/// schedule; one ending before it starts is refused, as jellyfin-web
+/// refuses it.
+pub async fn add_schedule(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if !user_data_change::is_item_id(&id) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    dashboard_page::admin_shell(&state.api, &caller).await?;
+    let form = PostedForm::parse(&body);
+    let hour = |name: &str| {
+        form.value(name)
+            .and_then(|text| text.parse::<f64>().ok())
+            .filter(|hour| schedule_hours().any(|known| known == *hour))
+    };
+    let day = form
+        .value("day")
+        .filter(|day| SCHEDULE_DAYS.iter().any(|(value, _)| value == day));
+    let (Some(day), Some(start), Some(end)) = (day, hour("start"), hour("end")) else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    let saved = if start < end {
+        let schedule = serde_json::json!({
+            "DayOfWeek": day,
+            "StartHour": start,
+            "EndHour": end,
+            "Id": 0,
+            "UserId": id,
+        });
+        change_schedules(&state.api, &caller, &id, |schedules| {
+            schedules.push(schedule)
+        })
+        .await?;
+        "settings"
+    } else {
+        "schedule-error"
+    };
+    let back = format!("dashboard/users/{id}/parental?saved={saved}");
+    Ok(Redirect::to(&caller.base().web(&back)).into_response())
+}
+
+/// `POST /web/dashboard/users/{id}/parental/schedule/remove`.
+pub async fn remove_schedule(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if !user_data_change::is_item_id(&id) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    dashboard_page::admin_shell(&state.api, &caller).await?;
+    let form = PostedForm::parse(&body);
+    if let Some(index) = form
+        .value("index")
+        .and_then(|text| text.parse::<usize>().ok())
+    {
+        change_schedules(&state.api, &caller, &id, |schedules| {
+            if index < schedules.len() {
+                schedules.remove(index);
+            }
+        })
+        .await?;
+    }
+    let back = format!("dashboard/users/{id}/parental?saved=settings");
+    Ok(Redirect::to(&caller.base().web(&back)).into_response())
+}
+
+/// Changes the user's access schedules and saves the policy.
+async fn change_schedules(
+    api: &ApiClient,
+    caller: &Caller,
+    id: &str,
+    change: impl FnOnce(&mut Vec<Value>),
+) -> Result<(), ApiFailure> {
+    let user: Value = api.get(caller, &format!("/Users/{id}")).await?;
+    let mut policy = user.get("Policy").cloned().unwrap_or(Value::Null);
+    let Some(object) = policy.as_object_mut() else {
+        return Ok(());
+    };
+    let mut schedules = object
+        .get("AccessSchedules")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    change(&mut schedules);
+    object.insert("AccessSchedules".to_owned(), Value::Array(schedules));
+    api.post_ignoring_answer(caller, &format!("/Users/{id}/Policy"), &policy)
+        .await
+}
+
+/// `POST /web/dashboard/users/{id}/image`: the posted file as the
+/// user's image.
+pub async fn upload_image(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    mut multipart: Multipart,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if !user_data_change::is_item_id(&id) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    dashboard_page::admin_shell(&state.api, &caller).await?;
+    if let Some(image) = UploadedImage::read(&mut multipart).await {
+        let path = format!("/UserImage?userId={id}");
+        let result = state
+            .api
+            .post_text(&caller, &path, &image.content_type, image.base64)
+            .await;
+        accept_refused_image(result)?;
+    }
+    let back = format!("dashboard/users/{id}/profile");
+    Ok(Redirect::to(&caller.base().web(&back)).into_response())
+}
+
+/// `POST /web/dashboard/users/{id}/image/delete`.
+pub async fn delete_image(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if !user_data_change::is_item_id(&id) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    dashboard_page::admin_shell(&state.api, &caller).await?;
+    let result = state
+        .api
+        .delete(&caller, &format!("/UserImage?userId={id}"))
+        .await;
+    accept_refused_image(result)?;
+    let back = format!("dashboard/users/{id}/profile");
+    Ok(Redirect::to(&caller.base().web(&back)).into_response())
+}
+
+/// A refused image (not an image, say) leaves the page as it was.
+fn accept_refused_image(result: Result<(), ApiFailure>) -> Result<(), ApiFailure> {
+    match result {
+        Ok(()) | Err(ApiFailure::Status(StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND)) => Ok(()),
+        Err(failure) => Err(failure),
+    }
 }
 
 /// Saves or resets the password; what the page then says.

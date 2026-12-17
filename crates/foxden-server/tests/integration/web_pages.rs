@@ -1477,6 +1477,105 @@ async fn dashboard_adds_and_deletes_users(pool: PgPool) {
     assert!(!users.contains("<strong>fred</strong>"), "{users}");
 }
 
+/// The policy fields P23.8m added: where media may be deleted, SyncPlay
+/// access and access schedules (half hours, ending after they start).
+#[foxden_test_database::test]
+async fn dashboard_sets_deletion_sync_play_and_schedules(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let added = send(
+        &f,
+        "POST",
+        "/web/dashboard/users/add",
+        Some(&cookie),
+        Some("name=fred&password=pw&EnableAllFolders=true"),
+    )
+    .await;
+    let profile = location(&added).to_owned();
+    let base = profile.trim_end_matches("/profile").to_owned();
+    let page = page_text(&f, &cookie, &profile).await;
+    for expected in [
+        "name=\"SyncPlayAccess\"",
+        "name=\"EnableContentDeletion\"",
+        "name=\"EnableContentDeletionFromFolders\"",
+        "/image\" enctype=\"multipart/form-data\"",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let library = f.movies.as_uuid().simple().to_string();
+    send(
+        &f,
+        "POST",
+        &profile,
+        Some(&cookie),
+        Some(&format!(
+            "Name=fred&SyncPlayAccess=JoinGroups&EnableContentDeletionFromFolders={library}"
+        )),
+    )
+    .await;
+    let fred = find_user(&f, &cookie, "fred").await;
+    assert_eq!(fred["Policy"]["SyncPlayAccess"], "JoinGroups");
+    assert_eq!(fred["Policy"]["EnableContentDeletion"], false);
+    assert_eq!(
+        fred["Policy"]["EnableContentDeletionFromFolders"]
+            .as_array()
+            .map(Vec::len),
+        Some(1),
+        "{fred}"
+    );
+    let schedule = format!("{base}/parental/schedule");
+    let added = send(
+        &f,
+        "POST",
+        &schedule,
+        Some(&cookie),
+        Some("day=Weekday&start=8.5&end=20"),
+    )
+    .await;
+    assert_eq!(location(&added), format!("{base}/parental?saved=settings"));
+    let backwards = send(
+        &f,
+        "POST",
+        &schedule,
+        Some(&cookie),
+        Some("day=Sunday&start=20&end=8"),
+    )
+    .await;
+    assert_eq!(
+        location(&backwards),
+        format!("{base}/parental?saved=schedule-error")
+    );
+    let fred = find_user(&f, &cookie, "fred").await;
+    let schedules = &fred["Policy"]["AccessSchedules"];
+    assert_eq!(schedules.as_array().map(Vec::len), Some(1), "{fred}");
+    assert_eq!(schedules[0]["DayOfWeek"], "Weekday");
+    assert_eq!(schedules[0]["StartHour"], 8.5);
+    let parental = page_text(&f, &cookie, &format!("{base}/parental")).await;
+    assert!(parental.contains("Weekdays: 08:30 – 20:00"), "{parental}");
+    send(
+        &f,
+        "POST",
+        &format!("{schedule}/remove"),
+        Some(&cookie),
+        Some("index=0"),
+    )
+    .await;
+    let fred = find_user(&f, &cookie, "fred").await;
+    assert_eq!(fred["Policy"]["AccessSchedules"], serde_json::json!([]));
+}
+
 /// One user's dashboard pages (P15.13d): profile, access, parental
 /// control and password, each saved into the user's policy or password.
 #[foxden_test_database::test]

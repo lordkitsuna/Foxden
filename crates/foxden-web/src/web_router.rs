@@ -390,6 +390,23 @@ fn dashboard_user_routes() -> Router<WebState> {
             routing::post(users_page::delete),
         )
         .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/image"),
+            routing::post(user_edit_page::upload_image)
+                .layer(DefaultBodyLimit::max(image_editor_page::MAX_UPLOAD_BYTES)),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/image/delete"),
+            routing::post(user_edit_page::delete_image),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/parental/schedule"),
+            routing::post(user_edit_page::add_schedule),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/parental/schedule/remove"),
+            routing::post(user_edit_page::remove_schedule),
+        )
+        .route(
             &format!("{ROOT}/dashboard/users/{{id}}/{{tab}}"),
             routing::get(user_edit_page::show).post(user_edit_page::save),
         )
