@@ -7966,3 +7966,17 @@ and the ffmpeg of intro detection and frame sampling run lowered.
 Lowering only the blocking parts first moved 1.7 of a rescan's 45 CPU
 seconds; with the whole scan on the runtime, on two cores requests
 during a rescan stay at p95 24 ms (48-73 before), the rescan as long.
+
+## P26.3: systemd readiness, watchdog and journal logs
+
+`foxden_os::SystemdNotifier` sends `READY=1` once the listeners are
+bound and the database is migrated, `WATCHDOG=1` twice per
+`WatchdogSec` from the main runtime, and `STOPPING=1` when shutdown
+starts (datagrams to `NOTIFY_SOCKET`, paths or abstract names; nothing
+without it). `foxden_os::journal_stream` tells when stdout is the
+journal (`JOURNAL_STREAM`): the console log then leaves out timestamps
+and colours, and colours are written only to a terminal (they ended up
+in redirected logs). The documented unit is `Type=notify` with
+`WatchdogSec=30s`. Checked as a transient user unit: `systemd-run`
+returned once the server was ready, the watchdog timestamp advanced,
+and a stopped (`SIGSTOP`) server was killed with result `watchdog`.

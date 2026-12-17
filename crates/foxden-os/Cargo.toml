@@ -1,6 +1,6 @@
 [package]
 name = "foxden-os"
-description = "Linux facilities the server uses where the kernel offers more than the portable path: background thread priority (L1; no-ops on other systems)."
+description = "Linux facilities the server uses where the kernel offers more than the portable path: background thread priority, systemd notifications (L1; Unix, Linux-only parts no-ops elsewhere)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-rustix = { workspace = true, features = ["process", "thread"] }
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
 tokio = { workspace = true }
 tracing = { workspace = true }

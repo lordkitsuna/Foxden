@@ -79,6 +79,11 @@ After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
+# The server tells systemd when it takes requests, and keeps a watchdog
+# fed: if it stops answering for 30 s, systemd kills it and Restart=
+# starts it again.
+Type=notify
+WatchdogSec=30s
 User=jellyfin
 Group=jellyfin
 # For hardware transcoding: the GPU's device nodes.
@@ -141,6 +146,13 @@ WantedBy=multi-user.target
   nginx. With `UMask=0027` the group can also read what the server
   writes (its logs, cache and data); `UMask=0077` keeps that from
   nginx too.
+- `Type=notify`: units ordered after this one start once it takes
+  requests (listeners bound, database migrated), not as soon as the
+  process exists; `systemctl start` waits for the same. The watchdog's
+  pings come from the main runtime, so a stuck runtime stops them.
+  Under the journal the console log leaves out timestamps and colour
+  codes (journald adds its own time); the files in the log folder are
+  unchanged.
 - Not set on purpose: `PrivateDevices` (hides the GPU from
   transcoding), `MemoryDenyWriteExecute` (GPU drivers generate code at
   run time). PostgreSQL over its socket in `/run/postgresql` works

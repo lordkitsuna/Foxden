@@ -1,6 +1,13 @@
 //! Linux facilities the server uses where the kernel offers more than
-//! the portable path (PLAN Phase 26). Foxden runs as a Linux server;
-//! elsewhere these build and do nothing.
+//! the portable path (PLAN Phase 26). Foxden runs as a Linux server: the
+//! crate builds on Unix systems, where the Linux-only parts do nothing
+//! (Windows is not a server target, user decision 2026-12-17).
 
 pub mod background;
+pub mod journal_stream;
+mod systemd_notifier;
 pub mod thread_priority;
+
+pub use systemd_notifier::Notice;
+pub use systemd_notifier::SystemdNotifier;
+pub use systemd_notifier::watchdog_interval;

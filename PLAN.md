@@ -2376,7 +2376,7 @@ and builds what pays off; the user picks from the audit.
   pool of their own; their blocking work (probes, pictures, loudness,
   intro comparison) and the ffmpeg they start are lowered too.
   Playback, transcodes and requests keep normal priority.
-- P26.3 systemd: readiness and watchdog through `NOTIFY_SOCKET`
+- P26.3 (done) systemd: readiness and watchdog through `NOTIFY_SOCKET`
   (`Type=notify`, `WatchdogSec`, the unit in docs/reverse-proxy.md
   updated), and console logs without colour codes when they do not go
   to a terminal (journald, files).

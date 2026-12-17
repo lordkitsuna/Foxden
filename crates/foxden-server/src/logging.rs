@@ -1,5 +1,7 @@
 //! Logging to stdout and to daily files in the log folder.
 
+use std::io;
+use std::io::IsTerminal;
 use std::path::Path;
 
 use anyhow::Context;
@@ -40,8 +42,24 @@ pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> 
         .with_context(|| format!("log files in {}", log_dir.display()))?;
     let (file_writer, guard) = tracing_appender::non_blocking(appender);
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    // Under systemd the journal adds timestamps itself; colour codes only
+    // for a terminal (not the journal, not a redirected file).
+    let journal = foxden_os::journal_stream::stdout_is_journal();
+    let terminal = io::stdout().is_terminal();
+    let console = (!journal).then(|| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(terminal)
+            .with_filter(filter())
+    });
+    let journal_console = journal.then(|| {
+        tracing_subscriber::fmt::layer()
+            .without_time()
+            .with_ansi(false)
+            .with_filter(filter())
+    });
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_filter(filter()))
+        .with(console)
+        .with(journal_console)
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)

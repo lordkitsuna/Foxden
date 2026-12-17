@@ -1181,8 +1181,13 @@ chose P26.2-P26.6 from the audit (io_uring and nginx
 tasks and the picture queue on a second tokio runtime at nice 19
 (`foxden_os::background`, new L1 crate `foxden-os`) with its own
 database pool, and starts their ffmpeg lowered: on two cores requests
-during a rescan keep their idle times (p95 24 ms, was 48-73). Next:
-P26.3, systemd readiness, watchdog and plain console logs.
+during a rescan keep their idle times (p95 24 ms, was 48-73). P26.3
+speaks systemd's notify protocol (`foxden_os::SystemdNotifier`:
+ready once the listeners are bound, watchdog pings from the main
+runtime, stopping) and drops timestamps and colours from the console
+log under the journal (colours only for a terminal); the unit in
+docs/reverse-proxy.md is `Type=notify` with `WatchdogSec=30s`. Next:
+P26.4, a Landlock sandbox for ffmpeg.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

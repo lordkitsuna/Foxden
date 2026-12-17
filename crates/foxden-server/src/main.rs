@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
+use foxden_os::Notice;
+use foxden_os::SystemdNotifier;
 use std::sync::Arc;
 
 use foxden_api::AppState;
@@ -133,6 +135,8 @@ async fn run() -> anyhow::Result<bool> {
     let app = foxden_server::app(state, &paths.web_dir);
     #[cfg(unix)]
     let (unix_listener, _socket_file) = unix_socket.unzip();
+    // The listeners are bound: connections wait in their queues.
+    spawn_systemd_notifications(&mut supervisor);
     foxden_server::serve(
         app,
         listener,
@@ -213,6 +217,44 @@ fn app_state(
     state.probe_gpu();
     state.empty_transcode_folder();
     Ok(state)
+}
+
+/// Tells systemd (a `Type=notify` unit) the server is ready, keeps its
+/// watchdog fed from the main runtime (a stuck runtime stops the
+/// pings, and systemd restarts the server), and says when a stop
+/// begins. Nothing without `NOTIFY_SOCKET`.
+fn spawn_systemd_notifications(supervisor: &mut TaskSupervisor) {
+    let Some(notifier) = SystemdNotifier::from_environment() else {
+        return;
+    };
+    if let Err(error) = notifier.send(Notice::Ready) {
+        tracing::warn!(%error, "cannot tell systemd the server is ready");
+    }
+    let interval = foxden_os::watchdog_interval();
+    supervisor.spawn("systemd-notifications", |token| async move {
+        loop {
+            // Twice per interval, as systemd advises.
+            let ping = async {
+                match interval {
+                    Some(interval) => tokio::time::sleep(interval / 2).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = ping => {
+                    if let Err(error) = notifier.send(Notice::Watchdog) {
+                        tracing::warn!(%error, "cannot reach systemd's watchdog");
+                    }
+                }
+                () = token.cancelled() => {
+                    if let Err(error) = notifier.send(Notice::Stopping) {
+                        tracing::debug!(%error, "cannot tell systemd of the stop");
+                    }
+                    return Ok(());
+                }
+            }
+        }
+    });
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.
