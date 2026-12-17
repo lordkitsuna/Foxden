@@ -208,6 +208,7 @@ fn UpNextCard(player: Player) -> impl IntoView {
         )
     });
     let next = next?;
+    let autoplay = autoplay && next.plays_by_itself();
     let (next_in, seconds, asking) = (labels.next_in, labels.seconds, labels.next_episode);
     let countdown = move || {
         if !autoplay {
@@ -225,6 +226,7 @@ fn UpNextCard(player: Player) -> impl IntoView {
                 {image.clone()}
                 <div class="up-next-text">
                     <p class="up-next-countdown">{countdown.clone()}</p>
+                    {next.missing.clone().map(|missing| view! { <p class="up-next-missing" role="alert">{missing}</p> })}
                     <p class="up-next-title">{next.title.clone()}</p>
                     <div class="up-next-actions">
                         <button class="button" type="button" on:click=move |_| player.play_next()>{labels.start_now.clone()}</button>

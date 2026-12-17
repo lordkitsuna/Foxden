@@ -7691,3 +7691,16 @@ remembered selections still win. foxden-web's playback page gains the
 audio language per library and its subtitles page the subtitle
 language and mode, each "as my settings" by default (`LibraryDefaults`,
 libraries of videos only; each page's form keeps the other's part).
+
+## P23.8o: missing episode warning
+
+Our own (user request 2026-12-16; Jellyfin goes on silently). When the
+episode the player would play next does not follow the one playing,
+`EpisodeGap` (foxden-web, built with the player's target) names what
+seems to be missing: episodes of the same season between the two
+(after a multi-episode file's last number), the first episodes of the
+next season, or a whole season skipped. Specials and unnumbered
+episodes are never checked, and a season's length is not known, so a
+season's missing last episodes are not caught. The "Up next" card shows
+the warning (even with the card switched off) and the episode does not
+play on by itself; "Start now" still goes on.

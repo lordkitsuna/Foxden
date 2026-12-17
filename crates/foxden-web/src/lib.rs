@@ -114,6 +114,8 @@ mod edit_outcome;
 #[cfg(feature = "ssr")]
 mod episode_credits;
 #[cfg(feature = "ssr")]
+mod episode_gap;
+#[cfg(feature = "ssr")]
 mod episode_list;
 #[cfg(feature = "ssr")]
 mod favorites_page;

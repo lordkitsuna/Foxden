@@ -2252,7 +2252,7 @@ answers for clients.
     `DefaultSubtitleStreamIndex`; remembered selections still win. Set
     on foxden-web's playback and subtitle settings pages (a section per
     library), stored in a table of their own.
-  - P23.8o foxden-web: a missing episode warning (user request
+  - P23.8o (done) foxden-web: a missing episode warning (user request
     2026-12-16; our own, Jellyfin goes on silently). When the episode
     the player would play next does not follow the one playing (in the
     same season, its number is not one past the current episode's last;

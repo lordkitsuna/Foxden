@@ -130,6 +130,16 @@ pub struct NextEpisode {
     pub href: String,
     pub title: String,
     pub image: Option<String>,
+    /// What seems to be missing before it (P23.8o): the card says so and
+    /// it does not play by itself.
+    pub missing: Option<String>,
+}
+
+impl NextEpisode {
+    /// Whether it may start by itself at the end.
+    pub fn plays_by_itself(&self) -> bool {
+        self.missing.is_none()
+    }
 }
 
 /// A chapter on the seek bar.
@@ -650,11 +660,12 @@ impl Player {
         let duration = self.duration.get_untracked();
         let seek = self.target.with_value(|target| {
             // In a group the queue decides what comes next (its Next button).
-            if target.next.is_some()
-                && target.preferences.up_next_card
-                && !self.sleep.ends_here()
-                && !self.group.is_active()
-            {
+            // A warning shows even with the card switched off (P23.8o).
+            let card = target
+                .next
+                .as_ref()
+                .is_some_and(|next| target.preferences.up_next_card || !next.plays_by_itself());
+            if card && !self.sleep.ends_here() && !self.group.is_active() {
                 self.up_next.at(position, duration, &target.segments);
             }
             self.skipper.at(position, &target.segments, &target.user_id)
@@ -686,9 +697,9 @@ impl Player {
 
     /// The media ended: reported, then, with "play next episode
     /// automatically" (off by default), the next episode (a group's next
-    /// entry) unless the viewer hid "Up next", browses elsewhere (docked)
-    /// or the sleep timer ran out (ADR 0038). Without it the card stays,
-    /// asking.
+    /// entry) unless the viewer hid "Up next", browses elsewhere (docked),
+    /// the sleep timer ran out (ADR 0038) or episodes seem to be missing
+    /// before it (P23.8o). Otherwise the card stays, asking.
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
         if self.group.is_active() {
@@ -709,9 +720,13 @@ impl Player {
         // The user's "play next episode automatically" (jellyfin-web's
         // `EnableNextEpisodeAutoPlay`).
         let has_next = at_end == AtEnd::Continue
-            && self
-                .target
-                .with_value(|target| target.next.is_some() && target.preferences.autoplay_next);
+            && self.target.with_value(|target| {
+                target.preferences.autoplay_next
+                    && target
+                        .next
+                        .as_ref()
+                        .is_some_and(NextEpisode::plays_by_itself)
+            });
         let docked = self
             .frame
             .get_untracked()

@@ -17,6 +17,7 @@ use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::episode_gap::EpisodeGap;
 use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
@@ -101,6 +102,7 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
         image: spoilers
             .image(&episode, item_image::landscape(&episode))
             .map(|image| image.src(480)),
+        missing: EpisodeGap::between(item, &episode).map(|gap| gap.warning(text)),
     });
     let mut chapters = Vec::new();
     for chapter in item.chapters.iter().flatten() {

@@ -2546,7 +2546,19 @@ async fn tv_pages(pool: PgPool) {
     assert!(
         episode_page.contains("&quot;next&quot;:null"),
         "the last has none"
+    );    assert!(
+        first_page.contains("&quot;missing&quot;:null"),
+        "nothing missing: {first_page}"
     );
+    // With the second renumbered 4, the card warns (P23.8o).
+    sqlx::query("UPDATE items SET index_number = 4 WHERE id = $1")
+        .bind(episode.as_uuid())
+        .execute(f.database.pool())
+        .await
+        .expect("renumbered");
+    let first_page = page_text(&f, &cookie, &page(first)).await;
+    let warning = "&quot;missing&quot;:&quot;Not in the library: S1:E2-3&quot;";
+    assert!(first_page.contains(warning), "{warning}: {first_page}");
 }
 
 /// An album "Night Cartography" by Lumen Drift on two discs, its second
