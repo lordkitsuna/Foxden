@@ -1,6 +1,7 @@
-//! `ItemRepository::episode_outlines`: the episodes a query matches with
-//! only what choosing among them needs (Next Up over many series), not
-//! the lists, files and images a full item carries.
+//! `ItemRepository::outlines`: the items a query matches with only what
+//! choosing among them needs (Next Up over many series' episodes,
+//! Latest's grouping), not the lists, files and images a full item
+//! carries.
 
 use foxden_core::EpisodeData;
 use foxden_core::Item;
@@ -16,14 +17,14 @@ use crate::known_libraries;
 
 impl ItemRepository<'_> {
     /// The items `query` matches, in its order, as outlines: id, kind,
-    /// names, series and season links, numbers, `is_virtual`, the user
-    /// data key and the episode data; everything else is left as
-    /// `Item::new` makes it. For choosing among many episodes before
-    /// loading the chosen ones in full.
+    /// names, parent, series and season links, numbers, `is_folder`,
+    /// `is_virtual`, the date added, the user data key and the episode
+    /// data; everything else is left as `Item::new` makes it. For
+    /// choosing among many items before loading the chosen ones in full.
     ///
     /// # Errors
     /// A query fails or a stored kind is unknown.
-    pub async fn episode_outlines(&self, query: &ItemQuery) -> Result<Vec<Item>, Error> {
+    pub async fn outlines(&self, query: &ItemQuery) -> Result<Vec<Item>, Error> {
         let mut snapshot = self
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -36,7 +37,8 @@ impl ItemRepository<'_> {
             ids.push(row.try_get::<Uuid, _>("id")?);
         }
         let outlines = sqlx::query!(
-            r#"SELECT i.id, i.kind, i.name, i.sort_name, i.series_id, i.season_id, i.is_virtual,
+            r#"SELECT i.id, i.kind, i.name, i.sort_name, i.parent_id, i.series_id, i.season_id,
+                   i.is_folder, i.is_virtual, i.date_created,
                    i.index_number, i.parent_index_number, i.user_data_key,
                    e.item_id IS NOT NULL AS "has_episode!",
                    e.index_number_end AS "index_number_end?",
@@ -57,9 +59,12 @@ impl ItemRepository<'_> {
             let kind = row.kind.parse::<ItemKind>()?;
             let mut item = Item::new(ItemId::from_uuid(row.id), kind, &row.name);
             item.names.sort_name = row.sort_name;
+            item.links.parent_id = row.parent_id.map(ItemId::from_uuid);
             item.links.series_id = row.series_id.map(ItemId::from_uuid);
             item.links.season_id = row.season_id.map(ItemId::from_uuid);
+            item.is_folder = row.is_folder;
             item.is_virtual = row.is_virtual;
+            item.dates.date_created = row.date_created;
             item.index_number = row.index_number;
             item.parent_index_number = row.parent_index_number;
             item.user_data_key = row.user_data_key;

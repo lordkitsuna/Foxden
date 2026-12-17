@@ -1154,10 +1154,11 @@ no quadratic `array_position`, and a query reshaped against
 PostgreSQL's generic plans (docs/pitfalls.md). P24.2b filters a
 library's items by their library column instead of the ancestor table
 (home page 154 ms, most lists 30 to 60% faster). P24.2c checks each
-by-name item's use and stops at the first (album artists 31 ms). Next:
-the remaining slow requests (latest shows 108 ms, the movies library
-page 106 ms, next up 77 ms, resume 59 ms) and the scans (34 s, rescan
-20 s); then P24.3 and a check-in.
+by-name item's use and stops at the first (album artists 31 ms).
+P24.2d groups Latest on outlines (latest shows 100 ms, its cutoff
+query 48 ms of it). Next: foxden-web's pages over the API they call
+(the movies library page 100 ms against 23 ms for its list), resume
+(57 ms), the scans (34 s, rescan 20 s); then P24.3 and a check-in.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

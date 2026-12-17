@@ -2323,6 +2323,7 @@ fix is a sub-step with before and after numbers in
   - P24.2b (done) Library filters by `top_parent_id`.
   - P24.2c (done) By-name lists check each name's use, stopping at
     the first.
+  - P24.2d (done) Latest groups outlines.
 - P24.3 Measure again with the harness, record it, and check in with
   the user.
 

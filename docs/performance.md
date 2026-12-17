@@ -128,6 +128,17 @@ the library's items use, listing every use first (`clean_name IN
 by-name item, whether any item uses it, stopping at the first: album
 artists 118 to 31 ms, studios 26 to 13 ms; the rest unchanged.
 
+### Latest groups outlines (P24.2d)
+
+Latest loaded every candidate in full (1,777 episodes for the shows'
+row) to group them into 16; it now groups outlines
+(`ItemRepository::outlines`, shared with Next Up) and loads only the
+items it shows: latest shows 108 to 100 ms, latest music 47 to 41 ms.
+What is left is the cutoff (48 ms): ranking series by their newest
+unplayed episode reads every unplayed episode of the library, about a
+microsecond each; doing better would take a stored per-series date
+kept up to date on every play, not worth it at this size.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

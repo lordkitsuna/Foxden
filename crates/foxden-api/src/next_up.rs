@@ -93,7 +93,7 @@ async fn next_up_ids(
     };
     // Outlines: the series' episodes run to tens of thousands, and only
     // one of each series is shown.
-    let episodes = state.database.items().episode_outlines(&query).await?;
+    let episodes = state.database.items().outlines(&query).await?;
     let keys: Vec<String> = episodes
         .iter()
         .map(|episode| episode.user_data_key.clone())

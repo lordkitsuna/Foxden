@@ -7871,3 +7871,13 @@ per by-name item, stopping at its first use (the inner query's items
 are `i` as well, so the outer row is reached through `by_name`). On
 the 120k-item library album artists went from 118 to 31 ms (89 before
 P24.2b), studios from 26 to 13 ms.
+
+## P24.2d: Latest groups outlines
+
+`ItemRepository::episode_outlines` became `outlines` (adding the
+parent, `is_folder` and the date added) and Latest groups its
+candidates as outlines, loading in full only the items it shows (16
+instead of 1,777 for the shows' row): latest shows 108 to 100 ms,
+latest music 47 to 41 ms. The rest is the cutoff query (48 ms), which
+reads every unplayed episode; a stored per-series date would be needed
+to go further and was not judged worth it.

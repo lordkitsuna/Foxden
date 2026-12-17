@@ -102,6 +102,21 @@ async fn get_latest_media(
         HashMap::new()
     };
     let groups = group_items(items, &containers, request.limit);
+    // Each group shows its container or its newest item: the items are
+    // outlines, so the newest ones shown are loaded in full here.
+    let mut standalone = Vec::new();
+    for group in &groups {
+        let container = group.container.and_then(|id| containers.get(&id));
+        let shows_container = container
+            .is_some_and(|container| group.items.len() > 1 || is_always_shown(container.kind));
+        if !shows_container && let Some(first) = group.items.first() {
+            standalone.push(first.id);
+        }
+    }
+    let mut loaded: HashMap<ItemId, Item> = HashMap::new();
+    for item in state.database.items().get_many(&standalone).await? {
+        loaded.insert(item.id, item);
+    }
     let mut shown = Vec::with_capacity(groups.len());
     let mut child_counts = Vec::with_capacity(groups.len());
     for group in groups {
@@ -112,8 +127,15 @@ async fn get_latest_media(
                 shown.push(container.clone());
             }
             _ => {
+                let Some(item) = group
+                    .items
+                    .first()
+                    .and_then(|first| loaded.remove(&first.id))
+                else {
+                    continue;
+                };
                 child_counts.push(0);
-                shown.extend(group.items.into_iter().next());
+                shown.push(item);
             }
         }
     }
@@ -162,7 +184,9 @@ fn group_items(
     groups
 }
 
-/// `GetItemsForLatestItems`: the candidate items, newest first.
+/// `GetItemsForLatestItems`: the candidate items, newest first, as
+/// outlines (enough to group them; with a cutoff they run to
+/// thousands).
 async fn latest_items(
     state: &AppState,
     user: &UserDetails,
@@ -227,7 +251,7 @@ async fn latest_items(
             query.limit = None;
         }
     }
-    Ok(state.database.items().query(&query).await?.items)
+    Ok(state.database.items().outlines(&query).await?)
 }
 
 /// The folder to look in, else the user's libraries not excluded from

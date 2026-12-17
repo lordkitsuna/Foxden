@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.kind, i.name, i.sort_name, i.series_id, i.season_id, i.is_virtual,\n                   i.index_number, i.parent_index_number, i.user_data_key,\n                   e.item_id IS NOT NULL AS \"has_episode!\",\n                   e.index_number_end AS \"index_number_end?\",\n                   e.airs_before_season AS \"airs_before_season?\",\n                   e.airs_after_season AS \"airs_after_season?\",\n                   e.airs_before_episode AS \"airs_before_episode?\"\n               FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted (id, position)\n               JOIN items i ON i.id = wanted.id\n               LEFT JOIN episodes e ON e.item_id = i.id\n               ORDER BY wanted.position",
+  "query": "SELECT i.id, i.kind, i.name, i.sort_name, i.parent_id, i.series_id, i.season_id,\n                   i.is_folder, i.is_virtual, i.date_created,\n                   i.index_number, i.parent_index_number, i.user_data_key,\n                   e.item_id IS NOT NULL AS \"has_episode!\",\n                   e.index_number_end AS \"index_number_end?\",\n                   e.airs_before_season AS \"airs_before_season?\",\n                   e.airs_after_season AS \"airs_after_season?\",\n                   e.airs_before_episode AS \"airs_before_episode?\"\n               FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted (id, position)\n               JOIN items i ON i.id = wanted.id\n               LEFT JOIN episodes e ON e.item_id = i.id\n               ORDER BY wanted.position",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "series_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "season_id",
         "type_info": "Uuid",
         "origin": {
@@ -70,7 +81,18 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
+        "name": "is_folder",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "is_folder"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_virtual",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +103,18 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
+        "name": "date_created",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_created"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "index_number",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +125,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 11,
         "name": "parent_index_number",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +136,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 12,
         "name": "user_data_key",
         "type_info": "Text",
         "origin": {
@@ -114,13 +147,13 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 13,
         "name": "has_episode!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 14,
         "name": "index_number_end?",
         "type_info": "Int4",
         "origin": {
@@ -131,7 +164,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 15,
         "name": "airs_before_season?",
         "type_info": "Int4",
         "origin": {
@@ -142,7 +175,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 16,
         "name": "airs_after_season?",
         "type_info": "Int4",
         "origin": {
@@ -153,7 +186,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 17,
         "name": "airs_before_episode?",
         "type_info": "Int4",
         "origin": {
@@ -176,6 +209,9 @@
       false,
       true,
       true,
+      true,
+      false,
+      false,
       false,
       true,
       true,
@@ -187,5 +223,5 @@
       true
     ]
   },
-  "hash": "c4c49e42f2edfa0bb76f47c48f6e616e7a1adf62c9094857112d7e29afd40c85"
+  "hash": "f4c8149a515ea18e2582987dd2f6b8a79a9db9b92ba432cecfc716f4e6b45ed7"
 }
