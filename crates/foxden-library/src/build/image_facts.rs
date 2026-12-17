@@ -12,6 +12,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use foxden_images::ImageFacts;
+use foxden_os::background;
 use tokio::task::JoinSet;
 
 use crate::IoPermits;
@@ -65,7 +66,7 @@ async fn run_reads(jobs: Vec<FactsJob>, permits: &IoPermits) -> Vec<FactsFound> 
         let permits = permits.clone();
         tasks.spawn(async move {
             let _permit = permits.acquire().await;
-            tokio::task::spawn_blocking(move || read(job)).await
+            background::spawn_blocking(move || read(job)).await
         });
     }
     let mut found = Vec::new();

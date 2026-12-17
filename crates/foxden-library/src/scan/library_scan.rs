@@ -27,6 +27,7 @@ use foxden_db::Database;
 use foxden_db::ItemAncestors;
 use foxden_db::ItemKeyframes;
 use foxden_db::ItemMedia;
+use foxden_os::thread_priority;
 
 use tokio::runtime::RuntimeFlavor;
 use tokio::task::JoinSet;
@@ -218,16 +219,18 @@ async fn read_local_metadata(
     build::apply_local_metadata(items, stored, &local).await;
 }
 
-/// Runs CPU-bound `work` without holding up the other tasks of an async
-/// worker thread (`block_in_place` on a multi-threaded runtime; directly
-/// on a current-thread one, where that is not allowed).
-fn cpu_bound<T>(work: impl FnOnce() -> T) -> T {
+/// Runs CPU-bound `work` at background priority (a thread of its own,
+/// `thread_priority::run_lowered`) without holding up the other tasks
+/// of an async worker thread (`block_in_place` on a multi-threaded
+/// runtime; directly on a current-thread one, where that is not
+/// allowed).
+fn cpu_bound<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     let multi_threaded = tokio::runtime::Handle::try_current()
         .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread);
     if multi_threaded {
-        tokio::task::block_in_place(work)
+        tokio::task::block_in_place(|| thread_priority::run_lowered(work))
     } else {
-        work()
+        thread_priority::run_lowered(work)
     }
 }
 

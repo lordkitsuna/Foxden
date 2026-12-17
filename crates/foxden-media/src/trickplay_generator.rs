@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use foxden_images::ProcessError;
+use foxden_os::background;
 use foxden_probe::ProbeResult;
 use foxden_probe::StreamInfo;
 
@@ -110,7 +111,7 @@ pub async fn generate(
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<SampledPoint>();
     let filling_plan = plan.clone();
     let layout = request.layout;
-    let filled = tokio::task::spawn_blocking(move || {
+    let filled = background::spawn_blocking(move || {
         let mut filling = Filling::new(&filling_plan, layout);
         while let Some(point) = receiver.blocking_recv() {
             filling.push(point);
@@ -154,7 +155,7 @@ async fn on_gpu(
         .algorithm
         .parse::<ToneMapAlgorithm>()
         .unwrap_or_default();
-    tokio::task::spawn_blocking(move || {
+    background::spawn_blocking(move || {
         let device = gpu.device().map_err(|error| error.to_string())?;
         let mut sampler = GpuFrameSampler::open(&path, &probe, stream, tone_mapping)
             .map_err(|error| error.to_string())?;

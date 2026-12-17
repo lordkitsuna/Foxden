@@ -29,6 +29,7 @@ axum = { workspace = true }
 clap = { workspace = true }
 foxden-api = { path = "../foxden-api", default-features = false }
 foxden-core = { path = "../foxden-core" }
+foxden-os = { path = "../foxden-os" }
 foxden-db = { path = "../foxden-db" }
 foxden-gpu = { path = "../foxden-gpu", default-features = false }
 foxden-images = { path = "../foxden-images" }

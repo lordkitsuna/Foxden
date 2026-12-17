@@ -24,6 +24,7 @@ encoding_rs = { workspace = true }
 foxden-ass = { path = "../foxden-ass", features = ["raster"], optional = true }
 foxden-audio = { path = "../foxden-audio" }
 foxden-core = { path = "../foxden-core" }
+foxden-os = { path = "../foxden-os" }
 foxden-gpu = { path = "../foxden-gpu", default-features = false }
 foxden-images = { path = "../foxden-images" }
 foxden-probe = { path = "../foxden-probe" }

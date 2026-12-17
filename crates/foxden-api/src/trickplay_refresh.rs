@@ -26,6 +26,7 @@ use foxden_media::trickplay_generator;
 use foxden_media::trickplay_generator::TrickplayRequest;
 use foxden_media::trickplay_sheets::SheetLayout;
 use foxden_model::generated::objects::TrickplayOptions;
+use foxden_os::background;
 
 use crate::AppState;
 use crate::encoding_settings::EncodingSettings;
@@ -278,7 +279,7 @@ async fn import(
     let mut bandwidth = 0;
     for sheet in sheets {
         let path = sheet.clone();
-        let facts = tokio::task::spawn_blocking(move || ImageFacts::read(&path))
+        let facts = background::spawn_blocking(move || ImageFacts::read(&path))
             .await
             .ok()
             .and_then(Result::ok);

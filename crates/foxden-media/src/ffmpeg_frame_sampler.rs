@@ -16,6 +16,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Stdio;
 
+use foxden_os::thread_priority;
 use foxden_probe::ProbeResult;
 use tokio::io::AsyncBufReadExt;
 use tokio::io::AsyncReadExt;
@@ -111,7 +112,11 @@ impl FfmpegFrameSampler {
             .arg(&self.file)
             .args(self.output_arguments(sizes, false))
             .args(["-frames:v", "1", "-f", "rawvideo", "-"]);
-        let output = command.output().await.map_err(FrameSampleError::Spawn)?;
+        let output = thread_priority::spawn_lowered(&mut command)
+            .map_err(FrameSampleError::Spawn)?
+            .wait_with_output()
+            .await
+            .map_err(FrameSampleError::Spawn)?;
         if !output.status.success() {
             let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             return Err(FrameSampleError::Failed(message));
@@ -187,7 +192,8 @@ impl KeyframeRun {
             .arg(&sampler.file)
             .args(sampler.output_arguments(sizes, true))
             .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"]);
-        let mut child = command.spawn().map_err(FrameSampleError::Spawn)?;
+        let mut child =
+            thread_priority::spawn_lowered(&mut command).map_err(FrameSampleError::Spawn)?;
         let (times, log) = read_times(&mut child);
         let stdout = child.stdout.take().expect("stdout is piped");
         Ok(Self {

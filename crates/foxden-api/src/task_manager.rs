@@ -16,6 +16,7 @@ use foxden_model::generated::enums::SessionMessageType;
 use foxden_model::generated::enums::TaskCompletionStatus;
 use foxden_model::generated::objects::ScheduledTaskEndedMessage;
 use foxden_model::generated::objects::TaskResult;
+use foxden_os::background;
 use tokio_util::sync::CancellationToken;
 
 use crate::AppState;
@@ -95,7 +96,12 @@ impl TaskManager {
             );
             return;
         };
-        tokio::spawn(run(state.clone(), Arc::clone(worker), cancel, options));
+        background::spawn(run(
+            state.for_background(),
+            Arc::clone(worker),
+            cancel,
+            options,
+        ));
     }
 
     /// `QueueScheduledTask`: runs it now if idle, else once the current
@@ -104,7 +110,12 @@ impl TaskManager {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         match worker.begin() {
             Some(cancel) => {
-                tokio::spawn(run(state.clone(), Arc::clone(worker), cancel, options));
+                background::spawn(run(
+                    state.for_background(),
+                    Arc::clone(worker),
+                    cancel,
+                    options,
+                ));
             }
             None => queue.push((worker.id().to_owned(), options)),
         }
@@ -164,8 +175,8 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
         state.tasks.start_triggers(&state, worker, true);
     }
     let pictures = {
-        let state = state.clone();
-        tokio::spawn(async move { picture_queue::run_picture_queue(&state).await })
+        let state = state.for_background();
+        background::spawn(async move { picture_queue::run_picture_queue(&state).await })
     };
     tokio::select! {
         () = shutdown.cancelled() => {}

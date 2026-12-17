@@ -31,7 +31,8 @@ Crates (layer in brackets; dependencies only point down, `cargo xtask
 check-layers`): `foxden-core` (L0 domain types), `foxden-model` (L0 wire DTOs
 generated from the spec), `foxden-naming` (L1 *arr file layout), `foxden-probe` (L1
 native probing and demuxing, replaces ffprobe), `foxden-images` (L1), `foxden-ass` (L1 ASS
-subtitle model and layout, shared by foxden-web and burn-in), `foxden-sync-play`
+subtitle model and layout, shared by foxden-web and burn-in), `foxden-os` (L1
+Linux facilities: background priority, no-ops elsewhere), `foxden-sync-play`
 (L1 SyncPlay groups without I/O), `foxden-db` (L2 sqlx),
 `foxden-auth`, `foxden-library`, `foxden-media`, `foxden-providers` (L3), `foxden-api` (L4 axum
 routers), `foxden-server` (L5 wiring), `foxden-web` (Leptos client), `xtask`

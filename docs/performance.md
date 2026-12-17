@@ -285,6 +285,27 @@ A 5 Mbit/s stream now costs the server about a third of a millisecond
 of CPU a second. What is left is mostly the kernel copying the file
 in and out (1.98 of the 2.22 s).
 
+## Background work at low priority (P26.2)
+
+Scans, scheduled tasks and the picture queue run on a second tokio
+runtime whose threads are at nice 19 (`foxden_os::background`), with
+their own database pool; the ffmpeg they start inherits it. Measured
+2026-12-17 with an unchanged rescan of the Phase 24 library (120k
+items) while a client repeats a 100-movie list request, medians of
+two runs each:
+
+| Server CPUs | build | request median / p95 during the rescan | rescan |
+|---|---|---:|---:|
+| 2 (`taskset -c 0,1`) | before | 24 / 48-73 ms | 26.6-30.1 s |
+| 2 | after | 21 / 24 ms | 27.5-28.3 s |
+| all 16 | before | 22 / 53 ms | 8.9 s |
+| all 16 | after | 20 / 45 ms | 9.5 s |
+
+(The request takes 17-19 ms while idle.) On two cores 85% of the
+rescan's CPU time now runs lowered (37 of 44 s), and the requests
+during it nearly keep their idle times; on a machine with spare cores
+nothing changes, the scan included.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

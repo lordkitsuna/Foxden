@@ -35,6 +35,7 @@ use foxden_core::MediaType;
 use foxden_core::ServerPaths;
 use foxden_db::ItemKeyframes;
 use foxden_db::ItemMedia;
+use foxden_os::background;
 use foxden_probe::ProbeResult;
 use foxden_probe::ProbedFile;
 use foxden_probe::ProbedItem;
@@ -310,7 +311,7 @@ fn embedded_images(item: &Item, probed: &Probed, cache_dir: &Path) -> Vec<Extrac
 
 /// Writes the pictures on a blocking thread.
 async fn save_images(images: Vec<Extracted<ExtractedImage>>) -> Vec<Extracted<ItemImage>> {
-    let saved = tokio::task::spawn_blocking(move || {
+    let saved = background::spawn_blocking(move || {
         let mut saved = Vec::new();
         for extracted in images {
             if let Some(image) = extracted.image.save() {
@@ -408,7 +409,7 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
             hidden,
         });
     }
-    let found = tokio::task::spawn_blocking(move || {
+    let found = background::spawn_blocking(move || {
         let mut folders = Vec::new();
         for video in &videos {
             folders.push(video.folder.clone());
@@ -449,7 +450,7 @@ async fn run_probes(
         tasks.spawn(async move {
             let _permit = permits.acquire().await;
             let index = job.index;
-            let probed = tokio::task::spawn_blocking(move || probe(&job, hook.as_ref())).await;
+            let probed = background::spawn_blocking(move || probe(&job, hook.as_ref())).await;
             probed.ok().flatten().map(|probed| (index, probed))
         });
     }

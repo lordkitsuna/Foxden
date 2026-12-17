@@ -17,6 +17,7 @@ use std::time::SystemTime;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_model::generated::objects::TaskTriggerInfo;
+use foxden_os::background;
 use tokio_util::sync::CancellationToken;
 
 use crate::log_archive;
@@ -182,7 +183,7 @@ impl ScheduledTask for FileCleanupTask {
                 let cancel = context.cancel.clone();
                 let progress = context.progress;
                 let report = move |share: f64| progress((done + share / 100.0) / count * 100.0);
-                let swept = tokio::task::spawn_blocking(move || sweep.run(&cancel));
+                let swept = background::spawn_blocking(move || sweep.run(&cancel));
                 let outcome = swept
                     .await
                     .map_err(|error| TaskFailure::Failed(error.to_string()))?;

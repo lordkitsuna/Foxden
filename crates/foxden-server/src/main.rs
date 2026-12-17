@@ -221,7 +221,10 @@ fn app_state(
 fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     let scans = Arc::clone(&state.scans);
     supervisor.spawn("library-scans", |token| async move {
-        scans.run(None, token).await;
+        // At background priority, with the background database pool.
+        foxden_os::background::spawn(async move { scans.run(None, token).await })
+            .await
+            .context("the library scans stopped")?;
         Ok(())
     });
     let config = Arc::clone(&state.config);
@@ -245,7 +248,7 @@ fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
 fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState) {
     let notifying = state.clone();
     supervisor.spawn("server-notifications", |token| async move {
-        foxden_api::run_server_notifications(notifying, token).await;
+        Box::pin(foxden_api::run_server_notifications(notifying, token)).await;
         Ok(())
     });
     let scheduling = state.clone();

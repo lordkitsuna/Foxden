@@ -38,6 +38,7 @@ use foxden_db::SortSpec;
 use foxden_db::TotalCount;
 use foxden_db::ValueFilters;
 use foxden_images::ImageFacts;
+use foxden_os::background;
 
 use crate::LibraryError;
 
@@ -324,7 +325,7 @@ fn collage_key(paths: &[PathBuf]) -> String {
 /// could be drawn or the file not written.
 async fn collage_image(file: &Path, paths: Vec<PathBuf>) -> Option<ItemImage> {
     let target = file.to_path_buf();
-    let drawn = tokio::task::spawn_blocking(move || {
+    let drawn = background::spawn_blocking(move || {
         let png = foxden_images::square_collage(&paths, foxden_images::COLLAGE_SIZE)?;
         if let Some(folder) = target.parent() {
             std::fs::create_dir_all(folder).ok()?;

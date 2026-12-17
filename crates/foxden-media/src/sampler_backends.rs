@@ -6,6 +6,7 @@ use std::path::PathBuf;
 #[cfg(feature = "gpu")]
 use std::sync::Arc;
 
+use foxden_os::background;
 use foxden_probe::ProbeResult;
 use foxden_probe::StreamInfo;
 
@@ -35,7 +36,7 @@ pub struct SamplerBackends {
 /// keyframes.
 pub(crate) async fn probe(path: &Path) -> Result<ProbeResult, SamplingError> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || foxden_probe::probe_file(&path))
+    background::spawn_blocking(move || foxden_probe::probe_file(&path))
         .await
         .map_err(|error| SamplingError::Probe(error.to_string()))?
         .map_err(|error| SamplingError::Probe(error.to_string()))

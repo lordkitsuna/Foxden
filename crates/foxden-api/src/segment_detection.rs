@@ -20,6 +20,7 @@ use foxden_media::season_segments;
 use foxden_media::season_segments::EpisodeAudio;
 use foxden_media::season_segments::EpisodeSegments;
 use foxden_media::season_segments::Span;
+use foxden_os::background;
 use tokio_util::sync::CancellationToken;
 
 use crate::AppState;
@@ -124,7 +125,9 @@ async fn analyse_season(
         }
         audio.push(episode_audio(ffmpeg, episode).await);
     }
-    let found = season_segments::detect(&audio);
+    let found = background::spawn_blocking(move || season_segments::detect(&audio))
+        .await
+        .map_err(|error| TaskFailure::Failed(error.to_string()))?;
     let repository = state.database.media_segments();
     for (episode, segments) in season.iter().zip(found) {
         let keyframes = state

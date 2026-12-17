@@ -75,6 +75,22 @@ impl Database {
         Ok(Self { pool })
     }
 
+    /// A second pool to the same database with the same limits, opening
+    /// connections only when first used. Background work (scans, tasks)
+    /// runs on a runtime of its own at low priority (`foxden-os`), and a
+    /// connection is driven by the runtime that opened it: sharing one
+    /// pool would let a busy background runtime hold up requests'
+    /// queries on connections it opened.
+    #[must_use]
+    pub fn another_pool(&self) -> Self {
+        let pool = self
+            .pool
+            .options()
+            .clone()
+            .connect_lazy_with((*self.pool.connect_options()).clone());
+        Self { pool }
+    }
+
     /// The pool, for repositories.
     #[must_use]
     pub const fn pool(&self) -> &PgPool {

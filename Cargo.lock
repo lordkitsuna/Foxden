@@ -1612,6 +1612,7 @@ dependencies = [
  "foxden-media",
  "foxden-model",
  "foxden-naming",
+ "foxden-os",
  "foxden-probe",
  "foxden-providers",
  "foxden-sync-play",
@@ -1787,6 +1788,7 @@ dependencies = [
  "foxden-db",
  "foxden-images",
  "foxden-naming",
+ "foxden-os",
  "foxden-probe",
  "foxden-test-database",
  "image",
@@ -1817,6 +1819,7 @@ dependencies = [
  "foxden-core",
  "foxden-gpu",
  "foxden-images",
+ "foxden-os",
  "foxden-probe",
  "image",
  "regex",
@@ -1847,6 +1850,15 @@ dependencies = [
  "chrono",
  "foxden-core",
  "regex",
+]
+
+[[package]]
+name = "foxden-os"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1910,6 +1922,7 @@ dependencies = [
  "foxden-images",
  "foxden-import",
  "foxden-library",
+ "foxden-os",
  "foxden-sync-play",
  "foxden-test-database",
  "foxden-test-ldap",

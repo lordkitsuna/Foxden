@@ -22,6 +22,7 @@ hmac = { workspace = true }
 if-addrs = { workspace = true }
 foxden-auth = { path = "../foxden-auth" }
 foxden-core = { path = "../foxden-core" }
+foxden-os = { path = "../foxden-os" }
 foxden-db = { path = "../foxden-db" }
 foxden-gpu = { path = "../foxden-gpu", default-features = false }
 foxden-images = { path = "../foxden-images" }

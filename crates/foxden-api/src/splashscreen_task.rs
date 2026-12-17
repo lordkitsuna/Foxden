@@ -19,6 +19,7 @@ use foxden_images::SPLASHSCREEN_ROWS;
 use foxden_images::SplashscreenBuilder;
 use foxden_images::SplashscreenError;
 use foxden_model::generated::objects::TaskTriggerInfo;
+use foxden_os::background;
 
 use crate::AppState;
 use crate::scheduled_task::ScheduledTask;
@@ -85,7 +86,7 @@ impl ScheduledTask for SplashscreenTask {
             let output = state.environment.paths.data_dir.join("splashscreen.png");
             let mut row_starts = [0_u8; SPLASHSCREEN_ROWS];
             getrandom::fill(&mut row_starts).expect("the OS random source works");
-            let drawn = tokio::task::spawn_blocking(move || {
+            let drawn = background::spawn_blocking(move || {
                 SplashscreenBuilder::new(&posters, &backdrops).write(row_starts, &output)
             })
             .await

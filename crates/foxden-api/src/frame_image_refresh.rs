@@ -28,6 +28,7 @@ use foxden_images::ImageFacts;
 use foxden_media::chapter_pictures;
 use foxden_media::chapter_pictures::ChapterPictureRequest;
 use foxden_media::file_position;
+use foxden_os::background;
 
 use crate::AppState;
 use crate::chapter_image_refresh;
@@ -160,7 +161,7 @@ async fn take(state: &AppState, path: &str, stream: usize, time: i64) -> Option<
 /// The stored frame as an item image, with its size and blurhash.
 async fn frame_image(file: PathBuf) -> ItemImage {
     let read = file.clone();
-    let facts = tokio::task::spawn_blocking(move || ImageFacts::read(&read).ok())
+    let facts = background::spawn_blocking(move || ImageFacts::read(&read).ok())
         .await
         .ok()
         .flatten();

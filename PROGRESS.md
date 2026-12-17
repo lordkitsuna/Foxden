@@ -1175,10 +1175,14 @@ glibc's malloc holds; jemalloc returned most of it in a test. The user
 kept glibc's malloc (P25.2, no change); Phase 25 is done. Phase 26
 (Unix integration, user request 2026-12-17; Windows stays
 unsupported): P26.1 reads streamed files 256 KiB at a time (direct
-play 216 MB/s to 2.9 GB/s, 9 to 0.5 CPU seconds a GB). Next: the
-user picks the rest from the audit (process priorities for background
-work, systemd readiness and logging, a Landlock sandbox for ffmpeg,
-readahead hints, TCP_NODELAY; io_uring judged not worth it).
+play 216 MB/s to 2.9 GB/s, 9 to 0.5 CPU seconds a GB). The user
+chose P26.2-P26.6 from the audit (io_uring and nginx
+`X-Accel-Redirect` judged not worth it). P26.2 runs scans, scheduled
+tasks and the picture queue on a second tokio runtime at nice 19
+(`foxden_os::background`, new L1 crate `foxden-os`) with its own
+database pool, and starts their ffmpeg lowered: on two cores requests
+during a rescan keep their idle times (p95 24 ms, was 48-73). Next:
+P26.3, systemd readiness, watchdog and plain console logs.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

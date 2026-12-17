@@ -7950,3 +7950,19 @@ went through tokio's blocking pool: 216 MB/s at 9 CPU seconds a GB.
 `file_response::body_from_reader` reads 256 KiB: 2.9 GB/s at 0.5.
 Measured by downloading an episode from a release server (numbers in
 docs/performance.md); Phase 26 (Unix integration) starts with it.
+
+## P26.2: background work at low priority
+
+New L1 crate `foxden-os` (Linux facilities, no-ops elsewhere):
+`thread_priority` (lower a thread to nice 19, run borrowed work on a
+lowered scoped thread, start a child from one) and `background` (a
+second tokio runtime whose threads start lowered). Library scans, the
+scheduled tasks and the picture queue run there, with
+`AppState::for_background` giving them a second database pool
+(`Database::another_pool`, lazy, same limits), as connections are
+driven by the runtime that opened them. The scan's CPU steps, probes,
+pictures, loudness, the intro comparison (it ran on an async worker)
+and the ffmpeg of intro detection and frame sampling run lowered.
+Lowering only the blocking parts first moved 1.7 of a rescan's 45 CPU
+seconds; with the whole scan on the runtime, on two cores requests
+during a rescan stay at p95 24 ms (48-73 before), the rescan as long.

@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
+use foxden_os::thread_priority;
 use tokio::process::Command;
 
 /// Which part of the audio to fingerprint, in seconds.
@@ -67,7 +68,12 @@ pub async fn fingerprint(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let output = command.output().await.map_err(FingerprintError::Spawn)?;
+    // At background priority: intro detection waits on no one.
+    let output = thread_priority::spawn_lowered(&mut command)
+        .map_err(FingerprintError::Spawn)?
+        .wait_with_output()
+        .await
+        .map_err(FingerprintError::Spawn)?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(FingerprintError::Failed(message));

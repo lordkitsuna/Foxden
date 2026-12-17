@@ -96,6 +96,10 @@ pub struct AppState {
     pub config: Arc<ConfigStore>,
     /// The migrated database pool.
     pub database: Database,
+    /// A second pool to it for background work (scans and scheduled
+    /// tasks, on `foxden_os::background`'s runtime):
+    /// `Database::another_pool` says why.
+    pub background_database: Database,
     /// The server's id, name and version.
     pub identity: Arc<ServerIdentity>,
     /// Paths and startup options.
@@ -229,12 +233,14 @@ impl AppState {
             events: Arc::clone(&events),
         };
         let source = scan_config_source(Arc::clone(&config), Arc::clone(&environment), hooks);
-        let scans = Arc::new(ScanCoordinator::new(database.clone(), source));
+        let background_database = database.another_pool();
+        let scans = Arc::new(ScanCoordinator::new(background_database.clone(), source));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
         let tasks = scheduled_tasks(&environment);
         Self {
             config,
             database,
+            background_database,
             identity,
             environment,
             sessions: Arc::new(SessionRegistry::new()),
@@ -381,6 +387,15 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// This state for work on the background runtime
+    /// (`foxden_os::background`): its database is the background pool.
+    #[must_use]
+    pub fn for_background(&self) -> Self {
+        let mut state = self.clone();
+        state.database = self.background_database.clone();
+        state
     }
 
     /// Looks for a Vulkan Video device at startup (blocking, about a

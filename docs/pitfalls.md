@@ -2273,3 +2273,17 @@ read of a `tokio::fs::File` is a trip to the blocking thread pool:
 serving a file that way managed 216 MB/s for 9 CPU seconds a GB. Build
 file bodies with `file_response::body_from_reader` (256 KiB reads;
 2.9 GB/s, 0.5 CPU seconds a GB).
+
+## Background priority and tokio runtimes
+
+A lowered thread cannot raise its nice value again without
+privileges, so background work runs on threads made for it:
+`foxden_os::background` (a runtime of its own) and
+`thread_priority::run_lowered` (a scoped thread), never by lowering a
+thread of the main runtime or its blocking pool. Sockets and pipes are
+driven by the runtime that opened them: background work uses
+`AppState::for_background` (the `background_database` pool), so a busy
+lowered runtime never holds up the queries of requests. ffmpeg started
+with `thread_priority::spawn_lowered` (or from a background thread)
+inherits nice 19. Most of a scan's CPU is async code (NFOs, comparing,
+saving): lowering only its blocking parts moved 1.7 of 45 CPU seconds.

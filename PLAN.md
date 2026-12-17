@@ -151,7 +151,7 @@ clients see, what the tests check), never its C# *structure*.
 | Layer | Crates | May depend on |
 |---|---|---|
 | L0 | `foxden-model` (wire DTOs), `foxden-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `foxden-naming`, `foxden-probe`, `foxden-images`, `foxden-audio`, `foxden-sync-play` (pure/leaf); `foxden-placebo-sys` (FFI, no internal deps); `foxden-gpu`; `foxden-ass` (ASS rendering, no internal deps) | `foxden-core`; `foxden-gpu` also `foxden-placebo-sys` |
+| L1 | `foxden-naming`, `foxden-probe`, `foxden-images`, `foxden-audio`, `foxden-sync-play` (pure/leaf); `foxden-placebo-sys` (FFI, no internal deps); `foxden-gpu`; `foxden-ass` (ASS rendering, no internal deps); `foxden-os` (Linux facilities, no internal deps) | `foxden-core`; `foxden-gpu` also `foxden-placebo-sys` |
 | L2 | `foxden-db` | `foxden-core` |
 | L3 | `foxden-auth`, `foxden-library`, `foxden-media`, `foxden-providers` (services), `foxden-import` (Jellyfin importer) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers → import |
 | L4 | `foxden-api` (axum) | everything above |
@@ -2362,7 +2362,31 @@ and builds what pays off; the user picks from the audit.
   direct play went from 216 MB/s at 9 CPU seconds a GB to 2.9 GB/s at
   0.5 (`file_response::body_from_reader`; also attachments, logs and
   progressive transcodes).
-- P26.2 onwards: chosen by the user from the audit (PROGRESS.md).
+- The audit (2026-12-17) also judged two things not worth building:
+  io_uring (tokio's is behind `tokio_unstable`, many hosts switch it
+  off with `kernel.io_uring_disabled` or seccomp, and what file serving
+  still costs is the kernel's copies, which it keeps; a rescan is 78%
+  user time) and handing direct play to nginx (`X-Accel-Redirect`,
+  saving one copy now cheap). The user chose P26.2-P26.6.
+- P26.2 (done) Background work at low priority: a new L1 crate
+  `foxden-os` (Linux facilities, no-ops elsewhere) has a second tokio
+  runtime whose threads run at nice 19 (which also puts their disk
+  reads at the lowest best-effort I/O priority). Library scans,
+  scheduled tasks and the picture queue run on it, with a database
+  pool of their own; their blocking work (probes, pictures, loudness,
+  intro comparison) and the ffmpeg they start are lowered too.
+  Playback, transcodes and requests keep normal priority.
+- P26.3 systemd: readiness and watchdog through `NOTIFY_SOCKET`
+  (`Type=notify`, `WatchdogSec`, the unit in docs/reverse-proxy.md
+  updated), and console logs without colour codes when they do not go
+  to a terminal (journald, files).
+- P26.4 Landlock for ffmpeg: each ffmpeg the server starts may read
+  only the media, the server's own folders and system libraries, and
+  write only its output folder (kernel 5.13+; skipped where the
+  kernel lacks it).
+- P26.5 Readahead hints: streamed files and probes are opened with
+  `POSIX_FADV_SEQUENTIAL` (a larger readahead for spinning disks).
+- P26.6 `TCP_NODELAY` on the TCP listener's connections.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

@@ -16,6 +16,7 @@ use foxden_db::LoudnessTrack;
 use foxden_media::Loudness;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
+use foxden_os::background;
 
 use crate::AppState;
 use crate::scheduled_task::ScheduledTask;
@@ -126,8 +127,7 @@ async fn measure(ffmpeg: &Path, track: &LoudnessTrack) -> Option<Loudness> {
     let path = PathBuf::from(&track.path);
     let (channels, rate) = (track.channels, track.sample_rate);
     let result =
-        tokio::task::spawn_blocking(move || Loudness::measure(&ffmpeg, &path, channels, rate))
-            .await;
+        background::spawn_blocking(move || Loudness::measure(&ffmpeg, &path, channels, rate)).await;
     match result {
         Ok(Ok(found)) => Some(found),
         Ok(Err(error)) => {
