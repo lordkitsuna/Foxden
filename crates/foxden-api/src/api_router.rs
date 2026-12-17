@@ -35,6 +35,8 @@ use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::environment_routes::ENVIRONMENT_ROUTES;
+use crate::equalizer_routes::EQUALIZER_DOCS;
+use crate::equalizer_routes::EQUALIZER_ROUTES;
 use crate::event_feed_routes::EVENT_FEED_DOCS;
 use crate::event_feed_routes::EVENT_FEED_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
@@ -262,6 +264,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     UNMATCHED_REPORT_ROUTES,
     HIDDEN_ITEM_ROUTES,
     LIBRARY_TRACK_DEFAULTS_ROUTES,
+    EQUALIZER_ROUTES,
     ABOUT_ROUTES,
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
@@ -285,6 +288,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     UNMATCHED_REPORT_DOCS,
     HIDDEN_ITEM_DOCS,
     LIBRARY_TRACK_DEFAULTS_DOCS,
+    EQUALIZER_DOCS,
     ABOUT_DOCS,
     EVENT_FEED_DOCS,
     WEBHOOK_DOCS,

@@ -21,6 +21,7 @@ mod device_overrides;
 mod discovery_routes;
 mod display_preferences_routes;
 mod environment_routes;
+mod equalizer_routes;
 mod filters_routes;
 mod folder_images;
 mod frame_images;

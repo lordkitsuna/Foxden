@@ -2755,6 +2755,33 @@ archive beside itself. Format: per log, a skippable frame (magic
 frame with its size recorded; `zstdcat archive.log.zst` prints every log.
 Archived logs appear in `/System/Logs` (above).
 
+### Equalizer profiles (`/foxden/Users/{userId}/EqualizerProfiles`)
+
+PLAN P23.8p, switch `Equalizer` (off: every route 404). The route's
+user must exist (404) and be the caller or the caller must be an
+administrator (403). A profile is `{"Id": "<N>", "Name", "Preamp",
+"Filters": [{"Type", "Frequency", "Gain", "Q"}]}`: `Preamp` and `Gain`
+in decibels (-30 to 30), `Frequency` in hertz (10 to 22000), `Q` 0.025
+to 40, at most 64 filters applied in order; `Type` is `Peak`,
+`LowShelf`, `HighShelf`, `LowPass` or `HighPass` (the RBJ audio EQ
+cookbook's biquads; the shelves take the Q, the passes ignore the gain,
+which is stored as 0). Which profile is active is each device's choice,
+kept by the client (foxden-web: local storage).
+- `GET .../EqualizerProfiles`: the user's profiles, by name.
+- `POST .../EqualizerProfiles`, body `{"Name", "Preamp", "Filters"}`:
+  200 with the profile added. `POST .../EqualizerProfiles/{profileId}`
+  with the same body replaces one (204); `DELETE` deletes it (204); a
+  profile of another user is 404.
+- `POST .../EqualizerProfiles/Import`, body `{"Name", "Text"}`: reads
+  AutoEQ's `ParametricEq.txt` (EqualizerAPO's format: `Preamp: -6.2
+  dB`, `Filter 1: ON PK Fc 180 Hz Gain -3.1 dB Q 0.53`; `LS`/`LSC`,
+  `HS`/`HSC`, `LP`, `HP` too; `OFF` filters, blank lines and `#`
+  comments skipped; a shelf or pass without a Q gets 0.71), 200 with
+  the profile added.
+- A 400 is MVC's validation answer, its `errors` naming the field
+  (`Name`, `Filters`, `Text`) with the reason, for an import the line:
+  `"line 2: filter type not supported: BP"`.
+
 ### Library track defaults (`/foxden/Users/{userId}/LibraryTrackDefaults`)
 
 PLAN P23.8n, switch `LibraryTrackDefaults` (off: every route 404 and

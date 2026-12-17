@@ -43,6 +43,9 @@ pub struct ExtensionOptions {
     /// P23.8n: users' audio and subtitle defaults per library, before
     /// their own settings (`/foxden/Users/{userId}/LibraryTrackDefaults`).
     pub library_track_defaults: bool,
+    /// P23.8p: users' parametric equalizer profiles
+    /// (`/foxden/Users/{userId}/EqualizerProfiles`).
+    pub equalizer: bool,
     /// ADR 0027: a video stopped during its end credits (an ending
     /// chapter after the middle) counts as played.
     pub played_by_end_credits: bool,
@@ -74,6 +77,7 @@ impl Default for ExtensionOptions {
             unmatched_report: true,
             hidden_resume_items: true,
             library_track_defaults: true,
+            equalizer: true,
             played_by_end_credits: true,
             log_archive: true,
             log_archive_max_megabytes: 0,

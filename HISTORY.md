@@ -7704,3 +7704,18 @@ episodes are never checked, and a season's length is not known, so a
 season's missing last episodes are not caught. The "Up next" card shows
 the warning (even with the card switched off) and the episode does not
 play on by itself; "Start now" still goes on.
+
+## P23.8p1: equalizer profiles on the server
+
+Our own (user requests 2026-12-16). foxden-core's `EqualizerSettings`
+(a preamp and up to 64 `EqualizerFilter` bands: peak, low and high
+shelf, low and high pass, each with a frequency, gain and Q, checked
+against sane ranges) and its reader for AutoEQ's `ParametricEq.txt`
+(EqualizerAPO's format; `OFF` filters and comments skipped, anything
+else refused with its line number). An `equalizer_profiles` table
+(migration 0045; the bands as JSON) and
+`/foxden/Users/{userId}/EqualizerProfiles` (list, add, import, replace,
+delete) under a new `Equalizer` extension switch, on by default. The
+import is read on the server so every client, and the planned phone
+app, reads files alike. Which profile is active stays each device's
+choice.

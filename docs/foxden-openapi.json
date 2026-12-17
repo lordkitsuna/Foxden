@@ -191,6 +191,107 @@
         ],
         "type": "object"
       },
+      "EqualizerProfileDto": {
+        "description": "A profile on the wire.",
+        "properties": {
+          "Filters": {
+            "description": "Applied in order.",
+            "items": {
+              "$ref": "#/components/schemas/FilterDto"
+            },
+            "type": "array"
+          },
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Preamp": {
+            "description": "In decibels, applied before the filters.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "Id",
+          "Name",
+          "Preamp",
+          "Filters"
+        ],
+        "type": "object"
+      },
+      "FilterDto": {
+        "description": "One band on the wire, as the RBJ audio EQ cookbook defines them.",
+        "properties": {
+          "Frequency": {
+            "description": "The centre or corner frequency, 10 to 22000 Hz.",
+            "format": "double",
+            "type": "number"
+          },
+          "Gain": {
+            "default": 0.0,
+            "description": "In decibels, -30 to 30; 0 for passes.",
+            "format": "double",
+            "type": "number"
+          },
+          "Q": {
+            "description": "0.025 to 40.",
+            "format": "double",
+            "type": "number"
+          },
+          "Type": {
+            "$ref": "#/components/schemas/FilterType"
+          }
+        },
+        "required": [
+          "Type",
+          "Frequency",
+          "Q"
+        ],
+        "type": "object"
+      },
+      "FilterType": {
+        "description": "A band's kind on the wire.",
+        "oneOf": [
+          {
+            "description": "A peaking band (EqualizerAPO's PK).",
+            "enum": [
+              "Peak"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A low shelf with a Q (LSC).",
+            "enum": [
+              "LowShelf"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A high shelf with a Q (HSC).",
+            "enum": [
+              "HighShelf"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A second-order low pass (LP); its gain is ignored.",
+            "enum": [
+              "LowPass"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A second-order high pass (HP); its gain is ignored.",
+            "enum": [
+              "HighPass"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "FinishRequest": {
         "properties": {
           "Binding": {
@@ -339,6 +440,23 @@
           "ProviderName",
           "Subject",
           "LinkedAt"
+        ],
+        "type": "object"
+      },
+      "ImportBody": {
+        "description": "A profile to read from AutoEQ's `ParametricEq.txt`.",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "Text": {
+            "description": "The file's text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Name",
+          "Text"
         ],
         "type": "object"
       },
@@ -691,6 +809,32 @@
           "HasImage",
           "RegisteredAt",
           "UpdatedAt"
+        ],
+        "type": "object"
+      },
+      "ProfileBody": {
+        "description": "A profile to store.",
+        "properties": {
+          "Filters": {
+            "default": [],
+            "description": "At most 64.",
+            "items": {
+              "$ref": "#/components/schemas/FilterDto"
+            },
+            "type": "array"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Preamp": {
+            "default": 0.0,
+            "description": "In decibels, -30 to 30.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "Name"
         ],
         "type": "object"
       },
@@ -2863,6 +3007,264 @@
           }
         },
         "summary": "What this server is and which of its extensions are on."
+      }
+    },
+    "/foxden/Users/{userId}/EqualizerProfiles": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EqualizerProfileDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The profiles."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The user's equalizer profiles, by name."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqualizerProfileDto"
+                }
+              }
+            },
+            "description": "The profile added."
+          },
+          "400": {
+            "description": "No name, or a value out of range (with the reason)."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Adds an equalizer profile."
+      }
+    },
+    "/foxden/Users/{userId}/EqualizerProfiles/Import": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqualizerProfileDto"
+                }
+              }
+            },
+            "description": "The profile added."
+          },
+          "400": {
+            "description": "No name, or the text not understood (with the line and reason)."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Adds an equalizer profile read from AutoEQ's ParametricEq.txt (EqualizerAPO's format: a Preamp line, then PK, LS/LSC, HS/HSC, LP and HP filters with Fc, Gain and Q; OFF filters skipped)."
+      }
+    },
+    "/foxden/Users/{userId}/EqualizerProfiles/{profileId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "profileId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or profile, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Deletes an equalizer profile."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "profileId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Replaced."
+          },
+          "400": {
+            "description": "No name, or a value out of range (with the reason)."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or profile, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Replaces an equalizer profile's name and settings."
       }
     },
     "/foxden/Users/{userId}/Identities": {

@@ -50,6 +50,7 @@ mod encoding_query;
 mod encoding_settings;
 mod environment_routes;
 mod episode_order;
+mod equalizer_routes;
 mod event_feed_routes;
 mod event_hub;
 mod extension_options;

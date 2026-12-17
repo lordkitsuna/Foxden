@@ -11,6 +11,7 @@ use crate::ApiKeyRepository;
 use crate::DeviceOverrideRepository;
 use crate::DeviceRepository;
 use crate::DisplayPreferencesRepository;
+use crate::EqualizerProfileRepository;
 use crate::Error;
 use crate::HiddenResumeRepository;
 use crate::ItemRepository;
@@ -235,6 +236,12 @@ impl Database {
     #[must_use]
     pub const fn trickplay(&self) -> TrickplayRepository<'_> {
         TrickplayRepository::new(&self.pool)
+    }
+
+    /// Users' parametric equalizer profiles (P23.8p).
+    #[must_use]
+    pub const fn equalizer_profiles(&self) -> EqualizerProfileRepository<'_> {
+        EqualizerProfileRepository::new(&self.pool)
     }
 
     /// Users' audio and subtitle defaults per library (P23.8n).

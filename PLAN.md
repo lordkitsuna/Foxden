@@ -2275,6 +2275,9 @@ answers for clients.
     and EqualizerAPO), after the normalization gain and the preamp, in
     the music player (P23.8j2's Web Audio chain) and the video player.
     The desktop app's mpv, through its own filters, later.
+    Built in two: P23.8p1 (done) the server (foxden-core's
+    `EqualizerSettings` and its AutoEQ reader, the table, the routes);
+    P23.8p2 foxden-web (a settings page, both players' audio chains).
   - P23.8q Disc folders for badly tagged albums (user decision
     2026-12-16; our own, beyond Jellyfin; the API's shape unchanged).
     Unmanaged rips often tag each disc as an album of its own: tracks
