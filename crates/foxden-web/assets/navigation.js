@@ -87,8 +87,60 @@
     if (!isLive()) return;
     clearTimeout(refresh);
     refresh = setTimeout(() => {
-      if (!document.hidden && isLive()) go(location.href, { replace: true, keepScroll: true });
+      if (!document.hidden && isLive()) refreshLive();
     }, 2000);
+  }
+  // Fetches the live page and changes only what differs: rebuilding every
+  // card made the page blink (covers drawn again) after each change of
+  // the user's data, which a track change makes, mostly for nothing the
+  // page shows.
+  async function refreshLive() {
+    const current = navigation;
+    let response;
+    try {
+      response = await fetch(location.href, { headers: { "X-JF-Navigation": "1" } });
+    } catch {
+      return;
+    }
+    const type = response.headers.get("content-type") || "";
+    if (!response.ok || !type.startsWith("text/html")) return;
+    const html = await response.text();
+    // Navigated meanwhile: the new page is fresh already.
+    if (current !== navigation || !isLive()) return;
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const next = page.querySelector("main#content");
+    const main = document.querySelector("main#content");
+    if (!next || !main) return;
+    const replaced = [];
+    patch(main, next, replaced);
+    hydrate(replaced, page);
+  }
+  // Makes `old` match `fresh`: the same element (tag and attributes)
+  // with as many child nodes is kept and its children patched; anything
+  // else is replaced (into `replaced`).
+  function patch(old, fresh, replaced) {
+    if (old.isEqualNode(fresh)) return;
+    const sameElement =
+      old.nodeType === Node.ELEMENT_NODE &&
+      fresh.nodeType === Node.ELEMENT_NODE &&
+      old.tagName === fresh.tagName &&
+      old.childNodes.length === fresh.childNodes.length &&
+      !old.matches("leptos-island") &&
+      sameAttributes(old, fresh);
+    if (!sameElement) {
+      const adopted = document.importNode(fresh, true);
+      old.replaceWith(adopted);
+      if (adopted.nodeType === Node.ELEMENT_NODE) replaced.push(adopted);
+      return;
+    }
+    const oldChildren = [...old.childNodes];
+    const freshChildren = [...fresh.childNodes];
+    for (let index = 0; index < oldChildren.length; index++) patch(oldChildren[index], freshChildren[index], replaced);
+  }
+  function sameAttributes(old, fresh) {
+    const names = old.getAttributeNames();
+    if (names.length !== fresh.getAttributeNames().length) return false;
+    return names.every((name) => old.getAttribute(name) === fresh.getAttribute(name));
   }
   function live() {
     const wanted = document.body.dataset.socket;
@@ -258,7 +310,7 @@
 
   function hydrate(roots, page) {
     const islands = roots
-      .flatMap((root) => [...root.querySelectorAll("leptos-island")])
+      .flatMap((root) => [...(root.matches("leptos-island") ? [root] : []), ...root.querySelectorAll("leptos-island")])
       .filter((island) => !island.$$hydrated);
     if (!islands.length) return;
     if (window.__hydrateIsland) {
