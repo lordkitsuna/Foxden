@@ -7772,3 +7772,20 @@ From the user's first look at a release build with real media.
   default. Pages now hand the user's display choices to their
   components as context (`Page.display`), as they do spoiler
   protection.
+
+## Fix: Phase 23 check-in leftovers
+
+User decisions at the end-of-phase check-in (2026-12-16).
+- A playlist's `CanDelete` in item DTOs follows the delete route's
+  rule (`Playlist.CanDelete`: its owner or an administrator, whatever
+  the content-deletion permissions), from the owners of the page's
+  playlists loaded once (`PlaylistAccessRepository::owned_by`).
+- `LocalAddress` and the auto-discovery answer carry the port the
+  server really listens on (`ServerEnvironment.listen_port`), so a
+  server started with `--bind` on another port than the configured one
+  sends clients to the right place.
+- Remote control's missing commands (fullscreen, the TV layout's keys)
+  stay known limits; the repository keeps its folder name.
+- The development databases from before the rename (`jf` and two
+  experiments') were dropped; docs/dev-environment.md names
+  `foxden_dev`.

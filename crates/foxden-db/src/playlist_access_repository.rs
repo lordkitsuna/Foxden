@@ -57,6 +57,23 @@ impl<'pool> PlaylistAccessRepository<'pool> {
         }))
     }
 
+    /// Which of `playlists` `user` owns.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn owned_by(&self, user: Uuid, playlists: &[ItemId]) -> Result<Vec<ItemId>, Error> {
+        let ids: Vec<Uuid> = playlists.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query_scalar!(
+            "SELECT playlist_id FROM playlist_access
+             WHERE owner_user_id = $1 AND playlist_id = ANY($2)",
+            user,
+            &ids,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
     /// Stores `access` for the playlist, replacing what was there.
     ///
     /// # Errors

@@ -5,10 +5,12 @@
 //! children.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use foxden_core::PermissionKind;
 use foxden_core::UserItemData;
 use foxden_core::UserRating;
 use foxden_db::ContentRestrictions;
@@ -39,6 +41,9 @@ pub struct UserDataBatch<'a> {
     children: HashMap<ItemId, i64>,
     /// The folder a user's playlists view counts the items of.
     playlists_folder: ItemId,
+    /// The playlists among the items the user owns (asked for with
+    /// `CanDelete`).
+    owned_playlists: HashSet<ItemId>,
 }
 
 impl<'a> UserDataBatch<'a> {
@@ -59,7 +64,20 @@ impl<'a> UserDataBatch<'a> {
             descendants: HashMap::new(),
             children: HashMap::new(),
             playlists_folder: playlist_routes::playlists_folder_id(state),
+            owned_playlists: HashSet::new(),
         };
+        if options.contains_field(ItemFields::CanDelete) {
+            let playlists: Vec<ItemId> = items
+                .iter()
+                .filter(|item| item.kind == ItemKind::Playlist)
+                .map(|item| item.id)
+                .collect();
+            if !playlists.is_empty() {
+                let access = state.database.playlist_access();
+                let owned = access.owned_by(user.id, &playlists).await?;
+                batch.owned_playlists.extend(owned);
+            }
+        }
         let wants_children = options.contains_field(ItemFields::ChildCount);
         if !options.enable_user_data && !wants_children {
             return Ok(batch);
@@ -166,6 +184,14 @@ impl<'a> UserDataBatch<'a> {
     #[must_use]
     pub const fn user(&self) -> &'a UserDetails {
         self.user
+    }
+
+    /// `Playlist.CanDelete`: a playlist is deleted by its owner or an
+    /// administrator only (the delete route's rule).
+    #[must_use]
+    pub fn may_delete_playlist(&self, playlist: ItemId) -> bool {
+        self.user.has_permission(PermissionKind::IsAdministrator)
+            || self.owned_playlists.contains(&playlist)
     }
 
     /// `AttachUserSpecificInfo`: user data, item counts, play access and

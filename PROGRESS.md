@@ -1139,7 +1139,10 @@ filters in the music and video players; P23.8q disc folders for badly
 tagged albums (`/foxden/Library/Settings`); after the user's first
 look at a release build, `/Items/Latest` shows series even for one
 new episode (as albums), and music cards are square (a display setting,
-on by default). Phase 23's planned steps
+on by default). The check-in's leftovers: a playlist's
+`CanDelete` follows the delete rule (owner or administrator),
+`LocalAddress` carries the port the server listens on, and the old
+`jf` development databases are gone. Phase 23's planned steps
 are done: next is the end-of-phase check-in with the user.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming

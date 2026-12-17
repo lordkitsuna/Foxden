@@ -112,12 +112,20 @@ async fn run() -> anyhow::Result<bool> {
         .await
         .with_context(|| format!("binding {bind}"))?;
     tracing::info!(%bind, "listening");
+    let listen_port = listener.local_addr().context("the bound address")?.port();
     #[cfg(unix)]
     let unix_socket = bind_unix_socket(&options, &paths)?;
     let mut supervisor = TaskSupervisor::new();
     let shutdown = supervisor.shutdown_token();
     spawn_signal_watch(&mut supervisor);
-    let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
+    let state = app_state(
+        &options,
+        &paths,
+        config,
+        database.clone(),
+        shutdown.clone(),
+        listen_port,
+    )?;
     spawn_library_scans(&mut supervisor, &state);
     spawn_server_notifications(&mut supervisor, &state);
 
@@ -186,12 +194,14 @@ fn app_state(
     config: ConfigStore,
     database: Database,
     shutdown: CancellationToken,
+    listen_port: u16,
 ) -> anyhow::Result<AppState> {
     let identity = ServerIdentity::load_or_create(&paths.internal_data_dir())
         .context("loading the server id")?;
     let mut environment = ServerEnvironment::new(paths.clone(), shutdown);
     environment.published_server_url = options.published_server_url();
     environment.package_name.clone_from(&options.package_name);
+    environment.listen_port = Some(listen_port);
     let mut state = AppState::new(
         Arc::new(config),
         database,

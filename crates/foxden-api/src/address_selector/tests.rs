@@ -54,6 +54,22 @@ fn lan_clients_get_the_interface_in_their_subnet() {
 }
 
 #[test]
+fn the_port_listened_on_wins_over_the_configured_one() {
+    let network = config_defaults::network_configuration();
+    let selector = select(&network).with_listen_port(Some(38096));
+    assert_eq!(
+        selector.smart_api_url(&origin("192.168.1.77")),
+        "http://192.168.1.10:38096"
+    );
+    let unknown = select(&network).with_listen_port(None);
+    assert_eq!(
+        unknown.smart_api_url(&origin("192.168.1.77")),
+        "http://192.168.1.10:8096",
+        "the configured port"
+    );
+}
+
+#[test]
 fn external_clients_get_an_external_interface() {
     let network = config_defaults::network_configuration();
     assert_eq!(

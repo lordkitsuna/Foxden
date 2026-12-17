@@ -255,8 +255,9 @@ discovery stays off.
   clients. Jellyfin restarts its
   host in-process; we shut down gracefully and re-exec the same binary with
   the same arguments (same PID).
-- `LocalAddress` uses `InternalHttpPort`, as Jellyfin; the dev-only
-  `--bind` port is not reflected.
+- `LocalAddress` (and the auto-discovery answer) carries the port the
+  server listens on: `--bind`'s when given, else `InternalHttpPort`
+  (Jellyfin always listens on the configured port, so it reports that).
 
 ## Branding
 

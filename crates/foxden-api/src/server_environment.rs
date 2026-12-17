@@ -20,6 +20,10 @@ pub struct ServerEnvironment {
     pub machine_name: String,
     /// .NET `Environment.UserName`: the account the server runs as.
     pub account_name: Option<String>,
+    /// The TCP port the server listens on, which `LocalAddress` reports
+    /// (`--bind` may differ from the configured HTTP port); `None`: the
+    /// configured port.
+    pub listen_port: Option<u16>,
     /// Cancelled when the server begins to shut down.
     pub shutdown: CancellationToken,
     /// Set by `/System/Restart`: start again after shutting down.
@@ -36,6 +40,7 @@ impl ServerEnvironment {
             package_name: None,
             machine_name: machine_name(),
             account_name: account_name(),
+            listen_port: None,
             shutdown,
             restart: Arc::default(),
         }

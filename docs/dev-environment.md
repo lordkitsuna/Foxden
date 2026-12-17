@@ -28,9 +28,9 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
 - PostgreSQL 19: the PGDG apt repository (`noble-pgdg`, key
   `ACCC4CF8.asc`), package `postgresql-19`; cluster
   `pg_createcluster 19 dev -p 5419 -- --auth=trust`, `listen_addresses =
-  '127.0.0.1'`, role `jf LOGIN CREATEDB`, database `jf` owned by `jf`
+  '127.0.0.1'`, role `jf LOGIN CREATEDB`, database `foxden_dev` owned by `jf`
   (PostgreSQL 15+ gives no create rights on `postgres`'s public schema).
-  `/home/claude/pg-env.sh` exports `DATABASE_URL=postgres://jf@127.0.0.1:5419/jf` and
+  `/home/claude/pg-env.sh` exports `DATABASE_URL=postgres://jf@127.0.0.1:5419/foxden_dev` and
   defines
   `pg_dev_start` (`pg_ctlcluster 19 dev start`). (Until 2026-12 the cluster
   was built from source without ICU; the PGDG build has ICU.)
@@ -107,8 +107,11 @@ packages. State as checked on 2026-12-08:
   so it may create databases). It is not restarted automatically:
   `podman start jf-postgres` after a reboot. The host has no `psql` or
   `pg_isready`; use `podman exec jf-postgres psql -h 127.0.0.1 -p 5419
-  -U jf -d jf`. `DATABASE_URL` is set in the user's shell
-  (`postgres://jf@127.0.0.1:5419/jf`).
+  -U jf -d foxden_dev`. The development database is `foxden_dev`
+  (the `jf` databases from before the rename are gone); `DATABASE_URL`
+  is not set in the shell: export
+  `postgres://jf@127.0.0.1:5419/foxden_dev` for the checks and
+  `cargo sqlx`.
 - jellyfin-ffmpeg 7.1.4 at `$JELLYFIN_FFMPEG_DIR`.
 - `reference/server` and `reference/web` are present.
 - Chromium (`/usr/bin/chromium`) for browser checks, not

@@ -347,7 +347,8 @@ async fn updates(pool: PgPool) {
 }
 
 /// `Playlist.CanDelete`: only the owner or an administrator deletes a
-/// playlist, whatever the content-deletion permissions.
+/// playlist, whatever the content-deletion permissions; the DTOs'
+/// `CanDelete` says the same.
 #[foxden_test_database::test]
 async fn only_owners_delete_playlists(pool: PgPool) {
     let f = common::fixture(pool).await;
@@ -369,6 +370,21 @@ async fn only_owners_delete_playlists(pool: PgPool) {
                 .0
         }
     };
+    let can_delete = |token: &'static str, id: String| {
+        let f = &f;
+        async move {
+            let uri = format!("/Items?ids={id}&fields=CanDelete");
+            let (code, text) = common::get(f, token, &uri).await;
+            assert_eq!(code, StatusCode::OK, "{text}");
+            let list: Value = serde_json::from_str(&text).expect("JSON");
+            list["Items"][0]["CanDelete"].as_bool().expect("CanDelete")
+        }
+    };
+    assert!(!can_delete("erin-token", mix.clone()).await, "not hers");
+    assert!(
+        can_delete("admin-token", mix.clone()).await,
+        "an administrator"
+    );
     assert_eq!(
         delete("erin-token", mix.clone()).await,
         StatusCode::UNAUTHORIZED,
@@ -380,6 +396,7 @@ async fn only_owners_delete_playlists(pool: PgPool) {
         .await
         .expect("permission");
     let own = create(&f, "erin-token", &json!({"Name": "Own"})).await;
+    assert!(can_delete("erin-token", own.clone()).await, "her own");
     assert_eq!(
         delete("erin-token", own).await,
         StatusCode::NO_CONTENT,

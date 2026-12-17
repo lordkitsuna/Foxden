@@ -95,7 +95,11 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
         media.add_fields(&mut dto, item, options, user);
     }
     if options.contains_field(ItemFields::CanDelete) {
-        dto.can_delete = Some(item_access::can_delete(item, user));
+        let may_delete = match context.user {
+            Some(batch) if item.kind == ItemKind::Playlist => batch.may_delete_playlist(item.id),
+            _ => item_access::can_delete(item, user),
+        };
+        dto.can_delete = Some(may_delete);
     }
     if options.contains_field(ItemFields::CanDownload) {
         dto.can_download = Some(item_access::can_download(item, user));

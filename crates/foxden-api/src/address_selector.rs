@@ -90,6 +90,17 @@ impl AddressSelector {
         self.local_api_url(bind.trim_matches('/'), None, port.map(Some))
     }
 
+    /// The same with `port`, when known, as the HTTP port: the one the
+    /// server really listens on, where Jellyfin always listens on the
+    /// configured one.
+    #[must_use]
+    pub const fn with_listen_port(mut self, port: Option<u16>) -> Self {
+        if let Some(port) = port {
+            self.http_port = port;
+        }
+        self
+    }
+
     /// `GetLocalApiUrl`: a host that already starts with `http` is used as is;
     /// else `scheme://host:port/baseurl` without the trailing slash. A port of
     /// `Some(None)` means "no port" (.NET's `-1`); `None` the HTTP port.

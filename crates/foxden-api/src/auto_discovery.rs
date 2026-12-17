@@ -92,7 +92,8 @@ fn answer(state: &AppState, client: IpAddr) -> Option<Vec<u8>> {
         &network,
         interfaces,
         state.environment.published_server_url.as_deref(),
-    );
+    )
+    .with_listen_port(state.environment.listen_port);
     let address = selector.smart_api_url_for(client);
     if address.is_empty() {
         return None;
