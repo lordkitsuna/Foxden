@@ -2230,8 +2230,8 @@ answers for clients.
     decode neither), Chromecast, external players, cinema mode, the
     display mode and the TV home layout (nothing to act on in a
     browser, or dropped features).
-  - P23.8j2b foxden-web: subtitle appearance (font, weight, colours,
-    shadow, position) for the text subtitles our player draws.
+  - P23.8j2b (done) foxden-web: subtitle appearance (font, weight,
+    colours, shadow, position) for the text subtitles our player draws.
   - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its
     dashboard page.
   - P23.8l foxden-web: the dashboard's library display, NFO and

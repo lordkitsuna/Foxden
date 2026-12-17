@@ -1,7 +1,7 @@
 //! `Subtitles`: the player's subtitle layer and its settings. The text
-//! size is the viewer's own and kept in the browser (jellyfin-web keeps
-//! its subtitle appearance per browser too); the offset lasts for the
-//! playback. WebVTT goes through `SubtitleTrack`, ASS/SSA through our
+//! size and appearance (`SubtitleStyle`) are the viewer's own and kept
+//! in the browser (jellyfin-web keeps its subtitle appearance per browser
+//! too); the offset lasts for the playback. WebVTT goes through `SubtitleTrack`, ASS/SSA through our
 //! renderer (`ass_overlay`, a chunk loaded when first needed).
 
 use leptos::html::Div;
@@ -13,6 +13,7 @@ use crate::ass_overlay;
 use crate::ass_overlay::AssDisplay;
 use crate::ass_overlay::AssSetup;
 use crate::playback_info::StreamAnswer;
+use crate::subtitle_style::SubtitleStyle;
 use crate::subtitle_track::SubtitleTrack;
 
 /// Where the text size is kept in the browser.
@@ -89,6 +90,8 @@ pub enum ShowOutcome {
 pub struct Subtitles {
     pub layer: NodeRef<Div>,
     pub size: RwSignal<SubtitleSize>,
+    /// How text subtitles look.
+    pub style: RwSignal<SubtitleStyle>,
     /// The seconds the cues are shifted by (later when positive).
     pub offset: RwSignal<f64>,
     track: StoredValue<Option<ShownTrack>, LocalStorage>,
@@ -108,18 +111,35 @@ impl Subtitles {
         Self {
             layer: NodeRef::new(),
             size: RwSignal::new(SubtitleSize::Normal),
+            style: RwSignal::new(SubtitleStyle::default()),
             offset: RwSignal::new(0.0),
             track: StoredValue::new_local(None),
             generation: StoredValue::new(0),
         }
     }
 
-    /// Reads the viewer's text size (in the browser, after hydration).
-    pub fn restore_size(self) {
-        let stored = local_storage().and_then(|storage| storage.get_item(SIZE_KEY).ok().flatten());
-        if let Some(size) = stored.as_deref().and_then(SubtitleSize::from_key) {
+    /// Reads the viewer's text size and appearance (in the browser,
+    /// after hydration).
+    pub fn restore_settings(self) {
+        let storage = local_storage();
+        let stored = |key: &str| {
+            storage
+                .as_ref()
+                .and_then(|storage| storage.get_item(key).ok().flatten())
+        };
+        if let Some(size) = stored(SIZE_KEY).as_deref().and_then(SubtitleSize::from_key) {
             self.size.set(size);
         }
+        self.style.set(SubtitleStyle::from_stored(stored));
+    }
+
+    /// The layer's style attribute: the text size and appearance.
+    pub fn layer_style(self) -> String {
+        format!(
+            "--subtitle-scale:{};{}",
+            self.size.get().scale(),
+            self.style.with(SubtitleStyle::css_variables)
+        )
     }
 
     /// Shows `stream` (delivered apart) instead of the current track, or

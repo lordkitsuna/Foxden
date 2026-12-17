@@ -1124,8 +1124,9 @@ and logo screensavers (opt-in, kept in the browser as jellyfin-web
 keeps them; the page script watches for idleness). P23.8j1 the rest of the display and home settings
 (`DisplayChoices`; the libraries' order and places); P23.8j2a audio
 normalization in the music player (`MusicGain`, Web Audio) and the
-channel and width limits in the device profile (`ProfileLimits`). Next
-is P23.8j2b: subtitle appearance.
+channel and width limits in the device profile (`ProfileLimits`);
+P23.8j2b subtitle appearance (`SubtitleStyle`). Next is P23.8k:
+branding (custom CSS, login disclaimer) and its dashboard page.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -52,7 +52,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     // timer, and playback when the page was opened to play (the next
     // episode).
     Effect::new(move |_| {
-        player.subtitles.restore_size();
+        player.subtitles.restore_settings();
         player.sleep.restore();
         player.autoplay();
     });
@@ -70,7 +70,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
        >
            <PlayerVideo player=player/>
            <div class="subtitle-layer" node_ref=player.subtitles.layer
-               style=move || format!("--subtitle-scale:{}", player.subtitles.size.get().scale())></div>
+               style=move || player.subtitles.layer_style()></div>
            <StartButtons player=player/>
            <Show when=ready>
                <PlayerOsd player=player/>

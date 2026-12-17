@@ -47,6 +47,7 @@ mod remote_command;
 mod section_order;
 mod segment_skipper;
 mod sleep_timer;
+mod subtitle_style;
 mod subtitle_track;
 mod subtitles;
 mod sync_play_bar;

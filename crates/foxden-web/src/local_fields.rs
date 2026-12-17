@@ -1,7 +1,8 @@
 //! The settings pages' fields kept in the browser (`LocalSettings`): the
 //! streaming limits, audio channels, transcoding width and audio
-//! normalization on the playback page, subtitle burn-in and our text
-//! size on the subtitles page, the display language. Rendered with their
+//! normalization on the playback page, subtitle burn-in, our text size
+//! and the subtitle appearance on the subtitles page, the display
+//! language. Rendered with their
 //! defaults; the island shows the stored values and stores changes.
 
 use leptos::prelude::*;
@@ -16,6 +17,8 @@ use crate::local_settings::LocalSettings;
 use crate::music_gain;
 use crate::music_gain::Normalization;
 use crate::profile_limits;
+use crate::subtitle_style;
+use crate::subtitle_style::StyleChoice;
 use crate::subtitles;
 use crate::subtitles::SubtitleSize;
 use crate::translation_table;
@@ -147,12 +150,53 @@ pub fn subtitle_fields(text: Translations) -> impl IntoView + use<> {
                 <input type="checkbox" data-key="alwaysBurnInSubtitleWhenTranscoding"/>
                 {text.get("AlwaysBurnInSubtitleWhenTranscoding")}
             </label>
+            <h2>{text.get("HeaderSubtitleAppearance")}</h2>
             <label class="settings-field">
                 {text.get("LabelTextSize")}
                 <select data-key=subtitles::SIZE_KEY>{sizes}</select>
             </label>
+            {appearance_fields(text)}
         },
     )
+}
+
+/// The text subtitles' appearance (`SubtitleStyle`): a select per
+/// choice, the line position as a slider.
+fn appearance_fields(text: Translations) -> impl IntoView + use<> {
+    let select = |label: &'static str, key: &'static str, choices: &'static [StyleChoice]| {
+        let options = choices
+            .iter()
+            .enumerate()
+            .map(|(index, choice)| {
+                view! { <option value=choice.value selected=index == 0>{text.get(choice.label)}</option> }
+            })
+            .collect_view();
+        view! {
+            <label class="settings-field">
+                {text.get(label)}
+                <select data-key=key>{options}</select>
+            </label>
+        }
+    };
+    view! {
+        {select("LabelFont", subtitle_style::FONT_KEY, &subtitle_style::FONTS)}
+        {select("LabelTextWeight", subtitle_style::WEIGHT_KEY, &subtitle_style::WEIGHTS)}
+        {select("LabelTextColor", subtitle_style::COLOR_KEY, &subtitle_style::COLORS)}
+        {select("LabelTextBackgroundColor", subtitle_style::BACKGROUND_KEY, &subtitle_style::BACKGROUNDS)}
+        {select("LabelDropShadow", subtitle_style::SHADOW_KEY, &subtitle_style::SHADOWS)}
+        <label class="settings-field">
+            {text.get("LabelSubtitleVerticalPosition")}
+            <input
+                type="range"
+                min=subtitle_style::POSITIONS.start().to_string()
+                max=subtitle_style::POSITIONS.end().to_string()
+                step="1"
+                value="-3"
+                data-key=subtitle_style::POSITION_KEY
+            />
+            <span class="settings-hint">{text.get("SubtitleVerticalPositionHelp")}</span>
+        </label>
+    }
 }
 
 /// The display page's fields: the language, kept as jellyfin-web keeps

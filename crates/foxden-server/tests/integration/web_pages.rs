@@ -766,6 +766,9 @@ async fn browser_kept_fields(f: &Fixture, cookie: &str) {
         "<option value=\"allcomplexformats\">",
         "data-key=\"alwaysBurnInSubtitleWhenTranscoding\"",
         "data-key=\"foxden-subtitle-size\"",
+        "data-key=\"foxden-subtitle-font\"",
+        "data-key=\"foxden-subtitle-position\"",
+        "<option value=\"#ffff00\">",
     ] {
         assert!(subtitles.contains(expected), "{expected}: {subtitles}");
     }

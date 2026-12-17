@@ -352,10 +352,12 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 /* Subtitles: drawn by us (subtitle_track.rs), above the controls when
    they show. Sized from the frame's width and the viewer's text size. */
 .player-frame { container-type: inline-size; }
-.subtitle-layer { position: absolute; left: 4%; right: 4%; bottom: 7%; display: flex; flex-direction: column; align-items: center; gap: 0.15em; pointer-events: none; text-align: center; font-size: calc(var(--subtitle-scale, 1) * clamp(14px, 2.6cqw, 54px)); line-height: 1.3; transition: bottom 0.25s ease; }
-.player-frame:not(.osd-idle) .subtitle-layer:not(:empty) { bottom: max(7%, 128px); }
-.subtitle-cue { max-width: 100%; padding: 0.08em 0.45em; border-radius: 0.2em; background: rgb(0 0 0 / 0.5); color: #fff; font-weight: 500; white-space: pre-line; text-shadow: 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.9); }
-.dock .subtitle-layer { bottom: 6px; font-size: 13px; }
+.subtitle-layer { position: absolute; left: 4%; right: 4%; top: var(--subtitle-top, auto); bottom: var(--subtitle-bottom, 7%); display: flex; flex-direction: column; align-items: center; gap: 0.15em; pointer-events: none; text-align: center; font-size: calc(var(--subtitle-scale, 1) * clamp(14px, 2.6cqw, 54px)); line-height: 1.3; transition: bottom 0.25s ease; }
+/* Above the controls while they show (a layer placed from the top keeps its place). */
+.player-frame:not(.osd-idle) .subtitle-layer:not(:empty) { bottom: max(var(--subtitle-bottom, 7%), 128px); }
+/* The viewer's appearance (SubtitleStyle) over the theme's look. */
+.subtitle-cue { max-width: 100%; padding: 0.08em 0.45em; border-radius: 0.2em; background: var(--subtitle-background, rgb(0 0 0 / 0.5)); color: var(--subtitle-color, #fff); font-family: var(--subtitle-font, inherit); font-variant: var(--subtitle-variant, normal); font-weight: var(--subtitle-weight, 500); white-space: pre-line; text-shadow: var(--subtitle-shadow, 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.9)); }
+.dock .subtitle-layer { top: auto; bottom: 6px; font-size: 13px; }
 /* ASS/SSA drawn by our renderer (ADR 0036): a canvas over the whole frame. */
 .ass-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 

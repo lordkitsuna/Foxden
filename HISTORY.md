@@ -7603,3 +7603,18 @@ loud modern masters to +6 dB for a 1956 jazz album, and playing it
 applied x1.765 (track gain), x1.998 (album gain) and x1 (off). One
 release tags both discs as disc 1 under different album names; the
 album takes the name Jellyfin would give it.
+
+## P23.8j2b: subtitle appearance
+
+jellyfin-web's subtitle appearance for the text subtitles our player
+draws: font (its seven), weight, text colour (its ten), background (the
+theme's translucent box, none, black or white), shadow (its five) and
+line position (-16 to 16: negative counts up from the bottom, the rest
+down from the top), on the subtitles settings page beside the text
+size. `SubtitleStyle` keeps each in the browser under its own key, every
+value one of a fixed list, and the player sets them as `--subtitle-*`
+CSS variables on the layer; with none set the theme's look is
+unchanged. ASS and SSA keep their own styles. Checked in a browser with
+an external SRT: the defaults render as before, and a styled run showed
+yellow, bold typewriter text with a uniform outline and no box, two
+lines from the top.
