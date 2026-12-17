@@ -2265,3 +2265,11 @@ SQL were never affected.
   `Response::bytes()`: a chunked answer has no length to check first.
   Remote images stop at 32 MiB, remote subtitle tracks at 8 MiB,
   rustpiped answers at 16 MiB (OIDC has its own 1 MiB reader in foxden-auth).
+
+## Streaming files with tokio
+
+`tokio_util::io::ReaderStream::new` reads 4 KiB at a time, and every
+read of a `tokio::fs::File` is a trip to the blocking thread pool:
+serving a file that way managed 216 MB/s for 9 CPU seconds a GB. Build
+file bodies with `file_response::body_from_reader` (256 KiB reads;
+2.9 GB/s, 0.5 CPU seconds a GB).

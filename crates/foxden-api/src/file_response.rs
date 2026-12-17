@@ -365,8 +365,7 @@ pub async fn physical_file_keeping(
                 inner: file.take(range.byte_count()),
                 _keep_alive: keep_alive,
             };
-            let stream = tokio_util::io::ReaderStream::new(reader);
-            Body::from_stream(stream)
+            body_from_reader(reader)
         }
         None => Body::empty(),
     };
@@ -378,6 +377,22 @@ pub async fn physical_file_keeping(
         response.headers_mut().insert(name, value);
     }
     Ok(response)
+}
+
+/// How much a streamed file body reads at a time. `ReaderStream`'s
+/// default, 4 KiB, makes each read a trip to tokio's blocking pool:
+/// files were served at about 200 MB/s for 9 CPU seconds a GB, against
+/// 2.9 GB/s and half a CPU second with 256 KiB (docs/performance.md).
+const READ_CHUNK: usize = 256 * 1024;
+
+/// A response body streaming `reader` in [`READ_CHUNK`] pieces.
+pub fn body_from_reader<R>(reader: R) -> Body
+where
+    R: AsyncRead + Send + 'static,
+{
+    Body::from_stream(tokio_util::io::ReaderStream::with_capacity(
+        reader, READ_CHUNK,
+    ))
 }
 
 /// `File(bytes, contentType)` (`FileContentResult` without range

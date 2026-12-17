@@ -11,7 +11,6 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
 use foxden_model::generated::objects::SystemStorageDto;
-use tokio_util::io::ReaderStream;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -20,6 +19,7 @@ use crate::Authorized;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
+use crate::file_response;
 use crate::folder_storage;
 use crate::log_files;
 use crate::log_files::LogSource;
@@ -116,7 +116,7 @@ async fn log_file(
                 ApiError::Internal(format!("opening {}: {error}", path.display()))
             })?;
             let length = file.metadata().await.map(|metadata| metadata.len()).ok();
-            (Body::from_stream(ReaderStream::new(file)), length)
+            (file_response::body_from_reader(file), length)
         }
         // Archived logs are decompressed whole: a day's log is small.
         LogSource::Archived { archive, entry } => {

@@ -1172,7 +1172,13 @@ of GPU memory per GPU transcode, ffmpeg taking every core while it
 encodes ahead. The server keeps its peak memory when idle (414 MiB
 after a scan, 592 after a rescan of 120k items), mostly free memory
 glibc's malloc holds; jemalloc returned most of it in a test. The user
-kept glibc's malloc (P25.2, no change); Phase 25 is done.
+kept glibc's malloc (P25.2, no change); Phase 25 is done. Phase 26
+(Unix integration, user request 2026-12-17; Windows stays
+unsupported): P26.1 reads streamed files 256 KiB at a time (direct
+play 216 MB/s to 2.9 GB/s, 9 to 0.5 CPU seconds a GB). Next: the
+user picks the rest from the audit (process priorities for background
+work, systemd readiness and logging, a Landlock sandbox for ffmpeg,
+readahead hints, TCP_NODELAY; io_uring judged not worth it).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

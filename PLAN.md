@@ -2352,6 +2352,18 @@ fixes; a fix follows only where a number stands out.
   system takes it back under pressure); no allocator change. Phase 25
   is done.
 
+### Phase 26: Unix integration (user request 2026-12-17)
+Foxden is a Linux server first (Windows stays unsupported for running a
+server: no changes made for it). This phase audits where the kernel and
+systemd offer something better than the portable path, measures it,
+and builds what pays off; the user picks from the audit.
+- P26.1 (done) Streamed files are read 256 KiB at a time instead of
+  `ReaderStream`'s 4 KiB, each read a trip to tokio's blocking pool:
+  direct play went from 216 MB/s at 9 CPU seconds a GB to 2.9 GB/s at
+  0.5 (`file_response::body_from_reader`; also attachments, logs and
+  progressive transcodes).
+- P26.2 onwards: chosen by the user from the audit (PROGRESS.md).
+
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
 120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for

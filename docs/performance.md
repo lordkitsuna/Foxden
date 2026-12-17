@@ -268,6 +268,23 @@ What the numbers say:
   its peak was 898 MiB against glibc's 825). The user chose to keep
   glibc's malloc (2026-12-17): no allocator change.
 
+## Streamed files (P26.1)
+
+Direct play, downloads, attachments, logs and progressive transcodes
+stream a file through `ReaderStream`. Its default buffer is 4 KiB, and
+each read of a `tokio::fs::File` is a trip to tokio's blocking thread
+pool. Downloading one 1.4 GB episode three times from the page cache
+over loopback, 2026-12-17, on the GPU laptop:
+
+| Read size | throughput | server CPU (user + system) per GB |
+|---|---:|---:|
+| 4 KiB (before) | 216 MB/s | 8.9 s |
+| 256 KiB | 2878 MB/s | 0.51 s |
+
+A 5 Mbit/s stream now costs the server about a third of a millisecond
+of CPU a second. What is left is mostly the kernel copying the file
+in and out (1.98 of the 2.22 s).
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

@@ -10,7 +10,6 @@
 
 use std::path::PathBuf;
 
-use axum::body::Body;
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
 use axum::http::HeaderValue;
@@ -30,6 +29,7 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::RequestAuth;
 use crate::burn_in_files;
+use crate::file_response;
 use crate::image_routes;
 use crate::item_list;
 use crate::media_batch::MediaBatch;
@@ -90,7 +90,7 @@ async fn attachment(
         .as_deref()
         .filter(|mime| !mime.trim().is_empty() && !is_active_content(mime))
         .unwrap_or("application/octet-stream");
-    let body = Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    let body = file_response::body_from_reader(file);
     let mut response = Response::new(body);
     let value = HeaderValue::from_str(content_type)
         .map_err(|error| ApiError::Internal(error.to_string()))?;

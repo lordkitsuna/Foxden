@@ -50,6 +50,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
+use crate::file_response;
 use crate::stream_limit;
 use crate::stream_routes;
 use crate::transcode_summaries::ServedRequest;
@@ -175,10 +176,7 @@ pub(crate) async fn transcode(
         started: Instant::now(),
         final_pass: false,
     };
-    response(
-        Body::from_stream(tokio_util::io::ReaderStream::new(reader)),
-        &content_type,
-    )
+    response(file_response::body_from_reader(reader), &content_type)
 }
 
 /// Starts ffmpeg writing `output` (subtitle files and fonts made ready

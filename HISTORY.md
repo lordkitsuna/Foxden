@@ -7941,3 +7941,12 @@ by `LD_PRELOAD` idled at 251 MiB where glibc kept 569).
 
 The user judged the numbers good enough: the memory kept after peaks
 stays, and the allocator stays glibc's. Phase 25 is done.
+
+## P26.1: streamed files read 256 KiB at a time
+
+Direct play, downloads, attachments, logs and progressive transcodes
+streamed files through `ReaderStream::new`, whose 4 KiB reads each
+went through tokio's blocking pool: 216 MB/s at 9 CPU seconds a GB.
+`file_response::body_from_reader` reads 256 KiB: 2.9 GB/s at 0.5.
+Measured by downloading an episode from a release server (numbers in
+docs/performance.md); Phase 26 (Unix integration) starts with it.
