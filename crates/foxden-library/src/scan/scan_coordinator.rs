@@ -78,6 +78,8 @@ pub struct ScanConfig {
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
     /// Folders whose content type was set (`ContentTypes`).
     pub content_types: Vec<ContentTypeOverride>,
+    /// Disc folders number the discs of badly tagged albums (P23.8q).
+    pub disc_folders: bool,
 }
 
 impl ScanConfig {
@@ -98,6 +100,7 @@ impl ScanConfig {
             local_providers: &self.local_providers,
             content_types: &self.content_types,
             refresh: &[],
+            disc_folders: self.disc_folders,
         }
     }
 }

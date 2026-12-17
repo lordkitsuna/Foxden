@@ -67,6 +67,8 @@ use crate::learned_limit_routes::LEARNED_LIMIT_DOCS;
 use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
 use crate::library_options_info_routes::LIBRARY_OPTIONS_INFO_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
+use crate::library_settings_routes::LIBRARY_SETTINGS_DOCS;
+use crate::library_settings_routes::LIBRARY_SETTINGS_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::library_track_defaults_routes::LIBRARY_TRACK_DEFAULTS_DOCS;
 use crate::library_track_defaults_routes::LIBRARY_TRACK_DEFAULTS_ROUTES;
@@ -273,6 +275,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
     SYNC_PLAY_SETTINGS_ROUTES,
+    LIBRARY_SETTINGS_ROUTES,
     STREAM_LIMIT_ROUTES,
     GUEST_LINK_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
@@ -297,6 +300,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     USER_IDENTITY_DOCS,
     RUSTPIPED_DOCS,
     SYNC_PLAY_SETTINGS_DOCS,
+    LIBRARY_SETTINGS_DOCS,
     STREAM_LIMIT_DOCS,
     GUEST_LINK_DOCS,
     PLUGIN_REGISTRATION_DOCS,

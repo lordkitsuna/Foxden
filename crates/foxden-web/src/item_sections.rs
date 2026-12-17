@@ -191,7 +191,8 @@ async fn load_music(
     match item.r#type {
         BaseItemKind::MusicAlbum => {
             let tracks = format!(
-                "/Items?ParentId={id}&Fields={CHILD_FIELDS}&SortBy=ParentIndexNumber,IndexNumber,SortName"
+                "/Items?ParentId={id}&IncludeItemTypes=Audio&Fields={CHILD_FIELDS}\
+                 &SortBy=ParentIndexNumber,IndexNumber,SortName"
             );
             let (tracks, more) = futures_util::join!(list(api, caller, &tracks), async {
                 if artist_ids.is_empty() {

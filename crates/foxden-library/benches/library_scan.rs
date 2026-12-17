@@ -107,6 +107,7 @@ impl BenchLibrary {
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],
+            disc_folders: true,
             refresh: &[],
         };
         let scan = async |library| {

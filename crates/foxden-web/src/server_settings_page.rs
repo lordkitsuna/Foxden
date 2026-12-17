@@ -36,6 +36,7 @@ use crate::config_form::FieldKind;
 use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
+use crate::library_scan_settings::LibraryScanSettings;
 use crate::network_settings;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -429,6 +430,10 @@ async fn show(
         kind.sections(&state.api, caller, text),
     );
     let (config, sections) = (config?, sections?);
+    let scan = match kind {
+        SettingsKind::LibraryDisplay => Some(LibraryScanSettings::load(&state.api, caller).await?),
+        _ => None,
+    };
     let title = text.get(kind.title());
     let spoilers = shell.spoilers;
     let config = match kind.scope() {
@@ -438,11 +443,12 @@ async fn show(
     let body = move || {
         let splash =
             (kind == SettingsKind::Branding).then(|| branding_page::splash_section(&config, text));
+        let scan = scan.map(|scan| scan.section(text));
         let form = config_form::render(sections, &config, kind.page_path(), text);
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=kind.dashboard_page()>{form}{splash}</DashboardFrame>
+                <DashboardFrame current=kind.dashboard_page()>{form}{splash}{scan}</DashboardFrame>
             </AppShell>
         }
     };

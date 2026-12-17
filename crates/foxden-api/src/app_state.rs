@@ -40,6 +40,7 @@ use foxden_media::transcode_manager::TranscodeManager;
 use crate::ConfigStore;
 use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
+use crate::library_settings_routes;
 use crate::remote_detail::RemoteDetails;
 use crate::remote_playback::RemotePlaylists;
 use crate::rustpiped_history::HistoryPushes;
@@ -526,6 +527,7 @@ fn scan_config_source(
             progress_hook: Some(progress_hook.clone()),
             local_providers: providers.local().to_vec(),
             content_types: content_type_overrides(&server),
+            disc_folders: library_settings_routes::load(&config).disc_folders,
         }
     })
 }

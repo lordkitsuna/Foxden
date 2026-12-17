@@ -2279,7 +2279,7 @@ answers for clients.
     `EqualizerSettings` and its AutoEQ reader, the table, the routes);
     P23.8p2 (done) foxden-web (a settings page, both players' audio
     chains).
-  - P23.8q Disc folders for badly tagged albums (user decision
+  - P23.8q (done) Disc folders for badly tagged albums (user decision
     2026-12-16; our own, beyond Jellyfin; the API's shape unchanged).
     Unmanaged rips often tag each disc as an album of its own: tracks
     in `Disc 1`/`Disc 2` (or `CD N`, `Disk N`) folders of one album all

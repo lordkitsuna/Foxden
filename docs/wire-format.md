@@ -2755,6 +2755,22 @@ archive beside itself. Format: per log, a skippable frame (magic
 frame with its size recorded; `zstdcat archive.log.zst` prints every log.
 Archived logs appear in `/System/Logs` (above).
 
+### Library scan settings (`/foxden/Library/Settings`)
+
+PLAN P23.8q, administrators only, kept in `library.toml`. `GET` gives
+`{"DiscFolders": true}`; `POST` with the same body saves it (204) for
+the next scans. `DiscFolders` (on by default): where every track of an
+album sits in disc folders (`Disc N`, `CD N`, `Disk N`, as
+`AlbumParser.IsMultiPart` reads them), two or more, and the tags do not
+give each folder a disc number of its own (all disc 1, or none), the
+tracks' `ParentIndexNumber` is their folder's number; where the
+tracks' album tags differ only by a disc suffix ("(Disc 2)", "[CD 2]",
+"- Disc 2", "Disc 2"), their `Album`, and so the album's `Name`, drop
+it. Applied as albums are scanned. Turned off, the tags' values return
+when the albums' metadata is refreshed with "replace all metadata",
+which now reads the files' tags again (as Jellyfin's `ProbeProvider`
+runs again on a full refresh).
+
 ### Equalizer profiles (`/foxden/Users/{userId}/EqualizerProfiles`)
 
 PLAN P23.8p, switch `Equalizer` (off: every route 404). The route's

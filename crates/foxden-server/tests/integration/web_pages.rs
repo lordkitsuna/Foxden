@@ -1361,6 +1361,25 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     let server = f.config.server();
     assert!(server.enable_folder_view && server.display_specials_within_seasons);
     assert!(!server.enable_grouping_movies_into_collections, "unticked");
+    // Disc folders (P23.8q): our own setting, on by default.
+    assert!(
+        display.contains("name=\"disc-folders\" value=\"true\" checked"),
+        "{display}"
+    );
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/display/scan",
+        Some(&cookie),
+        Some(""),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/libraries/display");
+    let display = page_text(&f, &cookie, "/web/dashboard/libraries/display").await;
+    assert!(
+        display.contains("name=\"disc-folders\" value=\"true\">"),
+        "switched off: {display}"
+    );
     // Trickplay: fields of `TrickplayOptions`, the widths a number list.
     let trickplay = page_text(&f, &cookie, "/web/dashboard/playback/trickplay").await;
     assert!(

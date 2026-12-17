@@ -7738,3 +7738,21 @@ profile is active even at unity gain; the video player routes its
 element only once a profile is active and the context runs. Both load
 the profile on start and again when the settings page changes it. mpv
 in the desktop app is not covered yet.
+
+## P23.8q: disc folders for badly tagged albums
+
+Our own (user decision 2026-12-16). A scan step (`fix_disc_folders`,
+before the albums take their tracks' values): where an album's tracks
+all sit in two or more disc folders and the tags do not tell the
+folders apart, the folders number the discs (foxden-naming's new
+`disc_folder_number`); where the tracks' album tags differ only by a
+disc suffix, it is dropped, so the album is named once. Well tagged
+albums and locked tracks are untouched. A server-wide switch, on by
+default, in `library.toml` behind `/foxden/Library/Settings`, shown on
+the dashboard's library display page. Found and fixed on the way: a
+"replace all metadata" refresh did not read the files again, so tracks
+lost every tag value (artists, album, numbers); a full metadata
+refresh now reprobes, and a replacing one applies the tags over the
+values kept. The album page lists only an album's tracks (a rip's
+`.m3u` files showed among them). Checked on a real two-disc rip tagged
+disc 1 throughout.

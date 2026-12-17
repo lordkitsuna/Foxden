@@ -45,6 +45,7 @@ use crate::item_refresh_page;
 use crate::libraries_page;
 use crate::library_manage_page;
 use crate::library_page;
+use crate::library_scan_settings;
 use crate::list_entries;
 use crate::login_page;
 use crate::logs_page;
@@ -571,6 +572,10 @@ fn dashboard_library_routes() -> Router<WebState> {
             &page("/display"),
             routing::get(server_settings_page::show_library_display)
                 .post(server_settings_page::save_library_display),
+        )
+        .route(
+            &page("/display/scan"),
+            routing::post(library_scan_settings::save),
         )
 }
 

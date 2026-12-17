@@ -561,7 +561,12 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
     {
         let tags = metadata::read_audio_tags(track, &info.metadata, &options.tag_options);
         let mut merged = metadata::item_metadata(item);
-        let refresh = if is_new {
+        // `ReplaceAllMetadata` takes the tags' values over those kept
+        // (the album the folder gave meanwhile included).
+        let replacing = options
+            .refresh
+            .is_some_and(|refresh| refresh.replaces_metadata(item.id));
+        let refresh = if is_new || replacing {
             Refresh::ReplaceAll
         } else {
             Refresh::Scan

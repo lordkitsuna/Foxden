@@ -1,5 +1,6 @@
 //! `is_disc_folder`: an album's disc folder (`CD1`, `Disc 02 (Title)`),
-//! Jellyfin's `AlbumParser.IsMultiPart`.
+//! Jellyfin's `AlbumParser.IsMultiPart`; `disc_folder_number`, its
+//! number (ours, P23.8q).
 
 use std::sync::LazyLock;
 
@@ -26,6 +27,13 @@ const PREFIXES: &[&str] = &[
 /// `-`, `.`, `(`, `)` and white space runs became single spaces.
 #[must_use]
 pub fn is_disc_folder(path: &str) -> bool {
+    disc_folder_number(path).is_some()
+}
+
+/// The number of the disc folder `path` names (`Disc 02 (Title)`: 2), as
+/// [`is_disc_folder`] reads it.
+#[must_use]
+pub fn disc_folder_number(path: &str) -> Option<i32> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let cleaned = SEPARATORS.replace_all(name, " ");
     let trimmed = cleaned.trim_start();
@@ -38,11 +46,11 @@ pub fn is_disc_folder(path: &str) -> bool {
         }
         let rest = trimmed[prefix.len()..].trim();
         let first = rest.split(' ').next().unwrap_or_default();
-        if first.parse::<i32>().is_ok() {
-            return true;
+        if let Ok(number) = first.parse::<i32>() {
+            return Some(number);
         }
     }
-    false
+    None
 }
 
 #[cfg(test)]
@@ -94,5 +102,13 @@ mod tests {
         for (path, expected) in cases {
             assert_eq!(is_disc_folder(path), expected, "{path:?}");
         }
+    }
+
+    #[test]
+    fn disc_folders_give_their_number() {
+        assert_eq!(disc_folder_number("/music/Album/Disc 2"), Some(2));
+        assert_eq!(disc_folder_number("CD01"), Some(1));
+        assert_eq!(disc_folder_number("Disk 3 (Bonus)"), Some(3));
+        assert_eq!(disc_folder_number("/music/Album"), None);
     }
 }

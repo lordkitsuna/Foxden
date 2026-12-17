@@ -70,6 +70,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         probe_hook: None,
         local_providers: &local_providers(),
         content_types: &[],
+        disc_folders: true,
         refresh: &[],
     };
     let report = foxden_library::scan::scan_library(&database, &library, &scan, &|_| {})

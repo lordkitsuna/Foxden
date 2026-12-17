@@ -92,6 +92,8 @@ pub struct ScanSettings<'a> {
     /// Metadata refreshes of items and the items below them; those not
     /// in this library match nothing (empty for a plain scan).
     pub refresh: &'a [RefreshScope],
+    /// Disc folders number the discs of badly tagged albums (P23.8q).
+    pub disc_folders: bool,
 }
 
 /// What a scan did.
@@ -160,6 +162,9 @@ pub async fn scan_library(
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
     cpu_bound(|| {
+        if settings.disc_folders {
+            build::fix_disc_folders(&mut items);
+        }
         build::update_from_children(&mut items);
         build::primary_from_children(&mut items);
         build::assign_parental_ratings(&mut items, settings.metadata_country_code);

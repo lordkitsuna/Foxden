@@ -1135,8 +1135,9 @@ audio and subtitle defaults (`library_track_defaults`, the
 on the "Up next" card; P23.8p1 the equalizer profiles on the server
 (`/foxden/Users/{userId}/EqualizerProfiles`, AutoEQ import, the
 `Equalizer` extension); P23.8p2 foxden-web's equalizer page and the
-filters in the music and video players. Next is P23.8q: disc folders
-for badly tagged albums.
+filters in the music and video players; P23.8q disc folders for badly
+tagged albums (`/foxden/Library/Settings`). Phase 23's planned steps
+are done: next is the end-of-phase check-in with the user.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

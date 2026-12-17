@@ -514,6 +514,17 @@
         ],
         "type": "object"
       },
+      "LibrarySettingsDto": {
+        "description": "The settings on the wire and in `library.toml`.",
+        "properties": {
+          "DiscFolders": {
+            "default": true,
+            "description": "Where an album's tracks sit in `Disc 1`, `Disc 2` (or `CD N`)\nfolders but their tags do not tell the discs apart (all disc 1, or\nnone), the folders number the discs; and album tags differing only\nby a \"(Disc N)\" suffix name the album once. On by default; well\ntagged albums are untouched. Applied as albums are scanned; turning\nit off restores the tags' values when the albums' metadata is\nrefreshed (their tags read again).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "LibraryTrackDefaultsDto": {
         "description": "One library's defaults on the wire.",
         "properties": {
@@ -1711,6 +1722,69 @@
           }
         ],
         "summary": "The event types the feed sends."
+      }
+    },
+    "/foxden/Library/Settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySettingsDto"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Our own library scan settings."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibrarySettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets our own library scan settings, for the next scans."
       }
     },
     "/foxden/Library/Unmatched": {

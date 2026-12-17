@@ -104,6 +104,7 @@ mod library_change_notifier;
 mod library_options_info_routes;
 mod library_routes;
 mod library_scan_task;
+mod library_settings_routes;
 mod library_structure_routes;
 mod library_track_defaults_routes;
 mod library_update_routes;

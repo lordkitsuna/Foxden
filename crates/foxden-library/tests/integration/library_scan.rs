@@ -127,6 +127,7 @@ impl Fixture {
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],
+            disc_folders: true,
             refresh: scope.as_slice(),
         };
         let seen = Mutex::new(Vec::new());
@@ -534,6 +535,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         progress_hook: None,
         local_providers: local_providers(),
         content_types: Vec::new(),
+        disc_folders: true,
     };
     let coordinator = Arc::new(ScanCoordinator::new(
         fixture.database.clone(),
@@ -702,6 +704,7 @@ impl Background {
             progress_hook: None,
             local_providers: local_providers(),
             content_types: Vec::new(),
+            disc_folders: true,
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
         let shutdown = tokio_util::sync::CancellationToken::new();
@@ -1530,4 +1533,120 @@ async fn playlist_files_become_playlists_of_their_entries(pool: PgPool) {
         .await
         .expect("links");
     assert_eq!(again, 0, "the same entries");
+}
+
+/// `source`, a FLAC file, with its Vorbis comments replaced by `tags`.
+fn retagged_flac(source: &Path, tags: &[(&str, &str)]) -> Vec<u8> {
+    let bytes = fs::read(source).expect("fixture");
+    assert_eq!(bytes.get(..4), Some(&b"fLaC"[..]), "a FLAC file");
+    let mut blocks: Vec<(u8, &[u8])> = Vec::new();
+    let mut at = 4;
+    loop {
+        let header = &bytes[at..at + 4];
+        let last = header[0] & 0x80 != 0;
+        let kind = header[0] & 0x7f;
+        let length =
+            usize::from(header[1]) << 16 | usize::from(header[2]) << 8 | usize::from(header[3]);
+        if kind != 4 {
+            blocks.push((kind, &bytes[at + 4..at + 4 + length]));
+        }
+        at += 4 + length;
+        if last {
+            break;
+        }
+    }
+    let mut comments = Vec::new();
+    let vendor = b"foxden test";
+    comments.extend_from_slice(&u32::try_from(vendor.len()).expect("short").to_le_bytes());
+    comments.extend_from_slice(vendor);
+    comments.extend_from_slice(&u32::try_from(tags.len()).expect("few").to_le_bytes());
+    for (key, value) in tags {
+        let field = format!("{key}={value}");
+        comments.extend_from_slice(&u32::try_from(field.len()).expect("short").to_le_bytes());
+        comments.extend_from_slice(field.as_bytes());
+    }
+    blocks.insert(1, (4, &comments));
+    let mut written = b"fLaC".to_vec();
+    let count = blocks.len();
+    for (index, (kind, body)) in blocks.into_iter().enumerate() {
+        let last = if index + 1 == count { 0x80 } else { 0 };
+        let length = u32::try_from(body.len()).expect("a block").to_be_bytes();
+        written.push(last | kind);
+        written.extend_from_slice(&length[1..]);
+        written.extend_from_slice(body);
+    }
+    written.extend_from_slice(&bytes[at..]);
+    written
+}
+
+/// P23.8q: the discs of an album whose tags all say disc 1, and whose
+/// album tags differ by a "(DiscN)" suffix, are numbered by their
+/// folders and named once.
+#[foxden_test_database::test]
+async fn disc_folders_number_badly_tagged_discs(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    let music = f.dir.path().join("music");
+    // Named unlike its tags, so that the name is the tags'.
+    let album = music.join("Tone Maker - Tones [FLAC]");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/cover.flac");
+    let mut tracks = Vec::new();
+    for disc in 1..=2 {
+        let folder = album.join(format!("Disc {disc}"));
+        fs::create_dir_all(&folder).expect("folder");
+        let path = folder.join("01 - Tone.flac");
+        let album_tag = format!("Tones (Disc{disc})");
+        let tags = [
+            ("TITLE", "Tone"),
+            ("ALBUM", album_tag.as_str()),
+            ("ALBUMARTIST", "Tone Maker"),
+            ("TRACKNUMBER", "1"),
+            ("DISCNUMBER", "1"),
+        ];
+        fs::write(&path, retagged_flac(&source, &tags)).expect("written");
+        tracks.push(path);
+    }
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&music.to_string_lossy()));
+    f.library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(9)),
+        name: "Music".to_owned(),
+        library_type: Some(LibraryType::Music),
+        options,
+    };
+    f.database
+        .libraries()
+        .insert(&f.library)
+        .await
+        .expect("library row");
+    f.scan(5).await;
+    let items = f.database.items();
+    let mut discs = Vec::new();
+    for path in &tracks {
+        let id = ItemId::from_key(
+            ItemKind::Audio,
+            &path.to_string_lossy(),
+            DATA_DIR,
+            PathCase::Sensitive,
+        )
+        .expect("id");
+        let track = items.get(id).await.expect("reads").expect("track");
+        assert_eq!(
+            track.audio.and_then(|audio| audio.album).as_deref(),
+            Some("Tones"),
+            "the suffix dropped"
+        );
+        discs.push(track.parent_index_number);
+    }
+    assert_eq!(discs, [Some(1), Some(2)], "numbered by their folders");
+    let album_id = ItemId::from_key(
+        ItemKind::MusicAlbum,
+        &album.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let album_item = items.get(album_id).await.expect("reads").expect("album");
+    assert_eq!(album_item.names.name, "Tones");
 }

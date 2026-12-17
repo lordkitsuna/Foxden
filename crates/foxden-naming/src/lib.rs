@@ -16,6 +16,7 @@ mod subtitle_sidecar;
 mod title_year;
 mod video_sidecar;
 
+pub use disc_folder::disc_folder_number;
 pub use disc_folder::is_disc_folder;
 pub use episode_file_name::EpisodeFileName;
 pub use episode_file_name::EpisodeNumbering;

@@ -85,12 +85,18 @@ impl RefreshTargets {
             .is_some_and(|options| options.replace_all_metadata)
     }
 
-    /// Whether the item's file is probed again for its embedded pictures
-    /// (Jellyfin reruns its image extractor on an image refresh).
+    /// Whether the item's file is probed again: for its embedded
+    /// pictures (Jellyfin reruns its image extractor on an image
+    /// refresh), and for its tags and streams on a full metadata refresh
+    /// (Jellyfin's `ProbeProvider` runs again; without it, replaced
+    /// metadata would lose what the tags gave).
     #[must_use]
     pub fn reprobes(&self, id: ItemId) -> bool {
         self.options_for(id).is_some_and(|options| {
-            options.replace_all_images || options.images == MetadataRefreshMode::FullRefresh
+            options.replace_all_images
+                || options.replace_all_metadata
+                || options.images == MetadataRefreshMode::FullRefresh
+                || options.metadata == MetadataRefreshMode::FullRefresh
         })
     }
 
@@ -187,6 +193,17 @@ mod tests {
             !RefreshTargets::of(&[], &[], 0).reprobes(id(1)),
             "no refresh"
         );
+        assert!(!targets(default, 0).reprobes(id(1)), "a plain refresh");
+        let metadata_only = RefreshOptions {
+            replace_all_metadata: true,
+            ..RefreshOptions::default()
+        };
+        assert!(targets(metadata_only, 0).reprobes(id(1)), "tags read again");
+        let full = RefreshOptions {
+            metadata: MetadataRefreshMode::FullRefresh,
+            ..RefreshOptions::default()
+        };
+        assert!(targets(full, 0).reprobes(id(1)));
     }
 
     #[test]
