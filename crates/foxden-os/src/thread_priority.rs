@@ -5,11 +5,6 @@
 //! (best-effort, level `(nice + 20) / 5`: 7, the lowest), so its reads
 //! yield to streams as well. Children inherit both.
 
-use std::io;
-
-use tokio::process::Child;
-use tokio::process::Command;
-
 /// The nice value of background threads.
 pub const BACKGROUND_NICE: i32 = 19;
 
@@ -50,26 +45,8 @@ pub fn run_lowered<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     })
 }
 
-/// Starts `command` from a background-priority thread, so the child
-/// (ffmpeg) and what it starts run at background priority.
-///
-/// # Errors
-/// The command cannot start.
-///
-/// # Panics
-/// Called outside a tokio runtime (as `Command::spawn` would).
-pub fn spawn_lowered(command: &mut Command) -> io::Result<Child> {
-    let runtime = tokio::runtime::Handle::current();
-    run_lowered(|| {
-        let _entered = runtime.enter();
-        command.spawn()
-    })
-}
-
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use std::process::Stdio;
-
     use super::*;
 
     fn own_nice() -> i32 {
@@ -96,22 +73,5 @@ mod tests {
     #[should_panic(expected = "inside")]
     fn panics_reach_the_caller() {
         run_lowered(|| panic!("inside"));
-    }
-
-    #[tokio::test]
-    async fn children_start_lowered() {
-        let mut command = Command::new("nice");
-        command.stdout(Stdio::piped());
-        let output = spawn_lowered(&mut command)
-            .expect("nice starts")
-            .wait_with_output()
-            .await
-            .expect("nice ends");
-        let niceness = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        assert_eq!(
-            niceness,
-            BACKGROUND_NICE.to_string(),
-            "the child's niceness"
-        );
     }
 }

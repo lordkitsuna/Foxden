@@ -322,6 +322,7 @@ async fn start(
             log_file,
             runtime_ticks: job.media_source.run_time_ticks,
             start_ticks: job.request.start_time_ticks,
+            confinement: job.confinement(&ffmpeg.ffmpeg, output_folder(&output.playlist)),
         },
         wait_for: at.wait_for,
         settle: Duration::ZERO,
@@ -605,4 +606,9 @@ fn live_text(text: &str, output: &HlsFiles) -> String {
     let stem = output.stem();
     let header = format!("{stem}-1.mp4");
     text.replace(&header, &format!("hls/{stem}/{header}"))
+}
+
+/// The folder ffmpeg writes a playlist and its segments into.
+pub(crate) fn output_folder(playlist: &Path) -> &Path {
+    playlist.parent().unwrap_or(playlist)
 }

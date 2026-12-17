@@ -35,6 +35,20 @@ need a transcode as not transcodable. `transcoding.toml` holds
 `FallbackPolicy = "Ffmpeg"` (default) or `"Fail"` to refuse such jobs
 even with ffmpeg installed.
 
+On Linux every ffmpeg the server starts with a media file runs in a
+Landlock sandbox (kernel 5.13 or later, unprivileged): it may read the
+system's files (`/usr`, `/lib*`, `/etc`, `/opt`, `/proc`, `/sys`, the
+font caches, `/nix/store`), its own folder, the folders of the files
+it takes in (the media, sidecar subtitles and audio, the server's
+cached subtitles and fonts), use `/dev` (the GPU), and write only its
+output folder; it opens no TCP connection unless its input is a URL.
+ffmpeg parses files no one vetted: an exploit in it then cannot read
+the rest of the disk, change the library or call out. ffmpeg for
+background work (intro detection, loudness, pictures) also runs at
+nice 19. Where a confined ffmpeg fails on an unusual system (drivers
+or fonts outside those folders), `FOXDEN_SANDBOX=off` starts it
+unconfined; the server logs that once.
+
 ## Client addresses behind the proxy
 
 The server must see each client's real address (remote access rules, LAN

@@ -7980,3 +7980,21 @@ in redirected logs). The documented unit is `Type=notify` with
 `WatchdogSec=30s`. Checked as a transient user unit: `systemd-run`
 returned once the server was ready, the watchdog timestamp advanced,
 and a stopped (`SIGSTOP`) server was killed with result `watchdog`.
+
+## P26.4: ffmpeg in a Landlock sandbox
+
+`foxden_os::Confinement` starts a child from a thread made for it,
+lowered for background work and confined with Landlock (the `landlock`
+crate, ABI 6 best effort): reads of the system's folders, the program's
+own and those it names, `/dev` for the GPU, writes only where it names,
+TCP only when allowed, signals and abstract sockets scoped. Transcodes
+(HLS, segment-parallel, progressive) take `EncodingJob::confinement`
+(the media's folder, or the network for a URL; sidecar subtitles and
+audio; the burnt-in subtitle and its fonts; the output folder); intro
+detection, loudness and the frame samplers read the file's folder
+only. `thread_priority::spawn_lowered` gave way to it.
+`FOXDEN_SANDBOX=off` starts ffmpeg unconfined. Checked by the full
+suite (fixtures confined too; one fixture's source outside its allowed
+folder failed until named), an ASS burn-in of a real episode (output
+identical to an unconfined run) and the resource harness's real
+ffmpeg transcodes and intro detection.

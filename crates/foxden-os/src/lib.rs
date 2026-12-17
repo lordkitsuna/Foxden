@@ -4,10 +4,13 @@
 //! (Windows is not a server target, user decision 2026-12-17).
 
 pub mod background;
+mod confinement;
 pub mod journal_stream;
 mod systemd_notifier;
 pub mod thread_priority;
 
+pub use confinement::Confinement;
+pub use confinement::Priority;
 pub use systemd_notifier::Notice;
 pub use systemd_notifier::SystemdNotifier;
 pub use systemd_notifier::watchdog_interval;

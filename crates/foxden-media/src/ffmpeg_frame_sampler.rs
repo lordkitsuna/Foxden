@@ -13,10 +13,12 @@
 
 use std::io;
 use std::io::ErrorKind;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use foxden_os::thread_priority;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 use foxden_probe::ProbeResult;
 use tokio::io::AsyncBufReadExt;
 use tokio::io::AsyncReadExt;
@@ -112,7 +114,8 @@ impl FfmpegFrameSampler {
             .arg(&self.file)
             .args(self.output_arguments(sizes, false))
             .args(["-frames:v", "1", "-f", "rawvideo", "-"]);
-        let output = thread_priority::spawn_lowered(&mut command)
+        let output = sampler_confinement(&self.ffmpeg, &self.file)
+            .spawn(&mut command)
             .map_err(FrameSampleError::Spawn)?
             .wait_with_output()
             .await
@@ -192,8 +195,9 @@ impl KeyframeRun {
             .arg(&sampler.file)
             .args(sampler.output_arguments(sizes, true))
             .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"]);
-        let mut child =
-            thread_priority::spawn_lowered(&mut command).map_err(FrameSampleError::Spawn)?;
+        let mut child = sampler_confinement(&sampler.ffmpeg, &sampler.file)
+            .spawn(&mut command)
+            .map_err(FrameSampleError::Spawn)?;
         let (times, log) = read_times(&mut child);
         let stdout = child.stdout.take().expect("stdout is piped");
         Ok(Self {
@@ -390,6 +394,12 @@ async fn finish(mut child: Child, log: JoinHandle<String>) -> Result<(), FrameSa
     } else {
         Err(FrameSampleError::Failed(log.trim().to_owned()))
     }
+}
+
+/// Pictures are background work (trickplay, chapter images, screen
+/// grabs): ffmpeg runs lowered and reads only the video's folder.
+fn sampler_confinement(ffmpeg: &Path, file: &Path) -> Confinement {
+    Confinement::for_program(ffmpeg, Priority::Background).read_folder_of(file)
 }
 
 #[cfg(test)]

@@ -22,6 +22,8 @@ use foxden_media::transcode_manager::TranscodeManager;
 use foxden_media::transcode_manager::TranscodeTimings;
 use foxden_media::transcoding_job::JobIdentity;
 use foxden_media::transcoding_job::TranscodingJobKind;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 
 fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
@@ -57,6 +59,16 @@ fn arguments(text: &str) -> Vec<String> {
 }
 
 /// A live test pattern into HLS: `<folder>/abc.m3u8` and `abc<n>.ts`.
+/// ffmpeg confined to `folder` (its input and output), as the server
+/// confines it (`foxden_os::Confinement`).
+fn confined_to(folder: &Path) -> Confinement {
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    Confinement::for_program(&dir.join("ffmpeg"), Priority::Normal).write(folder)
+}
+
 fn hls_start(folder: &Path, session: &str) -> JobStart {
     let playlist = folder.join("abc.m3u8");
     let command = format!(
@@ -79,6 +91,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
             log_file: folder.join("ffmpeg.log"),
             runtime_ticks: Some(600_000_000),
             start_ticks: None,
+            confinement: confined_to(folder),
         },
         wait_for: None,
         settle: Duration::ZERO,
@@ -410,6 +423,7 @@ async fn a_finished_encode_teaches_its_speed() {
             log_file: folder.join("ffmpeg.log"),
             runtime_ticks: Some(200_000_000),
             start_ticks: None,
+            confinement: confined_to(&folder),
         },
         wait_for: None,
         settle: Duration::ZERO,

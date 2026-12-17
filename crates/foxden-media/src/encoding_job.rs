@@ -3,10 +3,13 @@
 //! `AttachMediaSourceInfo`, `TryStreamCopy` and output parameters) as far
 //! as deciding copies and describing the output needs.
 
+use std::path::Path;
 use std::path::PathBuf;
 
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 
 use crate::audio_arguments;
 use crate::bitstream_options::BitstreamOptions;
@@ -14,6 +17,7 @@ use crate::device_profile::SubtitleDeliveryMethod;
 use crate::encoding_bitrates;
 use crate::encoding_request;
 use crate::encoding_request::EncodingRequest;
+use crate::media_source::MediaProtocol;
 use crate::media_source::MediaSource;
 use crate::resolution_limit::BitrateFacts;
 use crate::resolution_limit::ResolutionLimit;
@@ -328,6 +332,36 @@ impl EncodingJob {
     pub fn encodes_subtitle(&self) -> bool {
         self.request.subtitle_method == SubtitleDeliveryMethod::Encode
             || (self.request.always_burn_in_subtitle_when_transcoding && !self.copies_video())
+    }
+
+    /// How this job's ffmpeg is confined (`foxden_os::Confinement`): it
+    /// may read the folders of the files it takes in (the media, a
+    /// sidecar subtitle or audio file, the subtitle and fonts burnt in)
+    /// and write `output_folder`; TCP only when the media is a URL.
+    #[must_use]
+    pub fn confinement(&self, ffmpeg: &Path, output_folder: &Path) -> Confinement {
+        let mut confinement =
+            Confinement::for_program(ffmpeg, Priority::Normal).write(output_folder);
+        match (&self.media_source.protocol, &self.media_source.path) {
+            (MediaProtocol::File, Some(path)) => {
+                confinement = confinement.read_folder_of(Path::new(path));
+            }
+            _ => confinement = confinement.with_network(),
+        }
+        let sidecars = [self.burnt_picture_subtitle(), self.audio_stream.as_ref()];
+        for stream in sidecars.into_iter().flatten() {
+            if stream.is_external
+                && let Some(path) = &stream.path
+            {
+                confinement = confinement.read_folder_of(Path::new(path));
+            }
+        }
+        if let Some(subtitle) = &self.text_subtitle_file {
+            confinement = confinement
+                .read_folder_of(&subtitle.path)
+                .read(subtitle.fonts.clone());
+        }
+        confinement
     }
 
     /// The picture subtitle burnt into the video, if any.

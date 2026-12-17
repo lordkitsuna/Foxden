@@ -15,9 +15,11 @@ use foxden_media::ffmpeg_binary::FfmpegBinary;
 use foxden_media::ffmpeg_command::FfmpegCommand;
 use foxden_media::segment_workers::Chunk;
 use foxden_media::segment_workers::ParallelPlan;
+use foxden_os::Confinement;
 
 use crate::AppState;
 use crate::hls_files::HlsFiles;
+use crate::hls_transcode;
 use crate::hls_transcode::StartAt;
 use crate::worker_logs::WorkerLogs;
 
@@ -31,6 +33,7 @@ struct ChunkCommandParts {
     playlist: PathBuf,
     segment_length: i32,
     threads: usize,
+    confinement: Confinement,
     /// The group's first segment (its chunk writes the shared files).
     first: i32,
     logs: WorkerLogs,
@@ -71,6 +74,7 @@ impl ChunkCommandParts {
             log_file: self.logs.next_file(),
             runtime_ticks: self.job.media_source.run_time_ticks,
             start_ticks: Some(start_ticks),
+            confinement: self.confinement.clone(),
         }
     }
 }
@@ -117,6 +121,10 @@ pub(crate) fn parallel_plan(
         settings: settings.clone(),
         version: ffmpeg.version.clone(),
         playlist: output.playlist.clone(),
+        confinement: job.confinement(
+            &ffmpeg.ffmpeg,
+            hls_transcode::output_folder(&output.playlist),
+        ),
         segment_length: length,
         threads: (cores / workers).max(1),
         first,

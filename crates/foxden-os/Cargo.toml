@@ -13,3 +13,6 @@ workspace = true
 rustix = { workspace = true, features = ["fs", "process", "thread"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true }

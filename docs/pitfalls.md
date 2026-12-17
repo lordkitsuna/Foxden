@@ -2287,3 +2287,14 @@ lowered runtime never holds up the queries of requests. ffmpeg started
 with `thread_priority::spawn_lowered` (or from a background thread)
 inherits nice 19. Most of a scan's CPU is async code (NFOs, comparing,
 saving): lowering only its blocking parts moved 1.7 of 45 CPU seconds.
+
+## ffmpeg's sandbox (Landlock)
+
+Landlock confines the calling thread, for good, and what it starts:
+`foxden_os::Confinement::spawn` starts each child from a thread made
+for it, never from a runtime thread. A new ffmpeg input outside the
+media's folder (a cache file, a font folder) must be added to its
+confinement (`EncodingJob::confinement` for transcodes), or ffmpeg
+fails to open it (exit 243, "Permission denied" in its log): tests that
+give ffmpeg files elsewhere confine it the same way and catch that.
+`FOXDEN_SANDBOX=off` is the users' way out, not a fix.

@@ -200,7 +200,7 @@ async fn start_worker(
     if let Some(directory) = &command.working_directory {
         process.current_dir(directory);
     }
-    let mut child = process.spawn()?;
+    let mut child = command.confinement.spawn(&mut process)?;
     if let Some(stdin) = child.stdin.take() {
         job.stdin.lock().await.push(WorkerInput {
             chunk_first: chunk.first,
@@ -413,8 +413,12 @@ impl Coordinator {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::path::PathBuf;
     use std::sync::Arc;
+
+    use foxden_os::Confinement;
+    use foxden_os::Priority;
 
     use super::Chunk;
     use super::ParallelPlan;
@@ -434,6 +438,7 @@ mod tests {
                 log_file: PathBuf::new(),
                 runtime_ticks: None,
                 start_ticks: None,
+                confinement: Confinement::for_program(Path::new("ffmpeg"), Priority::Normal),
             }),
             segment_path: Arc::new(|index| PathBuf::from(format!("{index}.ts"))),
         }

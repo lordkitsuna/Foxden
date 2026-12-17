@@ -42,6 +42,7 @@ use foxden_media::transcode_manager::TranscodeManager;
 use foxden_media::transcoding_job::JobIdentity;
 use foxden_media::transcoding_job::TranscodingJob;
 use foxden_media::transcoding_job::TranscodingJobKind;
+use foxden_os::Confinement;
 use tokio::io::AsyncRead;
 use tokio::io::ReadBuf;
 use tokio::time::Sleep;
@@ -208,7 +209,8 @@ async fn start_job(
     } else {
         line.progressive_audio(output, container)
     };
-    let mut start = job_start(state, job, output, arguments).await;
+    let confinement = job.confinement(&ffmpeg.ffmpeg, output.parent().unwrap_or(output));
+    let mut start = job_start(state, job, output, arguments, confinement).await;
     start.learning = learning;
     state
         .transcodes
@@ -251,6 +253,7 @@ async fn job_start(
     job: &EncodingJob,
     output: &Path,
     arguments: Vec<String>,
+    confinement: Confinement,
 ) -> JobStart {
     let log_folder = state.environment.paths.log_dir.clone();
     let _ = tokio::fs::create_dir_all(&log_folder).await;
@@ -280,6 +283,7 @@ async fn job_start(
             log_file: transcode_manager::ffmpeg_log_file(&log_folder, prefix, &source_id),
             runtime_ticks: job.media_source.run_time_ticks,
             start_ticks: job.request.start_time_ticks,
+            confinement,
         },
         wait_for: None,
         settle: if input_video {

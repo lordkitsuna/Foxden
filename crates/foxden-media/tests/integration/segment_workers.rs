@@ -19,8 +19,20 @@ use foxden_media::transcode_manager::JobStart;
 use foxden_media::transcode_manager::TranscodeManager;
 use foxden_media::transcoding_job::JobIdentity;
 use foxden_media::transcoding_job::TranscodingJobKind;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 
 const SEGMENT_SECONDS: i32 = 2;
+
+/// ffmpeg confined to `folder` (its input and output), as the server
+/// confines it (`foxden_os::Confinement`).
+fn confined_to(folder: &Path) -> Confinement {
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    Confinement::for_program(&dir.join("ffmpeg"), Priority::Normal).write(folder)
+}
 
 fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
@@ -65,6 +77,7 @@ fn plan(source: &Path, folder: &Path, end: i32, chunk_segments: i32) -> Parallel
     let source = source.to_path_buf();
     let output = folder.to_path_buf();
     let segments = folder.to_path_buf();
+    let confinement = confined_to(folder).read_folder_of(&source);
     ParallelPlan {
         workers: 2,
         chunk_segments,
@@ -108,6 +121,7 @@ fn plan(source: &Path, folder: &Path, end: i32, chunk_segments: i32) -> Parallel
                 log_file: output.join(format!("chunk{}.log", chunk.first)),
                 runtime_ticks: None,
                 start_ticks: None,
+                confinement: confinement.clone(),
             }
         }),
         segment_path: Arc::new(move |index| segments.join(format!("main{index}.ts"))),
@@ -130,6 +144,7 @@ fn start(folder: &Path, plan: ParallelPlan) -> JobStart {
             log_file: folder.join("unused.log"),
             runtime_ticks: None,
             start_ticks: None,
+            confinement: confined_to(folder),
         },
         wait_for: Some(folder.join("main0.ts")),
         settle: Duration::ZERO,

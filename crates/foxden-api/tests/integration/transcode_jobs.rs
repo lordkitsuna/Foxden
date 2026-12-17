@@ -18,8 +18,20 @@ use foxden_media::transcode_manager::JobStart;
 use foxden_media::transcoding_job::JobIdentity;
 use foxden_media::transcoding_job::TranscodingJob;
 use foxden_media::transcoding_job::TranscodingJobKind;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 use serde_json::json;
 use sqlx::PgPool;
+
+/// ffmpeg confined to `folder` (its input and output), as the server
+/// confines it (`foxden_os::Confinement`).
+fn confined_to(folder: &Path) -> Confinement {
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    Confinement::for_program(&dir.join("ffmpeg"), Priority::Normal).write(folder)
+}
 
 fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
@@ -61,6 +73,7 @@ async fn start(
             log_file: folder.join(format!("{session}.log")),
             runtime_ticks: None,
             start_ticks: None,
+            confinement: confined_to(folder),
         },
         wait_for: None,
         settle: Duration::ZERO,

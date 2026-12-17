@@ -2380,7 +2380,7 @@ and builds what pays off; the user picks from the audit.
   (`Type=notify`, `WatchdogSec`, the unit in docs/reverse-proxy.md
   updated), and console logs without colour codes when they do not go
   to a terminal (journald, files).
-- P26.4 Landlock for ffmpeg: each ffmpeg the server starts may read
+- P26.4 (done) Landlock for ffmpeg: each ffmpeg the server starts may read
   only the media, the server's own folders and system libraries, and
   write only its output folder (kernel 5.13+; skipped where the
   kernel lacks it).

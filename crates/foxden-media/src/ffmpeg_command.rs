@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
+use foxden_os::Confinement;
 use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Child;
@@ -45,6 +46,8 @@ pub struct FfmpegCommand {
     /// For the progress percentage (`RunTimeTicks`, `StartTimeTicks`).
     pub runtime_ticks: Option<i64>,
     pub start_ticks: Option<i64>,
+    /// Where it may read and write (`EncodingJob::confinement`).
+    pub confinement: Confinement,
 }
 
 /// Starts `ffmpeg` for `identity`.
@@ -72,7 +75,7 @@ pub(crate) async fn spawn(
         process.current_dir(directory);
     }
     tracing::info!("{} {}", ffmpeg.display(), command.arguments.join(" "));
-    let mut child = process.spawn()?;
+    let mut child = command.confinement.spawn(&mut process)?;
     let (exited_sender, exited) = watch::channel(false);
     let (kill, kill_requested) = watch::channel(false);
     let job = Arc::new(TranscodingJob {

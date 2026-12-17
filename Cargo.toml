@@ -92,6 +92,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false, features = ["ht
 vulkanalia = { version = "0.35.0", default-features = false, features = ["std", "libloading"] }
 zstd = { version = "0.14.5", default-features = false }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+landlock = "0.4.8"
 libwebp-sys = "0.14.5"
 jpegxl-rs = { version = "0.17.0", default-features = false, features = ["vendored"] }
 jxl-encoder = { version = "0.3.4", default-features = false, features = ["std", "jpeg-reencoding"] }

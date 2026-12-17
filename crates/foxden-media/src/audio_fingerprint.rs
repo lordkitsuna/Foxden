@@ -6,7 +6,8 @@
 use std::path::Path;
 use std::process::Stdio;
 
-use foxden_os::thread_priority;
+use foxden_os::Confinement;
+use foxden_os::Priority;
 use tokio::process::Command;
 
 /// Which part of the audio to fingerprint, in seconds.
@@ -68,8 +69,11 @@ pub async fn fingerprint(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    // At background priority: intro detection waits on no one.
-    let output = thread_priority::spawn_lowered(&mut command)
+    // At background priority (intro detection waits on no one), reading
+    // only the media's folder.
+    let output = Confinement::for_program(ffmpeg, Priority::Background)
+        .read_folder_of(file)
+        .spawn(&mut command)
         .map_err(FingerprintError::Spawn)?
         .wait_with_output()
         .await

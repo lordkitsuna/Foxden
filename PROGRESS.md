@@ -1186,8 +1186,13 @@ speaks systemd's notify protocol (`foxden_os::SystemdNotifier`:
 ready once the listeners are bound, watchdog pings from the main
 runtime, stopping) and drops timestamps and colours from the console
 log under the journal (colours only for a terminal); the unit in
-docs/reverse-proxy.md is `Type=notify` with `WatchdogSec=30s`. Next:
-P26.4, a Landlock sandbox for ffmpeg.
+docs/reverse-proxy.md is `Type=notify` with `WatchdogSec=30s`. P26.4
+confines every ffmpeg started with a media file in Landlock
+(`foxden_os::Confinement`, `EncodingJob::confinement`): it reads the
+system, its inputs' folders and the server's cached subtitles and
+fonts, writes its output folder only, and gets no TCP unless its input
+is a URL; background ffmpeg is also lowered. `FOXDEN_SANDBOX=off` turns
+it off (docs/deployment.md). Next: P26.5, readahead hints.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

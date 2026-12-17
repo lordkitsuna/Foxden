@@ -8,6 +8,9 @@
 use std::io::Read;
 use std::path::Path;
 use std::process::Command;
+
+use foxden_os::Confinement;
+use foxden_os::Priority;
 use std::process::Stdio;
 
 use ebur128::EbuR128;
@@ -60,7 +63,8 @@ impl Loudness {
         };
         let mut meter =
             EbuR128::new(channels, sample_rate, Mode::I | Mode::HISTOGRAM).map_err(format_error)?;
-        let mut child = Command::new(ffmpeg)
+        let mut command = Command::new(ffmpeg);
+        command
             .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
             .arg(file)
             .args(["-map", "0:a:0", "-vn", "-sn", "-dn"])
@@ -73,8 +77,11 @@ impl Loudness {
             .args(["-f", "f32le", "-acodec", "pcm_f32le", "-"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .stderr(Stdio::piped());
+        // Lowered (a scheduled task) and reading only the track's folder.
+        let mut child = Confinement::for_program(ffmpeg, Priority::Background)
+            .read_folder_of(file)
+            .spawn_std(&mut command)
             .map_err(LoudnessError::Spawn)?;
         // Drained alongside, so a file full of decode errors cannot fill
         // the pipe and stall ffmpeg.
