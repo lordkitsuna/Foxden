@@ -7922,3 +7922,17 @@ scans all at once.
 
 The user judged a rescan's 1.3 GB peak acceptable for a 120k-item
 library, so the scan is not reworked to bound it. Phase 24 is done.
+
+## P25.1: resource use measured
+
+`scripts/measure-resources.py` runs the release server over a real
+media folder (read only, its own database) and samples its memory, its
+CPU, its ffmpeg children and the GPU every second while it idles and
+while scripted clients play directly or through transcodes (GPU path,
+then ffmpeg with the Vulkan driver hidden), and idles on the Phase 24
+library after start, browsing and a rescan. It waits for the tasks a
+scan queues (intro detection) before measuring idle, and signs players
+in one at a time (parallel sign-ins from one address are refused).
+Findings in docs/performance.md: idle and direct play are cheap; the
+server keeps its peak memory when idle, mostly glibc arenas (jemalloc
+by `LD_PRELOAD` idled at 251 MiB where glibc kept 569).

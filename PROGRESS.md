@@ -1164,7 +1164,15 @@ locking rows they left alone). P24.3 measured it all again: home page
 1121 to 174 ms, next up 960 to 83 ms, first scan 33.9 to 14.3 s,
 unchanged rescan 19.8 to 10.6 s (docs/performance.md). A rescan's
 peak memory (1.3 GB at 120k items) stays as it is (user decision).
-Phase 24 is done; no further phase is planned.
+Phase 24 is done. Phase 25 (resource use, user request 2026-12-17):
+P25.1 adds `scripts/measure-resources.py` and its numbers in
+docs/performance.md: 82 MiB and no CPU idle at start, 1.2% of a core
+per direct stream, about 10% of a core, a tenth of the GPU and 200 MiB
+of GPU memory per GPU transcode, ffmpeg taking every core while it
+encodes ahead. The server keeps its peak memory when idle (414 MiB
+after a scan, 592 after a rescan of 120k items), mostly free memory
+glibc's malloc holds; jemalloc returned most of it in a test. Next:
+P25.2, the check-in on these numbers (an allocator change).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

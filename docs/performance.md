@@ -210,6 +210,63 @@ the user judged the peak acceptable for this size (2026-12-17), so
 neither is done. Latest shows (98 ms) is its cutoff query, which
 reads every unplayed episode (P24.2d).
 
+## Resource use (Phase 25)
+
+`scripts/measure-resources.py` (P25.1) runs the release server over a
+real media folder (read only) and samples it every second while it
+idles and while scripted clients play: PlaybackInfo, playback reports
+every ten seconds, direct streams read at their bit rate after a 20
+second head start, HLS segments fetched 30 seconds ahead. Each
+scenario is sampled for 60 seconds after 10 to settle. Memory is the
+server's own (resident and proportional); ffmpeg's is apart, and
+PostgreSQL's is not counted. CPU is in percent of one core. Run
+2026-12-17 on the GPU laptop (16 threads, an AMD APU sharing system
+memory with its GPU) over 120 episodes (1080p H.264, about 5 Mbit/s,
+AAC or FLAC audio) and 1057 FLAC tracks; transcodes go to 720p H.264
+at 3 Mbit/s with AAC.
+
+The scan took 97 s; the intro detection it queues (ADR 0031: ffmpeg
+decodes the episodes' audio) ran 257 s more, at about half a core.
+
+| Scenario | server RSS MiB | server CPU % | ffmpeg CPU % | ffmpeg RSS MiB | GPU busy % | GPU memory MiB | segment time |
+|---|---:|---:|---:|---:|---:|---:|---|
+| idle, just started (empty) | 82 | 0.0 | | | | | |
+| idle, after the scan | 414 | 0.0 | | | | | |
+| direct play, 1 video | 441 | 1.3 | | | | | |
+| direct play, 4 videos | 447 | 4.8 | | | | | |
+| direct play, 4 music tracks | 447 | 1.2 | | | | | |
+| transcode, 1 video, GPU path | 529 | 9.2 | | | 7 | 198 | 0.82 s (max 1.08) |
+| transcode, 3 videos, GPU path | 665 | 18.4 | | | 11 | 581 | 0.69 s (max 0.81) |
+| transcode to AAC, 4 music tracks | 541 | 0.9 | | | | 7 | 0.01 s |
+| idle, after all of the above | 541 | 0.0 | | | | 7 | |
+| transcode, 1 video, ffmpeg | 60 | 2.0 | 1104 | 464 | | | 0.06 s (max 0.70) |
+| transcode, 3 videos, ffmpeg | 82 | 3.9 | 1523 | 1292 | | | 0.08 s (max 3.07) |
+| 120k items (Phase 24), idle after start | 82 | 0.0 | | | | | |
+| 120k items, idle after browsing | 189 | 0.0 | | | | | |
+| 120k items, idle after a rescan | 592 | 0.0 | | | | | |
+
+(The ffmpeg rows ran on a restarted server with its Vulkan driver
+hidden, hence its small own memory.)
+
+What the numbers say:
+- Idle costs nothing measurable in CPU; direct play about 1.2% of a
+  core per stream (reading and sending the file).
+- The GPU path makes each segment when it is asked for, in 0.7 to 0.8
+  s, using a tenth of the GPU per stream and about 200 MiB of GPU
+  memory per playback while it lasts.
+- ffmpeg encodes ahead as fast as it can (throttling is off by
+  default, as in Jellyfin), so for the first minutes a single
+  transcode takes eleven cores and three take the whole machine; its
+  segments are then ready long before they are asked for.
+- The server keeps the memory its peaks needed: 82 MiB at start, 414
+  after a scan of this library, 592 after a rescan of the large one,
+  never returned while idle. Most of it is free memory glibc's malloc
+  keeps in its per-thread arenas, not live data: after the same rescan
+  of the large library, idle memory was 569 MiB with glibc's malloc,
+  400 MiB with `MALLOC_ARENA_MAX=2` and 251 MiB with jemalloc
+  (`LD_PRELOAD`, which returns freed memory after about ten seconds;
+  its peak was 898 MiB against glibc's 825).
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

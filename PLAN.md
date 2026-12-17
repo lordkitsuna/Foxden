@@ -2331,6 +2331,25 @@ fix is a sub-step with before and after numbers in
   with the user. The rescan's peak memory (1.3 GB at 120k items) stays
   as it is (user decision 2026-12-17). Phase 24 is done.
 
+### Phase 25: Resource use (user request 2026-12-17)
+Numbers for what the server typically uses: memory and CPU at idle,
+while people play directly, and while it transcodes. Not a hunt for
+fixes; a fix follows only where a number stands out.
+- P25.1 (done) Harness: `scripts/measure-resources.py` runs a release server
+  on a real media folder given to it (read only; its own database and
+  data folder), samples the server and its child processes every
+  second (resident and proportional memory, CPU) and the GPU's busy
+  share, and plays like clients do (PlaybackInfo, playback reports,
+  direct streams read at their bit rate, HLS segments fetched 30
+  seconds ahead). Scenarios: idle after start and after the scan;
+  direct play of one and four videos and of four music tracks;
+  transcodes to 720p of one and three videos on the GPU path and on
+  ffmpeg (the GPU hidden from the server); four music transcodes. Also
+  idle on the Phase 24 library (120k items) after start, after
+  browsing and after a rescan. Results go to `docs/performance.md`.
+- P25.2 Look at the numbers with the user: fixes, if any, one sub-step
+  each.
+
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
 120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for
