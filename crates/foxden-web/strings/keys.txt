@@ -934,3 +934,15 @@ Uniform
 DropShadow
 LabelSubtitleVerticalPosition
 SubtitleVerticalPositionHelp
+HeaderBranding
+LabelCustomCss
+LabelCustomCssHelp
+LabelLoginDisclaimer
+LabelLoginDisclaimerHelp
+EnableSplashScreen
+CustomSplashScreenSize
+UploadCustomImage
+DeleteCustomImage
+DisableCustomCss
+LabelDisableCustomCss
+LabelLocalCustomCss

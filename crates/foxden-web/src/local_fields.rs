@@ -100,7 +100,7 @@ fn audio_fields(user_id: &str, text: Translations) -> impl IntoView + use<> {
 
 /// The widest video transcodes may make, and whether it limits direct
 /// play too (kept for the browser, not per user, as jellyfin-web keeps
-/// them).
+/// them), and this browser's custom CSS.
 fn width_fields(text: Translations) -> impl IntoView + use<> {
     let widths = profile_limits::WIDTH_CHOICES
         .into_iter()
@@ -227,8 +227,27 @@ pub fn display_fields(caller: &Caller, user_id: &str, text: Translations) -> imp
                 <span class="settings-hint">{text.get("LabelDisplayLanguageHelp")}</span>
             </label>
             {screensaver_fields(user_id, text)}
+            {custom_css_fields(user_id, text)}
         },
     )
+}
+
+/// jellyfin-web's custom CSS for this browser (`{user id}-customCss`)
+/// and the switch that leaves out the server's
+/// (`{user id}-disableCustomCss`); navigation.js applies both.
+fn custom_css_fields(user_id: &str, text: Translations) -> impl IntoView + use<> {
+    view! {
+        <label class="settings-toggle">
+            <input type="checkbox" data-key=format!("{user_id}-disableCustomCss")/>
+            {text.get("DisableCustomCss")}
+        </label>
+        <span class="settings-hint">{text.get("LabelDisableCustomCss")}</span>
+        <label class="settings-field">
+            {text.get("LabelCustomCss")}
+            <textarea class="text-field code-field" rows="6" spellcheck="false" data-key=format!("{user_id}-customCss")></textarea>
+            <span class="settings-hint">{text.get("LabelLocalCustomCss")}</span>
+        </label>
+    }
 }
 
 /// jellyfin-web's screensaver choice (none by default), idle time (180

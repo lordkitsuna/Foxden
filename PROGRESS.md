@@ -1125,8 +1125,10 @@ keeps them; the page script watches for idleness). P23.8j1 the rest of the displ
 (`DisplayChoices`; the libraries' order and places); P23.8j2a audio
 normalization in the music player (`MusicGain`, Web Audio) and the
 channel and width limits in the device profile (`ProfileLimits`);
-P23.8j2b subtitle appearance (`SubtitleStyle`). Next is P23.8k:
-branding (custom CSS, login disclaimer) and its dashboard page.
+P23.8j2b subtitle appearance (`SubtitleStyle`); P23.8k branding
+(`PageBranding`: the custom CSS on every page, the login disclaimer,
+the dashboard's branding page). Next is P23.8l: the dashboard's
+library display, NFO and trickplay pages.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

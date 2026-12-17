@@ -86,6 +86,8 @@ oxideav-core = "0.1.43"
 oxideav-dts = "0.0.3"
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "mp2", "mp3", "flac", "alac", "vorbis", "aac"] }
 pkg-config = "0.3.34"
+# The login disclaimer's markdown (foxden-web, P23.8k).
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # Vulkan bindings with current video headers (ADR 0041).
 vulkanalia = { version = "0.35.0", default-features = false, features = ["std", "libloading"] }
 zstd = { version = "0.14.5", default-features = false }

@@ -78,6 +78,10 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
         });
     }
     let next = login.next;
+    let disclaimer = caller
+        .branding()
+        .and_then(|branding| branding.disclaimer())
+        .map(|html| view! { <div class="login-disclaimer" inner_html=html.to_owned()></div> });
     let body = move || {
         view! {
             <div class="login-page">
@@ -103,6 +107,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                     {provider_forms(&buttons, &next)}
                     {quick_connect}
                     <a class="button secondary" href="web/login/forgot-password">{text.get("ButtonForgotPassword")}</a>
+                    {disclaimer}
                 </div>
             </div>
         }

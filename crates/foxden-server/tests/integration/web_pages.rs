@@ -1307,6 +1307,62 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     }
 }
 
+/// Branding (P23.8k): the dashboard page saves it, every page carries the
+/// custom CSS (unable to end its style element) and the sign-in page the
+/// disclaimer, markdown with any HTML shown as text.
+#[foxden_test_database::test]
+async fn branding_reaches_every_page(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let page = page_text(&f, &cookie, "/web/dashboard/branding").await;
+    for expected in [
+        "name=\"LoginDisclaimer\"",
+        "name=\"CustomCss\"",
+        "name=\"SplashscreenEnabled\"",
+        "action=\"web/dashboard/branding/splashscreen\"",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/branding",
+        Some(&cookie),
+        Some("LoginDisclaimer=**Members+only**+%3Ci%3Ehi%3C%2Fi%3E&CustomCss=.page-title+%7B+color%3A+red+%7D+%3C%2Fstyle%3E"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/branding");
+    let branding = f.config.branding();
+    assert_eq!(
+        branding.login_disclaimer.as_deref(),
+        Some("**Members only** <i>hi</i>")
+    );
+    let home = page_text(&f, &cookie, "/web/dashboard").await;
+    assert!(
+        home.contains("data-branding=\"\">.page-title { color: red } <\\/style></style>"),
+        "{home}"
+    );
+    let login = text(send(&f, "GET", "/web/login", None, None).await).await;
+    assert!(
+        login.contains(
+            "<div class=\"login-disclaimer\"><p><strong>Members only</strong> &lt;i&gt;hi&lt;/i&gt;</p>"
+        ),
+        "{login}"
+    );
+}
+
 /// The dashboard's users (P15.13c): the list, adding a user with access
 /// to one library, deleting them.
 #[foxden_test_database::test]

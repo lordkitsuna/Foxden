@@ -2232,8 +2232,8 @@ answers for clients.
     browser, or dropped features).
   - P23.8j2b (done) foxden-web: subtitle appearance (font, weight,
     colours, shadow, position) for the text subtitles our player draws.
-  - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its
-    dashboard page.
+  - P23.8k (done) foxden-web: branding (custom CSS, login disclaimer)
+    and its dashboard page.
   - P23.8l foxden-web: the dashboard's library display, NFO and
     trickplay pages.
   - P23.8m foxden-web: the user policy fields left out (deletion,

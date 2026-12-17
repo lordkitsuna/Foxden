@@ -116,6 +116,7 @@
  "DirectStreaming": "ডাইরেক্ট স্ট্রিম",
  "Director": "পরিচালক",
  "Directors": "পরিচালকবৃন্দ",
+ "DisableCustomCss": "সার্ভার-প্রদত্ত কাস্টম CSS কোড অক্ষম করুন",
  "DisablePlugin": "অক্ষম করুন",
  "Disc": "ডিস্ক",
  "Display": "ডিসপ্লে",
@@ -178,5 +179,6 @@
  "HeaderAudioSettings": "অডিও সেটিংস",
  "HeaderAutoDiscovery": "নেটওয়ার্ক আবিষ্কার",
  "HeaderBlockItemsWithNoRating": "শুন্য বা অস্বীকৃত রেটিং তথ্য ব্লক করুন",
+ "HeaderBranding": "ব্র্যান্ডিং",
  "LabelThrottleDelaySeconds": "থ্রটল পরে"
 }

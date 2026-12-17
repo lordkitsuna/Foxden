@@ -3,8 +3,8 @@
 //! fields (`#local-settings`) with their defaults; this lazy island,
 //! which has no view of its own, shows the stored values and stores each
 //! change at once. A field says what it holds:
-//! - `data-key`: a select's or input's value, or a checkbox's
-//!   "true"/"false", under that key;
+//! - `data-key`: a select's, input's or text area's value, or a
+//!   checkbox's "true"/"false", under that key;
 //! - `data-quality` (`Video-true`): a streaming limit, "" for "Auto"
 //!   (`BrowserSettings`' keys);
 //! - `data-cookie` with `data-cookie-path` besides `data-key`: also sets
@@ -129,7 +129,7 @@ fn store(storage: &web_sys::Storage, field: &web_sys::Element) {
     }
 }
 
-/// A select's or other input's value.
+/// A select's, other input's or text area's value.
 fn value_of(field: &web_sys::Element) -> String {
     use web_sys::wasm_bindgen::JsCast;
 
@@ -141,10 +141,15 @@ fn value_of(field: &web_sys::Element) -> String {
                 .dyn_ref::<web_sys::HtmlInputElement>()
                 .map(web_sys::HtmlInputElement::value)
         })
+        .or_else(|| {
+            field
+                .dyn_ref::<web_sys::HtmlTextAreaElement>()
+                .map(web_sys::HtmlTextAreaElement::value)
+        })
         .unwrap_or_default()
 }
 
-/// Chooses `value` in a select.
+/// Puts `value` into a select, input or text area.
 fn set_value(field: &web_sys::Element, value: &str) {
     use web_sys::wasm_bindgen::JsCast;
 
@@ -152,6 +157,8 @@ fn set_value(field: &web_sys::Element, value: &str) {
         select.set_value(value);
     } else if let Some(input) = field.dyn_ref::<web_sys::HtmlInputElement>() {
         input.set_value(value);
+    } else if let Some(text) = field.dyn_ref::<web_sys::HtmlTextAreaElement>() {
+        text.set_value(value);
     }
 }
 

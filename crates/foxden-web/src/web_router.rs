@@ -25,6 +25,7 @@ use crate::api_keys_page;
 use crate::asset;
 use crate::backups_page;
 use crate::base_path::BasePath;
+use crate::branding_page;
 use crate::caller::Caller;
 use crate::collection_add_page;
 use crate::dashboard_page;
@@ -50,6 +51,7 @@ use crate::lyrics_editor_page;
 use crate::media_info_page;
 use crate::metadata_editor_page;
 use crate::oidc_sign_in_page;
+use crate::page_branding;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::page_guard;
@@ -119,6 +121,11 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/wizard/{{step}}"),
             routing::get(wizard_page::show).post(wizard_page::save),
         )
+        // Pages show the server's branding; the files below need none.
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            page_branding::attach,
+        ))
         .route(
             &format!("{ROOT}/robots.txt"),
             routing::get(|| async { ROBOTS }),
@@ -315,6 +322,20 @@ fn dashboard_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/playback/{{page}}"),
             routing::get(server_settings_page::show_playback)
                 .post(server_settings_page::save_playback),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/branding"),
+            routing::get(server_settings_page::show_branding)
+                .post(server_settings_page::save_branding),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/branding/splashscreen"),
+            routing::post(branding_page::upload_splashscreen)
+                .layer(DefaultBodyLimit::max(image_editor_page::MAX_UPLOAD_BYTES)),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/branding/splashscreen/delete"),
+            routing::post(branding_page::delete_splashscreen),
         )
         .route(
             &format!("{ROOT}/dashboard/subscriptions"),

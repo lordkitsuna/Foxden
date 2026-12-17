@@ -7618,3 +7618,29 @@ unchanged. ASS and SSA keep their own styles. Checked in a browser with
 an external SRT: the defaults render as before, and a styled run showed
 yellow, bold typewriter text with a uniform outline and no box, two
 lines from the top.
+
+## P23.8k: branding
+
+The server's branding reaches our pages as jellyfin-web's: the custom
+CSS in every page's head and the login disclaimer under the sign-in
+form. A middleware on the page routes (not the files) reads
+`/Branding/Configuration` once per request into `PageBranding`, which
+`Caller::branding` hands to the page shell; the CSS's `</` is written
+`<\/` so that it cannot end its style element, and the style element is
+always there so that navigation.js can copy a new page's CSS in when it
+swaps pages. The disclaimer is markdown (pulldown-cmark, new, MIT; its
+`html` feature only), rendered where jellyfin-web uses markdown-it and
+DOMPurify, except that HTML in it shows as text rather than being
+sanitized; links open in a new tab, and only web, mail and relative
+links lead anywhere. The display settings page gains jellyfin-web's
+per-browser custom CSS (`{user id}-customCss`, a text area; the
+LocalSettings island now handles text areas) and the switch that drops
+the server's (`{user id}-disableCustomCss`); navigation.js applies
+both, the browser's own as an adopted stylesheet after the page's. The
+dashboard gains a Branding page: the disclaimer, CSS and splash screen
+switch as a settings form over the `branding` named configuration, and
+the splash screen image shown while enabled, uploaded and deleted
+(`/Branding/Splashscreen`). Checked in a browser: the server's CSS on
+the sign-in and dashboard pages, a changed CSS applied by the next page
+swap, the browser's own CSS winning, the switch dropping the server's,
+also after a reload.

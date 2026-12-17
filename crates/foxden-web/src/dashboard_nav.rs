@@ -12,6 +12,7 @@ pub enum DashboardPage {
     Home,
     General,
     Networking,
+    Branding,
     Users,
     Libraries,
     Metadata,
@@ -38,7 +39,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 20] = [
+const ENTRIES: [Entry; 21] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -53,6 +54,11 @@ const ENTRIES: [Entry; 20] = [
         page: DashboardPage::Networking,
         href: "web/dashboard/networking",
         label: "TabNetworking",
+    },
+    Entry {
+        page: DashboardPage::Branding,
+        href: "web/dashboard/branding",
+        label: "HeaderBranding",
     },
     Entry {
         page: DashboardPage::Users,

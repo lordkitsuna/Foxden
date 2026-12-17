@@ -142,7 +142,7 @@ async fn web_client_pages_and_files(pool: PgPool) {
     let again = Request::get("/web/login").header(header::COOKIE, pair);
     let again = text(send(&shell, again.body(Body::empty()).expect("request")).await).await;
     assert!(
-        again.contains("rel=\"stylesheet\"") && !again.contains("<style"),
+        again.contains("rel=\"stylesheet\"") && !again.contains("data-theme="),
         "linked once cached: {again}"
     );
     let stale = get(&shell, "/web/assets/theme-0000000000000000.css").await;

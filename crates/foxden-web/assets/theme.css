@@ -473,6 +473,10 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .quick-connect-prompt { margin: 0 0 8px; text-align: center; color: var(--muted); }
 .login h1 { font-size: 1.3rem; margin: 0 0 4px; text-align: center; }
 .login p { margin: 0; }
+/* The server's login disclaimer (markdown). */
+.login-disclaimer { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.login-disclaimer p + p { margin-top: 8px; }
+.login-disclaimer a { color: var(--accent); }
 .login .hint { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.85rem; }
 .field input {
@@ -788,6 +792,8 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .text-field { min-width: 260px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; }
 .config-form { max-width: 640px; }
 .config-form .settings-field, .config-form .text-field { width: 100%; }
+.splash-preview { display: block; width: min(480px, 100%); aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 10px; }
+.code-field { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9rem; }
 .config-form h2 { margin: 12px 0 0; font-size: 1.1rem; }
 .config-form .settings-field .settings-hint { font-size: 0.85rem; }
 .event-types { border: 0; margin: 0; padding: 0; }

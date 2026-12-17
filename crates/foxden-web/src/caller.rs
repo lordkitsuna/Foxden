@@ -4,6 +4,7 @@
 //! `ApiExtensions`), passed on to the API.
 
 use std::convert::Infallible;
+use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::Extensions;
@@ -18,6 +19,7 @@ use crate::base_path::BasePath;
 use crate::client_host::ClientHost;
 use crate::https_request::HttpsRequest;
 use crate::music_queue::MUSIC_COOKIE;
+use crate::page_branding::PageBranding;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
 use crate::translations::Translations;
 
@@ -70,6 +72,8 @@ pub struct Caller {
     /// The host the browser reached (`ClientHost`).
     host: Option<String>,
     extensions: Extensions,
+    /// The server's branding (`page_branding::attach`, page routes only).
+    branding: Option<Arc<PageBranding>>,
 }
 
 impl Caller {
@@ -156,6 +160,11 @@ impl Caller {
         &self.extensions
     }
 
+    /// The server's branding; `None` where it was not read.
+    pub fn branding(&self) -> Option<&PageBranding> {
+        self.branding.as_deref()
+    }
+
     /// The `Authorization` header Jellyfin clients send.
     pub fn authorization(&self) -> String {
         let version = env!("CARGO_PKG_VERSION");
@@ -213,6 +222,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
                 .get::<ApiExtensions>()
                 .map(|kept| kept.0.clone())
                 .unwrap_or_default(),
+            branding: parts.extensions.get::<Arc<PageBranding>>().cloned(),
         })
     }
 }

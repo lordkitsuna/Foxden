@@ -84,6 +84,8 @@ mod base_path;
 #[cfg(feature = "ssr")]
 mod blurhash;
 #[cfg(feature = "ssr")]
+mod branding_page;
+#[cfg(feature = "ssr")]
 mod caller;
 #[cfg(feature = "ssr")]
 mod card_menu;
@@ -217,6 +219,8 @@ mod name_tile;
 mod network_settings;
 #[cfg(feature = "ssr")]
 mod oidc_sign_in_page;
+#[cfg(feature = "ssr")]
+mod page_branding;
 #[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]

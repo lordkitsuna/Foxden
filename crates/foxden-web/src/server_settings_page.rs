@@ -2,7 +2,8 @@
 //! (`/web/dashboard/settings`: server name, display language, cache and
 //! metadata folders, Quick Connect, scan and image concurrency, from
 //! `/System/Configuration`), Networking (`/web/dashboard/networking`:
-//! the `network` named configuration), the libraries' default
+//! the `network` named configuration), Branding
+//! (`/web/dashboard/branding`: the `branding` one, `branding_page`), the libraries' default
 //! metadata language and country (`/web/dashboard/libraries/metadata`)
 //! and the rustpiped address (`/web/dashboard/subscriptions`).
 //! Plain forms (`config_form`).
@@ -23,6 +24,7 @@ use serde_json::Value;
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
+use crate::branding_page;
 use crate::caller::Caller;
 use crate::config_form;
 use crate::config_form::Choice;
@@ -49,6 +51,7 @@ use crate::web_state::WebState;
 enum SettingsKind {
     General,
     Networking,
+    Branding,
     Metadata,
     /// The rustpiped instance users link their accounts at (ADR 0010).
     Subscriptions,
@@ -67,6 +70,7 @@ impl SettingsKind {
             }
             Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
+            Self::Branding => "/System/Configuration/branding",
             Self::Subscriptions => "/foxden/Rustpiped/Settings",
             Self::StreamLimits => "/foxden/Streaming/Settings",
         }
@@ -76,6 +80,7 @@ impl SettingsKind {
         match self {
             Self::General => "web/dashboard/settings",
             Self::Networking => "web/dashboard/networking",
+            Self::Branding => "web/dashboard/branding",
             Self::Metadata => "web/dashboard/libraries/metadata",
             Self::Subscriptions => "web/dashboard/subscriptions",
             Self::Resume => "web/dashboard/playback/resume",
@@ -89,6 +94,7 @@ impl SettingsKind {
         match self {
             Self::General => DashboardPage::General,
             Self::Networking => DashboardPage::Networking,
+            Self::Branding => DashboardPage::Branding,
             Self::Metadata => DashboardPage::Metadata,
             Self::Subscriptions => DashboardPage::Subscriptions,
             Self::Resume => DashboardPage::Resume,
@@ -102,6 +108,7 @@ impl SettingsKind {
         match self {
             Self::General => "General",
             Self::Networking => "TabNetworking",
+            Self::Branding => "HeaderBranding",
             Self::Metadata => "LabelMetadata",
             Self::Subscriptions => "FoxdenSubscriptions",
             Self::Resume => "ButtonResume",
@@ -126,6 +133,20 @@ impl SettingsKind {
                 Ok(general_sections(&languages))
             }
             Self::Networking => Ok(network_settings::sections(text)),
+            Self::Branding => Ok(vec![ConfigSection {
+                title: "HeaderBranding",
+                fields: vec![
+                    ConfigField::new(
+                        "LoginDisclaimer",
+                        "LabelLoginDisclaimer",
+                        FieldKind::Paragraph,
+                    )
+                    .with_help("LabelLoginDisclaimerHelp"),
+                    ConfigField::new("CustomCss", "LabelCustomCss", FieldKind::Paragraph)
+                        .with_help("LabelCustomCssHelp"),
+                    ConfigField::new("SplashscreenEnabled", "EnableSplashScreen", FieldKind::Flag),
+                ],
+            }]),
             Self::Subscriptions => Ok(vec![ConfigSection {
                 title: "FoxdenSubscriptions",
                 fields: vec![
@@ -351,11 +372,13 @@ async fn show(
     let title = text.get(kind.title());
     let spoilers = shell.spoilers;
     let body = move || {
+        let splash =
+            (kind == SettingsKind::Branding).then(|| branding_page::splash_section(&config, text));
         let form = config_form::render(sections, &config, kind.page_path(), text);
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=kind.dashboard_page()>{form}</DashboardFrame>
+                <DashboardFrame current=kind.dashboard_page()>{form}{splash}</DashboardFrame>
             </AppShell>
         }
     };
@@ -377,6 +400,24 @@ pub async fn save_general(
     body: String,
 ) -> Result<Response, PageError> {
     save(&state, &caller, &headers, &body, SettingsKind::General).await
+}
+
+/// `GET /web/dashboard/branding`.
+pub async fn show_branding(
+    State(state): State<WebState>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    show(&state, &caller, SettingsKind::Branding).await
+}
+
+/// `POST /web/dashboard/branding`.
+pub async fn save_branding(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save(&state, &caller, &headers, &body, SettingsKind::Branding).await
 }
 
 /// `GET /web/dashboard/subscriptions`.

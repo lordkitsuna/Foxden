@@ -349,6 +349,27 @@
     true,
   );
 
+  // Custom CSS (P23.8k), as jellyfin-web's: the server's (the head's
+  // style element, its text swapped in with each page) unless this
+  // browser turned it off, then this browser's own (an adopted sheet,
+  // after the page's).
+  const ownCss = "adoptedStyleSheets" in document ? new CSSStyleSheet() : null;
+  if (ownCss) document.adoptedStyleSheets = [...document.adoptedStyleSheets, ownCss];
+  function customCss(page) {
+    const server = document.querySelector("style[data-branding]");
+    const fresh = page?.querySelector("style[data-branding]");
+    if (server && fresh && server.textContent !== fresh.textContent) server.textContent = fresh.textContent;
+    const user = document.querySelector("main#content")?.dataset.user;
+    const setting = (name) => (user ? localStorage.getItem(`${user}-${name}`) : null);
+    if (server?.sheet) server.sheet.disabled = setting("disableCustomCss") === "true";
+    if (ownCss) ownCss.replaceSync(setting("customCss") || "");
+  }
+  customCss(null);
+  // The display settings page stores them on change (LocalSettings).
+  document.addEventListener("change", (event) => {
+    if (/-(customCss|disableCustomCss)$/.test(event.target.dataset?.key || "")) customCss(null);
+  });
+
   // The screensaver (P23.8i), as jellyfin-web's manager: after the idle
   // time chosen in this browser (none by default), unless a video other
   // than a theme plays; any input hides it. The backdrop one shows random
@@ -510,6 +531,7 @@
       hydrate(roots, page);
       live();
       themeMedia();
+      customCss(page);
       const field = next.querySelector("input[autofocus]");
       if (field) {
         field.focus();

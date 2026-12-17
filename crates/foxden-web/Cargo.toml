@@ -22,6 +22,7 @@ ssr = [
     "dep:futures-util",
     "dep:hmac",
     "dep:hydration_context",
+    "dep:pulldown-cmark",
     "dep:serde_json",
     "dep:sha2",
     "dep:thiserror",
@@ -56,6 +57,8 @@ hmac = { workspace = true, optional = true }
 hydration_context = { workspace = true, optional = true }
 # Island props are serialized into the page.
 serde = { workspace = true }
+# The login disclaimer is markdown, as jellyfin-web reads it.
+pulldown-cmark = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
@@ -95,6 +98,7 @@ web-sys = { workspace = true, features = [
     "HtmlInputElement",
     "HtmlMediaElement",
     "HtmlSelectElement",
+    "HtmlTextAreaElement",
     "HtmlTrackElement",
     "HtmlVideoElement",
     "KeyboardEvent",

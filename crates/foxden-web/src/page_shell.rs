@@ -117,6 +117,11 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
     // A user's browser (not a guest's) can be controlled from other
     // clients (P23.7a): navigation.js reports its capabilities.
     let remote = (page.caller.token().is_some() && !page.caller.is_guest()).then_some("");
+    let branding_css = page
+        .caller
+        .branding()
+        .map(|branding| branding.css().to_owned())
+        .unwrap_or_default();
     view! {
         <html lang=language.code() dir=language.direction()>
             <head>
@@ -126,6 +131,9 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <title>{title}</title>
                 <link rel="icon" type="image/svg+xml" href=asset::LOGO.href()/>
                 {theme(page.caller)}
+                // The server's custom CSS, always there (empty without
+                // any) so that navigation.js can swap its text in.
+                <style nonce=use_nonce() data-branding="">{branding_css}</style>
                 // The nonce lets the navigation script start the island
                 // loader of a page it swaps in.
                 <script type="module" src=asset::NAVIGATION.href() nonce=use_nonce()></script>

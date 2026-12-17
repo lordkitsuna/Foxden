@@ -1313,6 +1313,15 @@ SQL were never affected.
   music player; the request waits in session storage
   (`remote_command::PENDING_PLAY`). Browsers play without a gesture
   only in a tab the viewer has used.
+- Leptos writes the text of `<style>` and `<script>` unescaped: text
+  that is not ours (the branding's custom CSS) must not hold `</`
+  (`PageBranding` writes `<\/`, the same to CSS).
+- navigation.js keeps the `<head>` when it swaps pages, so anything a
+  page's head carries that can change (the branding's CSS) is copied in
+  by the swap; changing the text of the nonced style element is allowed
+  by the page's CSP, adding a new one with the fetched page's nonce is
+  not. Per-browser CSS goes into an adopted stylesheet, which CSP does
+  not govern.
 - Web Audio (P23.8j2, `MusicGain`): an `<audio>` element passed to
   `createMediaElementSource` is heard only through its context, and a
   context made before the page was interacted with stays suspended (no
