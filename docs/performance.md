@@ -206,7 +206,8 @@ What is left: the rescan's peak memory, 1324 MiB. A scan holds a whole
 library twice (the items it built and the stored items, in full, to
 compare), and the three libraries scan at once. Bounding it means
 scanning libraries one after another or the scan working in chunks;
-neither is done yet. Latest shows (98 ms) is its cutoff query, which
+the user judged the peak acceptable for this size (2026-12-17), so
+neither is done. Latest shows (98 ms) is its cutoff query, which
 reads every unplayed episode (P24.2d).
 
 ## Statements per request (P8.x1)

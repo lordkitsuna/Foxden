@@ -7917,3 +7917,8 @@ pictures from the (fake) videos: the picture queue trying each one ran
 through the baseline's timings. Left open for the user: a rescan's
 peak memory (1.3 GB here), as a scan holds each library twice and
 scans all at once.
+
+## Phase 24 closed
+
+The user judged a rescan's 1.3 GB peak acceptable for a 120k-item
+library, so the scan is not reworked to bound it. Phase 24 is done.

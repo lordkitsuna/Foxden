@@ -1162,10 +1162,9 @@ item pages 28-35 ms). P24.2f fixes a deadlock between libraries
 scanned at once (shared genres and people were upserted in hash order,
 locking rows they left alone). P24.3 measured it all again: home page
 1121 to 174 ms, next up 960 to 83 ms, first scan 33.9 to 14.3 s,
-unchanged rescan 19.8 to 10.6 s (docs/performance.md). Phase 24's
-planned steps are done: next is the check-in with the user, with one
-open question: a rescan peaks at 1.3 GB on the 120k-item library (each
-library held twice, three at once).
+unchanged rescan 19.8 to 10.6 s (docs/performance.md). A rescan's
+peak memory (1.3 GB at 120k items) stays as it is (user decision).
+Phase 24 is done; no further phase is planned.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

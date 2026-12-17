@@ -2328,7 +2328,8 @@ fix is a sub-step with before and after numbers in
   - P24.2f (done) Libraries scanned at once no longer deadlock on
     shared values.
 - P24.3 (done) Measure again with the harness, record it, and check in
-  with the user.
+  with the user. The rescan's peak memory (1.3 GB at 120k items) stays
+  as it is (user decision 2026-12-17). Phase 24 is done.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
