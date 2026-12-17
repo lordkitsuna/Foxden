@@ -7719,3 +7719,22 @@ delete) under a new `Equalizer` extension switch, on by default. The
 import is read on the server so every client, and the planned phone
 app, reads files alike. Which profile is active stays each device's
 choice.
+
+## P23.8p2: the equalizer in foxden-web
+
+A settings tab, Equalizer (`/web/settings/equalizer`): the user's
+profiles, each with its frequency response drawn on the server (an SVG
+from the same biquads the players use, preamp included) and its bands;
+the profile this device plays with (local storage, through
+`LocalSettings`, which now announces each change to the page's islands
+as `foxden-local-setting`); an AutoEQ import, pasted or chosen as a
+file, which the server reads and whose refusals show with their line;
+deleting. `EqualizerChain` (owning the player's audio context): a
+preamp gain node, then one `IIRFilterNode` per band with the RBJ
+cookbook's coefficients at the context's rate (the built-in shelves
+ignore Q), then the speakers. The music player puts it behind each
+deck element's normalization gain, so elements are routed when a
+profile is active even at unity gain; the video player routes its
+element only once a profile is active and the context runs. Both load
+the profile on start and again when the settings page changes it. mpv
+in the desktop app is not covered yet.

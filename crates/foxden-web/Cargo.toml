@@ -101,6 +101,7 @@ web-sys = { workspace = true, features = [
     "HtmlTextAreaElement",
     "HtmlTrackElement",
     "HtmlVideoElement",
+    "IirFilterNode",
     "KeyboardEvent",
     "Location",
     "MediaError",

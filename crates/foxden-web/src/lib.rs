@@ -117,6 +117,9 @@ mod episode_credits;
 mod episode_gap;
 #[cfg(feature = "ssr")]
 mod episode_list;
+mod equalizer_chain;
+#[cfg(feature = "ssr")]
+mod equalizer_settings_page;
 #[cfg(feature = "ssr")]
 mod favorites_page;
 #[cfg(feature = "ssr")]

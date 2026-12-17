@@ -25,6 +25,8 @@ use crate::browser_settings;
 use crate::browser_settings::BrowserSettings;
 use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
+use crate::equalizer_chain;
+use crate::equalizer_chain::EqualizerChain;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupFollow;
@@ -280,6 +282,10 @@ pub struct Player {
     /// from then on.
     direct_failed: StoredValue<bool>,
     hide_timer: StoredValue<Option<TimeoutHandle>>,
+    /// This device's equalizer profile (P23.8p), and whether the video's
+    /// sound goes through it (an element is routed once, for good).
+    equalizer: EqualizerChain,
+    audio_routed: StoredValue<bool>,
 }
 
 impl Player {
@@ -316,6 +322,8 @@ impl Player {
             ass_failed: StoredValue::new(false),
             direct_failed: StoredValue::new(false),
             hide_timer: StoredValue::new(None),
+            equalizer: EqualizerChain::new(),
+            audio_routed: StoredValue::new(false),
         }
     }
 
@@ -777,6 +785,57 @@ impl Player {
         {
             link.click();
             link.remove();
+        }
+    }
+
+    /// Loads this device's equalizer profile (P23.8p); again whenever the
+    /// settings page changes it. A guest has none.
+    pub fn load_equalizer(self) {
+        let (api, user_id) = self
+            .target
+            .with_value(|target| (target.api.clone(), target.user_id.clone()));
+        if user_id.is_empty() {
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            let profile = equalizer_chain::load_active(&api, &user_id).await;
+            self.equalizer.set(profile);
+            self.route_audio().await;
+        });
+    }
+
+    /// Whether `event` changed this user's equalizer profile.
+    pub fn is_equalizer_change(self, event: &web_sys::Event) -> bool {
+        self.target
+            .with_value(|target| equalizer_chain::is_change(event, &target.user_id))
+    }
+
+    /// Routes the video's sound through the equalizer, when a profile is
+    /// active and the audio context runs (after the viewer's first
+    /// click); `play` tries again.
+    pub async fn route_audio(self) {
+        if self.audio_routed.get_value() || !self.equalizer.is_active() {
+            return;
+        }
+        let Some(element) = self.video.get_untracked() else {
+            return;
+        };
+        let element: web_sys::HtmlMediaElement = element.into();
+        if !equalizer_chain::plays_from_here(&element) {
+            return;
+        }
+        let Some(context) = self.equalizer.running_context().await else {
+            return;
+        };
+        if self.audio_routed.get_value() {
+            return;
+        }
+        let Ok(source) = context.create_media_element_source(&element) else {
+            return;
+        };
+        self.audio_routed.set_value(true);
+        if let Some(input) = self.equalizer.input(&context) {
+            drop(source.connect_with_audio_node(&input));
         }
     }
 

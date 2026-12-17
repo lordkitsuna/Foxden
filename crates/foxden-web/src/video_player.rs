@@ -9,6 +9,7 @@ use leptos::ev;
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 
+use crate::equalizer_chain;
 use crate::playback_session::PlaybackEvent;
 use crate::player::PlaybackTarget;
 use crate::player::Player;
@@ -39,7 +40,14 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
             player.remote(command);
         }
     });
+    // The equalizer profile chosen on the settings page (P23.8p).
+    let equalizer = window_event_listener_untyped(equalizer_chain::CHANGE_EVENT, move |event| {
+        if player.is_equalizer_change(&event) {
+            player.load_equalizer();
+        }
+    });
     on_cleanup(move || {
+        equalizer.remove();
         if player.group.is_active() {
             player.group.end();
         }
@@ -54,6 +62,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     Effect::new(move |_| {
         player.subtitles.restore_settings();
         player.sleep.restore();
+        player.load_equalizer();
         player.autoplay();
     });
     let labels = player.target.with_value(|target| target.labels.clone());
@@ -105,6 +114,7 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             playsinline=true
             on:loadedmetadata=move |_| player.loaded()
             on:play=move |_| {
+                leptos::task::spawn_local(player.route_audio());
                 player.target.with_value(|target| player.session.played(target));
                 player.sync();
                 player.poke();

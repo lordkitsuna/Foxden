@@ -31,6 +31,7 @@ use crate::collection_add_page;
 use crate::dashboard_page;
 use crate::devices_page;
 use crate::display_settings_page;
+use crate::equalizer_settings_page;
 use crate::favorites_page;
 use crate::forgot_password_page;
 use crate::guest_page;
@@ -231,6 +232,20 @@ fn personal_routes() -> Router<WebState> {
             &format!("{ROOT}/settings/quick-connect"),
             routing::get(quick_connect_settings_page::show)
                 .post(quick_connect_settings_page::approve),
+        )
+        .route(
+            &format!("{ROOT}/settings/equalizer"),
+            routing::get(equalizer_settings_page::show),
+        )
+        .route(
+            &format!("{ROOT}/settings/equalizer/import"),
+            routing::post(equalizer_settings_page::import).layer(DefaultBodyLimit::max(
+                equalizer_settings_page::MAX_UPLOAD_BYTES,
+            )),
+        )
+        .route(
+            &format!("{ROOT}/settings/equalizer/{{id}}/delete"),
+            routing::post(equalizer_settings_page::delete),
         )
         .route(
             &format!("{ROOT}/settings/subscriptions"),

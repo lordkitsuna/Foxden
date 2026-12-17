@@ -10,6 +10,9 @@
 //! - `data-cookie` with `data-cookie-path` besides `data-key`: also sets
 //!   that cookie for the server's pages and reloads the page (the
 //!   display language).
+//!
+//! A change to a `data-key` field is announced to the page's islands
+//! (`foxden-local-setting`, its key the detail).
 
 use leptos::prelude::*;
 
@@ -118,6 +121,7 @@ fn store(storage: &web_sys::Storage, field: &web_sys::Element) {
         _ => value_of(field),
     };
     drop(storage.set_item(&key, &value));
+    announce(&key);
     if let (Some(cookie), Some(path)) = (
         field.get_attribute("data-cookie"),
         field.get_attribute("data-cookie-path"),
@@ -126,6 +130,18 @@ fn store(storage: &web_sys::Storage, field: &web_sys::Element) {
         if let Some(window) = web_sys::window() {
             drop(window.location().reload());
         }
+    }
+}
+
+/// Tells the page's islands that `key` changed (`detail`: the key), so a
+/// player can take up the new value (the equalizer profile).
+fn announce(key: &str) {
+    let init = web_sys::CustomEventInit::new();
+    init.set_detail(&key.into());
+    let event =
+        web_sys::CustomEvent::new_with_event_init_dict(crate::equalizer_chain::CHANGE_EVENT, &init);
+    if let (Some(window), Ok(event)) = (web_sys::window(), event) {
+        drop(window.dispatch_event(&event));
     }
 }
 

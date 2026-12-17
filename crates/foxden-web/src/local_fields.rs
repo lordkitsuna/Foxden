@@ -281,7 +281,7 @@ fn screensaver_fields(user_id: &str, text: Translations) -> impl IntoView + use<
 
 /// The fields' container, with the note that they stay in this browser
 /// and the island.
-fn local_section(text: Translations, fields: impl IntoView) -> impl IntoView {
+pub fn local_section(text: Translations, fields: impl IntoView) -> impl IntoView {
     view! {
         <section class="settings-form local-settings" id="local-settings">
             <p class="settings-hint">{text.get("FoxdenKeptInThisBrowser")}</p>

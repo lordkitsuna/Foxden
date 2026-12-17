@@ -3,6 +3,7 @@
 
 mod branding_routes;
 mod devices_and_keys;
+mod equalizer_pages;
 mod example_plugin;
 mod forgot_password_pages;
 mod guest_links;

@@ -5,18 +5,19 @@
 //! choice (`Normalization`) is jellyfin-web's
 //! `{user id}-selectAudioNormalization`, track gain by default.
 //!
-//! An element routed through an audio context is heard only while the
-//! context runs, and a browser keeps a context suspended until the page
-//! has been interacted with: the graph is built only once the context
-//! runs, and until then tracks play unnormalized. The element's volume
-//! still applies (before the graph), so volume and crossfade are
-//! unchanged.
+//! Behind the gain nodes is the device's equalizer profile, if any
+//! (`EqualizerChain`, P23.8p). The graph is built only once the context
+//! runs, and until then tracks play unnormalized and unequalized. The
+//! element's volume still applies (before the graph), so volume and
+//! crossfade are unchanged.
 
 use leptos::prelude::*;
-use web_sys::AudioContext;
-use web_sys::AudioContextState;
 use web_sys::GainNode;
 use web_sys::HtmlMediaElement;
+
+use crate::equalizer_chain;
+use crate::equalizer_chain::EqualizerChain;
+use crate::equalizer_chain::Profile;
 
 /// The key, after the user's id and a dash.
 pub const NORMALIZATION_KEY: &str = "selectAudioNormalization";
@@ -75,12 +76,14 @@ impl Normalization {
     }
 }
 
-/// The audio context and each deck element's gain node, once routed;
-/// `Copy` handles.
+/// Each deck element's gain node, once routed, and the equalizer behind
+/// them; `Copy` handles.
 #[derive(Debug, Clone, Copy)]
 pub struct MusicGain {
-    context: StoredValue<Option<AudioContext>, LocalStorage>,
     nodes: StoredValue<[Option<GainNode>; 2], LocalStorage>,
+    /// Each element's last factor (kept for routing it later).
+    factors: StoredValue<[f64; 2]>,
+    equalizer: EqualizerChain,
 }
 
 impl Default for MusicGain {
@@ -92,21 +95,28 @@ impl Default for MusicGain {
 impl MusicGain {
     pub fn new() -> Self {
         Self {
-            context: StoredValue::new_local(None),
             nodes: StoredValue::new_local([None, None]),
+            factors: StoredValue::new([1.0, 1.0]),
+            equalizer: EqualizerChain::new(),
         }
     }
 
     /// Sets the gain behind `element` (deck slot `which`) to `factor`,
     /// routing it first when the audio context runs; a factor of 1 on an
-    /// element not routed changes nothing.
+    /// element not routed, with no equalizer profile, changes nothing.
     pub async fn apply(self, which: usize, element: &HtmlMediaElement, factor: f64) {
+        self.factors.update_value(|factors| {
+            if let Some(slot) = factors.get_mut(which) {
+                *slot = factor;
+            }
+        });
         let routed = self
             .nodes
             .with_value(|nodes| nodes.get(which).cloned().flatten());
+        let plain = (factor - 1.0).abs() < f64::EPSILON && !self.equalizer.is_active();
         let node = match routed {
             Some(node) => node,
-            None if (factor - 1.0).abs() < f64::EPSILON => return,
+            None if plain || !equalizer_chain::plays_from_here(element) => return,
             None => {
                 let Some(node) = self.route(element).await else {
                     return;
@@ -126,34 +136,34 @@ impl MusicGain {
         node.gain().set_value(factor as f32);
     }
 
-    /// `element` routed through a gain node of the running context.
+    /// Makes `profile` the equalizer's (`None`: none), then routes
+    /// `elements` (each slot's, if any) not routed yet, which it needs.
+    pub async fn set_equalizer(
+        self,
+        profile: Option<Profile>,
+        elements: [Option<HtmlMediaElement>; 2],
+    ) {
+        self.equalizer.set(profile);
+        for (which, element) in elements.iter().enumerate() {
+            if let Some(element) = element {
+                let factor = self
+                    .factors
+                    .with_value(|factors| factors.get(which).copied().unwrap_or(1.0));
+                self.apply(which, element, factor).await;
+            }
+        }
+    }
+
+    /// `element` routed through a gain node of the running context, then
+    /// the equalizer.
     async fn route(self, element: &HtmlMediaElement) -> Option<GainNode> {
-        let context = self.running_context().await?;
+        let context = self.equalizer.running_context().await?;
         let source = context.create_media_element_source(element).ok()?;
         let node = context.create_gain().ok()?;
         source.connect_with_audio_node(&node).ok()?;
-        node.connect_with_audio_node(&context.destination()).ok()?;
+        let input = self.equalizer.input(&context)?;
+        node.connect_with_audio_node(&input).ok()?;
         Some(node)
-    }
-
-    /// The audio context, made once, if it runs (or can be resumed).
-    async fn running_context(self) -> Option<AudioContext> {
-        use wasm_bindgen_futures::JsFuture;
-
-        let context = match self.context.with_value(Clone::clone) {
-            Some(context) => context,
-            None => {
-                let context = AudioContext::new().ok()?;
-                self.context.set_value(Some(context.clone()));
-                context
-            }
-        };
-        if context.state() != AudioContextState::Running
-            && let Ok(resumed) = context.resume()
-        {
-            drop(JsFuture::from(resumed).await);
-        }
-        (context.state() == AudioContextState::Running).then_some(context)
     }
 }
 

@@ -12,6 +12,7 @@ pub enum SettingsPage {
     Home,
     Playback,
     Subtitles,
+    Equalizer,
     SignIn,
     QuickConnect,
     Subscriptions,
@@ -24,7 +25,7 @@ struct Tab {
     label: &'static str,
 }
 
-const TABS: [Tab; 8] = [
+const TABS: [Tab; 9] = [
     Tab {
         page: SettingsPage::Profile,
         href: "web/settings/profile",
@@ -49,6 +50,11 @@ const TABS: [Tab; 8] = [
         page: SettingsPage::Subtitles,
         href: "web/settings/subtitles",
         label: "Subtitles",
+    },
+    Tab {
+        page: SettingsPage::Equalizer,
+        href: "web/settings/equalizer",
+        label: "FoxdenEqualizer",
     },
     Tab {
         page: SettingsPage::SignIn,

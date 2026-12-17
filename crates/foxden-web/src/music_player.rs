@@ -8,6 +8,7 @@ use leptos::ev;
 use leptos::prelude::*;
 
 use crate::browser_api::BrowserApi;
+use crate::equalizer_chain;
 use crate::media_session::MediaSession;
 use crate::music_now_playing::NowPlayingView;
 use crate::music_playback::FollowEvent;
@@ -81,7 +82,14 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
             music.open.set(false);
         }
     });
+    // The equalizer profile chosen on the settings page (P23.8p).
+    let equalizer = window_event_listener_untyped(equalizer_chain::CHANGE_EVENT, move |event| {
+        if music.is_equalizer_change(&event) {
+            music.load_equalizer();
+        }
+    });
     on_cleanup(move || {
+        equalizer.remove();
         clicks.remove();
         leave.remove();
         keys.remove();
@@ -94,6 +102,7 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     let media_session = StoredValue::new_local(None::<MediaSession>);
     Effect::new(move |_| {
         music.restore();
+        music.load_equalizer();
         // A `Play` that brought the player with this page.
         music.take_remote_play();
         music.deck.restore_crossfade();

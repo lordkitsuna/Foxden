@@ -1134,8 +1134,9 @@ audio and subtitle defaults (`library_track_defaults`, the
 `LibraryTrackDefaults` extension); P23.8o the missing episode warning
 on the "Up next" card; P23.8p1 the equalizer profiles on the server
 (`/foxden/Users/{userId}/EqualizerProfiles`, AutoEQ import, the
-`Equalizer` extension). Next is P23.8p2: foxden-web's equalizer page
-and the filters in both players' audio chains.
+`Equalizer` extension); P23.8p2 foxden-web's equalizer page and the
+filters in the music and video players. Next is P23.8q: disc folders
+for badly tagged albums.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 use web_sys::Storage;
 
+use crate::equalizer_chain::Profile;
 use crate::music_gain::MusicGain;
 use crate::playback_info::PlaybackPlan;
 
@@ -64,6 +65,12 @@ impl MusicDeck {
     pub fn element(self, which: usize) -> Option<HtmlMediaElement> {
         let element = self.elements.get(which)?.get_untracked()?;
         Some(element.into())
+    }
+
+    /// Makes `profile` the equalizer's (`None`: none), for both elements.
+    pub async fn set_equalizer(self, profile: Option<Profile>) {
+        let elements = [self.element(0), self.element(1)];
+        self.gain.set_equalizer(profile, elements).await;
     }
 
     /// Which element plays (0 or 1).

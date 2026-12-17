@@ -1335,6 +1335,17 @@ SQL were never affected.
   library dialog ticks it. A preview library made with curl needs it
   set (`POST /Library/VirtualFolders/LibraryOptions`) before the
   normalization task measures anything.
+- Web Audio routing (`MusicGain`, `EqualizerChain`, P23.8p): a media
+  element can be given to `createMediaElementSource` only once, and
+  from then on it is heard only through the graph, so route it once
+  and keep the route (switching the equalizer off rebuilds the chain
+  behind it, not the source). A context stays suspended until the page
+  has been interacted with: route only once `resume()` leaves it
+  running. An element playing from another origin without CORS is
+  silent through the graph: `plays_from_here` checks the source first.
+  `BiquadFilterNode`'s shelves ignore Q, so AutoEQ's shelves are
+  `IIRFilterNode`s with the cookbook's coefficients.
+
 ## Native audio codecs (Phase 17)
 
 - The harness's reference is jellyfin-ffmpeg's decode of the same

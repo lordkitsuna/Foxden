@@ -25,6 +25,7 @@ use crate::browser_api::Delivery;
 use crate::browser_settings;
 use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
+use crate::equalizer_chain;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupMedia;
@@ -159,6 +160,22 @@ impl MusicPlayback {
             native: StoredValue::new_local(None),
             group: MusicGroup::new(),
         }
+    }
+
+    /// Loads this device's equalizer profile (P23.8p) into the audio
+    /// chain; again whenever the settings page changes it.
+    pub fn load_equalizer(self) {
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            let profile = equalizer_chain::load_active(&target.api, &target.user_id).await;
+            self.deck.set_equalizer(profile).await;
+        });
+    }
+
+    /// Whether `event` changed this user's equalizer profile.
+    pub fn is_equalizer_change(self, event: &web_sys::Event) -> bool {
+        self.target
+            .with_value(|target| equalizer_chain::is_change(event, &target.user_id))
     }
 
     /// Takes up the queue kept in the browser, paused where it was.
