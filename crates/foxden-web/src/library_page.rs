@@ -69,7 +69,8 @@ pub async fn show(
     let shell = shell.in_section(Section::Library(id.clone()));
     let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
     let tabs = library_view::tabs(folder.collection_type);
-    let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs);
+    let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs)
+        .with_page_size(shell.display.page_size);
     let (items, suggestions) = if query.tab.kind == TabKind::Suggestions {
         let suggestions =
             Suggestions::load(&state.api, &caller, &id, folder.collection_type).await?;

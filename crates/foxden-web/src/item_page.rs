@@ -109,10 +109,11 @@ pub async fn show(
         groups,
     } = sections;
     let spoilers = shell.spoilers;
+    let no_banner = !shell.display.details_banner;
     let body = move || {
         view! {
             <AppShell shell=shell>
-                <ItemHero item=item.clone() actions=actions/>
+                <ItemHero item=item.clone() actions=actions no_banner=no_banner/>
                 {theme.map(|media| view! { <ThemeMediaMarker media=media/> })}
                 <ItemDetails item=item rows=rows/>
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}

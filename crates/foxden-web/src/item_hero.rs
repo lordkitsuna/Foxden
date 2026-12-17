@@ -48,9 +48,14 @@ enum Fact {
     },
 }
 
-/// The hero of `item`'s page, with `actions` below the facts.
+/// The hero of `item`'s page, with `actions` below the facts; without
+/// the backdrop when the user turned the banner off (`no_banner`).
 #[component]
-pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
+pub fn ItemHero(
+    item: BaseItemDto,
+    actions: ActionState,
+    #[prop(optional)] no_banner: bool,
+) -> impl IntoView {
     let text = expect_context::<Translations>();
     let is_episode = item.r#type == BaseItemKind::Episode;
     let spoilers = SpoilerProtection::current();
@@ -65,7 +70,10 @@ pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
             .then(|| item_image::portrait(&item))
             .flatten(),
     );
-    let backdrop = spoilers.image(&item, item_image::backdrop(&item));
+    let backdrop = spoilers.image(
+        &item,
+        (!no_banner).then(|| item_image::backdrop(&item)).flatten(),
+    );
     let logo = item_image::logo(&item);
     let facts = facts(&item, text);
     let name = name_block(&item, logo, text);

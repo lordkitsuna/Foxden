@@ -26,7 +26,9 @@ pub enum CardArt {
     /// still (Continue Watching, Next Up).
     #[default]
     Inherited,
-    /// The episode's own still first (episodes of one season).
+    /// The episode's own still first (episodes of one season, and the
+    /// home page's rows for a user asking for episode images); other
+    /// items keep their wide picture.
     Own,
 }
 
@@ -43,7 +45,7 @@ pub fn WideCard(
         None => view! { <ItemMenuButton item=item.clone()/> }.into_any(),
     };
     let href = format!("web/item/{}", item.id);
-    let own = (art == CardArt::Own)
+    let own = (art == CardArt::Own && item.r#type == BaseItemKind::Episode)
         .then(|| item_image::own_primary(&item))
         .flatten();
     let image =

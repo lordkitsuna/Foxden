@@ -14,6 +14,7 @@ use crate::item_row::ItemRow;
 use crate::library_tile::LibraryTile;
 use crate::poster_card::PosterCard;
 use crate::translations::Translations;
+use crate::wide_card::CardArt;
 use crate::wide_card::WideCard;
 
 /// Where the cards' menus return to.
@@ -27,6 +28,13 @@ pub fn HomeRows(sections: HomeSections, views: Vec<BaseItemDto>) -> impl IntoVie
         && sections.layout.shows(HomeSection::Resume)
         && sections.layout.shows(HomeSection::NextUp);
     let mut merged_shown = false;
+    // jellyfin-web's "episode images" setting: an episode's own still
+    // instead of its series' picture.
+    let art = if sections.episode_images {
+        CardArt::Own
+    } else {
+        CardArt::Inherited
+    };
     let mut rows = Vec::new();
     for section in sections.layout.sections.clone() {
         let row = match section {
@@ -37,13 +45,21 @@ pub fn HomeRows(sections: HomeSections, views: Vec<BaseItemDto>) -> impl IntoVie
                     continue;
                 }
                 merged_shown = true;
-                wide_row(text.get("HeaderContinueWatching"), sections.merged_resume()).into_any()
+                wide_row(
+                    text.get("HeaderContinueWatching"),
+                    sections.merged_resume(),
+                    art,
+                )
+                .into_any()
             }
-            HomeSection::Resume => {
-                wide_row(text.get("HeaderContinueWatching"), sections.resume.clone()).into_any()
-            }
+            HomeSection::Resume => wide_row(
+                text.get("HeaderContinueWatching"),
+                sections.resume.clone(),
+                art,
+            )
+            .into_any(),
             HomeSection::NextUp => {
-                wide_row(text.get("NextUp"), sections.next_up.clone()).into_any()
+                wide_row(text.get("NextUp"), sections.next_up.clone(), art).into_any()
             }
             HomeSection::ResumeAudio => poster_row(
                 text.get("HeaderContinueListening").to_owned(),
@@ -98,12 +114,12 @@ fn library_buttons(views: &[BaseItemDto], text: Translations) -> impl IntoView +
 }
 
 /// A row of wide cards with their menus, unless empty.
-fn wide_row(title: &str, items: Vec<BaseItemDto>) -> Option<impl IntoView + use<>> {
+fn wide_row(title: &str, items: Vec<BaseItemDto>, art: CardArt) -> Option<impl IntoView + use<>> {
     let title = title.to_owned();
     (!items.is_empty()).then(|| {
         view! {
             <ItemRow title=title>
-                {items.into_iter().map(|item| view! { <WideCard item=item menu_next=HOME/> }).collect_view()}
+                {items.into_iter().map(|item| view! { <WideCard item=item art=art menu_next=HOME/> }).collect_view()}
             </ItemRow>
         }
     })

@@ -710,6 +710,10 @@ button.np-lyric:hover { opacity: 0.7; }
 .section-choice label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .section-choice .icon-button { width: 32px; height: 32px; }
 .section-choice.dragging { opacity: 0.6; box-shadow: var(--shadow); }
+.library-choice { flex-wrap: wrap; }
+.library-choice-name { flex: 1; font-weight: 600; }
+.section-choice .library-choice-place { flex: 1 1 100%; padding-left: 26px; font-size: 0.9rem; color: var(--muted); }
+.settings-heading { margin: 12px 0 0; font-size: 1.05rem; }
 .drag-handle { width: 16px; height: 24px; cursor: grab; touch-action: none; background: radial-gradient(circle, currentColor 1.5px, transparent 1.6px) 0 0 / 8px 8px; opacity: 0.5; }
 .settings-toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 

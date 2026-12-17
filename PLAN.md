@@ -2221,8 +2221,16 @@ answers for clients.
   - P23.8g (done) foxden-web: media info and scenes on item pages.
   - P23.8h (done) foxden-web: theme songs and videos (opt-in).
   - P23.8i (done) foxden-web: the screensaver.
-  - P23.8j foxden-web: the rest of the display, home, playback and
-    subtitle style settings our client acts on.
+  - P23.8j1 (done) foxden-web: the rest of the display and home
+    settings our client acts on (page size, banner, Next Up, missing
+    episodes, the libraries' order and places, watched items in Latest).
+  - P23.8j2 foxden-web: the playback and subtitle settings our client
+    acts on: audio normalization in the music player (track or album
+    gain), allowed audio channels, DTS and TrueHD, the largest video
+    resolution, subtitle appearance (font, weight, colours, shadow,
+    position). Left out: Chromecast, external players, cinema mode, the
+    display mode and the TV home layout (nothing to act on in a
+    browser, or dropped features).
   - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its
     dashboard page.
   - P23.8l foxden-web: the dashboard's library display, NFO and
@@ -2238,6 +2246,26 @@ answers for clients.
     `DefaultSubtitleStreamIndex`; remembered selections still win. Set
     on foxden-web's playback and subtitle settings pages (a section per
     library), stored in a table of their own.
+  - P23.8o foxden-web: a missing episode warning (user request
+    2026-12-16; our own, Jellyfin goes on silently). When the episode
+    the player would play next does not follow the one playing (in the
+    same season, its number is not one past the current episode's last;
+    in the next season, it is not that season's first; specials and
+    unnumbered episodes are not checked), the "Up next" card names the
+    episode that seems to be missing and does not play on by itself;
+    the user chooses to go on. Built where the next episode is picked
+    (`playback_target`), from the numbers the server already sends.
+  - P23.8p foxden-web: a parametric equalizer (user request 2026-12-16;
+    our own). Profiles kept per browser (headphones belong to the
+    device), imported from AutoEQ's `ParametricEq.txt` (EqualizerAPO's
+    format: `Preamp`, then `PK`, `LSC`/`HSC`, `LS`/`HS`, `LP`/`HP`
+    filters with Fc, Gain and Q; `OFF` lines skipped) by pasting or
+    choosing the file; one is active, or none. Each filter an
+    `IIRFilterNode` with the RBJ cookbook's coefficients at the audio
+    context's rate (the built-in shelves ignore Q, unlike EasyEffects
+    and EqualizerAPO), after the normalization gain and the preamp, in
+    the music player (P23.8j2's Web Audio chain) and the video player.
+    The desktop app's mpv, through its own filters, later.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

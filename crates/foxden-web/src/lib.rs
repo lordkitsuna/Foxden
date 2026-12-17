@@ -101,6 +101,8 @@ mod dashboard_page;
 #[cfg(feature = "ssr")]
 mod devices_page;
 #[cfg(feature = "ssr")]
+mod display_choices;
+#[cfg(feature = "ssr")]
 mod display_settings_page;
 #[cfg(feature = "ssr")]
 mod edit_outcome;

@@ -790,6 +790,9 @@ async fn browser_kept_fields(f: &Fixture, cookie: &str) {
         &format!("data-key=\"{user_id}-screensaverTime\""),
         &format!("data-key=\"{user_id}-backdropScreensaverInterval\""),
         "<option value=\"backdropscreensaver\">",
+        "name=\"pagesize\"",
+        "name=\"nextupdays\"",
+        "name=\"missing\"",
     ] {
         assert!(display.contains(expected), "{expected}: {display}");
     }
@@ -885,6 +888,9 @@ async fn home_sections_follow_the_settings(pool: PgPool) {
         "id=\"home-section-order\"",
         "value=\"nextup\"",
         "Continue Listening",
+        "name=\"library\"",
+        "Display on home screen",
+        "name=\"hideplayed\"",
     ] {
         assert!(settings.contains(expected), "{expected}: {settings}");
     }

@@ -3,7 +3,6 @@
 use leptos::prelude::*;
 
 use crate::library_query::LibraryQuery;
-use crate::library_query::PAGE_SIZE;
 use crate::translations::Translations;
 
 /// The paging line for `total` items.
@@ -18,7 +17,7 @@ pub fn Pager(query: LibraryQuery, shown: u32, total: u32) -> impl IntoView {
         .replace("{1}", &last.to_string())
         .replace("{2}", &total.to_string());
     let previous = (query.start > 0).then(|| {
-        let href = query.with_start(query.start.saturating_sub(PAGE_SIZE));
+        let href = query.with_start(query.start.saturating_sub(query.page_size));
         view! { <a class="button secondary" href=href rel="prev">{text.get("Previous")}</a> }
     });
     let next = (last < total).then(|| {

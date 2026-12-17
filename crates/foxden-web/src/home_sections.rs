@@ -4,6 +4,8 @@
 //! (videos), Continue Listening, Continue Reading, Next Up, and the latest
 //! items of each library the user did not exclude.
 
+use chrono::TimeDelta;
+use chrono::Utc;
 use foxden_model::generated::enums::CollectionType;
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
@@ -13,6 +15,7 @@ use futures_util::future;
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::home_layout;
 use crate::home_layout::HomeLayout;
 use crate::home_layout::HomeSection;
@@ -24,6 +27,17 @@ const RESUME: &str = "/UserItems/Resume?Limit=12&Fields=PrimaryImageAspectRatio,
 const NEXT_UP: &str = "/Shows/NextUp?Limit=24&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&ImageTypeLimit=1\
                        &EnableImageTypes=Primary,Backdrop,Banner,Thumb&EnableTotalRecordCount=false\
                        &DisableFirstEpisode=false&EnableResumable=false";
+
+/// Next Up as the user's display settings shape it (jellyfin-web's
+/// `NextUpDateCutoff`: series watched within the last `next_up_days`).
+fn next_up_path(display: DisplayChoices) -> String {
+    let cutoff = Utc::now() - TimeDelta::days(i64::from(display.next_up_days));
+    format!(
+        "{NEXT_UP}&NextUpDateCutoff={}&EnableRewatching={}",
+        cutoff.format("%Y-%m-%dT%H:%M:%S%.3fZ"),
+        display.rewatching
+    )
+}
 
 /// A library's latest items.
 #[derive(Debug, Clone)]
@@ -41,6 +55,8 @@ pub struct HomeSections {
     pub resume_book: Vec<BaseItemDto>,
     pub next_up: Vec<BaseItemDto>,
     pub latest: Vec<LatestRow>,
+    /// Whether wide cards show an episode's own still.
+    pub episode_images: bool,
 }
 
 impl HomeSections {
@@ -82,7 +98,7 @@ impl HomeSections {
             list(HomeSection::Resume, format!("{RESUME}Video")),
             list(HomeSection::ResumeAudio, format!("{RESUME}Audio")),
             list(HomeSection::ResumeBook, format!("{RESUME}Book")),
-            list(HomeSection::NextUp, NEXT_UP.to_owned()),
+            list(HomeSection::NextUp, next_up_path(shell.display)),
             future::join_all(latest_calls),
         );
         let mut rows = Vec::new();
@@ -102,6 +118,7 @@ impl HomeSections {
             resume_book: resume_book?,
             next_up: next_up?,
             latest: rows,
+            episode_images: shell.display.episode_images,
         })
     }
 

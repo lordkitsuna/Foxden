@@ -908,6 +908,12 @@ SQL were never affected.
   `rustpiped_sync::opened_videos_show_their_detail` (the opened video's
   detail not yet fetched) failed once in the full checks; both pass
   alone.
+- Flaky under load (seen 2026-12-16): foxden-api's
+  `hls_transcodes::a_transcoding_session_shows_its_transcode` found no
+  `TranscodingInfo` once in the full checks (the progress report
+  likely judged the play direct: `checked_play_method` found no job of
+  the play session, perhaps already gone after the short clip's three
+  segments); it passes alone.
 - foxden-api's `query_counts` counts the `sqlx::query` events of a
   thread-local subscriber on the current-thread test runtime, which
   also sees background tasks polled while the request waits (the

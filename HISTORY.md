@@ -7532,3 +7532,30 @@ backdrops of movies, shows and artists from jellyfin-web's own Items
 query, cross-faded with their names) or the logo one (ours drifting on
 black, still for reduced motion); any input hides it. Checked in a
 browser on a preview server.
+
+## P23.8j1: the display and home settings
+
+jellyfin-web's remaining display and home settings that our pages act
+on. `foxden_web::DisplayChoices` reads them under jellyfin-web's keys
+and defaults: the library page size (`libraryPageSize`, 100; 0 shows
+everything, `LibraryQuery::with_page_size`), the item page banner
+(`detailsBanner`; off drops the hero's backdrop), Next Up's age limit
+and rewatching (`maxDaysForNextUp`, `enableRewatchingInNextUp`, sent as
+`NextUpDateCutoff` and `EnableRewatching` by the home page) and episode
+pictures in the home page's wide rows
+(`useEpisodeImagesInNextUpAndResume`; episodes only, other items keep
+their wide picture). jellyfin-web keeps most of these in the browser; we
+keep them with the display preferences, as the server renders the pages
+they change. The display page also sets `DisplayMissingEpisodes`. The
+home settings page adds "hide watched content from Recently Added"
+(`HidePlayedInLatest`) and the libraries in the user's order
+(`OrderedViews`), each with "display on home screen" (`MyMediaExcludes`)
+and "display in home screen sections" (`LatestItemsExcludes`); the
+`SectionOrder` island now reorders every `.section-order` list. Checked
+in a browser on a preview server.
+
+PLAN splits P23.8j (P23.8j2 keeps the playback and subtitle settings,
+listing those left out) and gains P23.8o, a missing episode warning
+before the player goes on (user request 2026-12-16).
+PLAN also gains P23.8p, a parametric equalizer with AutoEQ import
+(user request 2026-12-16).

@@ -1,6 +1,7 @@
-//! `SectionOrder`: reorders the home screen settings' list
-//! (`#home-section-order`) by dragging a row's handle or with its arrow
-//! buttons; the form posts the rows' order as it stands. A lazy island
+//! `SectionOrder`: reorders the home screen settings' lists (the
+//! sections and the libraries, `.section-order`) by dragging a row's
+//! handle or with its arrow buttons; the form posts the rows' order as it
+//! stands. A lazy island
 //! with no view of its own, so the settings page alone loads its code.
 
 use leptos::prelude::*;
@@ -11,17 +12,28 @@ pub fn SectionOrder() -> impl IntoView {
     Effect::new(move |_| attach());
 }
 
-/// Listens on the list for arrow clicks and handle drags.
+/// Listens on each list.
 fn attach() {
     use web_sys::wasm_bindgen::JsCast;
-    use web_sys::wasm_bindgen::closure::Closure;
 
-    let Some(list) = web_sys::window()
+    let Some(lists) = web_sys::window()
         .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id("home-section-order"))
+        .and_then(|document| document.query_selector_all(".section-order").ok())
     else {
         return;
     };
+    for index in 0..lists.length() {
+        if let Some(list) = lists.item(index).and_then(|node| node.dyn_into().ok()) {
+            attach_to(list);
+        }
+    }
+}
+
+/// Listens on `list` for arrow clicks and handle drags.
+fn attach_to(list: web_sys::Element) {
+    use web_sys::wasm_bindgen::JsCast;
+    use web_sys::wasm_bindgen::closure::Closure;
+
     let clicks = {
         let list = list.clone();
         Closure::<dyn FnMut(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {

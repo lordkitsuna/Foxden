@@ -11,6 +11,7 @@ use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::home_layout;
 use crate::music_player::MusicLabels;
 use crate::music_player::MusicTarget;
@@ -50,6 +51,8 @@ pub struct ShellData {
     pub spoilers: SpoilerProtection,
     /// The theme media the user wants played.
     pub theme: ThemeChoice,
+    /// The user's display settings (page size, banner, Next Up).
+    pub display: DisplayChoices,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
     /// The music player's props, when the shell shows it (a music page,
@@ -81,12 +84,15 @@ impl ShellData {
             api.get::<DisplayPreferencesDto>(caller, home_layout::PREFERENCES_PATH),
         );
         let (user, views) = (user?, views?);
-        let (spoilers, theme) = preferences
+        let (spoilers, theme, display) = preferences
             .map(|preferences| {
                 let prefs = &preferences.custom_prefs;
-                let theme =
-                    ThemeChoice::from_prefs(|key| prefs.get(key).and_then(Option::as_deref));
-                (SpoilerProtection::from_prefs(prefs), theme)
+                let pref = |key: &str| prefs.get(key).and_then(Option::as_deref);
+                (
+                    SpoilerProtection::from_prefs(prefs),
+                    ThemeChoice::from_prefs(pref),
+                    DisplayChoices::from_prefs(pref),
+                )
             })
             .unwrap_or_default();
         let latest_excludes = user
@@ -138,6 +144,7 @@ impl ShellData {
             deletes_content,
             spoilers,
             theme,
+            display,
             section: Section::Home,
         })
     }
@@ -170,6 +177,7 @@ impl ShellData {
             deletes_content: false,
             spoilers: SpoilerProtection::default(),
             theme: ThemeChoice::default(),
+            display: DisplayChoices::default(),
             section: Section::Other,
             music,
             sync_play,

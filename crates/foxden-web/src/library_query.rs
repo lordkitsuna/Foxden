@@ -70,6 +70,8 @@ pub struct LibraryQuery {
     /// A first letter (`A`..`Z`), or `#` for names before `A`.
     pub letter: Option<char>,
     pub start: u32,
+    /// Items per page (`DisplayChoices`); 0 shows them all.
+    pub page_size: u32,
     /// The genre, album artist or studio the items are narrowed to, by id.
     pub genre: Option<String>,
     pub artist: Option<String>,
@@ -117,9 +119,21 @@ impl LibraryQuery {
             filters,
             letter,
             start: params.start.unwrap_or(0),
+            page_size: PAGE_SIZE,
             genre: params.genre.clone().filter(|id| is_id(id)),
             artist: params.artist.clone().filter(|id| is_id(id)),
             studio: params.studio.clone().filter(|id| is_id(id)),
+        }
+    }
+
+    /// The same with `page_size` items per page (0: all of them, from
+    /// the start).
+    #[must_use]
+    pub fn with_page_size(self, page_size: u32) -> Self {
+        Self {
+            page_size,
+            start: if page_size == 0 { 0 } else { self.start },
+            ..self
         }
     }
 
@@ -144,7 +158,7 @@ impl LibraryQuery {
             format!("ParentId={parent}")
         };
         let mut path = format!(
-            "{endpoint}?{scope}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
+            "{endpoint}?{scope}&SortBy={}{}&SortOrder={}&StartIndex={}{}\
              &Fields=PrimaryImageAspectRatio,DateCreated,CanDelete,CanDownload&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
             self.sort.value,
             if self.sort.value == "SortName" {
@@ -154,6 +168,11 @@ impl LibraryQuery {
             },
             self.order.api(),
             self.start,
+            if self.page_size == 0 {
+                String::new()
+            } else {
+                format!("&Limit={}", self.page_size)
+            },
         );
         if !self.tab.item_types.is_empty() {
             path.push_str(&format!(
