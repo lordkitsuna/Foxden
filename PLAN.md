@@ -2325,6 +2325,8 @@ fix is a sub-step with before and after numbers in
     the first.
   - P24.2d (done) Latest groups outlines.
   - P24.2e (done) foxden-web's library and item pages fetch together.
+  - P24.2f (done) Libraries scanned at once no longer deadlock on
+    shared values.
 - P24.3 Measure again with the harness, record it, and check in with
   the user.
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people (id, name)\n         SELECT id, name FROM (\n             SELECT DISTINCT ON (id) id, name FROM unnest($1::uuid[], $2::text[]) AS new (id, name)\n         ) new\n         ORDER BY name\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60aecc5f542648d089713000de922721469022cb34941f8733be007a4f4e2208"
+}

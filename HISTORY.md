@@ -7891,3 +7891,18 @@ page likewise its shell, item, sections, lists, playback target and
 theme media. Both now `join!` what does not depend on something else.
 On the 120k-item library: library pages 90-110 ms to 55-71 ms, item
 pages 36-47 ms to 28-35 ms.
+
+## P24.2f: libraries scanned at once no longer deadlock
+
+Profiling the unchanged rescan of the large library showed the shows
+library failing with "deadlock detected" on `item_values`: libraries
+scan at once, and each batch upserted its genres and studios with `ON
+CONFLICT DO UPDATE ... WHERE clean_value differs`, which locks every
+conflicting row even when nothing changes, in the hash order of
+`SELECT DISTINCT` (different for sets of different sizes). Values are
+now inserted sorted with `DO NOTHING`, and a separate `UPDATE` fixes
+only rows whose clean value is stale (from before migration 0010);
+people are inserted sorted by name. A foxden-db test reproduces the
+deadlock on the old statements. The unchanged rescan now completes all
+three libraries in 8.9 s (19.8 s in the baseline). The release
+server's logs held no deadlock.

@@ -149,6 +149,17 @@ that need nothing from each other now run together (`join!`), as the
 home page's already did. Library pages 90-110 ms to 55-71 ms, item
 pages 36-47 ms to 28-35 ms.
 
+### Scans of libraries at once (P24.2f)
+
+Profiling the unchanged rescan found the shows library failing with a
+deadlock: the three libraries scan at once, and their batches upserted
+shared genres and studios with `ON CONFLICT DO UPDATE ... WHERE`, which
+locks every existing row it meets, in hash order. Values now go in
+sorted with `DO NOTHING` (an `UPDATE` fixes the rare stale clean
+value), people sorted by name. The unchanged rescan, all three
+libraries completing: 8.9 s (19.8 s in the baseline); the value
+inserts 2.1 s to 0.1 s of statement time.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

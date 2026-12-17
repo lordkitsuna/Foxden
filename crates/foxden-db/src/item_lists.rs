@@ -188,14 +188,31 @@ async fn save_values(
         .map(|link| foxden_core::clean_name(link.value))
         .collect();
     let positions: Vec<i32> = links.iter().map(|link| link.position).collect();
-    // A row from before migration 0010 holds lower(value) until it is fixed
-    // here.
+    // Values are shared between libraries scanned at once: new ones go
+    // in sorted, so two scans never wait on each other's in opposite
+    // orders, and existing ones are not locked (`DO UPDATE` locks the
+    // row even when its `WHERE` leaves it alone: two scans deadlocked on
+    // their genres, P24.2f).
     let inserted = sqlx::query!(
         "INSERT INTO item_values (kind, value, clean_value)
          SELECT DISTINCT kind, value, clean_value
          FROM unnest($1::text[], $2::text[], $3::text[]) AS new (kind, value, clean_value)
-         ON CONFLICT (kind, value) DO UPDATE SET clean_value = EXCLUDED.clean_value
-         WHERE item_values.clean_value <> EXCLUDED.clean_value",
+         ORDER BY kind, value
+         ON CONFLICT (kind, value) DO NOTHING",
+        &kinds as &[&str],
+        &values as &[&str],
+        &clean_values,
+    )
+    .execute(&mut *connection)
+    .await?;
+    // A row from before migration 0010 holds lower(value) until it is fixed
+    // here; only such rows are locked.
+    let fixed = sqlx::query!(
+        "UPDATE item_values SET clean_value = new.clean_value
+         FROM (SELECT DISTINCT kind, value, clean_value
+               FROM unnest($1::text[], $2::text[], $3::text[]) AS new (kind, value, clean_value)) new
+         WHERE item_values.kind = new.kind AND item_values.value = new.value
+           AND item_values.clean_value <> new.clean_value",
         &kinds as &[&str],
         &values as &[&str],
         &clean_values,
@@ -228,7 +245,7 @@ async fn save_values(
     )
     .fetch_one(&mut *connection)
     .await?;
-    Ok(inserted.rows_affected() + written.unsigned_abs())
+    Ok(inserted.rows_affected() + fixed.rows_affected() + written.unsigned_abs())
 }
 
 /// The wanted credit rows, as columns.
@@ -276,9 +293,14 @@ async fn save_people(
         sort_orders,
         image_urls,
     } = people_columns(items);
+    // Sorted by name: people are shared between libraries scanned at
+    // once (see `save_values`).
     let inserted = sqlx::query!(
         "INSERT INTO people (id, name)
-         SELECT DISTINCT ON (id) id, name FROM unnest($1::uuid[], $2::text[]) AS new (id, name)
+         SELECT id, name FROM (
+             SELECT DISTINCT ON (id) id, name FROM unnest($1::uuid[], $2::text[]) AS new (id, name)
+         ) new
+         ORDER BY name
          ON CONFLICT DO NOTHING",
         &person_ids,
         &names as &[&str],

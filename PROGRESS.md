@@ -1158,8 +1158,10 @@ by-name item's use and stops at the first (album artists 31 ms).
 P24.2d groups Latest on outlines (latest shows 100 ms, its cutoff
 query 48 ms of it). P24.2e makes foxden-web's library and item pages
 run their independent API calls together (library pages 55-71 ms,
-item pages 28-35 ms). Next: the scans (34 s, rescan 20 s), then P24.3
-and a check-in.
+item pages 28-35 ms). P24.2f fixes a deadlock between libraries
+scanned at once (shared genres and people were upserted in hash order,
+locking rows they left alone); the unchanged rescan takes 8.9 s. Next:
+P24.3, the whole harness again (first scan included), and a check-in.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

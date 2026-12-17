@@ -197,3 +197,41 @@ fn person_ids_follow_jellyfin_paths() {
         "no letter folder"
     );
 }
+
+/// Movies at `prefix` with `genres` and the people of the same names,
+/// as one library's scan would save them.
+fn movies_with(prefix: &str, genres: &[String]) -> Vec<Item> {
+    let mut movies = Vec::new();
+    for number in 0..20 {
+        let mut item = movie(&format!("/{prefix}/{number}.mkv"));
+        item.values.genres = genres.to_vec();
+        item.people = genres
+            .iter()
+            .map(|name| person(name, PersonKind::Actor, None))
+            .collect();
+        movies.push(item);
+    }
+    movies
+}
+
+#[foxden_test_database::test]
+async fn libraries_saved_at_once_share_values_without_deadlocks(pool: PgPool) {
+    let db = Database::from_pool(pool).await.expect("migrates");
+    let items = db.items();
+    // Values both libraries use, stored already (a rescan): one library
+    // lists many, the other a few in the opposite order, so their
+    // statements meet the shared rows in different orders.
+    let names: Vec<String> = (0..400).map(|number| format!("Genre {number}")).collect();
+    let few: Vec<String> = names.iter().rev().step_by(9).cloned().collect();
+    items
+        .save_many(&movies_with("existing", &names))
+        .await
+        .expect("saves");
+    for round in 0..30 {
+        let first = movies_with(&format!("a{round}"), &names);
+        let second = movies_with(&format!("b{round}"), &few);
+        let (left, right) = tokio::join!(items.save_many(&first), items.save_many(&second));
+        left.expect("the first library saves");
+        right.expect("the second library saves");
+    }
+}

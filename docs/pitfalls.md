@@ -185,6 +185,15 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   ancestor_id ...) && $2`) instead of a semi-join over the libraries.
   Forcing custom plans everywhere was tried: it costs 15 to 25 ms of
   planning on each item page.
+- Libraries scan at once, and their batches write shared rows
+  (`item_values`, `people`): an upsert over shared rows must take them
+  in a fixed order (`ORDER BY` the key in the `INSERT ... SELECT`) and
+  must not lock rows it leaves alone. `ON CONFLICT DO UPDATE ... WHERE`
+  locks the conflicting row even when the `WHERE` is false, and
+  `SELECT DISTINCT` hands rows over in hash order, which differs between
+  sets of different sizes: two rescans deadlocked on their genres
+  (P24.2f; `item_lists::libraries_saved_at_once_share_values_without_deadlocks`
+  reproduces it).
 - A library's items are found by `top_parent_id`, not `item_ancestors`
   (P24.2b, `ItemQuery::known_libraries`): anything that stores items
   must keep the two in step (an item under a library carries it as

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE item_values SET clean_value = new.clean_value\n         FROM (SELECT DISTINCT kind, value, clean_value\n               FROM unnest($1::text[], $2::text[], $3::text[]) AS new (kind, value, clean_value)) new\n         WHERE item_values.kind = new.kind AND item_values.value = new.value\n           AND item_values.clean_value <> new.clean_value",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d71e8a3e435dae4f2edd4ca6b6baf278a60fd9b735fb184103084de3eea4a64"
+}
