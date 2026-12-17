@@ -95,11 +95,10 @@ fn wanted_items(
         .filter(|item| item.kind == ItemKind::MusicArtist && !item.by_name)
         .map(|item| item.name.as_str())
         .collect();
-    let lists: [(ItemKind, &[String]); 5] = [
+    let lists: [(ItemKind, &[String]); 4] = [
         (ItemKind::Genre, &names.genres),
         (ItemKind::MusicGenre, &names.music_genres),
         (ItemKind::Studio, &names.studios),
-        (ItemKind::Person, &names.people),
         (ItemKind::MusicArtist, &names.artists),
     ];
     let mut wanted = HashMap::new();
@@ -110,24 +109,35 @@ fn wanted_items(
             {
                 continue;
             }
-            let item = by_name_item(kind, name, settings);
+            let item = by_name_item(kind, by_name_id(kind, name, settings), name, settings);
+            wanted.entry(item.id).or_insert(item);
+        }
+    }
+    // People keep the id their name was stored with.
+    for person in &names.people {
+        if !person.name.trim().is_empty() {
+            let item = by_name_item(ItemKind::Person, person.id, &person.name, settings);
             wanted.entry(item.id).or_insert(item);
         }
     }
     wanted
 }
 
-/// A new by-name item.
-fn by_name_item(kind: ItemKind, name: &str, settings: &ByNameSettings<'_>) -> Item {
+/// The id of a by-name item of `kind` (not a person) named `name`.
+fn by_name_id(kind: ItemKind, name: &str, settings: &ByNameSettings<'_>) -> ItemId {
     let data_dir = settings.data_dir;
     let case = settings.path_case;
-    let id = match kind {
+    match kind {
         ItemKind::Genre => foxden_core::genre_id(name, data_dir, case),
         ItemKind::MusicGenre => foxden_core::music_genre_id(name, data_dir, case),
         ItemKind::Studio => foxden_core::studio_id(name, data_dir, case),
-        ItemKind::Person => foxden_core::person_id(name, data_dir, case),
         _ => foxden_core::artist_id(name, data_dir, case),
-    };
+    }
+}
+
+/// A new by-name item with id `id`.
+fn by_name_item(kind: ItemKind, id: ItemId, name: &str, settings: &ByNameSettings<'_>) -> Item {
+    let data_dir = settings.data_dir;
     let mut item = Item::new(id, kind, name);
     item.path = foxden_core::by_name_path(kind, name, data_dir)
         .map(|path| path.to_string_lossy().into_owned());
@@ -166,12 +176,22 @@ fn is_by_name(item: &ByNameItem) -> bool {
 mod tests {
     use super::*;
 
+    use foxden_db::PersonName;
+
     fn settings(sort: &SortSettings) -> ByNameSettings<'_> {
         ByNameSettings {
             data_dir: Path::new("/data"),
             path_case: PathCase::Insensitive,
             sort,
             now: Utc::now(),
+        }
+    }
+
+    /// Stored with an id no setting would give now.
+    fn al_pacino() -> PersonName {
+        PersonName {
+            id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
+            name: "Al Pacino".to_owned(),
         }
     }
 
@@ -184,7 +204,7 @@ mod tests {
             music_genres: vec!["Drama".to_owned()],
             studios: vec!["A24".to_owned()],
             artists: vec!["Can".to_owned(), "Neu!".to_owned()],
-            people: vec!["Al Pacino".to_owned()],
+            people: vec![al_pacino()],
         };
         let folder_can = ByNameItem {
             id: ItemId::from_key(
@@ -229,7 +249,7 @@ mod tests {
         let settings = settings(&sort);
         let names = ByNameNames {
             artists: vec!["Neu!".to_owned()],
-            people: vec!["Al Pacino".to_owned()],
+            people: vec![al_pacino()],
             ..ByNameNames::default()
         };
         let wanted = wanted_items(&names, &[], &settings);
@@ -237,10 +257,7 @@ mod tests {
             .values()
             .find(|item| item.kind == ItemKind::Person)
             .expect("a person");
-        assert_eq!(
-            person.id,
-            foxden_core::person_id("Al Pacino", Path::new("/data"), PathCase::Insensitive)
-        );
+        assert_eq!(person.id, al_pacino().id, "the stored id");
         assert_eq!(
             person.path.as_deref(),
             Some("/data/metadata/People/A/Al Pacino")

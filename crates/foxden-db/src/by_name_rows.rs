@@ -21,7 +21,16 @@ pub struct ByNameNames {
     pub studios: Vec<String>,
     /// Artists and album artists.
     pub artists: Vec<String>,
-    pub people: Vec<String>,
+    pub people: Vec<PersonName>,
+}
+
+/// A credited person: the id their name was first stored with, which
+/// stays theirs (ids worked out from names change with
+/// `EnableNormalizedItemByNameIds`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonName {
+    pub id: ItemId,
+    pub name: String,
 }
 
 /// Which people to list (`InternalPeopleQuery`).
@@ -82,13 +91,19 @@ impl ItemRepository<'_> {
         }
         names.studios = self.linked_values(&["Studio"]).await?;
         names.artists = self.linked_values(&["Artist", "AlbumArtist"]).await?;
-        names.people = sqlx::query_scalar!(
-            r#"SELECT DISTINCT p.name COLLATE "C" AS "name!" FROM people p
+        let people = sqlx::query!(
+            r#"SELECT p.id, p.name COLLATE "C" AS "name!" FROM people p
              WHERE EXISTS (SELECT 1 FROM item_people ip WHERE ip.person_id = p.id)
-             ORDER BY 1"#
+             ORDER BY 2"#
         )
         .fetch_all(self.pool)
         .await?;
+        for row in people {
+            names.people.push(PersonName {
+                id: ItemId::from_uuid(row.id),
+                name: row.name,
+            });
+        }
         Ok(names)
     }
 
@@ -105,15 +120,26 @@ impl ItemRepository<'_> {
         .await?)
     }
 
-    /// The names of the people matching `query`, by name.
+    /// The stored id of the person named `name`, if credited ever.
     ///
     /// # Errors
     /// The query fails.
-    pub async fn people_names(&self, query: &PeopleQuery) -> Result<Vec<String>, Error> {
+    pub async fn person_id(&self, name: &str) -> Result<Option<ItemId>, Error> {
+        let id = sqlx::query_scalar!("SELECT id FROM people WHERE name = $1", name)
+            .fetch_optional(self.pool)
+            .await?;
+        Ok(id.map(ItemId::from_uuid))
+    }
+
+    /// The people matching `query`, by name.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn people_names(&self, query: &PeopleQuery) -> Result<Vec<PersonName>, Error> {
         let (favorite_user, favorite) = query.favorite.unzip();
         let limit = (query.limit > 0).then_some(i64::from(query.limit));
-        Ok(sqlx::query_scalar!(
-            r#"SELECT p.name FROM people p
+        let rows = sqlx::query!(
+            r#"SELECT p.id, p.name FROM people p
                WHERE EXISTS (
                    SELECT 1 FROM item_people ip
                    WHERE ip.person_id = p.id
@@ -136,7 +162,14 @@ impl ItemRepository<'_> {
             limit,
         )
         .fetch_all(self.pool)
-        .await?)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| PersonName {
+                id: ItemId::from_uuid(row.id),
+                name: row.name,
+            })
+            .collect())
     }
 
     /// Every stored genre, music genre, studio, person and artist.

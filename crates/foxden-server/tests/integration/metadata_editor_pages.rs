@@ -29,12 +29,6 @@ pub(crate) async fn signed_in(f: &Fixture, pool: &PgPool, admin: bool) -> String
 #[foxden_test_database::test]
 async fn administrators_edit_an_items_metadata(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
-    // The fixture's credits name person ids of another data folder than
-    // the server's, which a save cannot keep (docs/pitfalls.md).
-    sqlx::query("DELETE FROM people")
-        .execute(&pool)
-        .await
-        .expect("no credits");
     let cookie = signed_in(&f, &pool, true).await;
     let id = f.heat.as_uuid().simple().to_string();
     let item_page = web_pages::page_text(&f, &cookie, &format!("/web/item/{id}")).await;
@@ -128,8 +122,8 @@ async fn credits(f: &Fixture, cookie: &str, id: &str) -> Vec<(String, String, St
 #[foxden_test_database::test]
 async fn people_are_added_edited_and_removed(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
-    // The fixture's credits name person ids of another data folder than
-    // the server's; these are added through the editor instead.
+    // From an empty cast: the fixture's are dropped, these are added
+    // through the editor.
     sqlx::query("DELETE FROM people")
         .execute(&pool)
         .await

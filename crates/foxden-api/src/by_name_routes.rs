@@ -457,12 +457,8 @@ async fn get_persons(
             .optional::<i32>("limit")?
             .map_or(0, |limit| u32::try_from(limit).unwrap_or(0)),
     };
-    let names = state.database.items().people_names(&query).await?;
-    let settings = by_name_settings(&state);
-    let ids: Vec<ItemId> = names
-        .iter()
-        .map(|name| foxden_core::person_id(name, settings.data_dir(), settings.case))
-        .collect();
+    let people = state.database.items().people_names(&query).await?;
+    let ids: Vec<ItemId> = people.iter().map(|person| person.id).collect();
     let mut people = state.database.items().get_many(&ids).await?;
     item_list::sort_by_request(&mut people, &ids);
     let items = item_list::item_dtos(&state, &people, &options, user.as_ref()).await?;
@@ -557,9 +553,17 @@ pub async fn find_by_name(state: &AppState, kind: ItemKind, name: &str) -> Resul
             }
         }
     }
+    let id = match kind {
+        // A person keeps the id their name was stored with.
+        ItemKind::Person => match state.database.items().person_id(name).await? {
+            Some(id) => id,
+            None => settings.id(kind, name),
+        },
+        _ => settings.id(kind, name),
+    };
     let item = match found {
         Some(item) => item,
-        None => match item_list::item(state, settings.id(kind, name)).await? {
+        None => match item_list::item(state, id).await? {
             Some(item) => item,
             None => settings.unsaved(kind, name),
         },
@@ -574,10 +578,6 @@ struct ByNameIds {
 }
 
 impl ByNameIds {
-    fn data_dir(&self) -> &std::path::Path {
-        &self.data_dir
-    }
-
     fn id(&self, kind: ItemKind, name: &str) -> ItemId {
         match kind {
             ItemKind::Genre => foxden_core::genre_id(name, &self.data_dir, self.case),

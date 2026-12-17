@@ -896,18 +896,23 @@ SQL were never affected.
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters.
-- `people.name` is unique while a person's id comes from the data
-  folder and `EnableNormalizedItemByNameIds`: after either changes, a
-  known name gets a new id, its insert is skipped, and saving an item
-  crediting it fails on `item_people`'s foreign key. Nothing re-keys
-  people yet. Tests whose fixtures make person ids from another folder
-  than the server's delete `people` before saving credits.
+- A person's id is worked out from their name (`foxden_core::person_id`,
+  the metadata path relative to the data folder, lowercased while
+  `EnableNormalizedItemByNameIds` is on), but only for a new name: a
+  known name keeps the id it was stored with (`people.name` is unique).
+  Saving credits maps each name to its stored id, and the person
+  lists, `/Persons/{name}` and the `Person` items the by-name refresh
+  makes read the stored ids, so changing the setting (or importing ids
+  another way) changes no one's id. Code that needs a person's id from
+  a name asks `ItemRepository::person_id` first.
 - Flaky under load (seen 2026-12-15): foxden-api's
   `playback_report_routes::playback_moves_on_between_reports` (the
   paused position read after a fixed 1.3 s sleep) and
   `rustpiped_sync::opened_videos_show_their_detail` (the opened video's
   detail not yet fetched) failed once in the full checks; both pass
-  alone.
+  alone. So did foxden-media's
+  `transcode_manager::a_finished_encode_teaches_its_speed` (a 10 s wait
+  for ffmpeg) beside a busy server on 2026-12-16.
 - Flaky under load (seen 2026-12-16): foxden-api's
   `hls_transcodes::a_transcoding_session_shows_its_transcode` found no
   `TranscodingInfo` once in the full checks (the progress report

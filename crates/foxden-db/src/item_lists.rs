@@ -285,11 +285,18 @@ async fn save_people(
     )
     .execute(&mut *connection)
     .await?;
+    // A known name keeps its stored id, whatever id the caller worked out
+    // (ids follow `EnableNormalizedItemByNameIds`, which may have
+    // changed since); the worked-out id only for a new name.
     let written = sqlx::query_scalar!(
-        r#"WITH wanted AS (
+        r#"WITH given AS (
                SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[],
-                   $8::text[])
-                   AS wanted (item_id, person_id, kind, role, list_order, sort_order, image_url)
+                   $8::text[], $9::text[])
+                   AS given (item_id, person_id, kind, role, list_order, sort_order, image_url, name)
+           ), wanted AS (
+               SELECT given.item_id, coalesce(p.id, given.person_id) AS person_id, given.kind,
+                   given.role, given.list_order, given.sort_order, given.image_url
+               FROM given LEFT JOIN people p ON p.name = given.name
            ), removed AS (
                DELETE FROM item_people old WHERE old.item_id = ANY($1)
                    AND NOT EXISTS (SELECT 1 FROM wanted
@@ -315,6 +322,7 @@ async fn save_people(
         &orders,
         &sort_orders as &[Option<i32>],
         &image_urls as &[Option<&str>],
+        &names as &[&str],
     )
     .fetch_one(&mut *connection)
     .await?;

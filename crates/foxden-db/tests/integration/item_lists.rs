@@ -97,6 +97,40 @@ async fn lists_round_trip_and_resave_writes_nothing(pool: PgPool) {
     assert_eq!(row_versions(&pool).await, before, "no row rewritten");
 }
 
+/// A known name keeps the id it was stored with, whatever id a later
+/// save works out for it (as after `EnableNormalizedItemByNameIds`
+/// changes): the save still succeeds, and the credit names the stored
+/// person.
+#[foxden_test_database::test]
+async fn known_people_keep_their_stored_ids(pool: PgPool) {
+    let db = Database::from_pool(pool.clone()).await.expect("database");
+    let items = db.items();
+    let heat = movie("/movies/Heat.mkv");
+    items.save(&heat).await.unwrap();
+    let stored = heat.people[0].id;
+    let mut ronin = movie("/movies/Ronin.mkv");
+    ronin.people.truncate(1);
+    let other = ItemId::from_key(
+        ItemKind::Person,
+        "/config/metadata/People/A/Al Pacino",
+        "/config",
+        PathCase::Sensitive,
+    )
+    .expect("an id");
+    assert_ne!(other, stored, "case-sensitive ids differ");
+    ronin.people[0].id = other;
+    items.save(&ronin).await.expect("saves");
+    let loaded = items.get(ronin.id).await.unwrap().expect("stored");
+    assert_eq!(loaded.people[0].id, stored, "the stored person");
+    assert_eq!(items.person_id("Al Pacino").await.unwrap(), Some(stored));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM people WHERE name = 'Al Pacino'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "one person");
+    assert_eq!(items.person_id("Nobody").await.unwrap(), None);
+}
+
 #[foxden_test_database::test]
 async fn changes_rewrite_only_what_changed(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("database");

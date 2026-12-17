@@ -69,6 +69,7 @@ pub use bulk_insert::BulkInsert;
 pub use by_name_rows::ByNameItem;
 pub use by_name_rows::ByNameNames;
 pub use by_name_rows::PeopleQuery;
+pub use by_name_rows::PersonName;
 pub use content_restrictions::ContentRestrictions;
 pub use copy_rows::CopyRows;
 pub use copy_rows::CopyValue;

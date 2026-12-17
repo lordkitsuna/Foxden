@@ -53,14 +53,7 @@ async fn manage_subtitles(pool: &PgPool) {
 
 /// Points Heat at a real video in a folder of its own (the upload
 /// re-reads the video's streams).
-async fn real_video(f: &Fixture, pool: &PgPool) -> TempDir {
-    // The fixture's credits name person ids of another data folder than
-    // the server's, which the refresh's save cannot keep
-    // (docs/pitfalls.md).
-    sqlx::query("DELETE FROM people")
-        .execute(pool)
-        .await
-        .expect("no credits");
+async fn real_video(f: &Fixture) -> TempDir {
     let folder = tempfile::tempdir().expect("media folder");
     let video = folder.path().join("Heat.mkv");
     let source =
@@ -91,7 +84,7 @@ async fn subtitles_are_uploaded_and_deleted(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
     let cookie = metadata_editor_pages::signed_in(&f, &pool, true).await;
     manage_subtitles(&pool).await;
-    let _video = real_video(&f, &pool).await;
+    let _video = real_video(&f).await;
     let id = f.heat.as_uuid().simple().to_string();
     let uri = format!("/web/item/{id}/subtitles");
     let editor = web_pages::page_text(&f, &cookie, &format!("/web/item/{id}/edit")).await;

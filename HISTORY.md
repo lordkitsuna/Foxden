@@ -7789,3 +7789,18 @@ User decisions at the end-of-phase check-in (2026-12-16).
 - The development databases from before the rename (`jf` and two
   experiments') were dropped; docs/dev-environment.md names
   `foxden_dev`.
+
+## Fix: people keep their stored ids
+
+User decision at the Phase 23 check-in (2026-12-16): make person ids
+robust rather than repair them. A person's id was worked out from their
+name wherever needed, and the result changes with
+`EnableNormalizedItemByNameIds`; a changed id for a known name made
+every save crediting them fail (`people.name` is unique, so the new id
+was never inserted, and the credit's foreign key broke). Now the
+worked-out id is only a new name's: saving credits maps each name to
+its stored id in the same statement, the person lists and
+`/Persons/{name}` read stored ids (`ItemRepository::person_id`,
+`PersonName`), and the by-name refresh makes `Person` items with them.
+Three page tests no longer delete the fixture's people to get past the
+failure.

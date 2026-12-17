@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (\n               SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[],\n                   $8::text[], $9::text[])\n                   AS given (item_id, person_id, kind, role, list_order, sort_order, image_url, name)\n           ), wanted AS (\n               SELECT given.item_id, coalesce(p.id, given.person_id) AS person_id, given.kind,\n                   given.role, given.list_order, given.sort_order, given.image_url\n               FROM given LEFT JOIN people p ON p.name = given.name\n           ), removed AS (\n               DELETE FROM item_people old WHERE old.item_id = ANY($1)\n                   AND NOT EXISTS (SELECT 1 FROM wanted\n                       WHERE wanted.item_id = old.item_id AND wanted.list_order = old.list_order)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO item_people (item_id, person_id, kind, role, list_order, sort_order,\n                   image_url)\n               SELECT * FROM wanted\n               ON CONFLICT (item_id, list_order) DO UPDATE SET\n                   person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,\n                   role = EXCLUDED.role, sort_order = EXCLUDED.sort_order,\n                   image_url = EXCLUDED.image_url\n               WHERE ROW(item_people.*) IS DISTINCT FROM ROW(EXCLUDED.*)\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d36e8fc227a87b6cab3abc7c10e1a51b4d46427d8a2dbb68065081aca44a4a61"
+}
