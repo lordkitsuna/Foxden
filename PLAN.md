@@ -2347,8 +2347,10 @@ fixes; a fix follows only where a number stands out.
   ffmpeg (the GPU hidden from the server); four music transcodes. Also
   idle on the Phase 24 library (120k items) after start, after
   browsing and after a rescan. Results go to `docs/performance.md`.
-- P25.2 Look at the numbers with the user: fixes, if any, one sub-step
-  each.
+- P25.2 (done) Look at the numbers with the user: no fix. The memory
+  the server keeps after its peaks stays (user decision 2026-12-17: the
+  system takes it back under pressure); no allocator change. Phase 25
+  is done.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

@@ -7936,3 +7936,8 @@ in one at a time (parallel sign-ins from one address are refused).
 Findings in docs/performance.md: idle and direct play are cheap; the
 server keeps its peak memory when idle, mostly glibc arenas (jemalloc
 by `LD_PRELOAD` idled at 251 MiB where glibc kept 569).
+
+## P25.2: no change
+
+The user judged the numbers good enough: the memory kept after peaks
+stays, and the allocator stays glibc's. Phase 25 is done.

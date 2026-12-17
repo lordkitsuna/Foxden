@@ -1171,8 +1171,8 @@ per direct stream, about 10% of a core, a tenth of the GPU and 200 MiB
 of GPU memory per GPU transcode, ffmpeg taking every core while it
 encodes ahead. The server keeps its peak memory when idle (414 MiB
 after a scan, 592 after a rescan of 120k items), mostly free memory
-glibc's malloc holds; jemalloc returned most of it in a test. Next:
-P25.2, the check-in on these numbers (an allocator change).
+glibc's malloc holds; jemalloc returned most of it in a test. The user
+kept glibc's malloc (P25.2, no change); Phase 25 is done.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

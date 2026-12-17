@@ -265,7 +265,8 @@ What the numbers say:
   of the large library, idle memory was 569 MiB with glibc's malloc,
   400 MiB with `MALLOC_ARENA_MAX=2` and 251 MiB with jemalloc
   (`LD_PRELOAD`, which returns freed memory after about ten seconds;
-  its peak was 898 MiB against glibc's 825).
+  its peak was 898 MiB against glibc's 825). The user chose to keep
+  glibc's malloc (2026-12-17): no allocator change.
 
 ## Statements per request (P8.x1)
 
