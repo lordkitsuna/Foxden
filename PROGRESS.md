@@ -1143,7 +1143,12 @@ on by default). The check-in's leftovers: a playlist's
 `CanDelete` follows the delete rule (owner or administrator),
 `LocalAddress` carries the port the server listens on, and the old
 `jf` development databases are gone. People keep the id their name was
-first stored with. Phase 23's planned steps
+first stored with. Phase 24 (large libraries, user request 2026-12-17) has
+started: P24.1 adds `scripts/measure-large-library.py` and the baseline
+of a 120k-item library in docs/performance.md (the home page takes 1.1
+s, mostly next up; scans 34 s, rescans 20 s). The home page's live
+refresh now patches only what changed (it made the page blink after
+each track change). Phase 23's planned steps
 are done: next is the end-of-phase check-in with the user.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming

@@ -31,6 +31,49 @@ their lists and lets PostgreSQL compare every row; that is most of its
 time. Candidates if a real library needs it: skip building and loading
 folders whose mtime did not change, compare in Rust before sending rows.
 
+## A large library end to end (Phase 24)
+
+`scripts/measure-large-library.py --work DIR` (P24.1) writes a synthetic
+media tree, runs the release server on a fresh database (`foxden_perf`)
+and prints a report: the first scan's time and peak memory, then the
+median and 95th percentile (10 runs) of the requests jellyfin-web and
+foxden-web make and of foxden-web's pages, then an unchanged rescan.
+`--scale` sizes it (1.0: 10k movies with NFOs, each with three genres,
+a studio, a director and ten actors from 20k people; 400 series of 5
+seasons of 24 episodes with casts; 1500 artists of 2 albums of 12
+tracks: 94k media files, 120k items, 116k credits); five users get user
+data written directly (a fifth of movies and tracks played, some
+resumable and favourite, the first season's start watched in 30% of
+series): 237k rows. Tiny files, so probes fail fast: probing real media
+is not in these numbers.
+
+Baseline, 2026-12-17, the GPU laptop (16 threads), PostgreSQL 19 in a
+container, release build. First scan 33.9 s (peak memory 678 MiB);
+unchanged rescan 19.8 s (786 MiB). Requests over 50 ms:
+
+| Request | median ms | p95 ms |
+|---|---:|---:|
+| foxden-web home page | 1121 | 1365 |
+| next up | 960 | 1315 |
+| latest shows | 368 | 887 |
+| music library page | 185 | 236 |
+| movies, random order | 181 | 384 |
+| shows library page | 178 | 250 |
+| movies library page, deep | 166 | 186 |
+| album artists | 155 | 188 |
+| latest music | 154 | 192 |
+| movies library page | 124 | 168 |
+| series list | 110 | 244 |
+| albums list | 80 | 82 |
+| movie filters (`/Items/Filters`) | 73 | 75 |
+| latest movies | 71 | 75 |
+| movies, unplayed | 57 | 67 |
+| resume | 57 | 61 |
+
+Everything else (item pages, a season's episodes, an album's tracks,
+search, genres, persons, people's items, filters2) answered in 5 to 53
+ms; the floor of a trivial authenticated request was about 8 ms.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

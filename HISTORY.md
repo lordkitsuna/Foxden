@@ -7804,3 +7804,28 @@ its stored id in the same statement, the person lists and
 `PersonName`), and the by-name refresh makes `Person` items with them.
 Three page tests no longer delete the fixture's people to get past the
 failure.
+
+## Fix: the home page no longer blinks on live refreshes
+
+Reported by the user from the release build: a few seconds after each
+track change the whole home page blinked. A track change changes the
+user's data, the server says so over the socket, and the live page
+(`data-live-refresh`) was fetched and swapped in whole two seconds
+later, drawing every cover again. `navigation.js` now fetches it and
+patches the page in place (`refreshLive`, `patch`): an element whose
+tag, attributes and child count match is kept and its children
+compared, anything else replaced (and its islands hydrated); an unseen
+change leaves the page untouched. Checked in headless Chromium: a
+favourite elsewhere changed nothing, a played episode changed only its
+series' badge, the covers stayed the same elements.
+
+## P24.1: measuring a large library
+
+Phase 24 planned (user request 2026-12-17). `scripts/measure-large-library.py`
+writes a synthetic media tree (94k files, 120k items, 116k credits at
+the default size), runs the release server on its own database, writes
+user data for five users directly, and reports the first scan, the
+median and 95th percentile of 33 API requests and 12 foxden-web pages,
+and an unchanged rescan. The baseline is in docs/performance.md: the
+home page takes 1.1 s, almost all of it next up (0.96 s) and the shows'
+latest row (0.37 s); the first scan 34 s, an unchanged rescan 20 s.

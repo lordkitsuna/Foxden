@@ -2295,6 +2295,32 @@ answers for clients.
     page; changing it takes effect at the next scan of the albums. Test
     with an unmanaged collection having such a release.
 
+### Phase 24: Large libraries (user request 2026-12-17)
+The scan benchmark (5000 tiny files) and the query plan review (P8.x2)
+stop at a small library; every query was a few milliseconds there, and
+candidates were left for "a much larger library". This phase measures
+a large one end to end, then fixes what the numbers show. Rules: each
+fix is a sub-step with before and after numbers in
+`docs/performance.md`; nothing a client sees changes.
+- P24.1 (done) Measurement harness: `scripts/measure-large-library.py` writes a
+  synthetic media tree of a chosen size (default about 100k items:
+  10k movies with NFOs carrying genres, a studio and ten actors from a
+  pool of 20k people; 400 series of 5 seasons of 24 episodes with
+  series NFOs and casts; 1500 artists of 2 albums of 12 tracks), runs a
+  release server on a fresh database, adds the libraries, and records:
+  the first scan's time and the server's peak memory, user data for
+  several users written directly (played, positions, favourites), the
+  times (median and 95th percentile of repeated runs) of the requests
+  jellyfin-web and foxden-web make (home sections, library pages at
+  the first and a deep page under each sort, filters, search, latest,
+  resume, next up, a series, a season, an album, an artist, a person,
+  genres and studios lists) and of foxden-web's pages, and an unchanged
+  rescan. Results go to `docs/performance.md`.
+- P24.2 Fixes, one sub-step each, in the order of the measured cost
+  (lettered as they are found).
+- P24.3 Measure again with the harness, record it, and check in with
+  the user.
+
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
 120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for
