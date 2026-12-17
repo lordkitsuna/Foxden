@@ -1305,6 +1305,43 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     ] {
         assert!(network.contains(expected), "{expected}: {network}");
     }
+    // The libraries' display (P23.8l): flags in the configuration itself.
+    let display = page_text(&f, &cookie, "/web/dashboard/libraries/display").await;
+    assert!(display.contains("name=\"EnableFolderView\""), "{display}");
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/display",
+        Some(&cookie),
+        Some("EnableFolderView=true&DisplaySpecialsWithinSeasons=true"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/libraries/display");
+    let server = f.config.server();
+    assert!(server.enable_folder_view && server.display_specials_within_seasons);
+    assert!(!server.enable_grouping_movies_into_collections, "unticked");
+    // Trickplay: fields of `TrickplayOptions`, the widths a number list.
+    let trickplay = page_text(&f, &cookie, "/web/dashboard/playback/trickplay").await;
+    assert!(
+        trickplay.contains("name=\"WidthResolutions\" value=\"320\""),
+        "{trickplay}"
+    );
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/trickplay",
+        Some(&cookie),
+        Some("WidthResolutions=320%2C+x%2C+640&Interval=5000&TileWidth=8&TileHeight=8&JpegQuality=80"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/playback/trickplay");
+    let options = f.config.server().trickplay_options.clone();
+    assert_eq!(options.width_resolutions, [320, 640]);
+    assert_eq!(
+        (options.interval, options.tile_width, options.jpeg_quality),
+        (5000, 8, 80)
+    );
+    assert_eq!(f.config.server().server_name, "Den", "the rest kept");
 }
 
 /// Branding (P23.8k): the dashboard page saves it, every page carries the
@@ -1972,7 +2009,7 @@ async fn dashboard_playback_settings(pool: PgPool) {
     let missing = send(
         &f,
         "GET",
-        "/web/dashboard/playback/trickplay",
+        "/web/dashboard/playback/nothing",
         Some(&cookie),
         None,
     )

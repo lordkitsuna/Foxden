@@ -24,6 +24,9 @@ pub enum FieldKind {
     Flag,
     /// Values separated by commas, stored as a list of strings.
     List,
+    /// Whole numbers above zero separated by commas, stored as a list of
+    /// numbers; empty keeps the stored list.
+    NumberList,
     /// Text over several lines.
     Paragraph,
     /// One value per line, stored as a list of strings.
@@ -201,7 +204,9 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
                 FieldKind::Date => ("date", stored.map(day_value).unwrap_or_default()),
                 FieldKind::Megabits => ("number", stored.map(megabits_value).unwrap_or_default()),
                 FieldKind::Secret => ("password", String::new()),
-                FieldKind::List => ("text", stored.map(list_value).unwrap_or_default()),
+                FieldKind::List | FieldKind::NumberList => {
+                    ("text", stored.map(list_value).unwrap_or_default())
+                }
                 _ => ("text", stored.map(display_value).unwrap_or_default()),
             };
             view! {
@@ -437,6 +442,7 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
                     .collect();
                 Value::Array(items)
             }),
+            FieldKind::NumberList => posted.and_then(posted_numbers),
             FieldKind::Paragraph => posted.map(|text| Value::String(text.trim().to_owned())),
             FieldKind::Lines => posted.map(|text| {
                 Value::Array(
@@ -502,6 +508,18 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
             object.insert(field.key.to_owned(), new);
         }
     }
+}
+
+/// The whole numbers above zero in `text`, separated by commas; `None`
+/// when there are none.
+fn posted_numbers(text: &str) -> Option<Value> {
+    let numbers: Vec<Value> = text
+        .split(',')
+        .filter_map(|item| item.trim().parse::<u32>().ok())
+        .filter(|number| *number > 0)
+        .map(Value::from)
+        .collect();
+    (!numbers.is_empty()).then_some(Value::Array(numbers))
 }
 
 /// A choice in the stored value's type.

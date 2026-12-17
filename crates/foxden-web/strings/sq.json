@@ -301,6 +301,7 @@
  "LabelEnableIP4Help": "Lejo funksionalitetin e IPv4.",
  "LabelEnableIP6": "Lejo IPv6",
  "LabelEnableIP6Help": "Lejo funksionalitetin e IPv6.",
+ "LabelGroupMoviesIntoCollectionsHelp": "Filmat në koleksion do të shfaqen si një grup i përbashkët kur të shfaqet lista e filmave.",
  "LabelH264Crf": "H.264 kodifikim CRF",
  "LabelH265Crf": "H.265 kodifikim CRF",
  "LabelIsHearingImpaired": "Për personat me dëgjim të kufizuar (SDH)",

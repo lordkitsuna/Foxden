@@ -249,6 +249,7 @@
  "LabelFolder": "Mappe",
  "LabelFont": "Skrifttype",
  "LabelForgotPasswordUsernameHelp": "Skriv inn brukarnamnet ditt, viss du husker det.",
+ "LabelGroupMoviesIntoCollections": "Grupper filmar inn i samlingar",
  "LabelImageType": "Biletetype",
  "LabelInternetQuality": "Internettkvalitet",
  "LabelIsForced": "Tvungen",

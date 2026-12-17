@@ -527,6 +527,11 @@ fn dashboard_library_routes() -> Router<WebState> {
             routing::get(server_settings_page::show_metadata)
                 .post(server_settings_page::save_metadata),
         )
+        .route(
+            &page("/display"),
+            routing::get(server_settings_page::show_library_display)
+                .post(server_settings_page::save_library_display),
+        )
 }
 
 /// The forms changing an item's marks (`user_data_change`).

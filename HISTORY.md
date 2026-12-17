@@ -7644,3 +7644,17 @@ the splash screen image shown while enabled, uploaded and deleted
 the sign-in and dashboard pages, a changed CSS applied by the next page
 swap, the browser's own CSS winning, the switch dropping the server's,
 also after a reload.
+
+## P23.8l: library display and trickplay settings
+
+Two dashboard pages over `/System/Configuration`, with only the
+settings the server acts on. Libraries > Display: the folder view,
+specials within seasons, grouping movies and shows into collections,
+external content in suggestions. Playback > Trickplay (in
+`TrickplayOptions`, which `SettingsKind::scope` points the form at):
+the widths (a new `FieldKind::NumberList`), the interval, the tile
+width and height, the JPEG quality. Left out as doing nothing here:
+jellyfin-web's NFO page (we write no NFO files, ADR 0018), its date
+added choice (our scans take the file's write time), and the trickplay
+hardware acceleration, key-frame-only extraction, scan behaviour,
+priority, threads and qscale (our generator decodes natively).

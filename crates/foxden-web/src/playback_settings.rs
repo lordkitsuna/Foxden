@@ -1,8 +1,9 @@
 //! The playback settings' fields (jellyfin-web's Playback pages): resume
-//! (`/System/Configuration`), streaming (its remote bit rate limit) and
+//! (`/System/Configuration`), streaming (its remote bit rate limit),
 //! transcoding (the `encoding` named configuration: the keys our encoders
 //! read; hardware acceleration is left out, as the GPU pipeline finds its
-//! device itself), shown by `server_settings_page`.
+//! device itself) and trickplay (`TrickplayOptions`, the keys our
+//! generator reads), shown by `server_settings_page`.
 
 use crate::config_form::Choice;
 use crate::config_form::ConfigField;
@@ -251,4 +252,29 @@ fn throttling_section() -> ConfigSection {
             .with_help("LabelSegmentKeepSecondsHelp"),
         ],
     }
+}
+
+/// jellyfin-web's trickplay settings that our generator reads: the
+/// widths, the interval, the tiles and the JPEG quality. Its hardware
+/// acceleration, key-frame-only extraction, scan behaviour, priority,
+/// threads and qscale are left out (our generator decodes natively).
+pub fn trickplay_sections() -> Vec<ConfigSection> {
+    let number = |key: &'static str, label: &'static str, help: &'static str| {
+        ConfigField::new(key, label, FieldKind::Number).with_help(help)
+    };
+    vec![ConfigSection {
+        title: "Trickplay",
+        fields: vec![
+            ConfigField::new(
+                "WidthResolutions",
+                "LabelWidthResolutions",
+                FieldKind::NumberList,
+            )
+            .with_help("LabelWidthResolutionsHelp"),
+            number("Interval", "LabelImageInterval", "LabelImageIntervalHelp"),
+            number("TileWidth", "LabelTileWidth", "LabelTileWidthHelp"),
+            number("TileHeight", "LabelTileHeight", "LabelTileHeightHelp"),
+            number("JpegQuality", "LabelJpegQuality", "LabelJpegQualityHelp"),
+        ],
+    }]
 }

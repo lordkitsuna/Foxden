@@ -16,11 +16,13 @@ pub enum DashboardPage {
     Users,
     Libraries,
     Metadata,
+    LibraryDisplay,
     Subscriptions,
     Resume,
     Streaming,
     StreamLimits,
     Transcoding,
+    Trickplay,
     Tasks,
     Activity,
     Logs,
@@ -39,7 +41,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 21] = [
+const ENTRIES: [Entry; 23] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -76,6 +78,11 @@ const ENTRIES: [Entry; 21] = [
         label: "LabelMetadata",
     },
     Entry {
+        page: DashboardPage::LibraryDisplay,
+        href: "web/dashboard/libraries/display",
+        label: "Display",
+    },
+    Entry {
         page: DashboardPage::Subscriptions,
         href: "web/dashboard/subscriptions",
         label: "FoxdenSubscriptions",
@@ -99,6 +106,11 @@ const ENTRIES: [Entry; 21] = [
         page: DashboardPage::StreamLimits,
         href: "web/dashboard/playback/streamlimits",
         label: "FoxdenStreamLimits",
+    },
+    Entry {
+        page: DashboardPage::Trickplay,
+        href: "web/dashboard/playback/trickplay",
+        label: "Trickplay",
     },
     Entry {
         page: DashboardPage::Tasks,

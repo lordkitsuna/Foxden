@@ -320,6 +320,7 @@
  "LabelEnableHttps": "Activar HTTPS",
  "LabelFont": "Fonte",
  "LabelForgotPasswordUsernameHelp": "Introduza o nome de usuario, se o lembra.",
+ "LabelGroupMoviesIntoCollections": "Agrupar filmes en coleccións",
  "LabelH264Crf": "CRF da codificación H.264",
  "LabelH265Crf": "CRF da codificación H.265",
  "LabelHardwareEncoding": "Codificación por hardware",

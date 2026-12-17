@@ -3,8 +3,10 @@
 //! metadata folders, Quick Connect, scan and image concurrency, from
 //! `/System/Configuration`), Networking (`/web/dashboard/networking`:
 //! the `network` named configuration), Branding
-//! (`/web/dashboard/branding`: the `branding` one, `branding_page`), the libraries' default
-//! metadata language and country (`/web/dashboard/libraries/metadata`)
+//! (`/web/dashboard/branding`: the `branding` one, `branding_page`),
+//! the libraries' default metadata language and country (`/web/dashboard/libraries/metadata`),
+//! their display (`/web/dashboard/libraries/display`), the playback
+//! pages (`playback_settings`, trickplay's fields in `TrickplayOptions`)
 //! and the rustpiped address (`/web/dashboard/subscriptions`).
 //! Plain forms (`config_form`).
 
@@ -53,6 +55,9 @@ enum SettingsKind {
     Networking,
     Branding,
     Metadata,
+    /// The libraries' display (jellyfin-web's Libraries > Display).
+    LibraryDisplay,
+    Trickplay,
     /// The rustpiped instance users link their accounts at (ADR 0010).
     Subscriptions,
     Resume,
@@ -65,9 +70,12 @@ enum SettingsKind {
 impl SettingsKind {
     fn api_path(self) -> &'static str {
         match self {
-            Self::General | Self::Metadata | Self::Resume | Self::Streaming => {
-                "/System/Configuration"
-            }
+            Self::General
+            | Self::Metadata
+            | Self::LibraryDisplay
+            | Self::Trickplay
+            | Self::Resume
+            | Self::Streaming => "/System/Configuration",
             Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
             Self::Branding => "/System/Configuration/branding",
@@ -82,6 +90,8 @@ impl SettingsKind {
             Self::Networking => "web/dashboard/networking",
             Self::Branding => "web/dashboard/branding",
             Self::Metadata => "web/dashboard/libraries/metadata",
+            Self::LibraryDisplay => "web/dashboard/libraries/display",
+            Self::Trickplay => "web/dashboard/playback/trickplay",
             Self::Subscriptions => "web/dashboard/subscriptions",
             Self::Resume => "web/dashboard/playback/resume",
             Self::Streaming => "web/dashboard/playback/streaming",
@@ -96,11 +106,22 @@ impl SettingsKind {
             Self::Networking => DashboardPage::Networking,
             Self::Branding => DashboardPage::Branding,
             Self::Metadata => DashboardPage::Metadata,
+            Self::LibraryDisplay => DashboardPage::LibraryDisplay,
+            Self::Trickplay => DashboardPage::Trickplay,
             Self::Subscriptions => DashboardPage::Subscriptions,
             Self::Resume => DashboardPage::Resume,
             Self::Streaming => DashboardPage::Streaming,
             Self::StreamLimits => DashboardPage::StreamLimits,
             Self::Transcoding => DashboardPage::Transcoding,
+        }
+    }
+
+    /// The object in the configuration the fields are in, if not the
+    /// configuration itself.
+    fn scope(self) -> Option<&'static str> {
+        match self {
+            Self::Trickplay => Some("TrickplayOptions"),
+            _ => None,
         }
     }
 
@@ -110,6 +131,8 @@ impl SettingsKind {
             Self::Networking => "TabNetworking",
             Self::Branding => "HeaderBranding",
             Self::Metadata => "LabelMetadata",
+            Self::LibraryDisplay => "Display",
+            Self::Trickplay => "Trickplay",
             Self::Subscriptions => "FoxdenSubscriptions",
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
@@ -168,6 +191,8 @@ impl SettingsKind {
                 ],
             }]),
             Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),
+            Self::LibraryDisplay => Ok(library_display_sections()),
+            Self::Trickplay => Ok(playback_settings::trickplay_sections()),
             Self::Metadata => {
                 let (languages, countries) = metadata_choices(api, caller).await?;
                 Ok(vec![ConfigSection {
@@ -189,6 +214,40 @@ impl SettingsKind {
             }
         }
     }
+}
+
+/// jellyfin-web's library display settings that the server acts on; its
+/// date added choice is left out (scans take the file's write time), as
+/// is its NFO page (we write no NFO files, ADR 0018).
+fn library_display_sections() -> Vec<ConfigSection> {
+    let flag =
+        |key: &'static str, label: &'static str| ConfigField::new(key, label, FieldKind::Flag);
+    vec![ConfigSection {
+        title: "Display",
+        fields: vec![
+            flag("EnableFolderView", "OptionDisplayFolderView")
+                .with_help("OptionDisplayFolderViewHelp"),
+            flag(
+                "DisplaySpecialsWithinSeasons",
+                "LabelDisplaySpecialsWithinSeasons",
+            ),
+            flag(
+                "EnableGroupingMoviesIntoCollections",
+                "LabelGroupMoviesIntoCollections",
+            )
+            .with_help("LabelGroupMoviesIntoCollectionsHelp"),
+            flag(
+                "EnableGroupingShowsIntoCollections",
+                "LabelGroupShowsIntoCollections",
+            )
+            .with_help("LabelGroupShowsIntoCollectionsHelp"),
+            flag(
+                "EnableExternalContentInSuggestions",
+                "OptionEnableExternalContentInSuggestions",
+            )
+            .with_help("OptionEnableExternalContentInSuggestionsHelp"),
+        ],
+    }]
 }
 
 /// The metadata languages and countries (`/Localization/Cultures`,
@@ -324,7 +383,7 @@ pub async fn show_playback(
     show(&state, &caller, kind).await
 }
 
-/// `POST /web/dashboard/playback/{resume|streaming|streamlimits|transcoding}`.
+/// `POST /web/dashboard/playback/{resume|streaming|streamlimits|transcoding|trickplay}`.
 pub async fn save_playback(
     State(state): State<WebState>,
     Path(page): Path<String>,
@@ -345,6 +404,7 @@ fn playback_kind(page: &str) -> Option<SettingsKind> {
         "streaming" => Some(SettingsKind::Streaming),
         "streamlimits" => Some(SettingsKind::StreamLimits),
         "transcoding" => Some(SettingsKind::Transcoding),
+        "trickplay" => Some(SettingsKind::Trickplay),
         _ => None,
     }
 }
@@ -371,6 +431,10 @@ async fn show(
     let (config, sections) = (config?, sections?);
     let title = text.get(kind.title());
     let spoilers = shell.spoilers;
+    let config = match kind.scope() {
+        Some(scope) => config[scope].clone(),
+        None => config,
+    };
     let body = move || {
         let splash =
             (kind == SettingsKind::Branding).then(|| branding_page::splash_section(&config, text));
@@ -418,6 +482,31 @@ pub async fn save_branding(
     body: String,
 ) -> Result<Response, PageError> {
     save(&state, &caller, &headers, &body, SettingsKind::Branding).await
+}
+
+/// `GET /web/dashboard/libraries/display`.
+pub async fn show_library_display(
+    State(state): State<WebState>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    show(&state, &caller, SettingsKind::LibraryDisplay).await
+}
+
+/// `POST /web/dashboard/libraries/display`.
+pub async fn save_library_display(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save(
+        &state,
+        &caller,
+        &headers,
+        &body,
+        SettingsKind::LibraryDisplay,
+    )
+    .await
 }
 
 /// `GET /web/dashboard/subscriptions`.
@@ -472,7 +561,11 @@ async fn save(
         kind.sections(&state.api, caller, text),
     );
     let (mut config, sections) = (config?, sections?);
-    config_form::apply(&sections, &mut config, &PostedForm::parse(body));
+    let posted = PostedForm::parse(body);
+    match kind.scope() {
+        Some(scope) => config_form::apply(&sections, &mut config[scope], &posted),
+        None => config_form::apply(&sections, &mut config, &posted),
+    }
     state
         .api
         .post_ignoring_answer(caller, kind.api_path(), &config)
