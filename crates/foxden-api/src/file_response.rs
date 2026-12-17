@@ -22,6 +22,7 @@ use axum::response::Response;
 use chrono::DateTime;
 use chrono::SubsecRound;
 use chrono::Utc;
+use foxden_os::readahead;
 use tokio::io::AsyncRead;
 use tokio::io::ReadBuf;
 
@@ -358,6 +359,7 @@ pub async fn physical_file_keeping(
     let body = match plan.body {
         Some(range) => {
             let mut file = tokio::fs::File::open(path).await.map_err(not_found)?;
+            readahead::advise_sequential(&file);
             file.seek(SeekFrom::Start(range.first))
                 .await
                 .map_err(|error| ApiError::Internal(error.to_string()))?;

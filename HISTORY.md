@@ -7998,3 +7998,12 @@ suite (fixtures confined too; one fixture's source outside its allowed
 folder failed until named), an ASS burn-in of a real episode (output
 identical to an unconfined run) and the resource harness's real
 ffmpeg transcodes and intro detection.
+
+## P26.5: readahead hints for streamed files
+
+`foxden_os::readahead::advise_sequential` gives `POSIX_FADV_SEQUENTIAL`
+to every file body `file_response` streams (direct play, downloads):
+Linux doubles the readahead window, fewer and larger reads for spinning
+disks serving several streams. Probes keep the default (they jump
+between headers and index). From the page cache nothing changes
+(2.8 GB/s); cold spinning-disk reads could not be measured here.

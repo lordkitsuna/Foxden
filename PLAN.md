@@ -2384,8 +2384,9 @@ and builds what pays off; the user picks from the audit.
   only the media, the server's own folders and system libraries, and
   write only its output folder (kernel 5.13+; skipped where the
   kernel lacks it).
-- P26.5 Readahead hints: streamed files and probes are opened with
-  `POSIX_FADV_SEQUENTIAL` (a larger readahead for spinning disks).
+- P26.5 (done) Readahead hints: streamed files are opened with
+  `POSIX_FADV_SEQUENTIAL` (a doubled readahead window, for spinning
+  disks). Not probes: they jump between headers and index.
 - P26.6 `TCP_NODELAY` on the TCP listener's connections.
 
 ## 6. Estimates (for scheduling only)

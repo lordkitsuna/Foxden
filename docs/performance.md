@@ -281,6 +281,12 @@ over loopback, 2026-12-17, on the GPU laptop:
 | 4 KiB (before) | 216 MB/s | 8.9 s |
 | 256 KiB | 2878 MB/s | 0.51 s |
 
+P26.5 adds `POSIX_FADV_SEQUENTIAL` to these files (Linux doubles their
+readahead window, for spinning disks with several streams); from the
+page cache it changes nothing (2.8 GB/s, 0.52 CPU seconds a GB). Cold
+reads from a spinning disk could not be measured here (NVMe, and
+dropping the page cache needs root).
+
 A 5 Mbit/s stream now costs the server about a third of a millisecond
 of CPU a second. What is left is mostly the kernel copying the file
 in and out (1.98 of the 2.22 s).

@@ -1192,7 +1192,9 @@ confines every ffmpeg started with a media file in Landlock
 system, its inputs' folders and the server's cached subtitles and
 fonts, writes its output folder only, and gets no TCP unless its input
 is a URL; background ffmpeg is also lowered. `FOXDEN_SANDBOX=off` turns
-it off (docs/deployment.md). Next: P26.5, readahead hints.
+it off (docs/deployment.md). P26.5 opens
+streamed files with `POSIX_FADV_SEQUENTIAL`
+(`foxden_os::readahead`). Next: P26.6, `TCP_NODELAY`.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

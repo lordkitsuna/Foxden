@@ -6,6 +6,7 @@
 pub mod background;
 mod confinement;
 pub mod journal_stream;
+pub mod readahead;
 mod systemd_notifier;
 pub mod thread_priority;
 
