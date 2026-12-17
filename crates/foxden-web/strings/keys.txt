@@ -893,3 +893,15 @@ HideWatchedContentFromLatestMedia
 HeaderLibraryOrder
 DisplayInMyMedia
 DisplayInOtherHomeScreenSections
+LabelAllowedAudioChannels
+LabelSelectMono
+LabelSelectStereo
+LabelSelectAudioChannels
+LabelMaxVideoResolution
+ScreenResolution
+LimitSupportedVideoResolution
+LimitSupportedVideoResolutionHelp
+LabelSelectAudioNormalization
+LabelTrackGain
+LabelAlbumGain
+SelectAudioNormalizationHelp

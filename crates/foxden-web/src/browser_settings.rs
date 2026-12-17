@@ -10,6 +10,8 @@
 use serde::Deserialize;
 
 use crate::browser_api::BrowserApi;
+use crate::profile_limits;
+use crate::profile_limits::ProfileLimits;
 
 /// jellyfin-web's video quality choices (bits per second), best first.
 pub const VIDEO_QUALITIES: [u32; 14] = [
@@ -277,6 +279,56 @@ async fn is_in_network(api: &BrowserApi) -> Option<bool> {
 #[serde(rename_all = "PascalCase")]
 struct EndpointAnswer {
     is_in_network: bool,
+}
+
+/// The user's limits on what the player asks for (`ProfileLimits`): the
+/// channel limit under the signed-in user's key, the width limit
+/// (jellyfin-web's "screen resolution": the screen's longer side, in
+/// device pixels).
+pub fn profile_limits() -> ProfileLimits {
+    let user = user_id();
+    ProfileLimits::from_stored(
+        |key| {
+            if key == profile_limits::AUDIO_CHANNELS_KEY {
+                stored(&format!("{}-{key}", user.as_deref()?))
+            } else {
+                stored(key)
+            }
+        },
+        screen_width,
+    )
+}
+
+/// The signed-in user's id, as the app shell names it (`data-user`), for
+/// settings jellyfin-web keeps per user.
+pub fn user_id() -> Option<String> {
+    web_sys::window()?
+        .document()?
+        .query_selector("main#content")
+        .ok()
+        .flatten()?
+        .get_attribute("data-user")
+        .filter(|id| !id.is_empty())
+}
+
+/// The screen's longer side in device pixels.
+fn screen_width() -> Option<u32> {
+    let window = web_sys::window()?;
+    let screen = window.screen().ok()?;
+    let longer = screen.width().ok()?.max(screen.height().ok()?);
+    let pixels = f64::from(longer) * window.device_pixel_ratio();
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a screen's size in pixels, positive and far below 2^32"
+    )]
+    let pixels = pixels.round() as u32;
+    Some(pixels)
+}
+
+/// A setting jellyfin-web keeps per user (`{user id}-{name}`).
+pub fn stored_for_user(user_id: &str, name: &str) -> Option<String> {
+    stored(&format!("{user_id}-{name}"))
 }
 
 /// A local storage value.

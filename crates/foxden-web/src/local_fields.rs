@@ -1,5 +1,6 @@
 //! The settings pages' fields kept in the browser (`LocalSettings`): the
-//! streaming limits on the playback page, subtitle burn-in and our text
+//! streaming limits, audio channels, transcoding width and audio
+//! normalization on the playback page, subtitle burn-in and our text
 //! size on the subtitles page, the display language. Rendered with their
 //! defaults; the island shows the stored values and stores changes.
 
@@ -12,14 +13,19 @@ use crate::browser_settings::SubtitleBurnIn;
 use crate::caller;
 use crate::caller::Caller;
 use crate::local_settings::LocalSettings;
+use crate::music_gain;
+use crate::music_gain::Normalization;
+use crate::profile_limits;
 use crate::subtitles;
 use crate::subtitles::SubtitleSize;
 use crate::translation_table;
 use crate::translations::Translations;
 
-/// The fields of the playback page: video quality at home and over the
-/// internet, music quality over the internet (jellyfin-web's).
-pub fn playback_fields(text: Translations) -> impl IntoView + use<> {
+/// The fields of the playback page (jellyfin-web's): the audio channels
+/// allowed and audio normalization (kept per user), video quality at
+/// home and over the internet with the transcoding width, music quality
+/// over the internet.
+pub fn playback_fields(user_id: &str, text: Translations) -> impl IntoView + use<> {
     let quality = |media: MediaKind, in_network: bool, label: &'static str| {
         let slot = QualitySlot { media, in_network };
         let options = slot
@@ -42,13 +48,76 @@ pub fn playback_fields(text: Translations) -> impl IntoView + use<> {
     local_section(
         text,
         view! {
+            <h2>{text.get("HeaderAudioSettings")}</h2>
+            {audio_fields(user_id, text)}
             <h2>{text.get("HeaderVideoQuality")}</h2>
             {quality(MediaKind::Video, true, "LabelHomeNetworkQuality")}
             {quality(MediaKind::Video, false, "LabelInternetQuality")}
+            {width_fields(text)}
             <h2>{text.get("HeaderMusicQuality")}</h2>
             {quality(MediaKind::Audio, false, "LabelInternetQuality")}
         },
     )
+}
+
+/// The audio channels allowed ("Auto" by default) and the normalization
+/// (track gain by default), under the user's keys.
+fn audio_fields(user_id: &str, text: Translations) -> impl IntoView + use<> {
+    let channel_name = |channels: u32| match channels {
+        1 => text.get("LabelSelectMono").to_owned(),
+        2 => text.get("LabelSelectStereo").to_owned(),
+        6 => format!("5.1 {}", text.get("LabelSelectAudioChannels")),
+        _ => format!("7.1 {}", text.get("LabelSelectAudioChannels")),
+    };
+    let channels = profile_limits::CHANNEL_CHOICES
+        .into_iter()
+        .map(|channels| view! { <option value=channels.to_string()>{channel_name(channels)}</option> })
+        .collect_view();
+    let normalizations = Normalization::ALL
+        .into_iter()
+        .map(|choice| {
+            view! { <option value=choice.as_stored() selected=choice == Normalization::default()>{text.get(choice.label_key())}</option> }
+        })
+        .collect_view();
+    view! {
+        <label class="settings-field">
+            {text.get("LabelAllowedAudioChannels")}
+            <select data-key=format!("{user_id}-{}", profile_limits::AUDIO_CHANNELS_KEY)>
+                <option value="-1" selected=true>{text.get("Auto")}</option>
+                {channels}
+            </select>
+        </label>
+        <label class="settings-field">
+            {text.get("LabelSelectAudioNormalization")}
+            <select data-key=format!("{user_id}-{}", music_gain::NORMALIZATION_KEY)>{normalizations}</select>
+            <span class="settings-hint">{text.get("SelectAudioNormalizationHelp")}</span>
+        </label>
+    }
+}
+
+/// The widest video transcodes may make, and whether it limits direct
+/// play too (kept for the browser, not per user, as jellyfin-web keeps
+/// them).
+fn width_fields(text: Translations) -> impl IntoView + use<> {
+    let widths = profile_limits::WIDTH_CHOICES
+        .into_iter()
+        .map(|(width, name)| view! { <option value=width.to_string()>{name}</option> })
+        .collect_view();
+    view! {
+        <label class="settings-field">
+            {text.get("LabelMaxVideoResolution")}
+            <select data-key=profile_limits::MAX_WIDTH_KEY>
+                <option value="0" selected=true>{text.get("Auto")}</option>
+                <option value=profile_limits::SCREEN_WIDTH>{text.get("ScreenResolution")}</option>
+                {widths}
+            </select>
+        </label>
+        <label class="settings-toggle">
+            <input type="checkbox" data-key=profile_limits::LIMIT_DIRECT_KEY/>
+            {text.get("LimitSupportedVideoResolution")}
+        </label>
+        <p class="settings-hint">{text.get("LimitSupportedVideoResolutionHelp")}</p>
+    }
 }
 
 /// The fields of the subtitles page: burn-in, burning in whenever the

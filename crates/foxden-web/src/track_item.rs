@@ -39,6 +39,8 @@ pub struct TrackItem {
     run_time_ticks: Option<i64>,
     #[serde(default)]
     has_lyrics: Option<bool>,
+    #[serde(default)]
+    normalization_gain: Option<f32>,
 }
 
 impl TrackItem {
@@ -55,6 +57,7 @@ impl TrackItem {
         };
         let image = self
             .album_id
+            .clone()
             .zip(self.album_primary_image_tag)
             .map(|(album, tag)| {
                 format!("Items/{album}/Images/Primary?quality=90&tag={tag}&fillWidth=300")
@@ -72,6 +75,8 @@ impl TrackItem {
             image,
             seconds,
             has_lyrics: self.has_lyrics,
+            gain: self.normalization_gain,
+            album_id: self.album_id,
         }
     }
 }

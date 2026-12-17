@@ -317,6 +317,7 @@
  "OptionBluray": "BD",
  "Photos": "Fotografitë",
  "Playlists": "Listat për luajtje",
+ "SelectAudioNormalizationHelp": "Përmirësimi i këngës - rregullon volumin e secilës këngë në mënyrë që ato të luhen me të njëjtën lartësi. Përmirësimi i albumit - rregullon volumin vetëm të të gjitha këngëve në një album, duke ruajtur diapazonin dinamik të albumit. Kalimi midis \"Joaktiv\" dhe opsioneve të tjera kërkon rinisjen e luajtjes aktuale.",
  "Shows": "Serialet",
  "Songs": "Këngët",
  "ValueSpecialEpisodeName": "Speciale - {0}"

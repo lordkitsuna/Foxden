@@ -5,12 +5,15 @@
 //! plays, HLS transcoding in fMP4 (what our loader can feed to Media
 //! Source Extensions; native HLS too), progressive audio transcodes,
 //! H.264 limits browsers share, and WebVTT subtitles delivered apart (ASS
-//! and SSA too when our renderer draws them, ADR 0036).
+//! and SSA too when our renderer draws them, ADR 0036). The user's limits
+//! (`ProfileLimits`) bound the audio channels and the video width as
+//! jellyfin-web's `browserDeviceProfile` and `apphost` bound them.
 //! Only the fields the server reads are sent (ADR 0032: small structs).
 
 use serde::Serialize;
 
 use crate::media_support::MediaSupport;
+use crate::profile_limits::ProfileLimits;
 
 /// jellyfin-web's default bit rate limit ("auto": 120 Mbit/s).
 pub const MAX_STREAMING_BITRATE: u32 = 120_000_000;
@@ -53,10 +56,12 @@ pub struct TranscodingProfile {
     pub audio_codec: String,
     pub context: &'static str,
     pub protocol: &'static str,
-    pub max_audio_channels: &'static str,
+    pub max_audio_channels: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_segments: Option<&'static str>,
     pub break_on_non_key_frames: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<ProfileCondition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,8 +78,20 @@ pub struct CodecProfile {
 pub struct ProfileCondition {
     pub condition: &'static str,
     pub property: &'static str,
-    pub value: &'static str,
+    pub value: String,
     pub is_required: bool,
+}
+
+impl ProfileCondition {
+    /// An optional condition (`IsRequired: false`).
+    fn optional(condition: &'static str, property: &'static str, value: &str) -> Self {
+        Self {
+            condition,
+            property,
+            value: value.to_owned(),
+            is_required: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,8 +102,8 @@ pub struct SubtitleProfile {
 }
 
 impl DeviceProfile {
-    /// The profile for a browser with `support`.
-    pub fn for_browser(support: &MediaSupport) -> Self {
+    /// The profile for a browser with `support`, within `limits`.
+    pub fn for_browser(support: &MediaSupport, limits: ProfileLimits) -> Self {
         let video_codecs = video_codecs(support);
         let audio_codecs = video_audio_codecs(support);
         let mut direct_play = Vec::new();
@@ -123,8 +140,8 @@ impl DeviceProfile {
             max_static_bitrate: MAX_STATIC_BITRATE,
             music_streaming_transcoding_bitrate: MUSIC_TRANSCODING_BITRATE,
             direct_play_profiles: direct_play,
-            transcoding_profiles: transcoding_profiles(support, &video_codecs),
-            codec_profiles: codec_profiles(support),
+            transcoding_profiles: transcoding_profiles(support, &video_codecs, limits),
+            codec_profiles: codec_profiles(support, limits),
             subtitle_profiles: subtitle_profiles(support),
         }
     }
@@ -208,7 +225,17 @@ fn audio_direct_play(support: &MediaSupport) -> Vec<DirectPlayProfile> {
 
 /// HLS in fMP4 for video and audio where the browser can take it, then
 /// progressive audio.
-fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<TranscodingProfile> {
+/// The user's channel limit is every profile's; their width limit, the
+/// video profile's.
+fn transcoding_profiles(
+    support: &MediaSupport,
+    video_codecs: &str,
+    limits: ProfileLimits,
+) -> Vec<TranscodingProfile> {
+    let channels = limits.audio_channels.map_or_else(
+        || AUDIO_CHANNELS.to_owned(),
+        |channels| channels.to_string(),
+    );
     let hls = support.native_hls || support.mse_fmp4;
     // Our loader cuts at keyframes; native players manage either way.
     let break_on_non_key_frames = !support.native_hls;
@@ -226,9 +253,10 @@ fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<Trans
             audio_codec: "aac".to_owned(),
             context: "Streaming",
             protocol: "hls",
-            max_audio_channels: AUDIO_CHANNELS,
+            max_audio_channels: channels.clone(),
             min_segments: Some("1"),
             break_on_non_key_frames,
+            conditions: Vec::new(),
         });
     }
     for format in ["aac", "mp3", "opus"] {
@@ -239,9 +267,10 @@ fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<Trans
             audio_codec: format.to_owned(),
             context: "Streaming",
             protocol: "http",
-            max_audio_channels: AUDIO_CHANNELS,
+            max_audio_channels: channels.clone(),
             min_segments: None,
             break_on_non_key_frames: false,
+            conditions: Vec::new(),
         });
     }
     if hls && !video_codecs.is_empty() {
@@ -252,28 +281,58 @@ fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<Trans
             audio_codec: hls_audio,
             context: "Streaming",
             protocol: "hls",
-            max_audio_channels: AUDIO_CHANNELS,
+            max_audio_channels: channels,
             min_segments: Some("1"),
             break_on_non_key_frames,
+            conditions: width_limit(limits.max_width),
         });
     }
     profiles
 }
 
-/// The limits on what the browser decodes.
-fn codec_profiles(support: &MediaSupport) -> Vec<CodecProfile> {
+/// `Width` at most `max_width`, if there is one.
+fn width_limit(max_width: Option<u32>) -> Vec<ProfileCondition> {
+    max_width
+        .map(|width| ProfileCondition::optional("LessThanEqual", "Width", &width.to_string()))
+        .into_iter()
+        .collect()
+}
+
+/// The limits on what the browser decodes, and those the user set: the
+/// channels of audio (alone or in video) and, when they ask, the width
+/// of video played directly.
+fn codec_profiles(support: &MediaSupport, limits: ProfileLimits) -> Vec<CodecProfile> {
     let mut profiles = vec![h264_limits()];
+    if let Some(channels) = limits.audio_channels {
+        for kind in ["Audio", "VideoAudio"] {
+            profiles.push(CodecProfile {
+                r#type: kind,
+                codec: None,
+                conditions: vec![ProfileCondition::optional(
+                    "LessThanEqual",
+                    "AudioChannels",
+                    &channels.to_string(),
+                )],
+            });
+        }
+    }
+    if limits.limit_direct_play && limits.max_width.is_some() {
+        profiles.push(CodecProfile {
+            r#type: "Video",
+            codec: None,
+            conditions: width_limit(limits.max_width),
+        });
+    }
     if !support.secondary_audio {
         // Only the first audio track plays: another one is transcoded.
         profiles.push(CodecProfile {
             r#type: "VideoAudio",
             codec: None,
-            conditions: vec![ProfileCondition {
-                condition: "Equals",
-                property: "IsSecondaryAudio",
-                value: "false",
-                is_required: false,
-            }],
+            conditions: vec![ProfileCondition::optional(
+                "Equals",
+                "IsSecondaryAudio",
+                "false",
+            )],
         });
     }
     profiles
@@ -282,10 +341,10 @@ fn codec_profiles(support: &MediaSupport) -> Vec<CodecProfile> {
 /// What browsers decode of H.264: no High 10 or 4:2:2, level 5.2 at most,
 /// SDR, progressive.
 fn h264_limits() -> CodecProfile {
-    let condition = |condition, property, value, is_required| ProfileCondition {
+    let condition = |condition, property, value: &str, is_required| ProfileCondition {
         condition,
         property,
-        value,
+        value: value.to_owned(),
         is_required,
     };
     CodecProfile {
@@ -341,8 +400,57 @@ mod tests {
     }
 
     #[test]
+    fn user_limits_bound_channels_and_width() {
+        let limits = ProfileLimits {
+            audio_channels: Some(6),
+            max_width: Some(1280),
+            limit_direct_play: true,
+        };
+        let profile = DeviceProfile::for_browser(&chrome(), limits);
+        assert!(
+            profile
+                .transcoding_profiles
+                .iter()
+                .all(|transcoding| transcoding.max_audio_channels == "6")
+        );
+        let video = profile
+            .transcoding_profiles
+            .iter()
+            .find(|transcoding| transcoding.r#type == "Video")
+            .expect("a video transcode");
+        assert_eq!(video.conditions[0].property, "Width");
+        assert_eq!(video.conditions[0].value, "1280");
+        let limited: Vec<(&str, &str)> = profile
+            .codec_profiles
+            .iter()
+            .filter(|codec| codec.codec.is_none())
+            .flat_map(|codec| {
+                codec
+                    .conditions
+                    .iter()
+                    .map(move |condition| (codec.r#type, condition.property))
+            })
+            .collect();
+        for expected in [
+            ("Audio", "AudioChannels"),
+            ("VideoAudio", "AudioChannels"),
+            ("Video", "Width"),
+        ] {
+            assert!(limited.contains(&expected), "{expected:?}: {limited:?}");
+        }
+        let automatic = DeviceProfile::for_browser(&chrome(), ProfileLimits::default());
+        assert!(
+            automatic
+                .transcoding_profiles
+                .iter()
+                .all(|transcoding| transcoding.max_audio_channels == "2"
+                    && transcoding.conditions.is_empty())
+        );
+    }
+
+    #[test]
     fn chrome_plays_its_codecs_and_takes_fmp4_hls() {
-        let profile = DeviceProfile::for_browser(&chrome());
+        let profile = DeviceProfile::for_browser(&chrome(), ProfileLimits::default());
         let mkv = profile
             .direct_play_profiles
             .iter()
@@ -364,20 +472,26 @@ mod tests {
             Some(1),
             "ASS is burned in unless our renderer draws it"
         );
-        let rendering = DeviceProfile::for_browser(&MediaSupport {
-            ass_subtitles: true,
-            ..chrome()
-        });
+        let rendering = DeviceProfile::for_browser(
+            &MediaSupport {
+                ass_subtitles: true,
+                ..chrome()
+            },
+            ProfileLimits::default(),
+        );
         let formats: Vec<&str> = rendering
             .subtitle_profiles
             .iter()
             .map(|profile| profile.format)
             .collect();
         assert_eq!(formats, ["vtt", "ass", "ssa"]);
-        let burning_all = DeviceProfile::for_browser(&MediaSupport {
-            text_subtitles: false,
-            ..chrome()
-        });
+        let burning_all = DeviceProfile::for_browser(
+            &MediaSupport {
+                text_subtitles: false,
+                ..chrome()
+            },
+            ProfileLimits::default(),
+        );
         assert!(
             burning_all.subtitle_profiles.is_empty(),
             "subtitleburnin all"
@@ -395,7 +509,7 @@ mod tests {
             mse_fmp4: false,
             ..chrome()
         };
-        let profile = DeviceProfile::for_browser(&support);
+        let profile = DeviceProfile::for_browser(&support, ProfileLimits::default());
         assert!(
             profile
                 .transcoding_profiles
@@ -409,7 +523,7 @@ mod tests {
     #[test]
     fn only_browsers_switching_audio_tracks_direct_play_a_second_one() {
         let secondary = |support: &MediaSupport| {
-            DeviceProfile::for_browser(support)
+            DeviceProfile::for_browser(support, ProfileLimits::default())
                 .codec_profiles
                 .iter()
                 .any(|profile| {

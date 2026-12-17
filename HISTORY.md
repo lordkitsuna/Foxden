@@ -7574,3 +7574,32 @@ second, do-nothing dispatcher registered for the run (and drops the
 interest cache rebuild and the `tracing-core` dev-dependency tried
 before). P23.8p's profiles are now kept per user on the server (user
 request 2026-12-16).
+
+## P23.8j2a: audio normalization, channel and width limits
+
+The playback settings page gains jellyfin-web's audio fields, kept in
+the browser under its keys: the allowed audio channels
+(`{user id}-allowedAudioChannels`, "Auto" by default) and audio
+normalization (`{user id}-selectAudioNormalization`: track gain by
+default, album gain, off), and under the video quality the largest
+transcoding resolution (`maxVideoWidth`: "Auto", the screen's longer
+side, or 360p to 8K) and whether it limits direct play too
+(`limitSupportedVideoResolution`). `ProfileLimits` carries them into
+both players' device profiles as jellyfin-web's `browserDeviceProfile`
+and `apphost` do: the channel count on every transcoding profile and
+as `AudioChannels` conditions on audio and video audio, the width as a
+condition on the video transcoding profile and, when asked, on video
+played directly. The music player's `MusicGain` applies each track's
+`NormalizationGain` (or its album's, asked for as jellyfin-web asks)
+through a Web Audio gain node behind each deck element, routed only
+once the audio context runs; queue entries now carry the gain and the
+album. DTS and TrueHD are left out (browsers decode neither), so are
+Chromecast, external players and cinema mode.
+
+Checked on a preview server against a real, unmanaged FLAC collection
+(1,057 tracks, 34 albums): names, album artists and years from tags,
+Japanese titles intact; the loudness scan (11 minutes) gave -11 dB for
+loud modern masters to +6 dB for a 1956 jazz album, and playing it
+applied x1.765 (track gain), x1.998 (album gain) and x1 (off). One
+release tags both discs as disc 1 under different album names; the
+album takes the name Jellyfin would give it.

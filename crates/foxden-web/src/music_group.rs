@@ -191,6 +191,8 @@ mod tests {
             image: None,
             seconds: 180.0,
             has_lyrics: None,
+            gain: None,
+            album_id: None,
         }
     }
 

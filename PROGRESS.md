@@ -1122,8 +1122,10 @@ Playlists tabs; P23.8g the Scenes row and the Media Info page; P23.8h
 theme songs and videos (opt-in, display settings); P23.8i the backdrop
 and logo screensavers (opt-in, kept in the browser as jellyfin-web
 keeps them; the page script watches for idleness). P23.8j1 the rest of the display and home settings
-(`DisplayChoices`; the libraries' order and places). Next is P23.8j2:
-the playback and subtitle settings.
+(`DisplayChoices`; the libraries' order and places); P23.8j2a audio
+normalization in the music player (`MusicGain`, Web Audio) and the
+channel and width limits in the device profile (`ProfileLimits`). Next
+is P23.8j2b: subtitle appearance.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

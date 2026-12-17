@@ -29,6 +29,13 @@ pub struct QueueEntry {
     /// before P22e.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_lyrics: Option<bool>,
+    /// Its `NormalizationGain` in decibels, when the server measured it
+    /// (`MusicGain`; unknown in queues kept before P23.8j2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<f32>,
+    /// Its album, for the album's gain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
 }
 
 /// What happens after the last track, or after each.
@@ -246,6 +253,8 @@ mod tests {
             image: None,
             seconds: 60.0,
             has_lyrics: None,
+            gain: None,
+            album_id: None,
         }
     }
 

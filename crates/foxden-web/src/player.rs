@@ -427,7 +427,10 @@ impl Player {
             let is_native = native.is_some();
             let profile = match native {
                 Some(profile) => RequestProfile::Native(profile),
-                None => RequestProfile::Browser(DeviceProfile::for_browser(&support)),
+                None => RequestProfile::Browser(DeviceProfile::for_browser(
+                    &support,
+                    browser_settings::profile_limits(),
+                )),
             };
             let limit = browser_settings::chosen_limit(&target.api, MediaKind::Video).await;
             self.limit.set(limit);

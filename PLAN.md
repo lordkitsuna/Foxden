@@ -2224,13 +2224,14 @@ answers for clients.
   - P23.8j1 (done) foxden-web: the rest of the display and home
     settings our client acts on (page size, banner, Next Up, missing
     episodes, the libraries' order and places, watched items in Latest).
-  - P23.8j2 foxden-web: the playback and subtitle settings our client
-    acts on: audio normalization in the music player (track or album
-    gain), allowed audio channels, DTS and TrueHD, the largest video
-    resolution, subtitle appearance (font, weight, colours, shadow,
-    position). Left out: Chromecast, external players, cinema mode, the
+  - P23.8j2a (done) foxden-web: audio normalization in the music
+    player (track or album gain), the allowed audio channels and the
+    largest transcoding resolution. Left out: DTS and TrueHD (browsers
+    decode neither), Chromecast, external players, cinema mode, the
     display mode and the TV home layout (nothing to act on in a
     browser, or dropped features).
+  - P23.8j2b foxden-web: subtitle appearance (font, weight, colours,
+    shadow, position) for the text subtitles our player draws.
   - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its
     dashboard page.
   - P23.8l foxden-web: the dashboard's library display, NFO and

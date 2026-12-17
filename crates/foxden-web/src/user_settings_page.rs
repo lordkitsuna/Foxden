@@ -78,6 +78,7 @@ async fn show(
     let text = caller.translations();
     let title = text.get("Settings");
     let spoilers = shell.spoilers;
+    let user_id = shell.user_id.clone();
     let body = move || {
         let (form, local) = match which {
             SettingsPage::Subtitles => (
@@ -86,7 +87,7 @@ async fn show(
             ),
             _ => (
                 playback_form(&store, &cultures, text).into_any(),
-                local_fields::playback_fields(text).into_any(),
+                local_fields::playback_fields(&user_id, text).into_any(),
             ),
         };
         view! {

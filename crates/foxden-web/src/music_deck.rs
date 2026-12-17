@@ -2,13 +2,15 @@
 //! 0035). One plays; the other holds the next track, preloaded shortly
 //! before the end, and takes over when the first ends (gapless) or, with
 //! crossfade on, a few seconds before, the two volumes ramping across.
-//! The crossfade length is the viewer's, kept in the browser.
+//! The crossfade length is the viewer's, kept in the browser. Each
+//! element has its track's normalization gain behind it (`MusicGain`).
 
 use leptos::html::Audio;
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 use web_sys::Storage;
 
+use crate::music_gain::MusicGain;
 use crate::playback_info::PlaybackPlan;
 
 /// Where the crossfade length is kept in the browser.
@@ -36,6 +38,8 @@ pub struct MusicDeck {
     next: StoredValue<Option<Preloaded>>,
     /// The standby element is the previous track fading out.
     fading: StoredValue<bool>,
+    /// The elements' normalization.
+    pub gain: MusicGain,
 }
 
 impl Default for MusicDeck {
@@ -52,6 +56,7 @@ impl MusicDeck {
             active: StoredValue::new(0),
             next: StoredValue::new(None),
             fading: StoredValue::new(false),
+            gain: MusicGain::new(),
         }
     }
 
@@ -59,6 +64,11 @@ impl MusicDeck {
     pub fn element(self, which: usize) -> Option<HtmlMediaElement> {
         let element = self.elements.get(which)?.get_untracked()?;
         Some(element.into())
+    }
+
+    /// Which element plays (0 or 1).
+    pub fn active_index(self) -> usize {
+        self.active.get_value()
     }
 
     pub fn is_active(self, which: usize) -> bool {

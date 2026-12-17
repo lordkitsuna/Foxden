@@ -486,6 +486,7 @@
  "Save": "Gardar",
  "Search": "Procurar",
  "SelectAll": "Seleccionar todo",
+ "SelectAudioNormalizationHelp": "Ganancia de pista: axusta o volumen de cada pista para que se reproduzan coa mesma sonoridade. Ganancia de álbum: axusta o volumen de todas as pistas dun só álbum, mantendo o rango dinámico do álbum.",
  "Series": "Series",
  "Shows": "Programas",
  "Small": "Pequeno",

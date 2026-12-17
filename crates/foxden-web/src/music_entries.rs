@@ -29,6 +29,8 @@ pub fn entry(item: &BaseItemDto) -> QueueEntry {
         image: item_image::portrait(item).map(|image| image.src(300)),
         seconds,
         has_lyrics: item.has_lyrics,
+        gain: item.normalization_gain,
+        album_id: item.album_id.map(|album| album.to_string()),
     }
 }
 

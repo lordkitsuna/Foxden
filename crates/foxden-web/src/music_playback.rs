@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::serde_json;
+use serde::Deserialize;
 use web_sys::Element;
 use web_sys::HtmlMediaElement;
 use web_sys::MouseEvent;
@@ -34,6 +35,8 @@ use crate::media_session::MediaAction;
 use crate::media_support::MediaSupport;
 use crate::music_deck::MusicDeck;
 use crate::music_deck::Preloaded;
+use crate::music_gain;
+use crate::music_gain::Normalization;
 use crate::music_group::MusicGroup;
 use crate::music_player::MusicTarget;
 use crate::music_queue::MusicQueue;
@@ -417,7 +420,15 @@ impl MusicPlayback {
             }
             element.set_src(&plan.url);
             self.plan.set_value(Some(plan));
-            if !in_group {
+            let factor = gain_factor(&target, &entry).await;
+            if self.generation.get_value() != generation {
+                return;
+            }
+            self.deck
+                .gain
+                .apply(self.deck.active_index(), &element, factor)
+                .await;
+            if !in_group && self.generation.get_value() == generation {
                 drop(element.play());
             }
         });
@@ -711,6 +722,14 @@ impl MusicPlayback {
             if let Some(plan) = plan.filter(|_| still && self.generation.get_value() == generation)
             {
                 self.deck.preload(Preloaded { index, plan });
+                // The standby element, which the preload just filled.
+                let standby = 1 - self.deck.active_index();
+                let factor = gain_factor(&target, &entry).await;
+                if let Some(element) = self.deck.element(standby)
+                    && self.deck.has_next_at(index)
+                {
+                    self.deck.gain.apply(standby, &element, factor).await;
+                }
             }
         });
     }
@@ -1161,7 +1180,10 @@ async fn ask_server(target: &MusicTarget, id: &str) -> Option<PlaybackPlan> {
         .flatten();
     let profile = match native {
         Some(profile) => RequestProfile::Native(profile),
-        None => RequestProfile::Browser(DeviceProfile::for_browser(&MediaSupport::detect())),
+        None => RequestProfile::Browser(DeviceProfile::for_browser(
+            &MediaSupport::detect(),
+            browser_settings::profile_limits(),
+        )),
     };
     let mut request = PlaybackInfoRequest::new(profile, 0);
     if let Some(limit) = browser_settings::chosen_limit(&target.api, MediaKind::Audio).await {
@@ -1176,6 +1198,39 @@ async fn ask_server(target: &MusicTarget, id: &str) -> Option<PlaybackPlan> {
         api_key: &target.api_key,
     };
     PlaybackPlan::choose(&answer, caller)
+}
+
+/// The gain factor for `entry` by the user's normalization choice: its
+/// own gain or its album's (asked for, as jellyfin-web asks for the
+/// album, when the choice wants it or the track has none).
+async fn gain_factor(target: &MusicTarget, entry: &QueueEntry) -> f64 {
+    let choice = Normalization::from_stored(
+        browser_settings::stored_for_user(&target.user_id, music_gain::NORMALIZATION_KEY)
+            .as_deref(),
+    );
+    let wants_album = match choice {
+        Normalization::AlbumGain => true,
+        Normalization::TrackGain => entry.gain.is_none(),
+        Normalization::Off => false,
+    };
+    let album = match entry.album_id.as_deref().filter(|_| wants_album) {
+        Some(album) => target
+            .api
+            .get_json::<GainAnswer>(&format!("Items/{album}?userId={}", target.user_id))
+            .await
+            .ok()
+            .and_then(|answer| answer.normalization_gain),
+        None => None,
+    };
+    choice.factor(entry.gain, album)
+}
+
+/// An item's `NormalizationGain`, the field we read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct GainAnswer {
+    #[serde(default)]
+    normalization_gain: Option<f32>,
 }
 
 /// The tracks among `ids`, in that order (unknown ones, videos and

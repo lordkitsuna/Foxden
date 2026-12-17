@@ -1313,6 +1313,19 @@ SQL were never affected.
   music player; the request waits in session storage
   (`remote_command::PENDING_PLAY`). Browsers play without a gesture
   only in a tab the viewer has used.
+- Web Audio (P23.8j2, `MusicGain`): an `<audio>` element passed to
+  `createMediaElementSource` is heard only through its context, and a
+  context made before the page was interacted with stays suspended (no
+  sound at all). Route an element only once `resume()` has left the
+  context running; until then play it unrouted. Chrome and Firefox
+  still apply the element's `volume` before the graph (Safari does
+  not, as jellyfin-web notes), so the deck's volume and crossfade work
+  unchanged.
+- `EnableLUFSScan` is off in a library made through the API without
+  options (Jellyfin's `LibraryOptions` default); jellyfin-web's add
+  library dialog ticks it. A preview library made with curl needs it
+  set (`POST /Library/VirtualFolders/LibraryOptions`) before the
+  normalization task measures anything.
 ## Native audio codecs (Phase 17)
 
 - The harness's reference is jellyfin-ffmpeg's decode of the same
