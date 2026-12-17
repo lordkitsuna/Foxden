@@ -2273,6 +2273,21 @@ answers for clients.
     and EqualizerAPO), after the normalization gain and the preamp, in
     the music player (P23.8j2's Web Audio chain) and the video player.
     The desktop app's mpv, through its own filters, later.
+  - P23.8q Disc folders for badly tagged albums (user decision
+    2026-12-16; our own, beyond Jellyfin; the API's shape unchanged).
+    Unmanaged rips often tag each disc as an album of its own: tracks
+    in `Disc 1`/`Disc 2` (or `CD N`, `Disk N`) folders of one album all
+    say disc 1, or none, and their album tags differ only by a "(Disc
+    N)", "[CD N]" or "- Disc N" suffix, so the album takes one disc's
+    name and the discs' tracks interleave. Only where the tags
+    contradict the folders: a track's disc number comes from its
+    folder when the album's tags do not tell the folders apart, and the
+    album's name drops such a suffix when its tracks' album tags differ
+    only by it. Well tagged albums are untouched. A server-wide switch,
+    on by default, in our own settings (a `/foxden/` route, in
+    `docs/foxden-openapi.json`), on the dashboard's library display
+    page; changing it takes effect at the next scan of the albums. Test
+    with an unmanaged collection having such a release.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
