@@ -206,6 +206,8 @@
  "FoxdenSpaceFree": "{0} free of {1}",
  "FoxdenSpoilerProtection": "Hide spoilers",
  "FoxdenSpoilerProtectionHelp": "Blur the pictures of episodes you have not started yet and fold away their descriptions.",
+ "FoxdenSquareMusicCards": "Square music covers",
+ "FoxdenSquareMusicCardsHelp": "Show every album, track and artist as a square card, so covers of other shapes do not make rows uneven.",
  "FoxdenStatsDirect": "direct",
  "FoxdenStopTrackingSeries": "Stop tracking this series",
  "FoxdenStreamLimits": "Stream limits",

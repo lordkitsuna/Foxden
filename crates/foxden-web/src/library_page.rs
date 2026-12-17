@@ -132,6 +132,7 @@ pub async fn show(
         suggestions,
     };
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || view! { <AppShell shell=shell><LibraryListing listing=listing/></AppShell> };
     let page = Page {
         title: &title,
@@ -139,6 +140,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

@@ -27,6 +27,7 @@ use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -202,6 +203,7 @@ async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Resp
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     Ok(page_shell::render(page, body))
 }
@@ -240,6 +242,7 @@ pub async fn watch(State(state): State<WebState>, caller: Caller) -> Result<Resp
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     Ok(page_shell::render(page, body))
 }
@@ -310,6 +313,7 @@ pub async fn item(
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     Ok(page_shell::render(page, body))
 }
@@ -343,6 +347,7 @@ pub async fn left(State(state): State<WebState>, caller: Caller) -> Response {
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     let mut response = page_shell::render(page, body);
     if caller.is_guest() {

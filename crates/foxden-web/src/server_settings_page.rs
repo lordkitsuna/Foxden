@@ -436,6 +436,7 @@ async fn show(
     };
     let title = text.get(kind.title());
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let config = match kind.scope() {
         Some(scope) => config[scope].clone(),
         None => config,
@@ -458,6 +459,7 @@ async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

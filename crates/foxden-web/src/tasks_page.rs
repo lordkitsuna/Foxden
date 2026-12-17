@@ -63,6 +63,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let text = caller.translations();
     let title = text.get("TabScheduledTasks");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let mut groups: Vec<(String, Vec<TaskInfo>)> = Vec::new();
         for task in tasks {
@@ -94,6 +95,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }
@@ -186,6 +188,7 @@ pub async fn show_task(
     let title = task.name.clone().unwrap_or_default();
     let heading = title.clone();
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let triggers = task
             .triggers
@@ -223,6 +226,7 @@ pub async fn show_task(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

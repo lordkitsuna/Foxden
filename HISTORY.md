@@ -7756,3 +7756,19 @@ refresh now reprobes, and a replacing one applies the tags over the
 values kept. The album page lists only an album's tracks (a rip's
 `.m3u` files showed among them). Checked on a real two-disc rip tagged
 disc 1 throughout.
+
+## Fix: series cards in Latest, square music cards
+
+From the user's first look at a release build with real media.
+- `/Items/Latest` gave an episode alone when only one of its series'
+  episodes was among the newest items, as Jellyfin does; and Jellyfin's
+  window (items no older than the last group's newest) leaves the last
+  series a single episode however many came with it. Series now show
+  as the series even for one new episode, as albums always did (a
+  departure from Jellyfin, user decision; the DTOs are unchanged).
+- Music cards (albums, tracks, artists) are square whatever their
+  cover's shape, so rows line up; a display setting ("Square music
+  covers", `foxdenSquareMusicCards` in the display preferences), on by
+  default. Pages now hand the user's display choices to their
+  components as context (`Page.display`), as they do spoiler
+  protection.

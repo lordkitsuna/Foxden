@@ -57,6 +57,7 @@ pub async fn show(
     let failed = form.has("failed");
     let ids: Vec<String> = ids.into_iter().map(str::to_owned).collect();
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let title = text.get("HeaderAddToPlaylist");
     let body = move || {
         view! {
@@ -72,6 +73,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

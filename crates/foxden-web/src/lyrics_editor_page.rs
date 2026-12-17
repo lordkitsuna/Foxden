@@ -92,6 +92,7 @@ pub async fn show(
         view! { <p class="settings-hint" role="alert">{message}</p> }
     });
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let back = format!("web/item/{id}");
         let shown = current
@@ -118,6 +119,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

@@ -534,7 +534,9 @@ async fn run_task(fixture: &Fixture, type_name: &str) -> Value {
         "run"
     );
     let uri = format!("/ScheduledTasks/{id}");
-    for _ in 0..100 {
+    // Up to 30 s: a loaded machine (a scan beside the tests) needed more
+    // than 5.
+    for _ in 0..600 {
         let task = json_of(send(fixture, "GET", &uri, None).await).await;
         if task["State"] == "Idle" && task.get("LastExecutionResult").is_some() {
             return task;

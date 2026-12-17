@@ -1,5 +1,6 @@
 //! `GET /Items/Latest` through the API router: newest first, episodes
-//! grouped by series, songs by album, played items hidden by default.
+//! grouped by series and songs by album (even one), played items hidden
+//! by default.
 
 use crate::common;
 
@@ -147,15 +148,15 @@ async fn episodes_group_by_series(pool: PgPool) {
     }
     // The two series' newest episodes are 1 and 4 days old: everything
     // added in the last 4 days counts. Andor's three group under the
-    // series; Severance's one stands for itself.
+    // series; Severance's one does too (Jellyfin shows the episode).
     let uri = format!("/Items/Latest?parentId={}&limit=2", shows.id);
     let list = latest(&f, "admin-token", &uri).await;
     assert_eq!(
         entries(&list),
-        [("Andor".to_owned(), 3), ("Severance 0".to_owned(), 0)]
+        [("Andor".to_owned(), 3), ("Severance".to_owned(), 1)]
     );
     assert_eq!(list[0]["Type"], "Series");
-    assert_eq!(list[1]["Type"], "Episode");
+    assert_eq!(list[1]["Type"], "Series");
     let one = latest(
         &f,
         "admin-token",
@@ -164,7 +165,7 @@ async fn episodes_group_by_series(pool: PgPool) {
     .await;
     assert_eq!(
         entries(&one),
-        [("Andor 0".to_owned(), 0)],
+        [("Andor".to_owned(), 1)],
         "one group: only what is newer than its newest episode"
     );
     let flat = latest(
@@ -267,6 +268,6 @@ async fn a_busy_series_does_not_crowd_out_the_others(pool: PgPool) {
     let uri = format!("/Items/Latest?parentId={}&limit=2", shows.id);
     assert_eq!(
         entries(&latest(&f, "admin-token", &uri).await),
-        [("Andor".to_owned(), 11), ("Severance 12".to_owned(), 0)]
+        [("Andor".to_owned(), 11), ("Severance".to_owned(), 1)]
     );
 }

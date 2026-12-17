@@ -244,6 +244,7 @@ pub async fn show(
     let title = query.name.clone();
     let name = libraries_page::encoded(&query.name);
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let folders = library
             .locations
@@ -287,6 +288,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

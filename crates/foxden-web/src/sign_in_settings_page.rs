@@ -130,6 +130,7 @@ pub async fn show(
     );
     let shell = shell?.in_section(Section::Other);
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let providers = providers?;
     let mut own = own?;
     let text = caller.translations();
@@ -174,6 +175,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

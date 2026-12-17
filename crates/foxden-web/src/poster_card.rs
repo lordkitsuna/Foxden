@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
+use crate::display_choices::DisplayChoices;
 use crate::icon::CardPlaceholder;
 use crate::item_image;
 use crate::item_link;
@@ -22,9 +23,16 @@ pub fn PosterCard(
     #[prop(optional_no_strip)] href: Option<String>,
     #[prop(optional_no_strip)] subtitle: Option<String>,
 ) -> impl IntoView {
-    let aspect = item
-        .primary_image_aspect_ratio
-        .unwrap_or_else(|| default_aspect(item.r#type));
+    let square = use_context::<DisplayChoices>()
+        .unwrap_or_default()
+        .square_music
+        && is_music(item.r#type);
+    let aspect = if square {
+        1.0
+    } else {
+        item.primary_image_aspect_ratio
+            .unwrap_or_else(|| default_aspect(item.r#type))
+    };
     let image = SpoilerProtection::current().image(&item, item_image::portrait(&item));
     let placeholder = image
         .as_ref()
@@ -60,17 +68,19 @@ pub fn PosterCard(
 /// The shape of a card without a picture: square for music and
 /// playlists (jellyfin-web's playlist cards), else a poster's 2:3.
 fn default_aspect(kind: BaseItemKind) -> f64 {
-    if matches!(
-        kind,
-        BaseItemKind::MusicAlbum
-            | BaseItemKind::MusicArtist
-            | BaseItemKind::Audio
-            | BaseItemKind::Playlist
-    ) {
+    if is_music(kind) || kind == BaseItemKind::Playlist {
         1.0
     } else {
         2.0 / 3.0
     }
+}
+
+/// Albums, tracks and artists.
+fn is_music(kind: BaseItemKind) -> bool {
+    matches!(
+        kind,
+        BaseItemKind::MusicAlbum | BaseItemKind::MusicArtist | BaseItemKind::Audio
+    )
 }
 
 /// The played check or the unplayed count (series), and the progress bar.

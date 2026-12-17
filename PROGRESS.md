@@ -1136,7 +1136,10 @@ on the "Up next" card; P23.8p1 the equalizer profiles on the server
 (`/foxden/Users/{userId}/EqualizerProfiles`, AutoEQ import, the
 `Equalizer` extension); P23.8p2 foxden-web's equalizer page and the
 filters in the music and video players; P23.8q disc folders for badly
-tagged albums (`/foxden/Library/Settings`). Phase 23's planned steps
+tagged albums (`/foxden/Library/Settings`); after the user's first
+look at a release build, `/Items/Latest` shows series even for one
+new episode (as albums), and music cards are square (a display setting,
+on by default). Phase 23's planned steps
 are done: next is the end-of-phase check-in with the user.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming

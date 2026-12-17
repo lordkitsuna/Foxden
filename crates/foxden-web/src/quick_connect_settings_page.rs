@@ -102,6 +102,7 @@ pub async fn show(
     let shell = shell?.in_section(Section::Other);
     let enabled = enabled?;
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let text = caller.translations();
     let title = text.get("Settings");
     let notice = query
@@ -139,6 +140,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

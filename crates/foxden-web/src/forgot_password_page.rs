@@ -21,6 +21,7 @@ use leptos::prelude::*;
 use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -59,6 +60,7 @@ fn card<V: IntoView + 'static>(
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     page_shell::render(page, body)
 }

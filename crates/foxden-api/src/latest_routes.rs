@@ -107,7 +107,7 @@ async fn get_latest_media(
     for group in groups {
         let container = group.container.and_then(|id| containers.get(&id));
         match container {
-            Some(container) if group.items.len() > 1 || container.kind == ItemKind::MusicAlbum => {
+            Some(container) if group.items.len() > 1 || is_always_shown(container.kind) => {
                 child_counts.push(i32::try_from(group.items.len()).unwrap_or(i32::MAX));
                 shown.push(container.clone());
             }
@@ -122,6 +122,15 @@ async fn get_latest_media(
         dto.child_count = Some(count);
     }
     negotiation.json(&dtos)
+}
+
+/// Containers shown even for one new item. Jellyfin shows only albums
+/// so; here series too: a series' new episode is shown as the series
+/// (P23 check-in, user decision 2026-12-16), as Jellyfin's window (items
+/// no older than the last group's newest) leaves the last series one
+/// episode however many were added with it.
+fn is_always_shown(kind: ItemKind) -> bool {
+    matches!(kind, ItemKind::MusicAlbum | ItemKind::Series)
 }
 
 /// `GetLatestItems`: `items` grouped by container in order of their

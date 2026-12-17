@@ -139,6 +139,7 @@ pub async fn show(
         .replace("{0}", &shell.user_name);
     let title = text.get("ButtonSyncPlay");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let has_bar = shell.sync_play.is_some();
     let body = move || {
         let message = problem.map(|problem| {
@@ -179,6 +180,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::needed_by(has_bar),
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

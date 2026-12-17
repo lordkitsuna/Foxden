@@ -114,6 +114,7 @@ pub fn render_page<V: IntoView + 'static>(
     content: impl FnOnce() -> V + 'static,
 ) -> Response {
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let heading = title.to_owned();
     let body = move || {
         let inner = content();
@@ -130,6 +131,7 @@ pub fn render_page<V: IntoView + 'static>(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     page_shell::render(page, body)
 }
@@ -141,6 +143,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let text = caller.translations();
     let title = text.get("TabDashboard");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -168,6 +171,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

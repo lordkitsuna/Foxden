@@ -109,6 +109,7 @@ pub async fn show(
         groups,
     } = sections;
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let no_banner = !shell.display.details_banner;
     let body = move || {
         view! {
@@ -133,6 +134,7 @@ pub async fn show(
         options: &state.options,
         hydration,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

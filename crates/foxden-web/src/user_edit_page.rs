@@ -143,6 +143,7 @@ pub async fn show(
     let heading = title.clone();
     let tabs = user_tabs(&id, tab, text);
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         // Built here, inside the page's owner: components ask for context.
         let form = content.render(&action, text);
@@ -163,6 +164,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

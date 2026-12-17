@@ -17,8 +17,10 @@ use foxden_api::ConfigStore;
 use foxden_api::ServerEnvironment;
 use foxden_api::SyncPlayHub;
 use foxden_auth::PasswordHash;
+use foxden_core::ImageType;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_core::ItemImage;
 use foxden_core::ItemKind;
 use foxden_core::ItemPerson;
 use foxden_core::Library;
@@ -2669,6 +2671,59 @@ async fn album_pages(pool: PgPool) {
     ] {
         assert!(page.contains(expected), "{expected}: {page}");
     }
+}
+
+/// The home page's Latest rows show an episode alone in the newest items
+/// as its series; music cards (here search's) are square unless the user
+/// turns that off.
+#[foxden_test_database::test]
+async fn home_latest_rows_show_series_and_square_music(pool: PgPool) {
+    let f = fixture(pool).await;
+    let [series, _, _, second] = save_show(&f).await;
+    let items = f.database.items();
+    items.delete(second).await.expect("deleted");
+    let album = save_album(&f).await;
+    let mut cover = items.get(album).await.expect("query").expect("album");
+    let mut picture = ItemImage::new(ImageType::Primary, "/music/cover.jpg".to_owned(), None);
+    picture.width = 400;
+    picture.height = 600;
+    cover.images.push(picture);
+    items.save(&cover).await.expect("album");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let card = |id: ItemId| format!("data-id=\"{}\"", id.as_uuid().simple());
+    let album_card = |home: &str| {
+        let start = home.find(&card(album)).expect("the album's card");
+        home[start..]
+            .split("</a>")
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let home = page_text(&f, &cookie, "/web/").await;
+    assert!(home.contains(&card(series)), "the series: {home}");
+    assert!(!home.contains("Shift 1"), "not the episode: {home}");
+    let search = "/web/search?q=night%20cart";
+    let square = album_card(&page_text(&f, &cookie, search).await);
+    assert!(square.contains("--aspect:1.0000"), "{square}");
+    let display = page_text(&f, &cookie, "/web/settings/display").await;
+    assert!(
+        display.contains("name=\"squaremusic\" value=\"true\" checked"),
+        "on by default: {display}"
+    );
+    send(&f, "POST", "/web/settings/display", Some(&cookie), Some("")).await;
+    let tall = album_card(&page_text(&f, &cookie, search).await);
+    assert!(
+        tall.contains("--aspect:0.6667"),
+        "the cover's shape: {tall}"
+    );
 }
 
 /// A person's page: their life and the movies they are credited on.

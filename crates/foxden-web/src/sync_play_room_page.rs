@@ -93,6 +93,7 @@ pub async fn show(
     let back = format!("syncplay/room/{id}");
     let title = item.name.clone().unwrap_or_default();
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let links = links.clone().map(|links| {
             view! { <GuestLinks links=links origin=origin.clone() text=text back=Some(back.clone())/> }
@@ -114,6 +115,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::needed_by(true),
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

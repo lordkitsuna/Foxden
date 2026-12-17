@@ -7,6 +7,7 @@ use leptos::prelude::*;
 
 use crate::asset;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
@@ -118,6 +119,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     page_shell::render(page, body)
 }

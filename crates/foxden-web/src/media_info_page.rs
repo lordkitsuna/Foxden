@@ -63,6 +63,7 @@ pub async fn show(
     let heading = title.clone();
     let administrator = shell.is_administrator;
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let back = format!("web/item/{id}");
         let sources = item
@@ -85,6 +86,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

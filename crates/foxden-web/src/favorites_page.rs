@@ -132,6 +132,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         .is_empty()
         .then(|| text.get("MessageNoFavoritesAvailable"));
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -147,6 +148,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

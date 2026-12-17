@@ -121,6 +121,7 @@ pub async fn show(
     let path = format!("/foxden/Users/{}/Rustpiped", shell.user_id);
     let status = state.api.get::<LinkStatus>(&caller, &path).await?;
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let text = caller.translations();
     let title = text.get("Settings");
     let notice = query
@@ -150,6 +151,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

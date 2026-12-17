@@ -21,6 +21,7 @@ use crate::asset;
 use crate::caller;
 use crate::caller::Caller;
 use crate::caller::QUICK_CONNECT_COOKIE;
+use crate::display_choices::DisplayChoices;
 use crate::login_page;
 use crate::login_page::LoginQuery;
 use crate::page_shell;
@@ -149,6 +150,7 @@ fn code_page(state: &WebState, caller: &Caller, code: &str) -> Response {
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     page_shell::render(page, body).into_response()
 }

@@ -27,6 +27,7 @@ use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::caller::Caller;
 use crate::config_form::Choice;
+use crate::display_choices::DisplayChoices;
 use crate::folder_browser::FolderListing;
 use crate::libraries_page;
 use crate::libraries_page::AddQuery;
@@ -158,6 +159,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
     };
     Ok(page_shell::render(page, body))
 }

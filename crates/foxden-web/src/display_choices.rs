@@ -4,7 +4,7 @@
 //! jellyfin-web keeps most of them in the browser; we keep them with the
 //! user's display preferences, as the server renders the pages they
 //! change (`useEpisodeImagesInNextUpAndResume` is kept there by
-//! jellyfin-web too).
+//! jellyfin-web too). One is ours: square music cards.
 
 use crate::library_query;
 
@@ -14,12 +14,15 @@ pub const BANNER_KEY: &str = "detailsBanner";
 pub const NEXT_UP_DAYS_KEY: &str = "maxDaysForNextUp";
 pub const REWATCHING_KEY: &str = "enableRewatchingInNextUp";
 pub const EPISODE_IMAGES_KEY: &str = "useEpisodeImagesInNextUpAndResume";
+/// Ours: whether music cards are all square.
+pub const SQUARE_MUSIC_KEY: &str = "foxdenSquareMusicCards";
 
 /// The largest page size and Next Up age jellyfin-web's fields accept.
 pub const LARGEST: u32 = 1000;
 const NEXT_UP_DAYS_DEFAULT: u32 = 365;
 
 /// The user's choices.
+#[expect(clippy::struct_excessive_bools, reason = "one per display switch")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DisplayChoices {
     /// Items on a library page; 0 shows them all.
@@ -33,6 +36,9 @@ pub struct DisplayChoices {
     /// Whether the home page's wide cards show an episode's own still
     /// instead of its series' picture.
     pub episode_images: bool,
+    /// Whether albums, tracks and artists show as square cards whatever
+    /// their pictures' shape.
+    pub square_music: bool,
 }
 
 impl Default for DisplayChoices {
@@ -43,6 +49,7 @@ impl Default for DisplayChoices {
             next_up_days: NEXT_UP_DAYS_DEFAULT,
             rewatching: false,
             episode_images: false,
+            square_music: true,
         }
     }
 }
@@ -69,17 +76,19 @@ impl DisplayChoices {
             next_up_days: number(NEXT_UP_DAYS_KEY, defaults.next_up_days),
             rewatching: flag(REWATCHING_KEY, defaults.rewatching),
             episode_images: flag(EPISODE_IMAGES_KEY, defaults.episode_images),
+            square_music: flag(SQUARE_MUSIC_KEY, defaults.square_music),
         }
     }
 
     /// The choices as `CustomPrefs` entries.
-    pub fn to_prefs(self) -> [(&'static str, String); 5] {
+    pub fn to_prefs(self) -> [(&'static str, String); 6] {
         [
             (PAGE_SIZE_KEY, self.page_size.to_string()),
             (BANNER_KEY, self.details_banner.to_string()),
             (NEXT_UP_DAYS_KEY, self.next_up_days.to_string()),
             (REWATCHING_KEY, self.rewatching.to_string()),
             (EPISODE_IMAGES_KEY, self.episode_images.to_string()),
+            (SQUARE_MUSIC_KEY, self.square_music.to_string()),
         ]
     }
 }
@@ -98,6 +107,7 @@ mod tests {
             next_up_days: 30,
             rewatching: true,
             episode_images: true,
+            square_music: false,
         };
         let stored: HashMap<&str, String> = choices.to_prefs().into_iter().collect();
         let read = DisplayChoices::from_prefs(|key| stored.get(key).map(String::as_str));

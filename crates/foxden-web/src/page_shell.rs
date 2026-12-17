@@ -17,6 +17,7 @@ use leptos::prelude::*;
 
 use crate::asset;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::item_menu::InGroup;
 use crate::page_nonce::PageNonce;
 use crate::spoiler_protection::SpoilerProtection;
@@ -50,6 +51,8 @@ pub struct Page<'a> {
     pub hydration: Hydration,
     /// The user's spoiler protection, provided to the components.
     pub spoilers: SpoilerProtection,
+    /// The user's display settings, provided to the components.
+    pub display: DisplayChoices,
 }
 
 /// The view `body` builds, in `page`'s document. Views are built inside
@@ -60,6 +63,7 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     let html = owner.with(|| {
         provide_context(page.caller.translations());
         provide_context(page.spoilers);
+        provide_context(page.display);
         provide_context(InGroup(page.caller.sync_play_group().is_some()));
         provide_context(PageNonce::placeholder());
         document(page, body()).to_html()

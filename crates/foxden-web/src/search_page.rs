@@ -96,6 +96,7 @@ pub async fn show(
     let empty =
         (!term.is_empty() && sections.is_empty()).then(|| text.format("SearchResultsEmpty", &term));
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -115,6 +116,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

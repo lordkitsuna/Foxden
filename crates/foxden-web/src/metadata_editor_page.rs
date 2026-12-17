@@ -91,6 +91,7 @@ pub async fn show(
         |_| view! { <p class="settings-hint" role="status">{text.get("MessageItemSaved")}</p> },
     );
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let fields = config_form::fields_view(sections, &item, text);
         let path = path.map(|path| {
@@ -127,6 +128,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

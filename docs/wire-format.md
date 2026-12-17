@@ -1024,8 +1024,11 @@ the user may not see is 404.
 `GetLatestMedia` with `UserViewManager.GetLatestItems`, ported in
 `foxden_api::latest_routes` (P8.2c); also `/Users/{userId}/Items/Latest`.
 - A JSON array. Each entry is an item with `ChildCount` 0, or the
-  container of several new items (a series for episodes, an album for
-  songs even when one song, a photo album) with `ChildCount` = how many.
+  container of several new items (a photo album; a series or an album
+  even for one episode or song) with `ChildCount` = how many. Jellyfin
+  shows a series' one new episode as the episode; we show the series
+  (user decision 2026-12-16), as Jellyfin's cutoff below leaves the last
+  series one episode however many came with it.
   `limit` (default 20) caps the entries, not the items.
 - Parents: `parentId` if it is a folder, else the user's libraries minus
   `LatestItemExcludes`. Played items are hidden unless `isPlayed` is
@@ -1037,8 +1040,8 @@ the user may not see is 404.
   collection type): the newest `limit` groups (by series, by album)
   decide a cutoff, the oldest of their newest dates, and every item added
   since counts. So a series' `ChildCount` is its episodes added since the
-  cutoff, a group older than the cutoff vanishes, and a lone recent
-  episode shows as itself. Jellyfin groups by the stored series name or
+  cutoff (the last group's is often 1), and a group older than the
+  cutoff vanishes. Jellyfin groups by the stored series name or
   album name; we group by the linked series or the parent folder. Other
   libraries take `limit` × 5 items.
 

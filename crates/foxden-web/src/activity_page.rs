@@ -96,6 +96,7 @@ pub async fn show(
     let text = caller.translations();
     let title = text.get("HeaderActivity");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let start = query.start;
     let body = move || {
         view! {
@@ -115,6 +116,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

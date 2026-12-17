@@ -82,6 +82,7 @@ async fn show(
     let text = caller.translations();
     let title = text.get("Settings");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let user_id = shell.user_id.clone();
     let body = move || {
         let (form, local, part) = match which {
@@ -119,6 +120,7 @@ async fn show(
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

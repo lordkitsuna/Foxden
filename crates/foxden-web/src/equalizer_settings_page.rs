@@ -105,6 +105,7 @@ async fn render(
         Err(failure) => return Err(failure.into()),
     };
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let text = caller.translations();
     let title = text.get("Settings");
     let user_id = shell.user_id.clone();
@@ -129,6 +130,7 @@ async fn render(
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

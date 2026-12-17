@@ -104,6 +104,7 @@ pub async fn show(
         .failed()
         .then(|| view! { <p class="settings-hint" role="alert">{text.get("ErrorDefault")}</p> });
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let backdrop_count = backdrops.len();
         let images = cards(&id, others, None, text);
@@ -129,6 +130,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

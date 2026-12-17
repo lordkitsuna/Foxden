@@ -87,6 +87,7 @@ pub async fn show(
     let text = caller.translations();
     let title = heading(&confirmation.items, text);
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -101,6 +102,7 @@ pub async fn show(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

@@ -98,6 +98,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let text = caller.translations();
     let title = text.get("HeaderLibraries");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -122,6 +123,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }
@@ -347,6 +349,7 @@ pub async fn show_add(
     let text = caller.translations();
     let title = text.get("ButtonAddMediaLibrary");
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         let form = add_library_form(&query, listing, "web/dashboard/libraries/add", text);
         view! {
@@ -362,6 +365,7 @@ pub async fn show_add(
         options: &state.options,
         hydration: Hydration::None,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }

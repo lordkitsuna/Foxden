@@ -57,6 +57,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
             .is_some_and(|configuration| configuration.display_missing_episodes),
     };
     let spoilers = shell.spoilers;
+    let display = shell.display;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -73,6 +74,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         options: &state.options,
         hydration: Hydration::Islands,
         spoilers,
+        display,
     };
     Ok(page_shell::render(page, body))
 }
@@ -107,6 +109,7 @@ fn display_form(choices: FormChoices, text: Translations) -> impl IntoView + use
             {toggle("themesongs", "ThemeSongs", "EnableThemeSongsHelp", theme.songs, text)}
             {toggle("themevideos", "ThemeVideos", "EnableThemeVideosHelp", theme.videos, text)}
             {toggle("missing", "DisplayMissingEpisodesWithinSeasons", "DisplayMissingEpisodesWithinSeasonsHelp", missing_episodes, text)}
+            {toggle("squaremusic", "FoxdenSquareMusicCards", "FoxdenSquareMusicCardsHelp", display.square_music, text)}
             <h2 class="settings-heading">{text.get("NextUp")}</h2>
             <label class="settings-field">
                 {text.get("LabelMaxDaysForNextUp")}
@@ -154,6 +157,7 @@ fn display_of_form(form: &PostedForm, current: DisplayChoices) -> DisplayChoices
         next_up_days: number("nextupdays", current.next_up_days),
         rewatching: form.has("rewatching"),
         episode_images: form.has("episodeimages"),
+        square_music: form.has("squaremusic"),
     }
 }
 
@@ -203,9 +207,10 @@ mod tests {
                 next_up_days: 30,
                 rewatching: true,
                 episode_images: true,
+                square_music: false,
             }
         );
-        let odd = PostedForm::parse("pagesize=5000&nextupdays=-1&banner=true");
+        let odd = PostedForm::parse("pagesize=5000&nextupdays=-1&banner=true&squaremusic=true");
         assert_eq!(display_of_form(&odd, current), current);
     }
 }
