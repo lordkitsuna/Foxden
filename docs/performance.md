@@ -160,6 +160,55 @@ value), people sorted by name. The unchanged rescan, all three
 libraries completing: 8.9 s (19.8 s in the baseline); the value
 inserts 2.1 s to 0.1 s of statement time.
 
+### Measured again (P24.3)
+
+The whole harness again after P24.2a-f, 2026-12-17, same machine. Its
+libraries now take no pictures from the videos (screen grabber,
+chapter images and trickplay off): the files are not real videos, and
+the picture queue trying each one ran in the background through the
+baseline's timings (about 40 ms an item, 58,000 videos). First scan 33.9
+s to 14.3 s (peak memory 670 MiB); unchanged rescan 19.8 s to 10.6 s,
+all three libraries completing (in the baseline the shows library may
+already have failed on the deadlock P24.2f fixed). Medians in ms,
+requests that took 30 ms or more either time:
+
+| Request | baseline | now |
+|---|---:|---:|
+| foxden-web home page | 1121 | 174 |
+| next up | 960 | 83 |
+| latest shows | 368 | 98 |
+| music library page | 185 | 62 |
+| movies, random order | 181 | 27 |
+| shows library page | 178 | 80 |
+| movies library page, deep | 166 | 67 |
+| album artists | 155 | 36 |
+| latest music | 154 | 41 |
+| movies library page | 124 | 68 |
+| series list | 110 | 68 |
+| albums list | 80 | 31 |
+| movie filters (`/Items/Filters`) | 73 | 51 |
+| latest movies | 71 | 34 |
+| movies, unplayed | 57 | 44 |
+| resume | 56 | 58 |
+| artist page | 53 | 37 |
+| movie page | 52 | 34 |
+| movies favourites | 49 | 42 |
+| series page | 47 | 38 |
+| album page | 44 | 31 |
+| studios | 44 | 16 |
+| movies by name, deep page | 42 | 26 |
+| season page | 37 | 31 |
+| movies of a genre | 35 | 29 |
+| movies by name, page 1 | 34 | 27 |
+| search page | 26 | 31 |
+
+What is left: the rescan's peak memory, 1324 MiB. A scan holds a whole
+library twice (the items it built and the stored items, in full, to
+compare), and the three libraries scan at once. Bounding it means
+scanning libraries one after another or the scan working in chunks;
+neither is done yet. Latest shows (98 ms) is its cutoff query, which
+reads every unplayed episode (P24.2d).
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

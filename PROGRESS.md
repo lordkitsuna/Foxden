@@ -1160,8 +1160,12 @@ query 48 ms of it). P24.2e makes foxden-web's library and item pages
 run their independent API calls together (library pages 55-71 ms,
 item pages 28-35 ms). P24.2f fixes a deadlock between libraries
 scanned at once (shared genres and people were upserted in hash order,
-locking rows they left alone); the unchanged rescan takes 8.9 s. Next:
-P24.3, the whole harness again (first scan included), and a check-in.
+locking rows they left alone). P24.3 measured it all again: home page
+1121 to 174 ms, next up 960 to 83 ms, first scan 33.9 to 14.3 s,
+unchanged rescan 19.8 to 10.6 s (docs/performance.md). Phase 24's
+planned steps are done: next is the check-in with the user, with one
+open question: a rescan peaks at 1.3 GB on the 120k-item library (each
+library held twice, three at once).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

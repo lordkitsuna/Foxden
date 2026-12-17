@@ -368,7 +368,15 @@ def run(server, sizes, media, runs, reuse):
     for number in range(4):
         created = json.loads(client.call("POST", "/Users/New", {"Name": f"viewer{number}", "Password": "pw"}))
         users.append(created["Id"])
-    options = {"LibraryOptions": {"SaveLocalMetadata": False}}
+    # No pictures taken from the videos: the files are not real videos,
+    # and the background queue trying each would run through the timings.
+    grabber_off = [{"Type": kind, "ImageFetchers": []} for kind in ("Movie", "Episode", "Video")]
+    options = {"LibraryOptions": {"SaveLocalMetadata": False,
+                                  "EnableChapterImageExtraction": False,
+                                  "ExtractChapterImagesDuringLibraryScan": False,
+                                  "EnableTrickplayImageExtraction": False,
+                                  "ExtractTrickplayImagesDuringLibraryScan": False,
+                                  "TypeOptions": grabber_off}}
     for name, kind in [("movies", "movies"), ("shows", "tvshows"), ("music", "music")]:
         query = urllib.parse.urlencode({"name": name, "collectionType": kind,
                                         "paths": str(media / name), "refreshLibrary": "false"})

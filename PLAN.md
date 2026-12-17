@@ -2327,8 +2327,8 @@ fix is a sub-step with before and after numbers in
   - P24.2e (done) foxden-web's library and item pages fetch together.
   - P24.2f (done) Libraries scanned at once no longer deadlock on
     shared values.
-- P24.3 Measure again with the harness, record it, and check in with
-  the user.
+- P24.3 (done) Measure again with the harness, record it, and check in
+  with the user.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

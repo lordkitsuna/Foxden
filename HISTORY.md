@@ -7906,3 +7906,14 @@ people are inserted sorted by name. A foxden-db test reproduces the
 deadlock on the old statements. The unchanged rescan now completes all
 three libraries in 8.9 s (19.8 s in the baseline). The release
 server's logs held no deadlock.
+
+## P24.3: the large library measured again
+
+The whole harness again after P24.2a-f: home page 1121 to 174 ms, next
+up 960 to 83 ms, latest shows 368 to 98 ms, library pages 124-185 ms
+to 62-80 ms, album artists 155 to 36 ms, first scan 33.9 to 14.3 s,
+unchanged rescan 19.8 to 10.6 s. The harness's libraries now take no
+pictures from the (fake) videos: the picture queue trying each one ran
+through the baseline's timings. Left open for the user: a rescan's
+peak memory (1.3 GB here), as a scan holds each library twice and
+scans all at once.
