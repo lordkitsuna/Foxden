@@ -68,20 +68,31 @@ pub async fn show(
     if !user_data_change::is_item_id(&id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
-    let shell = ShellData::load(&state.api, &caller).await?;
-    let shell = shell.in_section(Section::Other);
-    let item: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
+    // The calls that need nothing from each other run together.
+    let item_path = format!("/Items/{id}");
+    let (shell, item) = futures_util::join!(
+        ShellData::load(&state.api, &caller),
+        state.api.get::<BaseItemDto>(&caller, &item_path),
+    );
+    let shell = shell?.in_section(Section::Other);
+    let item = item?;
     if !item_link::has_details_page(&item) {
         return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
-    let sections = ItemSections::load(&state.api, &caller, &item).await?;
-    let list = ListEntries::load(&state.api, &caller, &item, &shell).await?;
-    let target = video_target(&state.api, &caller, &item, &shell.user_id).await?;
-    let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
-    let theme = match caller.token() {
-        Some(token) => ThemeMedia::load(&state.api, &caller, &item, shell.theme, token).await?,
-        None => None,
+    let theme = async {
+        match caller.token() {
+            Some(token) => ThemeMedia::load(&state.api, &caller, &item, shell.theme, token).await,
+            None => Ok(None),
+        }
     };
+    let (sections, list, target, theme) = futures_util::join!(
+        ItemSections::load(&state.api, &caller, &item),
+        ListEntries::load(&state.api, &caller, &item, &shell),
+        video_target(&state.api, &caller, &item, &shell.user_id),
+        theme,
+    );
+    let (sections, list, target, theme) = (sections?, list?, target?, theme?);
+    let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
     let shell = if music_queue.is_some() {
         shell.with_music_player(&caller)
     } else {

@@ -65,56 +65,65 @@ pub async fn show(
     {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
-    let shell = ShellData::load(&state.api, &caller).await?;
-    let shell = shell.in_section(Section::Library(id.clone()));
-    let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
+    // The calls that need nothing from each other run together: the
+    // shell with the folder, then the listing with its filters.
+    let folder_path = format!("/Items/{id}");
+    let (shell, folder) = futures_util::join!(
+        ShellData::load(&state.api, &caller),
+        state.api.get::<BaseItemDto>(&caller, &folder_path),
+    );
+    let shell = shell?.in_section(Section::Library(id.clone()));
+    let folder = folder?;
     let tabs = library_view::tabs(folder.collection_type);
     let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs)
         .with_page_size(shell.display.page_size);
-    let (items, suggestions) = if query.tab.kind == TabKind::Suggestions {
-        let suggestions =
-            Suggestions::load(&state.api, &caller, &id, folder.collection_type).await?;
-        (BaseItemDtoQueryResult::default(), suggestions)
-    } else {
-        let items = state.api.get(&caller, &query.api_path(&id)).await?;
-        (items, Suggestions::default())
+    let listed = async {
+        if query.tab.kind == TabKind::Suggestions {
+            let suggestions =
+                Suggestions::load(&state.api, &caller, &id, folder.collection_type).await?;
+            Ok::<_, ApiFailure>((BaseItemDtoQueryResult::default(), suggestions))
+        } else {
+            let items = state.api.get(&caller, &query.api_path(&id)).await?;
+            Ok((items, Suggestions::default()))
+        }
     };
-    let filter_options = if library_filters::has_dialog(&query.tab) {
-        let path = format!(
-            "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
-            query.tab.item_types
-        );
-        state.api.get(&caller, &path).await.unwrap_or_default()
-    } else {
-        QueryFiltersLegacy::default()
+    let filters = async {
+        if library_filters::has_dialog(&query.tab) {
+            let path = format!(
+                "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
+                query.tab.item_types
+            );
+            state.api.get(&caller, &path).await.unwrap_or_default()
+        } else {
+            QueryFiltersLegacy::default()
+        }
     };
-    let narrowed_to = query
-        .genre
-        .as_ref()
-        .or(query.artist.as_ref())
-        .or(query.studio.as_ref());
-    let narrowed_by = match narrowed_to {
-        Some(filter_id) => state
+    let narrowed = async {
+        let narrowed_to = query
+            .genre
+            .as_ref()
+            .or(query.artist.as_ref())
+            .or(query.studio.as_ref())?;
+        state
             .api
-            .get::<BaseItemDto>(&caller, &format!("/Items/{filter_id}"))
+            .get::<BaseItemDto>(&caller, &format!("/Items/{narrowed_to}"))
             .await
             .ok()
-            .and_then(|item| item.name),
-        None => None,
+            .and_then(|item| item.name)
     };
     // A playlist plays in the music player (ADR 0035).
-    let music_queue = if folder.r#type == BaseItemKind::Playlist {
-        let tracks: BaseItemDtoQueryResult = state
-            .api
-            .get(
-                &caller,
-                &format!("/Playlists/{id}/Items?Limit={PLAYLIST_TRACKS}"),
-            )
-            .await?;
-        music_entries::json(&tracks.items)
-    } else {
-        None
+    let queue = async {
+        if folder.r#type != BaseItemKind::Playlist {
+            return Ok(None);
+        }
+        let path = format!("/Playlists/{id}/Items?Limit={PLAYLIST_TRACKS}");
+        let tracks: BaseItemDtoQueryResult = state.api.get(&caller, &path).await?;
+        Ok::<_, ApiFailure>(music_entries::json(&tracks.items))
     };
+    let (listed, filter_options, narrowed_by, music_queue) =
+        futures_util::join!(listed, filters, narrowed, queue);
+    let (items, suggestions) = listed?;
+    let music_queue = music_queue?;
     let shell = if music_queue.is_some() || query.tab.kind == TabKind::Songs {
         shell.with_music_player(&caller)
     } else {

@@ -139,6 +139,16 @@ unplayed episode reads every unplayed episode of the library, about a
 microsecond each; doing better would take a stored per-series date
 kept up to date on every play, not worth it at this size.
 
+### foxden-web pages fetch together (P24.2e)
+
+The library and item pages awaited their API calls one after another
+(the shell, the folder or item, the listing, the filter dialog's
+values, the name a listing is narrowed to, a playlist's tracks; an
+item's sections, lists, playback target and theme media); the calls
+that need nothing from each other now run together (`join!`), as the
+home page's already did. Library pages 90-110 ms to 55-71 ms, item
+pages 36-47 ms to 28-35 ms.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

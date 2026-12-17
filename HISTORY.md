@@ -7881,3 +7881,13 @@ instead of 1,777 for the shows' row): latest shows 108 to 100 ms,
 latest music 47 to 41 ms. The rest is the cutoff query (48 ms), which
 reads every unplayed episode; a stored per-series date would be needed
 to go further and was not judged worth it.
+
+## P24.2e: foxden-web pages fetch together
+
+The library page awaited the shell, the folder, the listing, the
+filter dialog's values (`/Items/Filters`, 50 ms on the large library),
+the narrowing name and a playlist's tracks one after another; the item
+page likewise its shell, item, sections, lists, playback target and
+theme media. Both now `join!` what does not depend on something else.
+On the 120k-item library: library pages 90-110 ms to 55-71 ms, item
+pages 36-47 ms to 28-35 ms.
