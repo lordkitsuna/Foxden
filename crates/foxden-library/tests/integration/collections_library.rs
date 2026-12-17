@@ -167,7 +167,8 @@ async fn movies_sharing_a_set_are_gathered(pool: PgPool) {
             .insert(&library)
             .await
             .expect("library");
-        let folder = Item::new(library.id, ItemKind::CollectionFolder, name);
+        let mut folder = Item::new(library.id, ItemKind::CollectionFolder, name);
+        folder.links.top_parent_id = Some(library.id);
         database
             .items()
             .save(&folder)
@@ -189,8 +190,10 @@ async fn movies_sharing_a_set_are_gathered(pool: PgPool) {
         let mut movie = Item::new(id(ItemKind::Movie, path), ItemKind::Movie, path);
         movie.media_type = Some(foxden_core::MediaType::Video);
         movie.set_collection_name(Some(set));
-        items.save(&movie).await.expect("saves");
+        // As a scan stores it: the library as top parent and ancestor.
         let library = ItemId::from_uuid(uuid::Uuid::from_u128(library));
+        movie.links.top_parent_id = Some(library);
+        items.save(&movie).await.expect("saves");
         items
             .set_ancestors(movie.id, &[library])
             .await

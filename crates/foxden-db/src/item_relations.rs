@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::Error;
 use crate::ItemQuery;
 use crate::ItemRepository;
+use crate::known_libraries;
 
 /// How many extras of one kind an item owns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +84,7 @@ impl ItemRepository<'_> {
         query: &ItemQuery,
         folders: &[ItemId],
     ) -> Result<Vec<FolderCount>, Error> {
+        let query = known_libraries::fill(self.pool, query).await?;
         self.folder_counts(query.descendant_counts_sql(folders))
             .await
     }
@@ -98,6 +100,7 @@ impl ItemRepository<'_> {
         query: &ItemQuery,
         parents: &[ItemId],
     ) -> Result<Vec<FolderCount>, Error> {
+        let query = known_libraries::fill(self.pool, query).await?;
         self.folder_counts(query.linked_counts_sql(parents)).await
     }
 
@@ -107,6 +110,7 @@ impl ItemRepository<'_> {
     /// # Errors
     /// The query fails.
     pub async fn explain(&self, query: &ItemQuery) -> Result<String, Error> {
+        let query = known_libraries::fill(self.pool, query).await?;
         self.plan(query.page_sql_after(EXPLAIN)).await
     }
 
@@ -119,6 +123,7 @@ impl ItemRepository<'_> {
         query: &ItemQuery,
         folders: &[ItemId],
     ) -> Result<String, Error> {
+        let query = known_libraries::fill(self.pool, query).await?;
         self.plan(query.descendant_counts_sql_after(EXPLAIN, folders))
             .await
     }
@@ -149,6 +154,7 @@ impl ItemRepository<'_> {
     ) -> Result<Option<DateTime<Utc>>, Error> {
         use sqlx::Row;
 
+        let query = known_libraries::fill(self.pool, query).await?;
         let mut sql = query.latest_groups_sql(group.key(), limit);
         let row = sql.build().fetch_one(self.pool).await?;
         Ok(row.try_get(0)?)
@@ -161,6 +167,7 @@ impl ItemRepository<'_> {
     pub async fn production_years(&self, query: &ItemQuery) -> Result<Vec<i32>, Error> {
         use sqlx::Row;
 
+        let query = known_libraries::fill(self.pool, query).await?;
         let mut sql = query.years_sql();
         let rows = sql.build().fetch_all(self.pool).await?;
         let mut years = Vec::with_capacity(rows.len());
@@ -182,6 +189,7 @@ impl ItemRepository<'_> {
     ) -> Result<Vec<String>, Error> {
         use sqlx::Row;
 
+        let query = known_libraries::fill(self.pool, query).await?;
         let mut sql = query.distinct_values_sql(value_kind);
         let rows = sql.build().fetch_all(self.pool).await?;
         let mut values = Vec::with_capacity(rows.len());
@@ -199,6 +207,7 @@ impl ItemRepository<'_> {
     pub async fn official_ratings(&self, query: &ItemQuery) -> Result<Vec<String>, Error> {
         use sqlx::Row;
 
+        let query = known_libraries::fill(self.pool, query).await?;
         let mut sql = query.official_ratings_sql();
         let rows = sql.build().fetch_all(self.pool).await?;
         let mut ratings = Vec::with_capacity(rows.len());
@@ -217,6 +226,7 @@ impl ItemRepository<'_> {
         query: &ItemQuery,
         folders: &[ItemId],
     ) -> Result<Vec<FolderCount>, Error> {
+        let query = known_libraries::fill(self.pool, query).await?;
         self.folder_counts(query.child_counts_sql(folders)).await
     }
 
@@ -333,6 +343,7 @@ impl ItemRepository<'_> {
     ) -> Result<Vec<ValueCount>, Error> {
         use sqlx::Row;
 
+        let query = known_libraries::fill(self.pool, query).await?;
         let mut sql = query.value_counts_sql(value_kinds, clean_values);
         let rows = sql.build().fetch_all(self.pool).await?;
         let mut counts = Vec::with_capacity(rows.len());

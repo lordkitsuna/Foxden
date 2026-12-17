@@ -55,6 +55,12 @@ pub struct ItemQuery {
     pub parent: Option<ParentFilter>,
     /// Descendants of any of these (`AncestorIds`).
     pub ancestor_ids: Vec<ItemId>,
+    /// Which of the `Descendants` parent and `ancestor_ids` are libraries;
+    /// the repository fills it before each query (`known_libraries`).
+    /// Items under libraries are found by their `top_parent_id` then, not
+    /// through `item_ancestors`: a library holds most items, and probing
+    /// the ancestor table for each costs four times as much (P24.2b).
+    pub known_libraries: Vec<ItemId>,
     pub ids: Vec<ItemId>,
     pub exclude_ids: Vec<ItemId>,
     /// Leaves out what this user hid from Continue Watching and Next Up
@@ -369,6 +375,15 @@ impl ItemQuery {
             Some(ParentFilter::Children(parent)) => {
                 sql.push(" AND i.parent_id = ").push_bind(parent.as_uuid());
             }
+            Some(ParentFilter::Descendants(ancestor))
+                if self.known_libraries.contains(&ancestor) =>
+            {
+                // A library is its own top parent, not its own ancestor.
+                sql.push(" AND i.top_parent_id = ")
+                    .push_bind(ancestor.as_uuid())
+                    .push(" AND i.id <> ")
+                    .push_bind(ancestor.as_uuid());
+            }
             Some(ParentFilter::Descendants(ancestor)) => {
                 sql.push(" AND EXISTS (SELECT 1 FROM item_ancestors a WHERE a.item_id = i.id AND a.ancestor_id = ")
                     .push_bind(ancestor.as_uuid())
@@ -376,7 +391,18 @@ impl ItemQuery {
             }
             None => {}
         }
-        if !self.ancestor_ids.is_empty() {
+        let all_libraries = self
+            .ancestor_ids
+            .iter()
+            .all(|id| self.known_libraries.contains(id));
+        if !self.ancestor_ids.is_empty() && all_libraries {
+            let ids = value_filters::uuids(&self.ancestor_ids);
+            sql.push(" AND i.top_parent_id = ANY(")
+                .push_bind(ids.clone())
+                .push(") AND NOT (i.id = ANY(")
+                .push_bind(ids)
+                .push("))");
+        } else if !self.ancestor_ids.is_empty() {
             sql.push(" AND EXISTS (SELECT 1 FROM item_ancestors a WHERE a.item_id = i.id AND a.ancestor_id = ANY(")
                 .push_bind(value_filters::uuids(&self.ancestor_ids))
                 .push("))");

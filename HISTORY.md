@@ -7846,3 +7846,17 @@ played episodes and check each one's ancestors, 30 ms under either
 plan. Forcing custom plans for every statement was measured and
 rejected (item pages 15 to 25 ms slower). The harness gained `--reuse`
 to time requests again without a new scan.
+
+## P24.2b: library filters by the library column
+
+A query under a library filtered its items through `item_ancestors`,
+an index probe per candidate. Every item stores its library
+(`top_parent_id`, the same membership: checked on every database at
+hand), so foxden-db now looks up which of a query's ancestors are
+libraries (`known_libraries::fill`, one small query, filling
+`ItemQuery::known_libraries`) and, when all are, filters by
+`top_parent_id` (leaving the library itself out). On the 120k-item
+library: the home page 286 to 154 ms, latest shows 238 to 109, latest
+music 137 to 45, filters 97 to 49, the series list 97 to 53, albums
+63 to 26, library pages 15 to 50% faster; album artists 90 to 118 ms,
+fixed next. A foxden-db test compares both paths.

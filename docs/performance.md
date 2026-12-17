@@ -92,6 +92,33 @@ causes, each measured with statement timings (`RUST_LOG=sqlx::query=debug`):
   sixth run (pitfalls, "Query plans on large libraries"), 40 ms to 210
   ms; reshaped, 30 ms under either plan.
 
+### Library filters by the library column (P24.2b)
+
+Filtering a library's items through `item_ancestors` (an index probe
+per candidate item) cost most list queries 30 to 60% of their time.
+Every item stores its library (`top_parent_id`), so when every
+ancestor a query names is a library (one lookup in `libraries`,
+`known_libraries::fill`), the filter is `i.top_parent_id = ANY(..)`
+instead. Medians before and after:
+
+| Request | before ms | after ms |
+|---|---:|---:|
+| foxden-web home page | 286 | 154 |
+| latest shows | 238 | 109 |
+| latest music | 137 | 45 |
+| movie filters | 97 | 49 |
+| series list | 97 | 53 |
+| albums list | 63 | 26 |
+| music library page | 193 | 90 |
+| shows library page | 160 | 90 |
+| movies library page | 117 | 99 |
+| album artists | 90 | 118 |
+
+Album artists got slower: the artists used under a library are found by
+checking all 39,000 album-artist links' items, and the plan with the
+library column probes items once per link. Its fix (an artist at a
+time, stopping at the first use) is the next sub-step.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`

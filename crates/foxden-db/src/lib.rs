@@ -29,6 +29,7 @@ mod item_relations;
 mod item_repository;
 mod item_row;
 mod item_side_rows;
+mod known_libraries;
 mod learned_limit_repository;
 mod library_repository;
 mod library_track_defaults_repository;

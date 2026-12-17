@@ -1151,9 +1151,11 @@ refresh now patches only what changed (it made the page blink after
 each track change). P24.2a took Next Up from 960 ms to 74 ms (the home
 page to 286 ms): outlines instead of full episodes, series in batches,
 no quadratic `array_position`, and a query reshaped against
-PostgreSQL's generic plans (docs/pitfalls.md). Next: P24.2b, the
-shows' Latest row (240 ms), then latest music, filters, the series and
-album artist lists, the scans; then P24.3 and a check-in.
+PostgreSQL's generic plans (docs/pitfalls.md). P24.2b filters a
+library's items by their library column instead of the ancestor table
+(home page 154 ms, most lists 30 to 60% faster). Next: P24.2c, the
+by-name lists (album artists 118 ms, slower after P24.2b), then the
+remaining slow lists and the scans; then P24.3 and a check-in.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

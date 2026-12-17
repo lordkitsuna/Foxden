@@ -242,6 +242,52 @@ async fn children_versus_descendants(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn a_library_s_descendants_by_its_items_library(pool: PgPool) {
+    let lib = library(pool.clone()).await;
+    let queries = [
+        ItemQuery {
+            parent: Some(ParentFilter::Descendants(lib.library.id)),
+            ..ItemQuery::default()
+        },
+        ItemQuery {
+            ancestor_ids: vec![lib.library.id],
+            ..ItemQuery::default()
+        },
+    ];
+    let mut through_ancestors = Vec::new();
+    for query in &queries {
+        through_ancestors.push(names(&lib, query).await);
+    }
+    // As a scan stores them: the library's items carry it as their top
+    // parent, the library itself too, and it has a `libraries` row.
+    sqlx::query("UPDATE items SET top_parent_id = $1")
+        .bind(lib.library.id.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("updates");
+    let row = foxden_core::Library {
+        id: lib.library.id,
+        name: "Mixed".to_owned(),
+        library_type: None,
+        options: foxden_core::LibraryOptions::default(),
+    };
+    assert!(lib.db.libraries().insert(&row).await.expect("inserts"));
+    for (query, expected) in queries.iter().zip(&through_ancestors) {
+        let found = names(&lib, query).await;
+        assert_eq!(&found, expected, "the same items either way");
+        assert!(
+            !found.contains(&"Mixed".to_owned()),
+            "not the library itself"
+        );
+    }
+    assert_eq!(
+        through_ancestors[0].len(),
+        7,
+        "every item below the library"
+    );
+}
+
+#[foxden_test_database::test]
 async fn paging_reports_the_total(pool: PgPool) {
     let lib = library(pool).await;
     let mut query = ItemQuery {

@@ -185,6 +185,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   ancestor_id ...) && $2`) instead of a semi-join over the libraries.
   Forcing custom plans everywhere was tried: it costs 15 to 25 ms of
   planning on each item page.
+- A library's items are found by `top_parent_id`, not `item_ancestors`
+  (P24.2b, `ItemQuery::known_libraries`): anything that stores items
+  must keep the two in step (an item under a library carries it as
+  `top_parent_id`; the library carries itself and is left out of its
+  own descendants).
 - `array_position($1, id)` to keep a list of ids in order is quadratic:
   half a second for 14k ids. Join `unnest($1) WITH ORDINALITY` and order
   by the position (`item_get.sql`).

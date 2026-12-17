@@ -31,6 +31,7 @@ use crate::item_media;
 use crate::item_media::ItemMedia;
 use crate::item_row::ItemRow;
 use crate::item_side_rows;
+use crate::known_libraries;
 
 /// Item storage on top of a pool.
 #[derive(Debug, Clone, Copy)]
@@ -77,6 +78,7 @@ impl<'pool> ItemRepository<'pool> {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?;
+        let query = known_libraries::fill(&mut *snapshot, query).await?;
         let mut page_sql = query.page_sql();
         let rows = page_sql.build().fetch_all(&mut *snapshot).await?;
         let mut ids = Vec::with_capacity(rows.len());
