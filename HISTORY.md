@@ -8007,3 +8007,14 @@ Linux doubles the readahead window, fewer and larger reads for spinning
 disks serving several streams. Probes keep the default (they jump
 between headers and index). From the page cache nothing changes
 (2.8 GB/s); cold spinning-disk reads could not be measured here.
+
+## P26.6: TCP_NODELAY
+
+foxden-server serves TCP through `NoDelayListener`, which sets
+`TCP_NODELAY` on every accepted connection (axum's accept, with its
+retries, underneath): no Nagle hold-back of a response's last small
+packet behind a client's delayed acknowledgement. `TcpConnection`'s
+connect info implements it for that listener (axum's `tap_io` collides
+with it, docs/pitfalls.md). The Unix socket has no Nagle. Not measured:
+hyper writes most responses in one go, so the stall is occasional;
+this removes it. Phase 26 is done.

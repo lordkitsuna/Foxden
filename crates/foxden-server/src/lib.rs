@@ -7,6 +7,7 @@ mod cors;
 mod forwarded_headers;
 mod import_summary;
 mod known_proxies;
+mod no_delay_listener;
 mod proxy_cache;
 mod relative_uri;
 mod request_rewrite;

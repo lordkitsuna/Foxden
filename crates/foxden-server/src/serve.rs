@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::TcpConnection;
 #[cfg(unix)]
 use crate::UnixSocketPeer;
+use crate::no_delay_listener::NoDelayListener;
 
 /// Serves `app` on every listener until `shutdown` is cancelled and the
 /// in-flight requests finish, or `grace` after the cancellation runs out.
@@ -32,7 +33,8 @@ pub async fn serve(
     let tcp_app = app
         .clone()
         .into_make_service_with_connect_info::<TcpConnection>();
-    let tcp = axum::serve(tcp, tcp_app).with_graceful_shutdown(shutdown.clone().cancelled_owned());
+    let tcp = axum::serve(NoDelayListener::new(tcp), tcp_app)
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned());
     let tcp = async { tcp.await.context("serving HTTP") };
     #[cfg(unix)]
     let unix = async {

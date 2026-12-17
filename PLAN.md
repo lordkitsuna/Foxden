@@ -2387,7 +2387,8 @@ and builds what pays off; the user picks from the audit.
 - P26.5 (done) Readahead hints: streamed files are opened with
   `POSIX_FADV_SEQUENTIAL` (a doubled readahead window, for spinning
   disks). Not probes: they jump between headers and index.
-- P26.6 `TCP_NODELAY` on the TCP listener's connections.
+- P26.6 (done) `TCP_NODELAY` on the TCP listener's connections
+  (`NoDelayListener`). Phase 26 is done.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

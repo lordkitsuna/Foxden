@@ -2298,3 +2298,11 @@ confinement (`EncodingJob::confinement` for transcodes), or ffmpeg
 fails to open it (exit 243, "Permission denied" in its log): tests that
 give ffmpeg files elsewhere confine it the same way and catch that.
 `FOXDEN_SANDBOX=off` is the users' way out, not a fix.
+
+## Socket options on axum's TCP listener
+
+`ListenerExt::tap_io` would set `TCP_NODELAY`, but axum's own
+`Connected` impl for `IncomingStream<TapIo<..>>` (for `L::Addr`)
+collides with ours for `TcpConnection` (coherence cannot rule out
+`SocketAddr` being `TcpConnection`): foxden-server wraps the listener
+in `NoDelayListener` instead, with its own `Connected` impl.

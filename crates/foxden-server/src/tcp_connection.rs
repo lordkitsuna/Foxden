@@ -6,6 +6,9 @@ use std::net::SocketAddr;
 use axum::extract::connect_info::Connected;
 use axum::serve::IncomingStream;
 use tokio::net::TcpListener;
+use tokio::net::TcpStream;
+
+use crate::no_delay_listener::NoDelayListener;
 
 /// The client's and the server's address of one TCP connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,9 +20,22 @@ pub struct TcpConnection {
 
 impl Connected<IncomingStream<'_, TcpListener>> for TcpConnection {
     fn connect_info(stream: IncomingStream<'_, TcpListener>) -> Self {
+        Self::of(stream.io(), *stream.remote_addr())
+    }
+}
+
+/// The listener `serve` uses.
+impl Connected<IncomingStream<'_, NoDelayListener>> for TcpConnection {
+    fn connect_info(stream: IncomingStream<'_, NoDelayListener>) -> Self {
+        Self::of(stream.io(), *stream.remote_addr())
+    }
+}
+
+impl TcpConnection {
+    fn of(stream: &TcpStream, remote: SocketAddr) -> Self {
         Self {
-            remote: *stream.remote_addr(),
-            local: stream.io().local_addr().ok(),
+            remote,
+            local: stream.local_addr().ok(),
         }
     }
 }
