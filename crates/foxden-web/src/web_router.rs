@@ -224,6 +224,10 @@ fn personal_routes() -> Router<WebState> {
             routing::get(user_settings_page::show_playback).post(user_settings_page::save_playback),
         )
         .route(
+            &format!("{ROOT}/settings/playback/libraries"),
+            routing::post(user_settings_page::save_playback_libraries),
+        )
+        .route(
             &format!("{ROOT}/settings/quick-connect"),
             routing::get(quick_connect_settings_page::show)
                 .post(quick_connect_settings_page::approve),
@@ -302,6 +306,10 @@ fn personal_routes() -> Router<WebState> {
             &format!("{ROOT}/settings/subtitles"),
             routing::get(user_settings_page::show_subtitles)
                 .post(user_settings_page::save_subtitles),
+        )
+        .route(
+            &format!("{ROOT}/settings/subtitles/libraries"),
+            routing::post(user_settings_page::save_subtitle_libraries),
         )
 }
 

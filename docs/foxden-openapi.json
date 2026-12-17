@@ -396,6 +396,34 @@
         ],
         "type": "object"
       },
+      "LibraryTrackDefaultsDto": {
+        "description": "One library's defaults on the wire.",
+        "properties": {
+          "AudioLanguage": {
+            "description": "An ISO 639-2 code, as `AudioLanguagePreference`; absent: the\nuser's.",
+            "nullable": true,
+            "type": "string"
+          },
+          "LibraryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "SubtitleLanguage": {
+            "description": "As `SubtitleLanguagePreference`; absent: the user's.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SubtitleMode": {
+            "description": "A `SubtitlePlaybackMode`; absent: the user's.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "LibraryId"
+        ],
+        "type": "object"
+      },
       "LimitPage": {
         "description": "A list of learned limits.",
         "properties": {
@@ -993,6 +1021,30 @@
           "Entry",
           "Provider"
         ],
+        "type": "object"
+      },
+      "TrackDefaultsBody": {
+        "description": "A library's defaults to set; one left out or empty follows the user's\nsettings.",
+        "properties": {
+          "AudioLanguage": {
+            "default": null,
+            "description": "An ISO 639-2 code, as `AudioLanguagePreference`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SubtitleLanguage": {
+            "default": null,
+            "description": "As `SubtitleLanguagePreference`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "SubtitleMode": {
+            "default": null,
+            "description": "A `SubtitlePlaybackMode`: Default, Always, OnlyForced, None or\nSmart.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UnlinkBody": {
@@ -3115,6 +3167,111 @@
           }
         ],
         "summary": "Hides an item from the user's Continue Watching."
+      }
+    },
+    "/foxden/Users/{userId}/LibraryTrackDefaults": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryTrackDefaultsDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The libraries with defaults set."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The user's audio and subtitle defaults, per library."
+      }
+    },
+    "/foxden/Users/{userId}/LibraryTrackDefaults/{libraryId}": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "libraryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackDefaultsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "400": {
+            "description": "Not a library, or an unknown subtitle mode or language."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or library, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets the user's audio and subtitle defaults for a library; those left out follow the user's settings."
       }
     },
     "/foxden/Users/{userId}/Rustpiped": {

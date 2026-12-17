@@ -670,7 +670,7 @@ async fn home_rows_follow_playback(pool: PgPool) {
 /// stores it, and shown again by the pages.
 #[foxden_test_database::test]
 async fn user_settings_store_where_jellyfin_web_does(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = fixture(pool.clone()).await;
     let form = "username=erin&password=secret";
     let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
     let cookie = cookies(&signed_in, "/web").join("; ");
@@ -743,6 +743,47 @@ async fn user_settings_store_where_jellyfin_web_does(pool: PgPool) {
     );
     let page = page_text(&f, &cookie, "/web/settings/subtitles").await;
     assert!(page.contains("value=\"Always\" selected"), "{page}");
+    // Per-library defaults (P23.8n): each page keeps the other's part.
+    let page = page_text(&f, &cookie, "/web/settings/playback").await;
+    let library = page
+        .split("name=\"audio-")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("a library's audio choice")
+        .to_owned();
+    let saved = send(
+        &f,
+        "POST",
+        "/web/settings/playback/libraries",
+        Some(&cookie),
+        Some(&format!("audio-{library}=jpn")),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/settings/playback");
+    send(
+        &f,
+        "POST",
+        "/web/settings/subtitles/libraries",
+        Some(&cookie),
+        Some(&format!("language-{library}=eng&mode-{library}=Always")),
+    )
+    .await;
+    let stored: (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT audio_language, subtitle_language, subtitle_mode FROM library_track_defaults",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("one library's defaults");
+    assert_eq!(
+        stored,
+        (
+            Some("jpn".to_owned()),
+            Some("eng".to_owned()),
+            Some("Always".to_owned())
+        )
+    );
+    let page = page_text(&f, &cookie, "/web/settings/playback").await;
+    assert!(page.contains("value=\"jpn\" selected"), "{page}");
     browser_kept_fields(&f, &cookie).await;
 }
 

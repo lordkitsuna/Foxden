@@ -2755,6 +2755,28 @@ archive beside itself. Format: per log, a skippable frame (magic
 frame with its size recorded; `zstdcat archive.log.zst` prints every log.
 Archived logs appear in `/System/Logs` (above).
 
+### Library track defaults (`/foxden/Users/{userId}/LibraryTrackDefaults`)
+
+PLAN P23.8n, switch `LibraryTrackDefaults` (off: every route 404 and
+tracks chosen as in Jellyfin). The route's user must exist (404) and be
+the caller or the caller must be an administrator (403).
+- `POST /foxden/Users/{userId}/LibraryTrackDefaults/{libraryId}` (204),
+  body `{"AudioLanguage", "SubtitleLanguage", "SubtitleMode"}`, each
+  optional; one left out, null or empty follows the user's own
+  setting, and with none set the library follows them all. The library
+  must be one the user sees (404) and a library (`CollectionFolder`,
+  400 otherwise); languages are letters and dashes up to 16 (400), the
+  mode a `SubtitlePlaybackMode` name (400).
+- `GET /foxden/Users/{userId}/LibraryTrackDefaults`: `[{"LibraryId":
+  "<N>", ...}]`, the libraries with any set, the unset ones left out.
+- Every media source built for the user (item DTOs, `PlaybackInfo`)
+  picks `DefaultAudioStreamIndex` and `DefaultSubtitleStreamIndex` with
+  the item's library's values (its `TopParentId`) in place of the
+  user's `AudioLanguagePreference`, `SubtitleLanguagePreference` and
+  `SubtitleMode`; remembered selections (`RememberAudioSelections`,
+  `RememberSubtitleSelections`) still win, and `PlayDefaultAudioTrack`
+  stays the user's.
+
 ### Hidden from Continue Watching (`/foxden/Users/{userId}/Items/.../Hidden`, ADR 0026)
 
 PLAN P14.2b, switch `HiddenResumeItems` (off: every route 404 and the

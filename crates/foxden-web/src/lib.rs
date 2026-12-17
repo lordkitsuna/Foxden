@@ -176,6 +176,8 @@ mod key_help;
 #[cfg(feature = "ssr")]
 mod libraries_page;
 #[cfg(feature = "ssr")]
+mod library_defaults;
+#[cfg(feature = "ssr")]
 mod library_filters;
 #[cfg(feature = "ssr")]
 mod library_manage_page;

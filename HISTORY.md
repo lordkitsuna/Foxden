@@ -7673,3 +7673,21 @@ refuses an end before the start. The sign-in provider stays the
 Sign-in tab's (ADR 0063) and the single password reset provider is not
 offered, as jellyfin-web hides a choice of one. `UploadedImage` reads a
 form's posted image for the profile, branding and user pages.
+
+## P23.8n: per-library audio and subtitle defaults
+
+Our own (user decision 2026-12-16): each user can give a library its
+own audio language, subtitle language and subtitle mode, each set or
+following their settings (anime in Japanese with English subtitles, TV
+in English without). A `library_track_defaults` table (migration 0044,
+a row only while something is set) and
+`/foxden/Users/{userId}/LibraryTrackDefaults` (list; set one library),
+under a new extension switch `LibraryTrackDefaults`, on by default.
+`MediaBatch` loads the user's rows once per batch and puts the item's
+library's values (`TopParentId`) before the user's own when it picks
+the default tracks, so every client gets them through
+`DefaultAudioStreamIndex` and `DefaultSubtitleStreamIndex`;
+remembered selections still win. foxden-web's playback page gains the
+audio language per library and its subtitles page the subtitle
+language and mode, each "as my settings" by default (`LibraryDefaults`,
+libraries of videos only; each page's form keeps the other's part).

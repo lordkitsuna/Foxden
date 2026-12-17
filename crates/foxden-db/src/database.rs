@@ -16,6 +16,7 @@ use crate::HiddenResumeRepository;
 use crate::ItemRepository;
 use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
+use crate::LibraryTrackDefaultsRepository;
 use crate::LinkedChildRepository;
 use crate::LoudnessRepository;
 use crate::LyricsMissRepository;
@@ -234,6 +235,12 @@ impl Database {
     #[must_use]
     pub const fn trickplay(&self) -> TrickplayRepository<'_> {
         TrickplayRepository::new(&self.pool)
+    }
+
+    /// Users' audio and subtitle defaults per library (P23.8n).
+    #[must_use]
+    pub const fn library_track_defaults(&self) -> LibraryTrackDefaultsRepository<'_> {
+        LibraryTrackDefaultsRepository::new(&self.pool)
     }
 
     /// What users hid from Continue Watching and Next Up (ADR 0026).

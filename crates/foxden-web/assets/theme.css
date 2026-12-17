@@ -793,6 +793,9 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .config-form { max-width: 640px; }
 .config-form .settings-field, .config-form .text-field { width: 100%; }
 .splash-preview { display: block; width: min(480px, 100%); aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 10px; }
+.library-defaults { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); }
+.library-defaults legend { float: left; min-width: 10em; padding: 0; font-weight: 500; }
+.library-defaults select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; }
 .schedule-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .schedule { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .schedule-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }

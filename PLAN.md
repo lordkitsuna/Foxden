@@ -2243,7 +2243,7 @@ answers for clients.
     (deletion, SyncPlay, access schedules, image). The sign-in provider
     is the Sign-in tab's (ADR 0063); the password reset provider, of
     which there is one, is not offered (jellyfin-web hides it then).
-  - P23.8n Per-library audio and subtitle defaults (user decision
+  - P23.8n (done) Per-library audio and subtitle defaults (user decision
     2026-12-16; our own, Jellyfin has only per-user ones): per user and
     library, an audio language, a subtitle language and a subtitle mode,
     each set or "as my settings"; the server's default track choice

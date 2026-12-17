@@ -13,6 +13,7 @@ use foxden_core::PermissionKind;
 use foxden_core::TrickplayInfo;
 use foxden_core::UserItemData;
 use foxden_db::ItemMedia;
+use foxden_db::LibraryTrackDefaults;
 use foxden_db::UserDetails;
 use foxden_media::MediaProtocol;
 use foxden_media::MediaSource;
@@ -41,6 +42,8 @@ pub struct MediaBatch {
     ui_culture: String,
     /// Trickplay sets by item, when asked for.
     trickplay: HashMap<ItemId, Vec<TrickplayInfo>>,
+    /// The user's audio and subtitle defaults by library (P23.8n).
+    library_defaults: HashMap<ItemId, LibraryTrackDefaults>,
 }
 
 /// Items with media sources (`IHasMediaSources`): playable files.
@@ -87,6 +90,7 @@ impl MediaBatch {
         let ids: Vec<ItemId> = playable.iter().map(|item| item.id).collect();
         let media = state.database.items().media_of(&ids).await?;
         let mut user_data = HashMap::new();
+        let mut library_defaults = HashMap::new();
         if let Some(user) = user {
             let keys: Vec<String> = playable
                 .iter()
@@ -95,12 +99,23 @@ impl MediaBatch {
             for data in state.database.user_data().get_many(user.id, &keys).await? {
                 user_data.insert(data.key.clone(), data);
             }
+            if state.config.extensions().library_track_defaults {
+                let stored = state
+                    .database
+                    .library_track_defaults()
+                    .of_user(user.id)
+                    .await?;
+                for defaults in stored {
+                    library_defaults.insert(defaults.library_id, defaults);
+                }
+            }
         }
         Ok(Self {
             media,
             user_data,
             ui_culture,
             trickplay: HashMap::new(),
+            library_defaults,
         })
     }
 
@@ -154,7 +169,11 @@ impl MediaBatch {
         }
         if let Some(user) = user {
             let saved = self.user_data.get(&item.user_data_key);
-            let preferences = track_preferences(user, saved);
+            let defaults = item
+                .links
+                .top_parent_id
+                .and_then(|library| self.library_defaults.get(&library));
+            let preferences = track_preferences(user, defaults, saved);
             let permissions = PlaybackPermissions {
                 audio_transcoding: user
                     .has_permission(PermissionKind::EnableAudioPlaybackTranscoding),
@@ -265,19 +284,28 @@ const fn trickplay_info_dto(info: &TrickplayInfo) -> TrickplayInfoDto {
     }
 }
 
-/// The user's track preferences, and their remembered tracks for the
-/// item.
+/// The user's track preferences, their defaults for the item's library
+/// before them (P23.8n), and their remembered tracks for the item.
 fn track_preferences<'a>(
     user: &'a UserDetails,
+    library: Option<&'a LibraryTrackDefaults>,
     saved: Option<&UserItemData>,
 ) -> TrackPreferences<'a> {
+    let audio_language = library
+        .and_then(|defaults| defaults.audio_language.as_deref())
+        .or(user.audio_language_preference.as_deref());
+    let subtitle_language = library
+        .and_then(|defaults| defaults.subtitle_language.as_deref())
+        .or(user.subtitle_language_preference.as_deref());
+    let subtitle_mode = library
+        .and_then(|defaults| defaults.subtitle_mode.as_deref())
+        .unwrap_or(&user.subtitle_mode);
     TrackPreferences {
-        audio_language: user.audio_language_preference.as_deref(),
+        audio_language,
         play_default_audio_track: user.play_default_audio_track,
         remember_audio_selections: user.remember_audio_selections,
-        subtitle_language: user.subtitle_language_preference.as_deref(),
-        subtitle_mode: SubtitleMode::from_name(&user.subtitle_mode)
-            .unwrap_or(SubtitleMode::Default),
+        subtitle_language,
+        subtitle_mode: SubtitleMode::from_name(subtitle_mode).unwrap_or(SubtitleMode::Default),
         remember_subtitle_selections: user.remember_subtitle_selections,
         saved_audio_index: saved.and_then(|data| data.audio_stream_index),
         saved_subtitle_index: saved.and_then(|data| data.subtitle_stream_index),

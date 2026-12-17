@@ -40,6 +40,9 @@ pub struct ExtensionOptions {
     /// and Next Up until they play it again
     /// (`/foxden/Users/{userId}/Items/{itemId}/Hidden`).
     pub hidden_resume_items: bool,
+    /// P23.8n: users' audio and subtitle defaults per library, before
+    /// their own settings (`/foxden/Users/{userId}/LibraryTrackDefaults`).
+    pub library_track_defaults: bool,
     /// ADR 0027: a video stopped during its end credits (an ending
     /// chapter after the middle) counts as played.
     pub played_by_end_credits: bool,
@@ -70,6 +73,7 @@ impl Default for ExtensionOptions {
             device_overrides: true,
             unmatched_report: true,
             hidden_resume_items: true,
+            library_track_defaults: true,
             played_by_end_credits: true,
             log_archive: true,
             log_archive_max_megabytes: 0,

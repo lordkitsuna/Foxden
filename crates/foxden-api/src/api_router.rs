@@ -66,6 +66,8 @@ use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
 use crate::library_options_info_routes::LIBRARY_OPTIONS_INFO_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
+use crate::library_track_defaults_routes::LIBRARY_TRACK_DEFAULTS_DOCS;
+use crate::library_track_defaults_routes::LIBRARY_TRACK_DEFAULTS_ROUTES;
 use crate::library_update_routes::LIBRARY_UPDATE_ROUTES;
 use crate::live_tv_routes::LIVE_TV_ROUTES;
 use crate::live_tv_setup_routes::LIVE_TV_SETUP_ROUTES;
@@ -259,6 +261,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     STEREO_DOWNMIX_ROUTES,
     UNMATCHED_REPORT_ROUTES,
     HIDDEN_ITEM_ROUTES,
+    LIBRARY_TRACK_DEFAULTS_ROUTES,
     ABOUT_ROUTES,
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
@@ -281,6 +284,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     STEREO_DOWNMIX_DOCS,
     UNMATCHED_REPORT_DOCS,
     HIDDEN_ITEM_DOCS,
+    LIBRARY_TRACK_DEFAULTS_DOCS,
     ABOUT_DOCS,
     EVENT_FEED_DOCS,
     WEBHOOK_DOCS,

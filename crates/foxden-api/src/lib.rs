@@ -104,6 +104,7 @@ mod library_options_info_routes;
 mod library_routes;
 mod library_scan_task;
 mod library_structure_routes;
+mod library_track_defaults_routes;
 mod library_update_routes;
 mod live_tv_routes;
 mod live_tv_setup_routes;

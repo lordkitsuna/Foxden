@@ -213,3 +213,74 @@ async fn chapter_pictures(pool: PgPool) {
     let (status, _) = common::get(&f, "admin-token", &uri).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no such chapter");
 }
+
+/// A user's defaults for a library (P23.8n) come before their own
+/// settings; only they or an administrator may set them.
+#[foxden_test_database::test]
+async fn library_defaults_pick_tracks(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    probed_heat(&f).await;
+    let [admin, _] = f.users;
+    sqlx::query(
+        "UPDATE users SET audio_language_preference = 'eng', play_default_audio_track = false,
+             subtitle_mode = 'Always', subtitle_language_preference = 'eng' WHERE id = $1",
+    )
+    .bind(admin)
+    .execute(f.database.pool())
+    .await
+    .expect("preferences");
+    let base = format!("/foxden/Users/{}/LibraryTrackDefaults", admin.simple());
+    let movies = format!("{base}/{}", f.movies.id);
+    let body = json!({"AudioLanguage": "ger", "SubtitleMode": "None"});
+    let (status, answer) = common::post(&f, "admin-token", &movies, &body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    let source = &heat_dto(&f).await["MediaSources"][0];
+    assert_eq!(source["DefaultAudioStreamIndex"], 1, "the library's German");
+    assert!(
+        source["DefaultSubtitleStreamIndex"].is_null(),
+        "no subtitles: {source}"
+    );
+    let (_, listed) = common::get(&f, "admin-token", &base).await;
+    let listed: Value = serde_json::from_str(&listed).expect("JSON");
+    assert_eq!(listed[0]["AudioLanguage"], "ger");
+    assert_eq!(listed[0]["SubtitleMode"], "None");
+    assert!(listed[0].get("SubtitleLanguage").is_none(), "the user's");
+    for (uri, body, token, expected) in [
+        (
+            &movies,
+            json!({"SubtitleMode": "Sometimes"}),
+            "admin-token",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            &movies,
+            json!({"AudioLanguage": "e n"}),
+            "admin-token",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            &movies,
+            json!({"AudioLanguage": "eng"}),
+            "erin-token",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &format!("{base}/{}", f.heat.id),
+            json!({"AudioLanguage": "eng"}),
+            "admin-token",
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let (status, answer) = common::post(&f, token, uri, &body).await;
+        assert_eq!(status, expected, "{uri} {body}: {answer}");
+    }
+    let (status, _) = common::post(&f, "admin-token", &movies, &json!({})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let source = &heat_dto(&f).await["MediaSources"][0];
+    assert_eq!(
+        source["DefaultAudioStreamIndex"], 2,
+        "the user's English again"
+    );
+    let (_, listed) = common::get(&f, "admin-token", &base).await;
+    assert_eq!(listed, "[]");
+}

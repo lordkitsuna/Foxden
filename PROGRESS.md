@@ -1129,8 +1129,10 @@ P23.8j2b subtitle appearance (`SubtitleStyle`); P23.8k branding
 (`PageBranding`: the custom CSS on every page, the login disclaimer,
 the dashboard's branding page); P23.8l the dashboard's library
 display and trickplay pages; P23.8m the user policy fields left out
-(deletion, SyncPlay, access schedules, image). Next is P23.8n:
-per-library audio and subtitle defaults.
+(deletion, SyncPlay, access schedules, image); P23.8n per-library
+audio and subtitle defaults (`library_track_defaults`, the
+`LibraryTrackDefaults` extension). Next is P23.8o: the missing episode
+warning.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

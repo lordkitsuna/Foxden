@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM library_track_defaults WHERE user_id = $1 AND library_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59873a52fbe4b02787a5fbaa38a21225045a1f59f15f759c44f5bfdec6f516b9"
+}

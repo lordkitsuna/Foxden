@@ -4,6 +4,7 @@
 //! remembered choices, the next episode and subtitle mode in the user's
 //! configuration; skip lengths and the "Up next" card in the
 //! `usersettings` display preferences (`SettingsStore`), in plain forms;
+//! then our audio and subtitle defaults per library (`LibraryDefaults`);
 //! below them the settings jellyfin-web keeps in the browser
 //! (`local_fields`).
 
@@ -19,6 +20,8 @@ use leptos::prelude::*;
 
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::library_defaults::DefaultsPart;
+use crate::library_defaults::LibraryDefaults;
 use crate::local_fields;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -75,26 +78,37 @@ async fn show(
     let shell = shell?.in_section(Section::Other);
     let store = store?;
     let cultures = cultures?;
+    let defaults = LibraryDefaults::load(&state.api, caller, &shell.user_id, &shell.views).await?;
     let text = caller.translations();
     let title = text.get("Settings");
     let spoilers = shell.spoilers;
     let user_id = shell.user_id.clone();
     let body = move || {
-        let (form, local) = match which {
+        let (form, local, part) = match which {
             SettingsPage::Subtitles => (
                 subtitle_form(&store, &cultures, text).into_any(),
                 local_fields::subtitle_fields(text).into_any(),
+                DefaultsPart::Subtitles,
             ),
             _ => (
                 playback_form(&store, &cultures, text).into_any(),
                 local_fields::playback_fields(&user_id, text).into_any(),
+                DefaultsPart::Audio,
             ),
         };
+        let modes: Vec<(&'static str, &'static str)> = SUBTITLE_MODES
+            .iter()
+            .map(|(mode, label)| (mode.as_str(), *label))
+            .collect();
+        let per_library = defaults
+            .as_ref()
+            .map(|defaults| defaults.section(part, &cultures, &modes, text));
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
                 <SettingsNav current=which/>
                 {form}
+                {per_library}
                 {local}
             </AppShell>
         }
@@ -259,6 +273,53 @@ pub async fn save_subtitles(
     }
     store.save_configuration(&state.api, &caller).await?;
     Ok(Redirect::to(&caller.base().web("settings/subtitles")).into_response())
+}
+
+/// `POST /web/settings/playback/libraries`: the audio language per
+/// library.
+pub async fn save_playback_libraries(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save_libraries(&state, &caller, &headers, &body, DefaultsPart::Audio).await
+}
+
+/// `POST /web/settings/subtitles/libraries`: the subtitle language and
+/// mode per library.
+pub async fn save_subtitle_libraries(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save_libraries(&state, &caller, &headers, &body, DefaultsPart::Subtitles).await
+}
+
+async fn save_libraries(
+    state: &WebState,
+    caller: &Caller,
+    headers: &HeaderMap,
+    body: &str,
+    part: DefaultsPart,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let shell = ShellData::load(&state.api, caller).await?;
+    let defaults = LibraryDefaults::load(&state.api, caller, &shell.user_id, &shell.views).await?;
+    if let Some(defaults) = defaults {
+        let form = PostedForm::parse(body);
+        defaults
+            .save(&state.api, caller, &shell.user_id, part, &form)
+            .await?;
+    }
+    let page = match part {
+        DefaultsPart::Audio => "settings/playback",
+        DefaultsPart::Subtitles => "settings/subtitles",
+    };
+    Ok(Redirect::to(&caller.base().web(page)).into_response())
 }
 
 /// The playback form's values into `store`.
