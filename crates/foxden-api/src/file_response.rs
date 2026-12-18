@@ -27,6 +27,7 @@ use tokio::io::AsyncRead;
 use tokio::io::ReadBuf;
 
 use crate::ApiError;
+use crate::flac_picture_fix::FlacPictureFix;
 
 /// `PreconditionState`, in ASP.NET's order: the greatest state wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -360,11 +361,19 @@ pub async fn physical_file_keeping(
         Some(range) => {
             let mut file = tokio::fs::File::open(path).await.map_err(not_found)?;
             readahead::advise_sequential(&file);
+            let is_flac = path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("flac"));
+            let fix = if is_flac {
+                FlacPictureFix::read(&mut file).await
+            } else {
+                FlacPictureFix::default()
+            };
             file.seek(SeekFrom::Start(range.first))
                 .await
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
             let reader = KeepAlive {
-                inner: file.take(range.byte_count()),
+                inner: fix.reader(file.take(range.byte_count()), range.first),
                 _keep_alive: keep_alive,
             };
             body_from_reader(reader)

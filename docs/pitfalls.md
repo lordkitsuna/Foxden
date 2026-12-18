@@ -1301,6 +1301,14 @@ SQL were never affected.
   playback stays in the page. `cargo xtask web-check android-shell`
   plays the app's part. Clients on the API (Android TV, Findroid,
   Swiftfin, Kodi) need none of this.
+- Chrome's demuxer (desktop and the Android app's WebView) will not open
+  a FLAC file whose PICTURE block has an empty MIME type ("FFmpegDemuxer:
+  open context failed", media error 4); ffmpeg only warns ("Could not
+  read mimetype from an attached picture"). Some taggers write them (a
+  24-bit web release in the test library). Direct play serves such a
+  file with that block's type byte changed to PADDING
+  (`foxden_api::flac_picture_fix`): one byte, so lengths and ranges stay
+  as on disk, and the file is never written.
 - The video and music players are lazy islands: a click on "Play"
   before the island has loaded does nothing. The browser checks click
   again until the player answers (`playVideo`, `playAlbum` in
