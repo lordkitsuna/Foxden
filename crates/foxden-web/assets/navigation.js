@@ -58,7 +58,12 @@
       frame.remove();
     });
     slot.append(frame);
-    island.querySelector(".player-frame")?.classList.remove("theatre");
+    const playerFrame = island.querySelector(".player-frame");
+    playerFrame?.classList.remove("theatre");
+    if (playerFrame?.classList.contains("app-fullscreen")) {
+      playerFrame.classList.remove("app-fullscreen");
+      window.NativeShell?.disableFullscreen?.();
+    }
     // Below the bar, which stays in sight above the music bar.
     move(frame, island);
   }
@@ -890,6 +895,18 @@
   // what is open over the page, then goes back as jellyfin-web's router
   // does: not from the start pages (home, sign-in), where the app closes.
   const START_PAGES = /\/web\/(login)?$/;
+
+  // A phone's player in fullscreen turns to landscape (Chrome allows the
+  // lock only in fullscreen; elsewhere it is refused, which is fine).
+  document.addEventListener("fullscreenchange", () => {
+    const orientation = screen.orientation;
+    if (!orientation?.lock) return;
+    if (document.fullscreenElement?.classList.contains("player-frame") && touchOnly.matches) {
+      orientation.lock("landscape").catch(() => {});
+    } else if (!document.fullscreenElement) {
+      orientation.unlock?.();
+    }
+  });
   window.NavigationHelper = {
     goBack() {
       if (document.fullscreenElement) {
@@ -904,6 +921,13 @@
       const nowPlaying = document.querySelector(".now-playing:not([hidden]) .np-close");
       if (nowPlaying) {
         nowPlaying.click();
+        return;
+      }
+      // The player filling the screen: back to its page, as its own ←
+      // (shown even when playback failed).
+      const theatreBack = document.querySelector(".player-frame.theatre [data-player-back]");
+      if (theatreBack) {
+        theatreBack.click();
         return;
       }
       if (!START_PAGES.test(location.pathname) && history.length > 1) history.back();

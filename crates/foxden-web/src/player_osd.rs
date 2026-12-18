@@ -45,7 +45,7 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
     view! {
        <div class="osd" class:osd-hidden=move || !player.controls.get() on:click=|event| event.stop_propagation()>
            <div class="osd-top">
-               <button class="osd-button" type="button" title=labels.back.clone() on:click=move |_| player.set_theatre(false)>
+               <button class="osd-button" type="button" data-player-back="" title=labels.back.clone() on:click=move |_| player.set_theatre(false)>
                    <OsdIcon player=player name="back"/>
                </button>
                <span class="osd-title">{title}</span>
@@ -66,7 +66,7 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
                            <OsdIcon player=player name="picture-in-picture"/>
                        </button>
                    })}
-                   <button class="osd-button" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
+                   <button class="osd-button osd-fullscreen" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
                        <OsdIcon player=player name="fullscreen"/>
                    </button>
                </div>

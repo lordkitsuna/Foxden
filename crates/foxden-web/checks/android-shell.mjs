@@ -13,7 +13,9 @@
 // shell present and signs out. On the way: "Select Server" opens the
 // app's server list (NativeShell.selectServer), and the app's back
 // button (window.NavigationHelper.goBack(), from its NavigationPlugin)
-// goes back a page, and from the home page closes the app.
+// goes back a page, and from the home page closes the app; the player's
+// fullscreen is the app's (NativeShell.enableFullscreen), and back
+// leaves the theatre view first.
 import { expect } from "./expect.mjs";
 import { PASSWORD, USER, playVideo } from "./setup.mjs";
 
@@ -42,6 +44,8 @@ window.NativeInterface = {
 window.NativeShell = {
   AppHost: { init() {}, getDefaultLayout: () => "mobile" },
   selectServer() { window.NativeInterface.openServerSelection(); },
+  enableFullscreen() { window.appFullscreen = true; },
+  disableFullscreen() { window.appFullscreen = false; },
 };
 window.nativeShellLoaded = true;`;
 
@@ -116,6 +120,18 @@ export default async function check({ browser, url, server }) {
     const video = document.querySelector("main video.player");
     return Boolean(video && video.currentTime > 1);
   });
+
+  // Fullscreen goes through the app (landscape, no system bars); the
+  // app's back button leaves the playing video's theatre view, and the
+  // app's fullscreen with it.
+  await page.evaluate(() => document.querySelector(".player-frame").dispatchEvent(new PointerEvent("pointermove", { bubbles: true })));
+  await page.click(".player-frame .osd-fullscreen");
+  await page.waitFor("the app's fullscreen", () =>
+    window.appFullscreen === true && document.querySelector(".player-frame.theatre.app-fullscreen"));
+  await page.evaluate(() => window.NavigationHelper.goBack());
+  await page.waitFor("out of the theatre view and the app's fullscreen", () =>
+    window.appFullscreen === false && !document.querySelector(".player-frame.theatre"));
+  expect(await page.evaluate(() => location.pathname.includes("/item/")), "still on the item's page");
 
   const signedOut = page.next("Page.loadEventFired");
   await page.evaluate(() => document.querySelector('form[action="web/logout"]').requestSubmit());

@@ -19,6 +19,8 @@ use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
+use crate::app_fullscreen;
+use crate::app_fullscreen::APP_FULLSCREEN;
 use crate::base_url;
 use crate::browser_api::BrowserApi;
 use crate::browser_settings;
@@ -1014,6 +1016,10 @@ impl Player {
         if let Some(frame) = self.frame.get_untracked() {
             let on = on && !self.in_room();
             drop(frame.class_list().toggle_with_force("theatre", on));
+            if !on && frame.class_list().contains(APP_FULLSCREEN) {
+                drop(frame.class_list().remove_1(APP_FULLSCREEN));
+                app_fullscreen::set(false);
+            }
         }
         if !on {
             self.stop_native();
@@ -1037,6 +1043,20 @@ impl Player {
         let Some(document) = web_sys::window().and_then(|window| window.document()) else {
             return;
         };
+        if let Some(frame) = self.frame.get_untracked()
+            && app_fullscreen::is_available()
+        {
+            // The Jellyfin Android app: its WebView has no fullscreen
+            // of its own; its shell turns the phone to landscape and
+            // hides the system bars, the theatre view fills the rest.
+            let on = !frame.class_list().contains(APP_FULLSCREEN);
+            if on {
+                self.set_theatre(true);
+            }
+            drop(frame.class_list().toggle_with_force(APP_FULLSCREEN, on));
+            app_fullscreen::set(on);
+            return;
+        }
         if document.fullscreen_element().is_some() {
             document.exit_fullscreen();
         } else if let Some(frame) = self.frame.get_untracked() {

@@ -87,7 +87,18 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
                <UpNextCard player=player/>
                <PlayerStats player=player/>
            </Show>
-           {move || message().map(|text| view! { <p class="player-message" role="alert">{text}</p> })}
+           {move || message().map(|text| {
+               let (back, sprite) = player
+                   .target
+                   .with_value(|target| (target.labels.back.clone(), target.icons.clone()));
+               view! {
+                   <button class="osd-button player-leave" type="button" data-player-back="" title=back
+                       on:click=move |_| player.set_theatre(false)>
+                       <svg class="icon" aria-hidden="true"><use href=format!("{sprite}#back")></use></svg>
+                   </button>
+                   <p class="player-message" role="alert">{text}</p>
+               }
+           })}
        </div>
     }
 }
