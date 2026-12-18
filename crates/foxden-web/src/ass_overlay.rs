@@ -36,6 +36,7 @@ use foxden_ass::AssTrack;
 use foxden_ass::FontNames;
 use foxden_ass::Point;
 use foxden_ass::Scale;
+use foxden_ass::ShownEvent;
 use foxden_ass::ass_fonts;
 
 use crate::ass_canvas::AssCanvas;
@@ -149,6 +150,11 @@ struct Overlay {
     fonts: Vec<FontFace>,
 }
 
+/// How far the player's controls reach up from the frame's bottom (CSS
+/// pixels): the clearance the theme gives text subtitles while they
+/// show (`.subtitle-layer`).
+const CONTROLS_HEIGHT: f64 = 128.0;
+
 /// The renderer's handle: the state and the animation frame callback.
 struct AssOverlay {
     state: Rc<RefCell<Overlay>>,
@@ -216,6 +222,7 @@ impl Overlay {
             return;
         };
         let active = self.track.active(time);
+        let controls = self.controls_show();
         let animated = self.track.is_animated(&active);
         #[expect(
             clippy::cast_possible_truncation,
@@ -225,6 +232,7 @@ impl Overlay {
             events: active,
             geometry: geometry.key.map(|value| (value * 100.0) as i64),
             moment: animated.then_some((time * 1000.0) as i64),
+            controls,
         };
         if self.drawn.as_ref() == Some(&drawn) {
             return;
@@ -238,10 +246,27 @@ impl Overlay {
             f64::from(self.canvas.height()),
         );
         let scale = geometry.scale;
-        for shown in self.track.shown(time, &scale, &mut self.drawing) {
+        let mut shown = self.track.shown(time, &scale, &mut self.drawing);
+        if controls {
+            // The picture's coordinates: the frame's bottom less the
+            // controls, above the picture's own origin.
+            let limit = geometry.frame_height - CONTROLS_HEIGHT - self.drawing.picture_origin.y;
+            ShownEvent::lift_bottom(&mut shown, limit);
+        }
+        for shown in shown {
             self.drawing.draw(&shown.event, &shown.layout, &scale, time);
         }
         self.drawn = Some(drawn);
+    }
+
+    /// Whether the player's controls show over the picture (its frame
+    /// is not `osd-idle`).
+    fn controls_show(&self) -> bool {
+        self.canvas
+            .closest(".player-frame")
+            .ok()
+            .flatten()
+            .is_some_and(|frame| !frame.class_list().contains("osd-idle"))
     }
 
     /// Sizes the canvases to the frame and works out where the picture
@@ -277,6 +302,7 @@ impl Overlay {
             y: origin.1,
         };
         Some(Geometry {
+            frame_height: frame.height(),
             scale: self
                 .track
                 .scale(picture_width, picture_height, video_height),
@@ -331,10 +357,14 @@ struct Drawn {
     events: Vec<usize>,
     geometry: [i64; 6],
     moment: Option<i64>,
+    /// Whether the controls showed (bottom events lifted above them).
+    controls: bool,
 }
 
 /// Where the picture is.
 struct Geometry {
+    /// The frame's height (CSS pixels).
+    frame_height: f64,
     scale: Scale,
     key: [f64; 6],
 }

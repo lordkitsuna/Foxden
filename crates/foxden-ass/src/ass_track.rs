@@ -164,6 +164,31 @@ impl AssTrack {
     }
 }
 
+impl ShownEvent {
+    /// Moves the events placed by bottom margins (alignments 1 to 3, no
+    /// `\pos` or `\move`) up together, just enough that none reaches
+    /// below `limit` (screen pixels, as their layout): a player's
+    /// controls showing over the bottom of the picture. Signs placed by
+    /// position and other alignments stay where the script puts them.
+    pub fn lift_bottom(shown: &mut [ShownEvent], limit: f64) {
+        let is_bottom = |shown: &ShownEvent| {
+            shown.event.alignment <= 3 && matches!(shown.event.placement, Placement::Margins)
+        };
+        let mut lift: f64 = 0.0;
+        for event in shown.iter().filter(|event| is_bottom(event)) {
+            if let Some(bounds) = event.layout.bounds() {
+                lift = lift.max(bounds.bottom - limit);
+            }
+        }
+        if lift <= 0.0 {
+            return;
+        }
+        for event in shown.iter_mut().filter(|event| is_bottom(event)) {
+            event.layout.shift(-lift);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +215,43 @@ mod tests {
         AssTrack::new(&AssScript::parse(
             "[Script Info]\nPlayResX: 200\nPlayResY: 100\nScaledBorderAndShadow: no\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, Alignment, MarginL, MarginR, MarginV\nStyle: Default,Sans,10,2,20,20,10\n\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 1,0:00:00.00,0:00:05.00,Default,top layer\nDialogue: 0,0:00:01.00,0:00:04.00,Default,first\nDialogue: 0,0:00:02.00,0:00:03.00,Default,second\nDialogue: 0,0:00:02.00,0:00:03.00,Default,{\\pos(100,50)}placed\n",
         ))
+    }
+
+    #[test]
+    fn bottom_events_lift_together_above_a_limit() {
+        let mut track = track();
+        let scale = track.scale(400.0, 200.0, 0.0);
+        let bottoms = |shown: &[ShownEvent]| -> Vec<(bool, f64)> {
+            shown
+                .iter()
+                .map(|event| {
+                    let placed = !matches!(event.event.placement, Placement::Margins);
+                    (placed, event.layout.bounds().expect("text").bottom)
+                })
+                .collect()
+        };
+        let mut shown = track.shown(2.5, &scale, &mut Fixed);
+        let before = bottoms(&shown);
+        // MarginV 10 at a scale of 2: the lowest line ends 20 px above
+        // the picture's bottom (200).
+        let lowest = before
+            .iter()
+            .filter(|(placed, _)| !placed)
+            .map(|(_, bottom)| *bottom)
+            .fold(f64::MIN, f64::max);
+        assert!((lowest - 180.0).abs() < 1e-9, "{before:?}");
+
+        ShownEvent::lift_bottom(&mut shown, 200.0);
+        assert_eq!(bottoms(&shown), before, "nothing reaches the limit");
+
+        ShownEvent::lift_bottom(&mut shown, 150.0);
+        for ((placed, was), (_, is)) in before.iter().zip(bottoms(&shown)) {
+            let expected = if *placed { *was } else { was - 30.0 };
+            assert!(
+                (is - expected).abs() < 1e-9,
+                "bottom events move up together, a placed one stays: {before:?}"
+            );
+        }
     }
 
     #[test]

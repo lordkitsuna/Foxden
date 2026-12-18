@@ -77,3 +77,9 @@ not identical; the gaps are listed below.
   sweeps each part on its own; WOFF2 fonts and WOFF fonts with a
   compressed `name` table are not registered (no name to give them);
   the server's fallback fonts (`/FallbackFont/Fonts`) are not used.
+- 2026-12-18: while the player's controls show, events placed by their
+  bottom margin (alignments 1 to 3, no `\pos` or `\move`) move up
+  together just enough to clear them (128 CSS pixels, the clearance
+  text subtitles get); signs placed by position and other alignments stay where the script
+  puts them (`ShownEvent::lift_bottom`). The ass-render check compares
+  with libass with the controls hidden, then checks the lift.
