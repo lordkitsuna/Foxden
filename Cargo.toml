@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "examples/*", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 # The oldest compiler supported; raised to the latest stable from time to
 # time (user decision 2026-12-07).
