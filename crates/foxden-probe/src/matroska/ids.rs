@@ -12,6 +12,7 @@ pub const INFO: u32 = 0x1549_A966;
 pub const TIMESTAMP_SCALE: u32 = 0x2A_D7B1;
 pub const DURATION: u32 = 0x4489;
 pub const TITLE: u32 = 0x7BA9;
+pub const WRITING_APP: u32 = 0x5741;
 pub const MUXING_APP: u32 = 0x4D80;
 pub const DATE_UTC: u32 = 0x4461;
 
@@ -117,6 +118,7 @@ pub const BLOCK: u32 = 0xA1;
 pub const REFERENCE_BLOCK: u32 = 0xFB;
 pub const BLOCK_DURATION: u32 = 0x9B;
 pub const CUE_CLUSTER_POSITION: u32 = 0xF1;
+pub const CUE_RELATIVE_POSITION: u32 = 0xF0;
 
 /// Elements that sit directly in the segment: one of these ends a cluster
 /// of unknown size.

@@ -69,6 +69,22 @@ impl SourceDemuxer {
         }
     }
 
+    /// Reads the selected streams through the file's index when it lists
+    /// every one of their packets (Matroska subtitles cued block by
+    /// block, `MatroskaDemuxer::read_through_cues`); `next_packet` then
+    /// gives those packets. `false` when it does not: `next_packet` reads
+    /// on through the file. MP4 already reads selected samples through
+    /// its sample table.
+    ///
+    /// # Errors
+    /// Reading fails or the data is invalid.
+    pub fn read_through_index(&mut self) -> Result<bool, RemuxError> {
+        match self {
+            Self::Matroska(demuxer) => demuxer.read_through_cues().map_err(RemuxError::read),
+            Self::Mp4(_) => Ok(false),
+        }
+    }
+
     /// Moves before `time` (in `stream`'s time base): to the cluster or
     /// sync sample at or before it.
     ///

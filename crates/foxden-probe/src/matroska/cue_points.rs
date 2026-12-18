@@ -22,6 +22,9 @@ pub struct CuePosition {
     pub time: u64,
     /// The cluster's file position, when the cue gives one.
     pub cluster: Option<u64>,
+    /// The block's position from the start of the cluster's data
+    /// (`CueRelativePosition`), when the cue gives one.
+    pub relative: Option<u64>,
 }
 
 /// The cue times of `track`, in segment timestamp units, in file order;
@@ -76,6 +79,8 @@ pub fn cue_positions<R: Read + Seek>(
                             .segment_start
                             .saturating_add(element::unsigned(position))
                     }),
+                    relative: element::child(&fields, ids::CUE_RELATIVE_POSITION)
+                        .map(element::unsigned),
                 });
                 break;
             }

@@ -1201,8 +1201,10 @@ PGO (docs/performance.md): release builds use fat LTO with one
 codegen unit (scans about 13% less CPU, rebuilds minutes longer); no
 PGO. Phase 28 took embedded subtitle extraction off the scan: the
 probe hook queues files for one background worker
-(`SubtitleExtractions::run_queue`). Next: P28.2, reading subtitles
-through mkvmerge files' Cues.
+(`SubtitleExtractions::run_queue`), and files mkvmerge wrote are read
+through their Cues (`MatroskaDemuxer::read_through_cues`). Next:
+Phase 29, the read-only server (Landlock for writes and execute over
+the whole process, `CanDelete` false for media).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

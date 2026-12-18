@@ -81,3 +81,12 @@ mpv-based players) were never affected and see no change.
   and a file played before its turn is extracted by `prepare` as
   before. The queue is in memory: files still queued when the server
   stops are extracted when first played.
+- P28.2: extraction reads through the `Cues` when they point at every
+  block of the selected tracks (`MatroskaDemuxer::read_through_cues`):
+  only subtitle tracks, only files mkvmerge wrote (`WritingApp`
+  "mkvmerge ..." or its `no_variable_data` mark), every cue with
+  `CueRelativePosition`. mkvmerge cues every keyframe and every subtitle
+  block is one, so the cues list them all; other muxers may cue only
+  some, and a missed block would be a missing line, so their files are
+  walked. On real episodes: 7-9 MB read instead of about 1.3 GB, the
+  same packets as the walk; old mkvmerge (2010) did not cue subtitles.

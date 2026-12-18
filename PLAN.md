@@ -2419,7 +2419,7 @@ library would take hours.
   files whose cache is missing or stale (new and changed files), and
   playback still starts an extraction on demand when one is not done
   (ADR 0021's PlaybackInfo path). ADR 0021 amended.
-- P28.2 Where a file's `Cues` index every block of a text subtitle
+- P28.2 (done) Where a file's `Cues` index every block of a text subtitle
   track (mkvmerge writes such entries), extraction reads only those
   blocks (`CueRelativePosition`); otherwise it walks the file as now.
   Measure the bytes read on real files. Done for files mkvmerge wrote

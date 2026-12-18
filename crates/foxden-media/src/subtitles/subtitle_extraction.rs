@@ -109,6 +109,7 @@ pub fn extract(
     }
     let selected: Vec<usize> = tracks.iter().map(|track| track.stream_index).collect();
     demuxer.select_streams(&selected);
+    demuxer.read_through_index()?;
     while let Some(packet) = demuxer.next_packet()? {
         if let Some(track) = tracks
             .iter_mut()

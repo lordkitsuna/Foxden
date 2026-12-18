@@ -346,7 +346,16 @@ not the probe (about 1% of a file). Phase 28 moves it off the scan.
 P28.1 queues the extraction for a background worker: the same cold
 first scan (files dropped from the page cache) took 14.4 s instead of
 313 s, and the worker filled the subtitle caches while intro detection
-ran.
+ran. P28.2 reads mkvmerge files' subtitles through their Cues. Over the
+120 episodes of the real-media library, each read cold, cued against a
+full walk:
+
+| files | read through the Cues | walked |
+|---|---:|---:|
+| 96 written by mkvmerge (cues per subtitle block) | 823 MB, 17 s | 108 GB, 312 s |
+| 24 written by mkvmerge 3.2 (no subtitle cues) | walked | 33 GB, 93 s |
+
+The packets were identical in every file.
 
 ## Statements per request (P8.x1)
 

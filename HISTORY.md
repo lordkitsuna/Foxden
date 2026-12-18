@@ -8040,3 +8040,14 @@ runtime (`run_queue`, started beside the picture queue) extracts them a
 file at a time, skipping any a playback already extracted. A cold first
 scan of the real-media test library went from 313 s to 14 s; the
 subtitles follow in the background. ADR 0021 amended.
+
+## P28.2: subtitles read through the Cues
+
+`MatroskaDemuxer::read_through_cues` reads selected subtitle tracks
+from the blocks their cues point at (`CueRelativePosition`) when
+mkvmerge wrote the file (`WritingApp`, or its `no_variable_data` mark):
+it cues every keyframe, and subtitle blocks all are. Other files are
+walked as before. `SourceDemuxer::read_through_index` uses it for
+subtitle extraction. On 120 real episodes the 96 mkvmerge ones read
+823 MB in 17 s instead of 108 GB in 312 s, with the same packets as
+the walk in every file; mkvmerge 3.2 (2010) wrote no subtitle cues.

@@ -21,6 +21,7 @@ use crate::matroska::lacing::Laces;
 use crate::matroska::matroska_stream::MatroskaStream;
 use crate::matroska::matroska_stream::StreamSource;
 use crate::matroska::matroska_track::MatroskaTrack;
+use crate::matroska::matroska_track::TYPE_SUBTITLE;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::packet::DemuxStream;
 use crate::packet::Packet;
@@ -42,6 +43,17 @@ struct TrackState {
     time_scale: f64,
     /// In the stream's time base.
     codec_delay: i64,
+    /// A subtitle track (every block a keyframe).
+    subtitle: bool,
+}
+
+/// A cluster a cue points into.
+#[derive(Debug, Clone, Copy)]
+struct CuedCluster {
+    position: u64,
+    data_start: u64,
+    end: u64,
+    timestamp: Option<u64>,
 }
 
 /// The cluster being read.
@@ -68,6 +80,8 @@ pub struct MatroskaDemuxer<R> {
     /// Whether `tracks` holds only the selected streams' tracks, so other
     /// blocks are skipped before their data is read.
     selective: bool,
+    /// The segment's `WritingApp`.
+    writing_app: Option<String>,
 }
 
 impl<R: Read + Seek> MatroskaDemuxer<R> {
@@ -78,15 +92,19 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
     pub fn open(mut reader: R, file_size: u64) -> Result<Self, ProbeError> {
         let mut ebml = EbmlReader::new(&mut reader, file_size);
         let layout = SegmentLayout::read(&mut ebml)?;
-        let time_scale = match layout.first(ids::INFO) {
+        let (time_scale, writing_app) = match layout.first(ids::INFO) {
             Some(info) => {
                 let data = ebml.data(info, ELEMENT_LIMIT)?;
                 let children = element::elements(&data)?;
-                element::last(&children, ids::TIMESTAMP_SCALE).map_or(1_000_000, element::unsigned)
+                (
+                    element::last(&children, ids::TIMESTAMP_SCALE)
+                        .map_or(1_000_000, element::unsigned),
+                    element::last(&children, ids::WRITING_APP).map(element::text),
+                )
             }
-            None => 1_000_000,
-        }
-        .max(1);
+            None => (1_000_000, None),
+        };
+        let time_scale = time_scale.max(1);
         let mut streams = Vec::new();
         let mut tracks = Vec::new();
         if let Some(header) = layout.first(ids::TRACKS) {
@@ -118,6 +136,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             cluster: None,
             queue: VecDeque::new(),
             selective: false,
+            writing_app,
         })
     }
 
@@ -174,6 +193,93 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             None => cluster_before(&mut ebml, first, self.layout.segment_end, time)?,
         };
         Ok(())
+    }
+
+    /// Reads the selected streams' blocks through the `Cues` alone, when
+    /// they index every block of those tracks: each selected track is a
+    /// subtitle track the file's cues point into block by block
+    /// (`CueRelativePosition`), and mkvmerge wrote the file (it indexes
+    /// every keyframe, and every subtitle block is one). The packets are
+    /// then queued in file order and `next_packet` ends after them;
+    /// returns `false`, reading nothing more, when the cues cannot be
+    /// trusted, and `next_packet` walks the clusters. A file whose
+    /// subtitle blocks lie between its video's is otherwise read nearly
+    /// in full.
+    ///
+    /// # Errors
+    /// Reading fails or a cued block is invalid.
+    pub fn read_through_cues(&mut self) -> Result<bool, ProbeError> {
+        // mkvmerge names itself, or writes `no_variable_data` in place of
+        // its name when run with `--engage no_variable_data`.
+        let by_mkvmerge = self
+            .writing_app
+            .as_deref()
+            .is_some_and(|app| app.starts_with("mkvmerge") || app == "no_variable_data");
+        if !self.selective
+            || !by_mkvmerge
+            || self.tracks.is_empty()
+            || self.tracks.iter().any(|track| !track.subtitle)
+        {
+            return Ok(false);
+        }
+        let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
+        let mut blocks: Vec<(u64, u64)> = Vec::new();
+        for track in &self.tracks {
+            let cues = cue_points::cue_positions(&mut ebml, &self.layout, track.number)?;
+            if cues.is_empty() {
+                return Ok(false);
+            }
+            for cue in cues {
+                let (Some(cluster), Some(relative)) = (cue.cluster, cue.relative) else {
+                    return Ok(false);
+                };
+                blocks.push((cluster, relative));
+            }
+        }
+        blocks.sort_unstable();
+        blocks.dedup();
+        let segment_end = self.layout.segment_end;
+        let mut queue = VecDeque::new();
+        let mut open: Option<CuedCluster> = None;
+        for (cluster, relative) in blocks {
+            let current = match open {
+                Some(known) if known.position == cluster => known,
+                _ => {
+                    let Some(header) = ebml.header_at(cluster, segment_end)? else {
+                        return Ok(false);
+                    };
+                    if header.id != ids::CLUSTER || header.size.is_none() {
+                        return Ok(false);
+                    }
+                    let end = header.end(segment_end);
+                    let known = CuedCluster {
+                        position: cluster,
+                        data_start: header.data_start,
+                        end,
+                        timestamp: cluster_sizes::timestamp(&mut ebml, &header, end)?,
+                    };
+                    open = Some(known);
+                    known
+                }
+            };
+            let Some(child) =
+                ebml.header_at(current.data_start.saturating_add(relative), current.end)?
+            else {
+                return Ok(false);
+            };
+            let block = match child.id {
+                ids::SIMPLE_BLOCK => Some(Block::simple(ebml.data(&child, BLOCK_LIMIT)?)),
+                ids::BLOCK_GROUP => Block::of_group(&mut ebml, &child)?,
+                _ => return Ok(false),
+            };
+            if let Some(block) = block {
+                block.packets(&self.tracks, current.timestamp, &mut queue)?;
+            }
+        }
+        self.queue = queue;
+        self.cluster = None;
+        self.position = segment_end;
+        Ok(true)
     }
 
     /// The next frame in file order; `None` at the end of the segment.
@@ -276,6 +382,7 @@ fn track_state(track: &MatroskaTrack, stream: &MatroskaStream, time_scale: u64) 
         default_duration: i64::try_from(track.default_duration / time_scale).unwrap_or(0),
         time_scale: track_scale,
         codec_delay,
+        subtitle: track.kind == TYPE_SUBTITLE,
     }
 }
 
@@ -428,5 +535,161 @@ impl Block {
                 .map(|time| time + lace_duration);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    /// An element with an 8-byte size.
+    fn element(id: &[u8], payload: &[u8]) -> Vec<u8> {
+        let mut bytes = id.to_vec();
+        let size = u64::try_from(payload.len()).expect("small") | (1 << 56);
+        bytes.extend(size.to_be_bytes());
+        bytes.extend(payload);
+        bytes
+    }
+
+    /// An unsigned element in 8 bytes.
+    fn unsigned(id: &[u8], value: u64) -> Vec<u8> {
+        element(id, &value.to_be_bytes())
+    }
+
+    /// A block's data: track 1 or 2 (one-byte numbers), its time, flags.
+    fn block_data(track: u8, time: i16, flags: u8, frame: &[u8]) -> Vec<u8> {
+        [
+            &[0x80 | track],
+            time.to_be_bytes().as_slice(),
+            &[flags],
+            frame,
+        ]
+        .concat()
+    }
+
+    /// Three clusters: big blocks of track 1 (no entry) around a
+    /// `BlockGroup` of the subtitle track 2 each, cued block by block
+    /// when `cued`.
+    fn file(writing_app: &str, cued: bool) -> Vec<u8> {
+        let ebml = element(
+            &[0x1A, 0x45, 0xDF, 0xA3],
+            &element(&[0x42, 0x82], b"matroska"),
+        );
+        let info = element(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &[
+                unsigned(&[0x2A, 0xD7, 0xB1], 1_000_000),
+                element(&[0x57, 0x41], writing_app.as_bytes()),
+            ]
+            .concat(),
+        );
+        let entry = [
+            unsigned(&[0xD7], 2),
+            unsigned(&[0x73, 0xC5], 2),
+            unsigned(&[0x83], 0x11),
+            element(&[0x86], b"S_TEXT/UTF8"),
+        ]
+        .concat();
+        let tracks = element(&[0x16, 0x54, 0xAE, 0x6B], &element(&[0xAE], &entry));
+        let mut clusters = Vec::new();
+        let mut targets = Vec::new();
+        for index in 0..3_u64 {
+            let mut payload = unsigned(&[0xE7], index * 1000);
+            let mut relative = 0;
+            for block in 0..4_i16 {
+                let frame = block_data(1, block * 200, 0x80, &[0xAA; 3000]);
+                payload.extend(element(&[0xA3], &frame));
+                if block == 1 {
+                    relative = payload.len();
+                    let line = format!("line {index}");
+                    let group = [
+                        element(&[0xA1], &block_data(2, 100, 0, line.as_bytes())),
+                        unsigned(&[0x9B], 500),
+                    ]
+                    .concat();
+                    payload.extend(element(&[0xA0], &group));
+                }
+            }
+            targets.push((index * 1000 + 100, clusters.len(), relative));
+            clusters.extend(element(&[0x1F, 0x43, 0xB6, 0x75], &payload));
+        }
+        let cues = |base: usize| {
+            let mut points = Vec::new();
+            for (time, at, relative) in &targets {
+                let positions = [
+                    unsigned(&[0xF7], 2),
+                    unsigned(&[0xF1], u64::try_from(base + at).expect("small")),
+                    unsigned(&[0xF0], u64::try_from(*relative).expect("small")),
+                ]
+                .concat();
+                let point = [unsigned(&[0xB3], *time), element(&[0xB7], &positions)].concat();
+                points.extend(element(&[0xBB], &point));
+            }
+            element(&[0x1C, 0x53, 0xBB, 0x6B], &points)
+        };
+        let head = [info, tracks].concat();
+        let cues = if cued {
+            let size = cues(0).len();
+            cues(head.len() + size)
+        } else {
+            Vec::new()
+        };
+        let segment = element(&[0x18, 0x53, 0x80, 0x67], &[head, cues, clusters].concat());
+        [ebml, segment].concat()
+    }
+
+    fn demuxer(bytes: &[u8]) -> MatroskaDemuxer<Cursor<Vec<u8>>> {
+        let size = u64::try_from(bytes.len()).expect("small");
+        let mut demuxer = MatroskaDemuxer::open(Cursor::new(bytes.to_vec()), size).expect("opens");
+        demuxer.select_streams(&[0]);
+        demuxer
+    }
+
+    fn packets(demuxer: &mut MatroskaDemuxer<Cursor<Vec<u8>>>) -> Vec<Packet> {
+        let mut found = Vec::new();
+        while let Some(packet) = demuxer.next_packet().expect("reads") {
+            found.push(packet);
+        }
+        found
+    }
+
+    #[test]
+    fn subtitles_cued_by_mkvmerge_are_read_through_the_cues() {
+        for app in ["mkvmerge v90.0 ('Hanging On') 64-bit", "no_variable_data"] {
+            let bytes = file(app, true);
+            let walked = packets(&mut demuxer(&bytes));
+            let mut cued = demuxer(&bytes);
+            assert!(cued.read_through_cues().expect("reads"), "{app}");
+            let through_cues = packets(&mut cued);
+            assert_eq!(walked.len(), 3);
+            assert_eq!(walked[2].data, b"line 2");
+            assert_eq!(walked[2].pts, Some(2100));
+            assert_eq!(walked[2].duration, Some(500));
+            assert_eq!(through_cues, walked);
+        }
+    }
+
+    #[test]
+    fn other_files_are_walked() {
+        let cases = [
+            (file("Lavf61.7.100", true), "another muxer"),
+            (file("mkvmerge v90.0", false), "no cues"),
+        ];
+        for (bytes, case) in cases {
+            let walked = packets(&mut demuxer(&bytes));
+            let mut tried = demuxer(&bytes);
+            assert!(!tried.read_through_cues().expect("reads"), "{case}");
+            assert_eq!(packets(&mut tried), walked, "{case}");
+            assert_eq!(walked.len(), 3, "{case}");
+        }
+        let bytes = file("mkvmerge v90.0", true);
+        let size = u64::try_from(bytes.len()).expect("small");
+        let mut everything = MatroskaDemuxer::open(Cursor::new(bytes), size).expect("opens");
+        assert!(
+            !everything.read_through_cues().expect("reads"),
+            "nothing selected: every track is read"
+        );
     }
 }
