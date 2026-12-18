@@ -8,7 +8,9 @@ movies, a TV and a music library, and records:
 - user data for several users, written directly into the database;
 - the median and 95th percentile time of the requests jellyfin-web and
   foxden-web make, and of foxden-web's pages;
-- an unchanged rescan's time.
+- unchanged rescans' times (`--rescans`, the median of them);
+- the server's CPU time for each part (scan, the timed requests,
+  rescans), steadier than wall time for comparing builds.
 Prints a Markdown report (also written to <work>/report.md).
 
 The files are not real media: every probe fails fast, so probing cost
@@ -194,6 +196,12 @@ def parse_time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
 
 
+def cpu_seconds(pid):
+    """The server's user and system CPU time so far (its own threads)."""
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
 def peak_memory(pid):
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
         if line.startswith("VmHWM:"):
@@ -315,6 +323,7 @@ def main():
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--rescans", type=int, default=1, help="unchanged rescans to time")
     parser.add_argument("--keep", action="store_true", help="leave the server running")
     parser.add_argument("--reuse", action="store_true",
                         help="time the requests on the last run's library, without scanning")
@@ -337,7 +346,7 @@ def main():
          "--bind", f"127.0.0.1:{PORT}", "--webdir", "crates/foxden-web/site"],
         stdout=log, stderr=subprocess.STDOUT)
     try:
-        report = run(server, sizes, media, args.runs, args.reuse)
+        report = run(server, sizes, media, args)
     finally:
         if not args.keep:
             server.terminate()
@@ -346,7 +355,8 @@ def main():
     print(report)
 
 
-def run(server, sizes, media, runs, reuse):
+def run(server, sizes, media, args):
+    runs = args.runs
     client = Client()
     for _ in range(120):
         try:
@@ -354,7 +364,7 @@ def run(server, sizes, media, runs, reuse):
             break
         except OSError:
             time.sleep(0.5)
-    if reuse:
+    if args.reuse:
         return timings(client, sizes, runs, "Requests on the last run's library.")
     client.call("POST", "/Startup/Configuration", {"UICulture": "en-US", "MetadataCountryCode": "US",
                                                   "PreferredMetadataLanguage": "en"})
@@ -381,7 +391,9 @@ def run(server, sizes, media, runs, reuse):
         query = urllib.parse.urlencode({"name": name, "collectionType": kind,
                                         "paths": str(media / name), "refreshLibrary": "false"})
         client.call("POST", f"/Library/VirtualFolders?{query}", options)
+    cpu = cpu_seconds(server.pid)
     first_scan = scan_libraries(client)
+    first_scan_cpu = cpu_seconds(server.pid) - cpu
     memory_after_scan = peak_memory(server.pid)
     counts = psql("SELECT kind || ' ' || count(*) FROM items GROUP BY kind ORDER BY kind", DATABASE)
     people = psql("SELECT count(*) FROM people", DATABASE)
@@ -393,11 +405,22 @@ def run(server, sizes, media, runs, reuse):
         + ", ".join(counts.splitlines()) + f"; {people} people, {credits} credits; "
         + f"{len(users)} users, {user_rows} user data rows.",
         "",
-        f"First scan: {first_scan:.1f} s; server peak memory after it: {memory_after_scan} MiB.",
+        f"First scan: {first_scan:.1f} s, server CPU {first_scan_cpu:.1f} s; "
+        + f"server peak memory after it: {memory_after_scan} MiB.",
     ])
+    cpu = cpu_seconds(server.pid)
     report = timings(client, sizes, runs, header)
-    rescan = scan_libraries(client)
-    return report + f"\nUnchanged rescan: {rescan:.1f} s; server peak memory: {peak_memory(server.pid)} MiB.\n"
+    report += f"\nServer CPU for the timed requests: {cpu_seconds(server.pid) - cpu:.2f} s.\n"
+    walls = []
+    cpus = []
+    for _ in range(args.rescans):
+        cpu = cpu_seconds(server.pid)
+        walls.append(scan_libraries(client))
+        cpus.append(cpu_seconds(server.pid) - cpu)
+    each = ", ".join(f"{wall:.1f} s ({used:.1f} s CPU)" for wall, used in zip(walls, cpus))
+    return report + (f"\nUnchanged rescan, median of {args.rescans}: {statistics.median(walls):.1f} s, "
+                     + f"server CPU {statistics.median(cpus):.1f} s ({each}); "
+                     + f"server peak memory: {peak_memory(server.pid)} MiB.\n")
 
 
 def timings(client, sizes, runs, header):

@@ -160,6 +160,13 @@ web-sys = "0.3.107"
 
 # PBKDF2 runs 210 000 rounds per password hash: keep the hash crates fast in
 # debug builds and tests.
+# Whole-program optimisation (P27, user decision 2026-12-17): scans use
+# about 13% less CPU and the server is 40% smaller; a release rebuild
+# takes minutes longer (the one codegen unit builds on one core).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 # The web client's WASM package (`cargo xtask web-build`): size over speed.
 [profile.wasm-release]
 inherits = "release"

@@ -4,3 +4,4 @@
 /crates/foxden-web/site/
 /data/
 *.log
+/target-*/

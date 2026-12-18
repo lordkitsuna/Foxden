@@ -8018,3 +8018,16 @@ connect info implements it for that listener (axum's `tap_io` collides
 with it, docs/pitfalls.md). The Unix socket has no Nagle. Not measured:
 hyper writes most responses in one go, so the stall is occasional;
 this removes it. Phase 26 is done.
+
+## P27: LTO and a PGO trial
+
+`scripts/measure-large-library.py` reports the server's CPU time per
+part and times `--rescans N`. Three builds compared on the Phase 24
+library (two alternating rounds) and real media: fat LTO with one
+codegen unit cut first-scan CPU 13% and the binary from 163 to 97 MB;
+PGO on top (trained on the same runs, system `llvm-profdata` matching
+rustc's LLVM) reached 20%; request times, streaming and music
+transcodes did not move. User decision: LTO in `[profile.release]`
+(an incremental release build goes from 1m35 to about 8 minutes), no
+PGO. The real-media runs found that a cold first scan reads every
+Matroska file in full for ADR 0021's subtitle extraction: Phase 28.

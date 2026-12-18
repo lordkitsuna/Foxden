@@ -1196,8 +1196,11 @@ it off (docs/deployment.md). P26.5 opens
 streamed files with `POSIX_FADV_SEQUENTIAL`
 (`foxden_os::readahead`). P26.6 sets
 `TCP_NODELAY` on every TCP connection (foxden-server
-`NoDelayListener`). Phase 26 is done; next is the check-in with the
-user.
+`NoDelayListener`). Phase 26 is done. Phase 27 measured LTO and
+PGO (docs/performance.md): release builds use fat LTO with one
+codegen unit (scans about 13% less CPU, rebuilds minutes longer); no
+PGO. Next: Phase 28, embedded subtitle extraction moved off the scan
+(a first scan reads every Matroska file in full for it).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

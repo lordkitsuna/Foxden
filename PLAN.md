@@ -2390,6 +2390,41 @@ and builds what pays off; the user picks from the audit.
 - P26.6 (done) `TCP_NODELAY` on the TCP listener's connections
   (`NoDelayListener`). Phase 26 is done.
 
+### Phase 27: Build optimisation (user request 2026-12-17)
+Whether link-time optimisation and profile-guided optimisation make the
+release build measurably faster where our own code is the cost (scans,
+request handling, native media code). Direct play, GPU work and ffmpeg
+gain nothing from them.
+- P27.1 (done) Measure the release build as it is, with fat LTO and one
+  codegen unit, and with PGO on top (trained on the Phase 24 library
+  and the Phase 25 harness on real media): scan and rescan time and
+  server CPU, request times, a music transcode's CPU, build time.
+  `scripts/measure-large-library.py` gains repeated rescans and the
+  server's CPU per part.
+- P27.2 (done) Adopt LTO in the release profile if it pays. PGO only if it
+  adds a clear margin over LTO alone, since every release then needs a
+  training run; the user decides. User decision 2026-12-17: fat LTO and
+  one codegen unit in `[profile.release]`; no PGO (about 7 more points
+  of scan CPU, nothing for requests or streaming). Phase 27 is done.
+
+### Phase 28: Subtitle extraction off the scan (user decision 2026-12-17)
+Phase 27's measurements found that a first scan reads every Matroska
+file in full: ADR 0021's scan-time extraction of embedded text
+subtitles walks every block header, and those lie close enough that
+the disk reads everything (146 GB at about 500 MB/s; a probe alone
+reads about 1% of a file). On spinning disks a first scan of a large
+library would take hours.
+- P28.1 Extraction leaves the scan: the scan only probes; a
+  low-priority background job afterwards extracts the text tracks of
+  files whose cache is missing or stale (new and changed files), and
+  playback still starts an extraction on demand when one is not done
+  (ADR 0021's PlaybackInfo path). ADR 0021 amended.
+- P28.2 Where a file's `Cues` index every block of a text subtitle
+  track (mkvmerge writes such entries), extraction reads only those
+  blocks (`CueRelativePosition`, else the cluster's block headers);
+  otherwise it walks the file as now. Measure the bytes read on real
+  files.
+
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
 120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for

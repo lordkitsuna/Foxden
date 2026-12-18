@@ -312,6 +312,35 @@ rescan's CPU time now runs lowered (37 of 44 s), and the requests
 during it nearly keep their idle times; on a machine with spare cores
 nothing changes, the scan included.
 
+## Build optimisation (Phase 27)
+
+The Phase 24 library (94,000 files, 120k items) run twice for each
+build, alternating, on the GPU laptop (16 threads), and the Phase 25
+harness on real media. Server CPU times come from `/proc` (the harness
+now reports them per part, and `--rescans N`); wall times on a desktop
+move with whatever else runs.
+
+| | release as was | fat LTO, 1 codegen unit | LTO + PGO |
+|---|---:|---:|---:|
+| first scan, server CPU | 56.2 / 54.3 s | 47.1 / 48.4 s | 43.9 / 43.7 s |
+| unchanged rescan (median of 3), wall | 10.9 / 11.1 s | 11.2 / 10.2 s | 9.7 / 9.5 s |
+| unchanged rescan, server CPU | 74.6 / 75.1 s | 55.0 / 72.9 s | 60.0 / 55.2 s |
+| 45 requests, geometric mean of medians | 23.6 / 25.1 ms | 24.1 / 23.0 ms | 23.7 / 22.4 ms |
+| 4 music transcodes, server CPU | 0.8% | 0.7% | 0.7% |
+| binary | 163 MB | 97 MB | 86 MB |
+| rebuild after a change in foxden-api | 1m35 | 7m44 | 10m + training |
+
+Requests, streaming and transcodes do not move: their time is
+PostgreSQL's, the kernel's and ffmpeg's. Scans, which are our own CPU
+work, gain 13% with LTO and 20% with PGO on top (trained on the same
+library and real-media playback; the instrumented server's rescan took
+63 s against 11). User decision: LTO in `[profile.release]`, no PGO.
+
+The real-media first scan also showed that it reads every Matroska file
+in full once the files are not in the page cache (108 s warm, 313 s
+cold, 500 MB/s of reads): the embedded subtitle extraction of ADR 0021,
+not the probe (about 1% of a file). Phase 28 moves it off the scan.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`
