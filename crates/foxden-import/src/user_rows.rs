@@ -187,11 +187,22 @@ struct SourceUser {
 
 impl SourceUser {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        let username: String = row.get("Username")?;
+        // A database Jellyfin never ran `AddNormalizedUsername` on (May
+        // 2026) has no such column: filled in as Jellyfin's
+        // `UpdateNormalizedUsername` would.
+        let normalized_username = match row.get("NormalizedUsername") {
+            Ok(normalized) => normalized,
+            Err(rusqlite::Error::InvalidColumnName(_)) => {
+                foxden_core::normalize_username(&username)
+            }
+            Err(error) => return Err(error),
+        };
         Ok(Self {
             id: row.get("Id")?,
             internal_id: row.get("InternalId")?,
-            username: row.get("Username")?,
-            normalized_username: row.get("NormalizedUsername")?,
+            username,
+            normalized_username,
             password: row.get("Password")?,
             must_update_password: row.get("MustUpdatePassword")?,
             authentication_provider_id: row.get("AuthenticationProviderId")?,

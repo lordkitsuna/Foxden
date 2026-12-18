@@ -1,7 +1,8 @@
 [Unit]
 Description=Foxden media server
 Documentation=https://github.com/lordkitsuna/Foxden
-After=network-online.target postgresql.service
+# PostgreSQL from Arch's package or the AUR's postgresql19.
+After=network-online.target postgresql.service postgresql19.service
 Wants=network-online.target
 
 [Service]

@@ -3,6 +3,7 @@
 //! keys, display preferences and the activity log.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use foxden_core::DisplayPreferences;
 use foxden_core::HomeSection;
@@ -18,6 +19,7 @@ use foxden_import::JellyfinImport;
 use foxden_import::JellyfinSource;
 use foxden_import::PathMapping;
 use foxden_import::SourceOptions;
+use rusqlite::Connection;
 use sqlx::PgPool;
 use uuid::Uuid;
 use uuid::uuid;
@@ -28,8 +30,14 @@ const ADMIN: Uuid = uuid!("2CC01668-0B93-4ED9-AFE6-6FB9F2ACE9E2");
 const VIEWER: Uuid = uuid!("97FC22D3-E791-4F5F-BB77-2EF0A1D36F14");
 
 fn source() -> JellyfinSource {
+    source_at(common::program_data())
+}
+
+/// The installation whose program data folder is `program_data`, with
+/// the fixture's media.
+fn source_at(program_data: PathBuf) -> JellyfinSource {
     JellyfinSource::open(&SourceOptions {
-        program_data: common::program_data(),
+        program_data,
         config_dir: None,
         mappings: vec![PathMapping {
             from: "/media".to_owned(),
@@ -42,12 +50,21 @@ fn source() -> JellyfinSource {
 /// The fixture imported into `database`, this server's folders in
 /// `folder`.
 async fn imported(database: &Database, folder: &Path) -> JellyfinImport {
+    imported_from(&source(), database, folder).await
+}
+
+/// `source` imported into `database`, this server's folders in `folder`.
+async fn imported_from(
+    source: &JellyfinSource,
+    database: &Database,
+    folder: &Path,
+) -> JellyfinImport {
     let config_dir = folder.join("config");
     let target = ImportTarget {
         data_dir: folder,
         config_dir: &config_dir,
     };
-    let import = JellyfinImport::read(&source(), &target).expect("reads");
+    let import = JellyfinImport::read(source, &target).expect("reads");
     import.write(database).await.expect("writes");
     import
 }
@@ -81,6 +98,31 @@ async fn users_keep_their_ids_policy_and_image(pool: PgPool) {
     let expected = folder.path().join("config/users/viewer/profile.png");
     assert_eq!(Path::new(image), expected);
     assert!(expected.is_file(), "the image file was copied");
+}
+
+/// A database Jellyfin never ran `AddNormalizedUsername` on (its May
+/// 2026 migrations): the names are filled in as Jellyfin would.
+#[foxden_test_database::test]
+async fn users_without_a_normalized_name_get_one(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute_batch(
+            "DROP INDEX IX_Users_NormalizedUsername;
+             ALTER TABLE Users DROP COLUMN NormalizedUsername;
+             DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%NormalizedUsername%';",
+        )
+        .expect("alters");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    imported_from(&source_at(program_data), &database, folder.path()).await;
+    let users = database.users();
+    for (name, id) in [("ADMIN", ADMIN), ("VIEWER", VIEWER)] {
+        let found = users.id_by_normalized_name(name).await.expect("reads");
+        assert_eq!(found, Some(id), "{name}");
+    }
 }
 
 #[foxden_test_database::test]

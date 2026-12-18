@@ -26,6 +26,10 @@ playlists and collections carry over. Jellyfin's files are only read.
 - User data (played, positions, favourites, ratings, stream choices),
   playlists with their owner and shares, and collections.
 
+Databases Jellyfin never ran its May 2026 user name migrations on
+(`AddNormalizedUsername`; seen in a Jellyfin 12.4 installation) are read
+too: the importer fills the names in as Jellyfin's migration would.
+
 ## What is not
 
 - `database.xml`, `logging.default.json` and Jellyfin's migration state.

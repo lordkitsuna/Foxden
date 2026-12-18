@@ -1,4 +1,6 @@
 # The environment file holds the database password: root writes it, the
 # server's group reads it.
 d /etc/foxden 0750 root foxden -
+# The data folder, there before the first start for `foxden import`.
+d /var/lib/foxden 0750 foxden foxden -
 z /etc/foxden/environment 0640 root foxden -
