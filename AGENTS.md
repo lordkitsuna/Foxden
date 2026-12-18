@@ -45,6 +45,31 @@ routers), `foxden-server` (L5 wiring), `foxden-web` (Leptos client), `xtask`
 database per test), `examples/notifier` (an example plugin: an outside
 program on the public API, depending on no internal crate).
 
+## Working notes
+
+Agent sessions get compacted and lose detail; files don't. Keep these
+notes in `.agent-tmp/` (gitignored: they survive restarts but never
+reach a commit), and keep them current. They are what lets a session,
+or the person directing it, see what was asked, what was checked and
+what is only guessed.
+- `TASK.md`: at the start of a session, copy the instructions that started
+  it (the person's message or the scheduled prompt) word for word. Never
+  edit it afterwards.
+- `WORK.md`: working memory for the current change: goal, checklist with
+  status, facts the change depends on, files touched, background jobs,
+  things not to touch, next action. Update it at each milestone by editing
+  only the lines that changed. After the change is committed, replace the
+  whole file with one line naming it and its commit.
+- `FINDINGS.md`: research notes: the source code and documents read, and
+  for each conclusion whether it was confirmed (by a test, a run, the
+  code) or only inferred. Move lasting conclusions into `docs/` with the
+  change; discard the rest when it is done.
+- After a compaction, read `WORK.md`, then `TASK.md`, before anything else.
+  If they and the summary disagree, write a resume note in `WORK.md` and ask
+  the person directing you instead of guessing.
+- At the start of a session with uncommitted changes, compare them with
+  `WORK.md` to see where the work stopped.
+
 ## Making a change
 
 - Larger changes start as an issue: new features, anything PLAN.md does
