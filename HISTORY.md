@@ -8080,3 +8080,12 @@ importer, out-of-process plugins); what differs (an *arr manager owns
 read-only media, a reverse proxy, PostgreSQL, Linux first, what is left
 out); installing from the release or from source; start-up options and
 where settings live.
+
+## P30.2: alpha 0.1 release
+
+Tag `v0.1.0-alpha` on GitHub, a pre-release: a tarball with the LTO
+release server, the web client (`web/`, from `cargo xtask web-build`),
+the README and the licence, and its SHA-256. Built on a rolling
+distribution, so it needs a glibc (2.43) and libraries as new as that;
+P30.3 makes portable builds. Smoke-tested from the unpacked tarball
+(web client and API served, the lock in force).

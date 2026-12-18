@@ -1206,9 +1206,11 @@ through their Cues (`MatroskaDemuxer::read_through_cues`). Phase 29
 locks the whole server with Landlock before any thread starts
 (`foxden_os::ProcessLock`, ADR 0070): writes only below its own
 folders, programs only from system folders, ffmpeg's and its own;
-`CanDelete` is false for media. P30.1 wrote the README. Next: P30.2,
-the alpha 0.1 GitHub release (the repository is private: making it
-public is the user's call), then P30.3, portable builds.
+`CanDelete` is false for media. P30.1 wrote the README; P30.2
+published the alpha 0.1 release (tag `v0.1.0-alpha`, a pre-release:
+the server and web client tarball with its checksum; the repository is
+private, making it public is the user's call). Next: P30.3, portable
+builds.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

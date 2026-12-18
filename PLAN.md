@@ -2454,7 +2454,7 @@ After Phase 29, the GitHub repository is made ready for others.
   notably different (nginx in front is expected, an *arr manager owns
   the media, PostgreSQL, Linux first with Landlock and systemd);
   installing; basic configuration.
-- P30.2 The release build (fat LTO) published as an alpha 0.1 GitHub
+- P30.2 (done) The release build (fat LTO) published as an alpha 0.1 GitHub
   release with the web client files.
 - P30.3 Portable release builds (user discussion 2026-12-17): built
   in a container of an older distribution (a lower glibc), with
