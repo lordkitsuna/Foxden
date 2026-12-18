@@ -12,6 +12,12 @@ with PostgreSQL for its data.
 > rough edges, and keep your Jellyfin installation until you are happy.
 > Importing one leaves it untouched.
 
+| | |
+|---|---|
+| ![The home page: libraries, Continue Watching, Next Up](docs/media/home.webp) | ![A series page](docs/media/series.webp) |
+| ![The video player with styled subtitles](docs/media/player.webp) | ![An album playing in the music bar](docs/media/music.webp) |
+| ![The Now Playing view with the queue](docs/media/now-playing.webp) | <img src="docs/media/phone-home.webp" width="48%" alt="The home page on a phone"> <img src="docs/media/phone-series.webp" width="48%" alt="A series page on a phone"> |
+
 ## What it adds
 
 - **Transcoding on the GPU without ffmpeg.** Vulkan Video decodes H.264,
