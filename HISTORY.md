@@ -8069,3 +8069,14 @@ deletion settings carry a hint. ADR 0070. Checked on a release server:
 a fixture library (delete refused, file kept; playlists deleted;
 backup written; burn-in and WebVTT subtitles) and the real-media
 playback and transcode scenarios on ffmpeg and the GPU.
+
+## P30.1: README
+
+`README.md`: Foxden as an API-compatible Rust rewrite of Jellyfin
+10.11; what it adds (GPU transcoding without ffmpeg, native media
+handling, built-in skip segments, subtitles ready at playback, the new
+web client, LDAP/OIDC, guest links, remote channels, performance, the
+importer, out-of-process plugins); what differs (an *arr manager owns
+read-only media, a reverse proxy, PostgreSQL, Linux first, what is left
+out); installing from the release or from source; start-up options and
+where settings live.

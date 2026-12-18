@@ -2449,7 +2449,7 @@ path changes do). `FOXDEN_SANDBOX=off` turns it off.
 
 ### Phase 30: Public face (user request 2026-12-17)
 After Phase 29, the GitHub repository is made ready for others.
-- P30.1 A README: Foxden as an API-compatible rewrite of Jellyfin
+- P30.1 (done) A README: Foxden as an API-compatible rewrite of Jellyfin
   10.11.11 in Rust (existing clients work); what it adds; what is
   notably different (nginx in front is expected, an *arr manager owns
   the media, PostgreSQL, Linux first with Landlock and systemd);
