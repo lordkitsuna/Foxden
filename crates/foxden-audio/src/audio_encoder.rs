@@ -1,4 +1,4 @@
-//! `AudioEncoder`: the trait every native encoder sits behind (PLAN
+//! `AudioEncoder`: the trait every native encoder sits behind (docs/architecture.md
 //! section 3.2).
 
 use crate::audio_codec::AudioCodec;

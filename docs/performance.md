@@ -423,7 +423,7 @@ On two cores the workers only divide the same CPU: no gain in
 throughput and twice the time to the first segment. The mode can pay
 only where one x264 cannot use the cores (many cores, small outputs) or
 with slow encoders (x265, SVT-AV1). It has to be measured on such a host
-before it is built or switched on (PLAN P12.3a6, moved after P12.4).
+before it is built or switched on (P12.3a6, moved after P12.4).
 
 ## x264 presets on this host (ADR 0025, 2026-12-06)
 

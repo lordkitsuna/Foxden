@@ -953,7 +953,7 @@ keeps that field.
 - Item ID = `new Guid(MD5(UTF-16LE bytes of (Type.FullName + key)))`; `key` is the path, with paths under the program-data root made relative and `\`-separated first. `reference/server/Emby.Server.Implementations/Library/LibraryManager.cs:631-658`, `reference/server/MediaBrowser.Common/Extensions/BaseExtensions.cs:30-34`.
 - The key is lowercased **only** when `EnableCaseSensitiveItemIds` is false; the default is **true** (`reference/server/MediaBrowser.Model/Configuration/ServerConfiguration.cs:89`), so by default the path keeps case.
 - Byte order: .NET `new Guid(byte[16])` reads the first 4-2-2 bytes little-endian, so `ToString("N")` is not the MD5 hex. In Rust use `Uuid::from_bytes_le(md5)`. Test vector: key `MediaBrowser.Controller.Entities.Movies.Movie/media/movies/x.mkv` → MD5 `e3b04522a3f64af8b38468bde2350d2e` → item ID `2245b0e3f6a3f84ab38468bde2350d2e`.
-- Ticks: `i64` of 100 ns (PLAN.md, P1.5).
+- Ticks: `i64` of 100 ns (P1.5).
 
 ## Password hash
 
@@ -2761,7 +2761,7 @@ Archived logs appear in `/System/Logs` (above).
 
 ### Library scan settings (`/foxden/Library/Settings`)
 
-PLAN P23.8q, administrators only, kept in `library.toml`. `GET` gives
+P23.8q, administrators only, kept in `library.toml`. `GET` gives
 `{"DiscFolders": true}`; `POST` with the same body saves it (204) for
 the next scans. `DiscFolders` (on by default): where every track of an
 album sits in disc folders (`Disc N`, `CD N`, `Disk N`, as
@@ -2777,7 +2777,7 @@ runs again on a full refresh).
 
 ### Equalizer profiles (`/foxden/Users/{userId}/EqualizerProfiles`)
 
-PLAN P23.8p, switch `Equalizer` (off: every route 404). The route's
+P23.8p, switch `Equalizer` (off: every route 404). The route's
 user must exist (404) and be the caller or the caller must be an
 administrator (403). A profile is `{"Id": "<N>", "Name", "Preamp",
 "Filters": [{"Type", "Frequency", "Gain", "Q"}]}`: `Preamp` and `Gain`
@@ -2804,7 +2804,7 @@ kept by the client (foxden-web: local storage).
 
 ### Library track defaults (`/foxden/Users/{userId}/LibraryTrackDefaults`)
 
-PLAN P23.8n, switch `LibraryTrackDefaults` (off: every route 404 and
+P23.8n, switch `LibraryTrackDefaults` (off: every route 404 and
 tracks chosen as in Jellyfin). The route's user must exist (404) and be
 the caller or the caller must be an administrator (403).
 - `POST /foxden/Users/{userId}/LibraryTrackDefaults/{libraryId}` (204),
@@ -2826,7 +2826,7 @@ the caller or the caller must be an administrator (403).
 
 ### Hidden from Continue Watching (`/foxden/Users/{userId}/Items/.../Hidden`, ADR 0026)
 
-PLAN P14.2b, switch `HiddenResumeItems` (off: every route 404 and the
+P14.2b, switch `HiddenResumeItems` (off: every route 404 and the
 lists as in Jellyfin). The route's user must exist (404) and be the
 caller or the caller must be an administrator (403).
 - `POST /foxden/Users/{userId}/Items/{itemId}/Hidden` (204): marks the item,
@@ -2842,7 +2842,7 @@ caller or the caller must be an administrator (403).
   one. A playback start of an item clears the marks on it and its series
   for every user of the session (whether the extension is on or not).
 
-### Unmatched items (`/foxden/Library/Unmatched`, PLAN P13.4)
+### Unmatched items (`/foxden/Library/Unmatched`, P13.4)
 
 - `GET ?parentId=&startIndex=&limit=` (administrators): movies and
   series without any provider id (no id from an NFO or the path), by
@@ -2968,7 +2968,7 @@ stream off on every request would teach its device too early.
 
 ### Remote channels (`/foxden/Rustpiped/...`, `/foxden/Users/{userId}/Rustpiped`, ADR 0010)
 
-PLAN P20.9b. Not an extension switch: linking is off while no address
+P20.9b. Not an extension switch: linking is off while no address
 is set.
 - `GET /foxden/Rustpiped/Settings` (administrators): `{"Address": "..."}`,
   empty by default (`rustpiped.toml`). `POST` the same (204) saves it

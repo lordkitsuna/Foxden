@@ -399,7 +399,7 @@ impl AppState {
     }
 
     /// Looks for a Vulkan Video device at startup (blocking, about a
-    /// tenth of a second) for the GPU backend (PLAN Phase 16).
+    /// tenth of a second) for the GPU backend.
     pub fn probe_gpu(&mut self) {
         self.gpu = match foxden_gpu::probe() {
             Ok(capabilities) => {

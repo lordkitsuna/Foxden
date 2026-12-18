@@ -1,5 +1,5 @@
-//! `EqualizerSettings`: a parametric equalizer's preamp and bands (PLAN
-//! P23.8p), checked against sane limits, and read from AutoEQ's
+//! `EqualizerSettings`: a parametric equalizer's preamp and bands
+//! (P23.8p), checked against sane limits, and read from AutoEQ's
 //! `ParametricEq.txt` (EqualizerAPO's configuration format).
 
 use crate::equalizer_filter::EqualizerFilter;

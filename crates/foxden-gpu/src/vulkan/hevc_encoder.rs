@@ -1,4 +1,4 @@
-//! `HevcEncoder`: HEVC (Main) encoding with Vulkan Video (PLAN P16.9a,
+//! `HevcEncoder`: HEVC (Main) encoding with Vulkan Video (P16.9a,
 //! ADR 0055).
 
 use vulkanalia::vk;

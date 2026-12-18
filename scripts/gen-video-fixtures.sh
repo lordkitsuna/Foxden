@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates the GPU decoder fixtures (PLAN P16.3, P16.6, P16.8): tiny
+# Generates the GPU decoder fixtures (P16.3, P16.6, P16.8): tiny
 # elementary streams (Annex B .h264 and .hevc, AV1 .obu in the low
 # overhead format, a temporal delimiter per temporal unit, VP9 in .ivf,
 # a packet per sample) in testdata/video/, each with

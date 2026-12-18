@@ -1,4 +1,4 @@
-//! `/foxden/System/About` (our extension, PLAN P15.13a): what the web
+//! `/foxden/System/About` (our extension, P15.13a): what the web
 //! client's About page states: this server's version and licence, the
 //! Jellyfin release it speaks for, and the JPEG XL backend it was built
 //! with (ADR 0008), with a source link when that backend's licence asks

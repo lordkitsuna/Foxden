@@ -4,7 +4,7 @@
 
 Jellyfin signs users in with a local password only; LDAP and single
 sign-on come from third-party plugins, which cannot run here (ADR
-0061). PLAN Phase 19 makes both built-in, optional and off by default.
+0061). Both are built in, optional and off by default.
 Local accounts, including those imported from Jellyfin with their
 password hashes (ADR 0059), stay the default and keep working beside
 them.

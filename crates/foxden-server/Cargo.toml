@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [features]
 default = ["jxl-libjxl", "vulkan"]
-# The GPU pipeline (PLAN 3.2, ADR 0041): Vulkan Video through the system's
+# The GPU pipeline (docs/architecture.md section 3.2, ADR 0041): Vulkan Video through the system's
 # Vulkan loader, found at run time. Without it every job skips the GPU.
 vulkan = ["foxden-gpu/vulkan", "foxden-api/gpu"]
 # JPEG XL output (ADR 0008): libjxl (vendored C++ build) or the pure-Rust

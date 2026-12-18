@@ -1,4 +1,4 @@
-//! libplacebo for the GPU pipeline (PLAN Phase 16, ADR 0042): `ffi` holds
+//! libplacebo for the GPU pipeline (ADR 0042): `ffi` holds
 //! bindgen's bindings of the system library, generated at build time;
 //! the rest wraps the handles we own so they are destroyed in order.
 

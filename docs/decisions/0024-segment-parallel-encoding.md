@@ -14,8 +14,7 @@ at fixed boundaries (P12.3a2).
 
 ## Decision
 
-- Add an optional segment-parallel mode for software HLS encodes (PLAN
-  P12.3a6): several ffmpeg workers each encode a consecutive range of
+- Add an optional segment-parallel mode for software HLS encodes (P12.3a6): several ffmpeg workers each encode a consecutive range of
   segments, seeking to their own start, writing into the one playlist's
   segment names, so the client sees an ordinary HLS stream.
 - It sits behind a `transcoding.toml` setting, off by default until

@@ -5,7 +5,7 @@
 Vulkan Video decodes slices; everything else of the H.264 decoding
 process is the application's: parsing parameter sets and slice headers,
 picture order counts, reference marking, the decoded picture buffer and
-the output order (PLAN P16.3). Writing a parser is long and error prone;
+the output order (P16.3). Writing a parser is long and error prone;
 the crates that have one either bind a C library or decode on the CPU.
 
 ## Decision

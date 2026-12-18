@@ -1,5 +1,5 @@
 //! `BackendChain`: the backends in order (native, GPU, ffmpeg) and
-//! the `Transcoding.FallbackPolicy` setting (PLAN section 1): with `Fail`
+//! the `Transcoding.FallbackPolicy` setting (docs/architecture.md section 1): with `Fail`
 //! the ffmpeg backend is left out, so a job no native backend takes is
 //! refused with the reasons.
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-Media folders belong to the *arr manager (PLAN section 1): the server
+Media folders belong to the *arr manager (docs/architecture.md section 1): the server
 reads them and keeps everything it makes in its own folders (ADR 0018
 for images, ADR 0023 for subtitles). Nothing enforced that, though: a
 bug, or an exploited parser of a hostile file, could change or delete

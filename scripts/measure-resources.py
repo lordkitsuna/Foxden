@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measures what a Foxden server uses: memory, CPU and GPU (PLAN P25.1).
+"""Measures what a Foxden server uses: memory, CPU and GPU (P25.1).
 
 Runs the release server on a fresh database over real media (read only:
 nothing is written into the media folders), samples the server and its

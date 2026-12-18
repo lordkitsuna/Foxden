@@ -200,7 +200,7 @@ async fn direct_play(pool: PgPool) {
 
 #[foxden_test_database::test]
 async fn no_backend_no_transcoding(pool: PgPool) {
-    // PLAN section 1: with no ffmpeg, a transcode only ffmpeg could do
+    // docs/architecture.md section 1: with no ffmpeg, a transcode only ffmpeg could do
     // (MP3 audio: no native encoder) is reported as one the source does
     // not support.
     let f = common::fixture_without_ffmpeg(pool).await;

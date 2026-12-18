@@ -17,7 +17,7 @@ without migrations or fallbacks.
   cookies and browser storage, user agents, our scheduled task keys
   (`Foxden.*`) and our own routes (`/foxden/`, formerly `/rs/`).
 - What clients and Jellyfin's own data depend on keeps Jellyfin's
-  name, because wire compatibility comes first (PLAN.md section 1): the product
+  name, because wire compatibility comes first (docs/architecture.md section 1): the product
   name "Jellyfin Server", `JellyfinVersion`, the `Jellyfin.*` provider,
   service and plugin ids, the `MediaBrowser`/`X-Emby` headers, the
   `/web/` path, the discovery messages, the `JELLYFIN_*` environment

@@ -59,7 +59,7 @@ Still to learn (inferred only, not confirmed):
 Design idea (needs an ADR before coding): build an "ATL view" from raw
 tag frames using foxden-probe's own ID3v2/Vorbis/MP4/Matroska readers
 (ADR 0009 reasoning: parity needs raw access) instead of lofty, whose
-ItemKey mapping differs from ATL's. PLAN P6.4 says "via lofty"; that is
+ItemKey mapping differs from ATL's. P6.4 says "via lofty"; that is
 not a section-1 fixed decision.
 
 ID3v2 (ATL AudioData/IO/ID3v2.cs), confirmed:

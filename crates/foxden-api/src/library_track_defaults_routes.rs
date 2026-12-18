@@ -1,4 +1,4 @@
-//! `/foxden/Users/{userId}/LibraryTrackDefaults` (our extension, PLAN
+//! `/foxden/Users/{userId}/LibraryTrackDefaults` (our extension,
 //! P23.8n): a user's audio language, subtitle language and subtitle mode
 //! per library, taken before the user's own settings when the server
 //! picks an item's default tracks (`MediaBatch`), so every client gets

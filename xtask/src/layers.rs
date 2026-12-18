@@ -1,7 +1,7 @@
-//! `check-layers`: enforce the PLAN.md section 3.1 layer table.
+//! `check-layers`: enforce the docs/architecture.md section 3.1 layer table.
 //!
 //! Dependencies only point down; no cycles. The allowed-dependency table is
-//! derived strictly from the PLAN 3.1 table, with one explicit refinement:
+//! derived strictly from the docs/architecture.md section 3.1 table, with one explicit refinement:
 //! the plan says `foxden-model` is used only by `foxden-api` and `foxden-web`, so
 //! `foxden-server`'s "everything" excludes `foxden-model`.
 

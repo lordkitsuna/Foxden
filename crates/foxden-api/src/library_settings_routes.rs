@@ -1,5 +1,5 @@
 //! `/foxden/Library/Settings`: our own library scan settings
-//! (`library.toml`, PLAN P23.8q), beyond Jellyfin's configuration.
+//! (`library.toml`, P23.8q), beyond Jellyfin's configuration.
 
 use axum::Json;
 use axum::extract::State;

@@ -2,7 +2,7 @@
 
 ## Context
 
-ADR 0001 and PLAN.md section 1 made local sidecars the source of truth
+ADR 0001 and docs/architecture.md section 1 made local sidecars the source of truth
 but left remote providers (TMDB, MusicBrainz, OMDb, the Identify flow)
 as an optional, off-by-default Phase 19 item. That misrecorded the
 project's decision: matching files against remote databases is the

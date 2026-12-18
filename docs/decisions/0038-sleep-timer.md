@@ -2,7 +2,7 @@
 
 ## Context
 
-PLAN P15.12e asks for a sleep timer that stops playback after a number
+P15.12e asks for a sleep timer that stops playback after a number
 of episodes. jellyfin-web 10.11.11 has none (its sources have no sleep
 or "stop after" setting; "sleep" appears only in scheduled task
 triggers), so this is ours: no wire format or stored key of

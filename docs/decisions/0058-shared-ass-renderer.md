@@ -3,7 +3,7 @@
 ## Context
 
 P17.6 needs text subtitles drawn into bitmaps for burn-in (the GPU
-path's overlays, P16.10e). PLAN named cosmic-text + tiny-skia for
+path's overlays, P16.10e). The project plan named cosmic-text + tiny-skia for
 SRT/VTT/simple ASS and `rassa` (a libass port) as an alternative. The
 user left the choice to us, on performance and maintainability
 (2026-12-09). foxden-web already parses ASS, applies the override tags and

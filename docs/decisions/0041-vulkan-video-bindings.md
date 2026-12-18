@@ -2,7 +2,7 @@
 
 ## Context
 
-The GPU pipeline (Phase 16) talks to Vulkan Video directly. PLAN named
+The GPU pipeline (Phase 16) talks to Vulkan Video directly. The project plan named
 `ash` for the bindings, but its last release (0.38, April 2024, headers
 1.3.281) predates VK_KHR_video_encode_av1, VK_KHR_video_decode_vp9 and
 VK_KHR_video_maintenance2, which P16.8 and P16.9 need and which RADV

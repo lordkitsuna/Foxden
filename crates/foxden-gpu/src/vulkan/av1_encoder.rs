@@ -1,5 +1,5 @@
-//! `Av1Encoder`: AV1 (Main, 8-bit) encoding with Vulkan Video (PLAN
-//! P16.9c, ADR 0056).
+//! `Av1Encoder`: AV1 (Main, 8-bit) encoding with Vulkan Video
+//! (P16.9c, ADR 0056).
 
 use vulkanalia::vk;
 

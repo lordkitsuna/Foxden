@@ -1,4 +1,4 @@
-//! `MediaBackend`: something that can carry out an encoding job (PLAN
+//! `MediaBackend`: something that can carry out an encoding job (docs/architecture.md
 //! section 1). Each backend says per job whether it takes it or why not;
 //! `BackendChain` asks them in order: the native remuxer, the GPU
 //! pipeline (`GpuBackend`, Phase 16) and the ffmpeg subprocess.

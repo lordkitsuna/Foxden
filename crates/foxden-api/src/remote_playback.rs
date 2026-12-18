@@ -1,4 +1,4 @@
-//! Playing rustpiped's videos (ADR 0010, PLAN P20.9d): an episode whose
+//! Playing rustpiped's videos (ADR 0010, P20.9d): an episode whose
 //! path is `rustpiped://<owner>/youtube/video/<id>` plays rustpiped's
 //! HLS playlist (`/x/hls/<id>.m3u8`), read when playback starts.
 //!

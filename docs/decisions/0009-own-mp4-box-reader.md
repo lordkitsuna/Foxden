@@ -2,7 +2,7 @@
 
 ## Context
 
-PLAN P5.1 suggested `mp4parse` or the `mp4` crate. foxden-probe must report
+P5.1 suggested `mp4parse` or the `mp4` crate. foxden-probe must report
 what ffprobe reports (Jellyfin stores and compares it), from library files
 that can be tens of GB on network storage, without reading media data.
 
@@ -60,7 +60,7 @@ outside ffmpeg's real stopping point can differ from ffprobe in
 
 ## Other containers (P5.3)
 
-PLAN suggested symphonia for the remaining containers. It is
+The project plan suggested symphonia for the remaining containers. It is
 licence-compatible (MPL-2.0), but it reports its own view of a file: tags
 renamed to its standard keys, its own duration rules, no chapters or
 attached pictures in ffprobe's form. Matching ffprobe would mean porting

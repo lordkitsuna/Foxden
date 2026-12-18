@@ -1,4 +1,4 @@
-//! The OpenAPI description of our own `/foxden/` routes (PLAN P20.8),
+//! The OpenAPI description of our own `/foxden/` routes (P20.8),
 //! `docs/foxden-openapi.json`: each route's `FoxdenDoc` row (next to its
 //! `ApiRoute` row) gives its summary, access, query, body and answers;
 //! the schemas come from the request and answer types themselves

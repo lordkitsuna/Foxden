@@ -3,7 +3,7 @@
 ## Context
 
 The GPU pipeline uses libplacebo (LGPL-2.1-or-later) for scaling, colour
-conversion, tone mapping and overlays (PLAN Phase 16). Its structures
+conversion, tone mapping and overlays. Its structures
 change between API versions (`pl_render_params` gains fields), and the
 shared library is named after its API version (`libplacebo.so.387`).
 Committed bindings would match one version and be undefined behaviour

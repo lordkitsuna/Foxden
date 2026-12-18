@@ -4,7 +4,7 @@
 
 Jellyfin's image editing writes into the library: an uploaded image may
 be saved beside the media, deleting an image deletes its file (folder
-artwork included), and reordering backdrops renames their files. PLAN
+artwork included), and reordering backdrops renames their files. docs/architecture.md
 section 1 makes media folders read-only (the *arr manager owns them).
 Clients still expect these endpoints to succeed (204).
 

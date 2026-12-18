@@ -2,7 +2,7 @@
 
 ## Context
 
-PLAN P15.12f asks for a per-user spoiler protection: unwatched
+P15.12f asks for a per-user spoiler protection: unwatched
 episodes' pictures blurred and their descriptions hidden. jellyfin-web
 10.11.11 has nothing like it, so this is ours.
 

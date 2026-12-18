@@ -7,7 +7,7 @@ state is spread over `data/jellyfin.db` (EF Core on SQLite: users,
 items and their satellite tables, user data, devices, display
 preferences), the config XML files, `root/default/<Library>/` (library
 options and paths) and the metadata folder (images). Item ids are MD5
-hashes of type and path in both servers (PLAN section 1), and user data
+hashes of type and path in both servers (docs/architecture.md section 1), and user data
 is keyed by the same `CustomDataKey` scheme.
 
 ## Decision

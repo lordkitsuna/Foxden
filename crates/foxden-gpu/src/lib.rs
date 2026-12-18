@@ -1,4 +1,4 @@
-//! The GPU pipeline (PLAN Phase 16): Vulkan Video decode and encode, and
+//! The GPU pipeline: Vulkan Video decode and encode, and
 //! later a libplacebo stage between them. Without the `vulkan` feature
 //! only the plain types are built and `probe` reports the pipeline
 //! missing (L1, ADR 0041).

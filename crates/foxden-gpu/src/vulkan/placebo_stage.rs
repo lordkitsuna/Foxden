@@ -1,5 +1,5 @@
 //! `PlaceboStage`: libplacebo on foxden-gpu's device, scaling and converting
-//! decoded pictures (PLAN P16.4, ADR 0045).
+//! decoded pictures (P16.4, ADR 0045).
 
 use std::cell::Cell;
 use std::ffi::c_void;

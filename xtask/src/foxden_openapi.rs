@@ -1,5 +1,5 @@
 //! `foxden-openapi`: regenerate (or `--check`) `docs/foxden-openapi.json`, the
-//! description of our `/foxden/` routes (PLAN P20.8).
+//! description of our `/foxden/` routes (P20.8).
 //!
 //! The document comes from foxden-api's route tables, so it is produced by the
 //! `route_tables` module of foxden-api's integration tests (xtask must not depend on foxden-api: a broken

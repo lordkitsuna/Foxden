@@ -5,7 +5,7 @@
 Like H.264 (ADR 0043), Vulkan Video decodes HEVC slice segments and
 leaves the rest to the application: parameter sets, picture order
 counts, reference picture sets, the decoded picture buffer and output
-order (PLAN P16.6). cros-codecs 0.0.6 has an HEVC parser, a DPB with the
+order (P16.6). cros-codecs 0.0.6 has an HEVC parser, a DPB with the
 C.5.2 bumping rules and the picture order count process; its stateless
 decoder (behind the `backend` feature) shows how they fit.
 

@@ -33,7 +33,7 @@ const PROVIDER_ALIASES: [(&str, &str); 4] = [
 /// Reads one child element of the NFO root into `data`. Play state
 /// (`<watched>`, `<playcount>`, `<lastplayed>`) and `<fileinfo>` are
 /// ignored: user data is never imported and the probe describes the
-/// streams (PLAN section 1).
+/// streams (docs/architecture.md section 1).
 pub fn apply_common(element: &XmlElement, data: &mut NfoData) {
     let handled = apply_text(element, data)
         || apply_number_or_date(element, data)

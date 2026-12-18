@@ -94,7 +94,7 @@ Original grouping: P2.1 Common = 1006 lines (NamingOptions alone is 913),
 P2.4 TV = 663, P2.5 Audio/AudioBook/ExternalFiles = 751 — all over the ~600
 rule. It also omitted the model/result classes.
 
-## Final split (PLAN.md Phase 2)
+## Final split (Phase 2)
 
 | Sub-step | Files | Non-test lines |
 |---|---|---|
@@ -110,5 +110,5 @@ rule. It also omitted the model/result classes.
 
 Revised after the P0.1 review: `NamingOptions` is built from `ExtraRule`,
 `StubTypeRule`, `Format3DRule`, `FileStackRule` and `EpisodeExpression`, so
-those types moved into P2.1 and `NamingOptions` follows in P2.2. PLAN.md
-Phase 2 is authoritative.
+those types moved into P2.1 and `NamingOptions` follows in P2.2. The
+plan's Phase 2 was authoritative.

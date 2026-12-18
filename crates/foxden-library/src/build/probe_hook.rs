@@ -1,7 +1,7 @@
 //! `ProbeHook`: work on each newly probed media file, run on its probing
 //! thread right after the probe, while the file's pages are fresh. The
 //! server extracts embedded text subtitles there (ADR 0021); foxden-library
-//! cannot call foxden-media itself (PLAN section 3.1), so the server passes it
+//! cannot call foxden-media itself (docs/architecture.md section 3.1), so the server passes it
 //! in.
 
 use std::fmt;

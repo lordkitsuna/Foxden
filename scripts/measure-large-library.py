@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measures a Foxden server on a large synthetic library (PLAN P24.1).
+"""Measures a Foxden server on a large synthetic library (P24.1).
 
 Writes a media tree of tiny files with NFOs (unless it is there already
 at the same size), runs the release server on a fresh database, adds a

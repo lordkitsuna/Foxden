@@ -1,4 +1,4 @@
-//! `/foxden/Users/{userId}/Items/.../Hidden` (our extension, ADR 0026, PLAN
+//! `/foxden/Users/{userId}/Items/.../Hidden` (our extension, ADR 0026,
 //! P14.2b): a user drops a series or video from Continue Watching
 //! (`/UserItems/Resume`) and Next Up (`/Shows/NextUp`) until playback of
 //! it, or of one of the series' episodes, starts again. An episode or a

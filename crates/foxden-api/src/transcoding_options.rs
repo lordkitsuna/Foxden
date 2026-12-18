@@ -1,4 +1,4 @@
-//! `TranscodingOptions`: our transcoding settings (PLAN section 1), kept in
+//! `TranscodingOptions`: our transcoding settings (docs/architecture.md section 1), kept in
 //! `transcoding.toml`; Jellyfin has no counterpart.
 
 use std::time::Duration;

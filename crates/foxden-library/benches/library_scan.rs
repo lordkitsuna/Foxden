@@ -1,4 +1,4 @@
-//! Synthetic-library scan benchmark (PLAN 3.3): a first scan and an
+//! Synthetic-library scan benchmark (docs/architecture.md section 3.3): a first scan and an
 //! unchanged rescan of a movies, a TV and a music library holding 2000
 //! movies (half with NFOs), 2000 episodes and 1000 tracks of tiny files.
 //!

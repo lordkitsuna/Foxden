@@ -2,7 +2,7 @@
 
 ## Context
 
-PLAN.md made NFOs the source of identity but still planned a full port of
+The project plan made NFOs the source of identity but still planned a full port of
 Emby.Naming (~4K lines, ~30 regexes) for the no-NFO fallback and for extras,
 multi-part stacks and versions. Our libraries are laid out by Sonarr/Radarr/
 Lidarr, which write one video file per item, Kodi NFOs and artwork beside

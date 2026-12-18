@@ -123,7 +123,7 @@ and VODs in 3–4. Facts that shape our side:
 - 2026-12-11: presentation. Each linked user gets a TV-shows library:
   a channel is a series, a season per year, an item an episode dated
   by `uploaded`, so every Jellyfin client shows Next Up, Continue
-  Watching and Latest for it unchanged. Sub-steps: PLAN P20.9a–h.
+  Watching and Latest for it unchanged. Sub-steps: P20.9a–h.
 - 2026-12-11: P20.9b. A user's library is a library they own
   (`libraries.owner_id`): seen by them alone, administrators included,
   never scanned; an administrator names the instance, each user links

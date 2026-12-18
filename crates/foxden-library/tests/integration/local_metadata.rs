@@ -274,7 +274,7 @@ async fn episode_nfo_numbers_win() {
     assert_eq!(
         (episode.parent_index_number, episode.index_number),
         (Some(2), Some(30)),
-        "the NFO's numbers (PLAN section 1)"
+        "the NFO's numbers (docs/architecture.md section 1)"
     );
     assert_eq!(
         episode.names.sort_name, "002 - 0030 - Absolute 30",

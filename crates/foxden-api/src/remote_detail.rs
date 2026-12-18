@@ -1,4 +1,4 @@
-//! The detail of rustpiped's videos (ADR 0010, PLAN P20.9e), from
+//! The detail of rustpiped's videos (ADR 0010, P20.9e), from
 //! `/x/streams/youtube/{id}` when an episode is opened: its full
 //! description (as text) and chapters are saved on the item; its
 //! subtitles are offered at play time (`remote_playback`), never stored,

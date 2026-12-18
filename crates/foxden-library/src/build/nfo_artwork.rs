@@ -3,7 +3,7 @@
 //!
 //! Jellyfin downloads an NFO's remote images on a refresh when the item
 //! has no image of that kind; here a URL is stored as the image's path and
-//! fetched into the cache on first request (PLAN section 1); its date
+//! fetched into the cache on first request (docs/architecture.md section 1); its date
 //! (which goes into the image tag) is the scan that first saw the URL, so
 //! clients refetch when the URL changes. Local paths
 //! must name an existing file. Both apply only to kinds without folder

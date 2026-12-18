@@ -1,4 +1,4 @@
-//! `refuse_unservable`: PlaybackInfo's part of the fallback policy (PLAN
+//! `refuse_unservable`: PlaybackInfo's part of the fallback policy (docs/architecture.md
 //! section 1). When a source's decision needs a transcode no media
 //! backend can carry out (the `Fail` policy, or no ffmpeg), the source is
 //! reported as one the user may not transcode: `SupportsTranscoding`

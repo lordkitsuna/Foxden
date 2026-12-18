@@ -1,4 +1,4 @@
-//! Disc folders for badly tagged albums (PLAN P23.8q; ours, beyond
+//! Disc folders for badly tagged albums (P23.8q; ours, beyond
 //! Jellyfin). Unmanaged rips often tag each disc as an album of its own:
 //! tracks in `Disc 1`/`Disc 2` (or `CD N`, `Disk N`) folders of one album
 //! all say disc 1, or none, and their album tags differ only by a "(Disc

@@ -23,8 +23,7 @@ are kept for API compatibility but do nothing.
 
 ## Transcoding (jellyfin-ffmpeg)
 
-Media that needs transcoding runs through jellyfin-ffmpeg (PLAN section
-1). The server looks for it once at startup, as Jellyfin does: the
+Media that needs transcoding runs through jellyfin-ffmpeg (docs/architecture.md section 1). The server looks for it once at startup, as Jellyfin does: the
 `--ffmpeg` option (or `JELLYFIN_FFMPEG`), else the `encoding`
 configuration's `EncoderAppPath` (`encoding.toml` in the configuration
 folder), else `ffmpeg` on `$PATH`; the first one set is the only one

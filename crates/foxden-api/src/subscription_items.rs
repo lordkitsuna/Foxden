@@ -503,7 +503,7 @@ fn is_synced_channel(channel: &RemoteChannel) -> bool {
 /// live now (without a run time until it ends), or a scheduled
 /// premiere or stream (an unaired episode until its time, as the feed
 /// does not send it again), not a Short, not
-/// members-only (hidden by default, PLAN P20.9c); or a saved Twitch
+/// members-only (hidden by default, P20.9c); or a saved Twitch
 /// broadcast not expired. Live Twitch broadcasts come from `/x/live`.
 fn is_synced_item(item: &RemoteItem, now: DateTime<Utc>) -> bool {
     match item.service {

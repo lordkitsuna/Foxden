@@ -1,4 +1,4 @@
-//! `AudioDecoder`: the trait every native decoder sits behind (PLAN
+//! `AudioDecoder`: the trait every native decoder sits behind (docs/architecture.md
 //! section 3.2), so replacing a codec crate touches one module.
 
 use crate::audio_codec::AudioCodec;

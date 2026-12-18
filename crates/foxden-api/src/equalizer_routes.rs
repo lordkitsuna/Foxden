@@ -1,4 +1,4 @@
-//! `/foxden/Users/{userId}/EqualizerProfiles` (our extension, PLAN
+//! `/foxden/Users/{userId}/EqualizerProfiles` (our extension,
 //! P23.8p): each user's parametric equalizer profiles, kept on the server
 //! so headphones' corrections follow them between devices and clients.
 //! Which profile is active is each device's own choice, kept by the

@@ -45,7 +45,7 @@ pub struct MergeOptions<'a> {
 /// what the source lacks; without one the item is left as it is. A locked
 /// item is never changed. Unlike Jellyfin, which keeps the season number
 /// it took from the path, the NFO's season number wins too (identity
-/// comes from the NFO, PLAN section 1).
+/// comes from the NFO, docs/architecture.md section 1).
 pub fn apply_local_metadata(
     item: &mut ItemMetadata,
     local: Option<&ItemMetadata>,

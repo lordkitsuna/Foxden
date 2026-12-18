@@ -1,4 +1,4 @@
-//! Watch state shared with rustpiped (ADR 0010, PLAN P20.9g): a user's
+//! Watch state shared with rustpiped (ADR 0010, P20.9g): a user's
 //! progress in their Subscriptions videos goes to their rustpiped
 //! history (`POST /x/history`), and the history's positions come back,
 //! so a video started in one place resumes in the other (another

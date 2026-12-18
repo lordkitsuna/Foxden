@@ -1,5 +1,5 @@
 //! `SymphoniaDecoder`: the codecs symphonia decodes, behind our
-//! `AudioDecoder` (PLAN section 3.2). Packets come one at a time from our
+//! `AudioDecoder` (docs/architecture.md section 3.2). Packets come one at a time from our
 //! demuxers, so symphonia's own formats are not used; it gets the
 //! stream's rate, channels and setup bytes, and does no gapless trimming
 //! (jellyfin-ffmpeg's decode, the harness's reference, does none from

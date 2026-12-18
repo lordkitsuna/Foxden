@@ -8108,3 +8108,15 @@ music plays on across pages, no reload), `ass-render` (the canvas
 against libass at the canvas's size: ink boxes within 2%, ink amount
 within 25%; first run 1.2/255 mean difference). xtask gains sqlx, tokio
 and url.
+
+## PLAN.md kept local; docs/architecture.md
+
+PLAN.md leaves the repository (gitignored, the maintainer's local copy):
+its phases and work-splitting rules matter only to the maintainer's
+sessions. Its sections 1-3 (fixed decisions, workspace layout,
+architecture and quality rules) move to `docs/architecture.md` with
+their numbers, refreshed: the crates added since (foxden-ass, foxden-os,
+foxden-sync-play, foxden-import, the test crates), the current scope,
+phase scheduling dropped. Code comments and docs now cite
+`docs/architecture.md section N` for those sections and bare step ids
+(recorded in HISTORY.md) for steps.

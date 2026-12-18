@@ -1,4 +1,4 @@
-//! `EqualizerFilter`: one band of a parametric equalizer (PLAN P23.8p),
+//! `EqualizerFilter`: one band of a parametric equalizer (P23.8p),
 //! as EqualizerAPO and AutoEQ describe them: a kind, a frequency, a gain
 //! and a Q.
 

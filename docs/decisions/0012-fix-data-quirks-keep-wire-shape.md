@@ -12,7 +12,7 @@ clients must keep working; what they display may change.
 ## Decision
 
 Wire shape is fixed: routes, field names, types, nullability, status
-codes, IDs, enum values and formats match Jellyfin exactly (PLAN 3.4).
+codes, IDs, enum values and formats match Jellyfin exactly (docs/architecture.md section 3.4).
 Values that come from parsing user data may be corrected where Jellyfin
 is plainly wrong, when the corrected value is one Jellyfin itself could
 produce for other input. Each such fix is listed in the code comment

@@ -6,7 +6,7 @@ Jellyfin's subtitle upload (`SubtitleManager.UploadSubtitle`) saves the
 file beside the media when the library's `SaveSubtitlesWithMedia` is set
 (the default), else in the item's internal metadata folder; deleting a
 subtitle stream (`DeleteSubtitles`) deletes its file wherever it is.
-PLAN section 1 makes media folders read-only (the *arr manager owns
+docs/architecture.md section 1 makes media folders read-only (the *arr manager owns
 them), and ADR 0018 applied that to image edits. Clients still expect
 both endpoints to succeed (204).
 

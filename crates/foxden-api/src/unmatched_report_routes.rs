@@ -1,4 +1,4 @@
-//! `/foxden/Library/Unmatched` (our extension, PLAN P13.4): movies and series
+//! `/foxden/Library/Unmatched` (our extension, P13.4): movies and series
 //! no provider id identifies (no NFO id, none in the path), for the
 //! dashboard, so the user can fix them in their media manager. The scan's
 //! `ScanReport::unmatched` counts the same items.

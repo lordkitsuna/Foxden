@@ -5,7 +5,7 @@
 Vulkan Video decodes an AV1 frame from its frame header and tiles and
 leaves the rest to the application: the sequence header, the eight
 reference frame slots (`RefFrame`), which frames are output and when
-(PLAN P16.8). cros-codecs 0.0.6 has an AV1 parser (sequence and frame
+(P16.8). cros-codecs 0.0.6 has an AV1 parser (sequence and frame
 headers, tile groups, the reference frame update process); its
 stateless decoder (behind the `backend` feature) shows how it is driven.
 Read in its source: the parser panics on a set `obu_reserved_1bit`, an

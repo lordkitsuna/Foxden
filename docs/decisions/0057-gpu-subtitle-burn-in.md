@@ -9,7 +9,7 @@ output (`video_arguments::overlay_graph`). The GPU path (P16.4 onwards)
 decodes, scales, tone maps and encodes on the device; until P16.10 it
 did not draw subtitles, and `GpuTranscode::check` took burn-in jobs
 anyway, transcoding them without the subtitle. It now declines them
-until a part of P16.10 can draw that kind (PLAN P16.10 a-e).
+until a part of P16.10 can draw that kind (P16.10 a-e).
 
 ## Decision
 

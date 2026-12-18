@@ -291,7 +291,7 @@ pub(crate) async fn send_stream(
     file_response::physical_file(http.method, http.headers, path, &content_type, None).await
 }
 
-/// The backend that serves `job` (PLAN section 1): each decline is logged
+/// The backend that serves `job` (docs/architecture.md section 1): each decline is logged
 /// at debug; with none (the `Fail` policy, or no ffmpeg binary) the job is
 /// refused as Jellyfin answers an ffmpeg that cannot start.
 ///

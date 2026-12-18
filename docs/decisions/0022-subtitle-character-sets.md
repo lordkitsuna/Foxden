@@ -6,7 +6,7 @@ Jellyfin 10.11 runs `CharsetDetector.DetectFromStreamAsync` (UTF.Unknown
 2.6, a C# port of Mozilla's old universalchardet) on every external text
 subtitle it serves, and when it detects an encoding, decodes the file
 with it and sends UTF-8 (`SubtitleEncoder.GetSubtitleStream`); otherwise
-the bytes go out as they are. PLAN P11.5c left the choice between
+the bytes go out as they are. P11.5c left the choice between
 porting UTF.Unknown's probers and using a Rust detector.
 
 ## Decision

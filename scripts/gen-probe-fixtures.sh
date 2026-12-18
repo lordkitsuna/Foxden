@@ -4,7 +4,7 @@
 # (`-show_streams -show_chapters -show_format`) next to it as
 # <name>.ffprobe.json. The probe tests compare our output with it.
 #
-# Usage: scripts/gen-probe-fixtures.sh [ffmpeg-dir] (jellyfin-ffmpeg's, as PLAN asks)
+# Usage: scripts/gen-probe-fixtures.sh [ffmpeg-dir] (jellyfin-ffmpeg's)
 # Clips are regenerated only when missing; delete one to remake it.
 set -euo pipefail
 

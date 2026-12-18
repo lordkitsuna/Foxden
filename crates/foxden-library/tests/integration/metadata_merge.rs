@@ -105,7 +105,7 @@ const CASES: &[Case] = &[
         check: |result| result.run_time_ticks == Some(42),
     },
     Case {
-        name: "the NFO's season number wins over the path's (PLAN 1)",
+        name: "the NFO's season number wins over the path's (docs/architecture.md section 1)",
         prepare: |_, _| {},
         check: |result| result.numbers.parent_index == Some(2),
     },

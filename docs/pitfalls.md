@@ -110,7 +110,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `SeriesNfo::named_seasons` for the merge step.
 - Local metadata merge (`metadata::apply_local_metadata`): Jellyfin
   seeds the scan's temporary item with the path's season number, so the
-  path beats `<season>` in an episode NFO. We let the NFO win (PLAN
+  path beats `<season>` in an episode NFO. We let the NFO win (docs/architecture.md
   section 1: identity comes from the NFO); without an NFO season the
   path's stays. Runtime from metadata never reaches audio or video items
   (the probe owns it). Audio tags merge with `metadata::apply_audio_tags`,
@@ -809,7 +809,7 @@ SQL were never affected.
   unless `transcoding.toml` says `FallbackPolicy = "Fail"`. Each decline
   is logged at debug with its reason, so "why ffmpeg?" is answerable.
 - An unknown `FallbackPolicy` counts as `Ffmpeg`: no typo turns the
-  fallback off (PLAN section 1).
+  fallback off (docs/architecture.md section 1).
 - Progressive stream requests (`/Videos/{id}/stream` without `static`)
   never remux natively; they wait for the ffmpeg runner (P12.2).
 - ffmpeg is found once at startup (`AppState::find_ffmpeg`, foxden-media
@@ -1737,7 +1737,7 @@ SQL were never affected.
   aligns them; built from that MR, RADV encodes the repro clean at
   every QP and ffmpeg's `testsrc2` case clean, and foxden-gpu's and
   foxden-media's GPU tests pass. Open until a released Mesa carries it:
-  PLAN P16.9d.
+  P16.9d.
 
 ## Channel mixing (foxden-audio `ChannelMixer`, P17.7a)
 - swresample mixes float audio in f32 with the double matrix rounded to

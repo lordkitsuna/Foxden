@@ -1,5 +1,5 @@
 //! Syncing linked users' rustpiped subscriptions into their libraries
-//! (ADR 0010, PLAN P20.9c): the channels, then the feed from the stored
+//! (ADR 0010, P20.9c): the channels, then the feed from the stored
 //! cursor, as `SubscriptionItems` lays them out. Pictures are downloaded
 //! into `<metadata>/rustpiped` during the sync, as rustpiped's addresses
 //! do not last; one that fails keeps its address and is tried again.

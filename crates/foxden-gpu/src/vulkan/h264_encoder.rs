@@ -1,4 +1,4 @@
-//! `H264Encoder`: H.264 encoding with Vulkan Video (PLAN P16.5a, ADR
+//! `H264Encoder`: H.264 encoding with Vulkan Video (P16.5a, ADR
 //! 0046).
 
 use vulkanalia::vk;

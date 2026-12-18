@@ -1,4 +1,4 @@
-//! Native audio codecs behind our own traits (PLAN section 3.2), and the
+//! Native audio codecs behind our own traits (docs/architecture.md section 3.2), and the
 //! signal comparison the conformance harness judges them with (L1,
 //! ADR 0040). Demuxing stays in foxden-probe; foxden-media joins the two.
 
