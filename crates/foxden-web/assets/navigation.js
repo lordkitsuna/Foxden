@@ -424,10 +424,23 @@
     theme.element = element;
     play();
   }
+  // One player at a time: media starting stops the theme media and pauses
+  // whatever else plays (the music bar for a video, a video in the page
+  // or the dock for music or another video). The players follow their
+  // elements' pause events, so their controls, progress reports and saved
+  // queue keep up. The music bar's two elements crossfade together.
+  const isMusic = (element) => Boolean(element.closest(".music-bar"));
   document.addEventListener(
     "play",
     (event) => {
-      if (event.target instanceof HTMLMediaElement && !isTheme(event.target) && theme.element) stopTheme();
+      const started = event.target;
+      if (!(started instanceof HTMLMediaElement) || isTheme(started)) return;
+      if (theme.element) stopTheme();
+      for (const other of document.querySelectorAll("audio, video")) {
+        if (other === started || other.paused || isTheme(other)) continue;
+        if (isMusic(other) && isMusic(started)) continue;
+        other.pause();
+      }
     },
     true,
   );

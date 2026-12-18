@@ -182,15 +182,23 @@ class Page {
     });
   }
 
-  // The value of `fn(...args)` run in the page (awaited, as JSON).
+  // The value of `fn(...args)` run in the page (awaited, as JSON). A
+  // promise that never settles (`play()` on an element with no source)
+  // fails after 30 s instead of holding the run forever.
   async evaluate(fn, ...args) {
     const expression = `(${fn})(...${JSON.stringify(args)})`;
-    const answer = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    });
+    let timer;
+    const answer = await Promise.race([
+      this.send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`no answer in 30 s from ${expression.slice(0, 200)}`)), 30000);
+      }),
+    ]).finally(() => clearTimeout(timer));
     if (answer.exceptionDetails) {
       const details = answer.exceptionDetails;
       throw new Error(details.exception?.description || details.text);

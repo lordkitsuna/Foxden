@@ -59,3 +59,9 @@ get no dock. On a phone the small window over the page was hard to use
 and its bar (open, close) could end up under the music bar; leaving a
 video's page there pauses the video instead (its progress is reported).
 Elsewhere the bar sits above the docked video, clear of the music bar.
+
+Revised 2026-12-17: one player at a time. The page script's `play`
+listener, which already stopped theme media when other media played,
+pauses whatever else plays: a video starting pauses the music bar, music
+starting pauses a video in the page or the dock. The players follow
+their elements' pause events, so their controls and reports keep up.

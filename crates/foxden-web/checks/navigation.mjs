@@ -1,7 +1,8 @@
 // Page navigation keeps playback going (ADR 0033): links swap <main>
 // without reloading the shell. A playing video's island moves to the
 // dock when its page is left, keeps playing there, and moves back when
-// the item's page opens again; the music bar keeps playing across pages.
+// the item's page opens again; the music bar keeps playing across pages,
+// and pauses while a video plays (and the video while music plays).
 // On a touch device (emulated) there is no dock: leaving the page pauses
 // the video. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
@@ -53,6 +54,27 @@ export default async function check({ browser, url, server }) {
     await page.evaluate(() => window.sameDocument === true && document.querySelector(".music-title")?.textContent === "First Song"),
     "the same document, still on the first track",
   );
+
+  // One player at a time: the video starting pauses the music, the
+  // music going on pauses the video.
+  await page.evaluate((id) => {
+    const link = document.createElement("a");
+    link.href = `web/item/${id}`;
+    document.querySelector("main#content").append(link);
+    link.click();
+  }, server.movie.Id);
+  await page.waitFor("the movie's page", () => location.pathname.includes("/item/") && document.querySelector("main video.player"));
+  await playVideo(page, () => {
+    const video = document.querySelector("main video.player");
+    return Boolean(video && !video.paused && video.currentTime > 0.5);
+  });
+  await page.waitFor("the music paused", () =>
+    [...document.querySelectorAll(".music-bar audio")].every((audio) => audio.paused) &&
+    document.querySelector(".music-controls .big").title === "Play");
+  await page.click(".music-controls .big");
+  await page.waitFor("the music playing, the video paused", () =>
+    document.querySelector("main video.player").paused &&
+    [...document.querySelectorAll(".music-bar audio")].some((audio) => !audio.paused));
   page.expectNoErrors();
 
   const phone = await browser.newPage();
