@@ -2,7 +2,8 @@
 // without reloading the shell. A playing video's island moves to the
 // dock when its page is left, keeps playing there, and moves back when
 // the item's page opens again; the music bar keeps playing across pages.
-// Real playback in the browser (no app shell).
+// On a touch device (emulated) there is no dock: leaving the page pauses
+// the video. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { playAlbum, playVideo, signIn } from "./setup.mjs";
@@ -53,6 +54,21 @@ export default async function check({ browser, url, server }) {
     "the same document, still on the first track",
   );
   page.expectNoErrors();
+
+  const phone = await browser.newPage();
+  await phone.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await signIn(phone, url);
+  expect(await phone.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches), "touch emulated");
+  await phone.goto(`${url}/web/item/${server.movie.Id}`);
+  await playVideo(phone, () => {
+    const video = document.querySelector("main video.player");
+    if (video && video.currentTime > 1) window.checkedVideo = video;
+    return Boolean(window.checkedVideo);
+  });
+  await phone.click("header a.brand");
+  await phone.waitFor("the home page, no dock, the video paused", () =>
+    !location.pathname.includes("/item/") && !document.querySelector("#dock video") && window.checkedVideo.paused);
+  phone.expectNoErrors();
 }
 
 // Two readings of `position` (seconds), 2.5 s apart, must grow.

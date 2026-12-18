@@ -32,9 +32,17 @@
     return null;
   };
 
+  // Touch devices (phones, tablets) get no dock: a small window over the
+  // page is hard to handle there, so leaving the page pauses the video
+  // (its progress is reported) and the player goes with the page.
+  const touchOnly = matchMedia("(hover: none) and (pointer: coarse)");
   function dock(island) {
     const slot = document.getElementById("dock");
     if (!slot || !island) return;
+    if (touchOnly.matches) {
+      island.querySelector("video")?.pause();
+      return;
+    }
     for (const old of [...slot.children]) {
       old.querySelector("video")?.pause();
       old.remove();
@@ -51,7 +59,8 @@
     });
     slot.append(frame);
     island.querySelector(".player-frame")?.classList.remove("theatre");
-    move(frame, island, frame.firstChild);
+    // Below the bar, which stays in sight above the music bar.
+    move(frame, island);
   }
 
   // Put a docked player back where its page shows the same item.

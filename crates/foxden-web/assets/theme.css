@@ -533,6 +533,8 @@ body:has(.music-bar:not([hidden])) .dock { bottom: 92px; }
 @media (max-width: 760px) {
   .music-bar { grid-template-columns: 1fr auto; gap: 10px; padding: 8px 12px; }
   .music-position, .music-volume { display: none; }
+  /* The narrow music bar can wrap onto a second row. */
+  body:has(.music-bar:not([hidden])) .dock { bottom: 136px; }
 }
 
 /* SyncPlay (P21.3b): the group's pill under the top bar, and the

@@ -53,3 +53,9 @@ Pages stay full HTML documents, so reloads, bookmarks and the first
 visit are unchanged; the swapper is an enhancement. The dock is the
 place where P15.9's player and P15.10's mini player live. Leptos's
 islands router stays unused (no `islands-router` feature).
+
+Revised 2026-12-17: touch devices (`(hover: none) and (pointer: coarse)`)
+get no dock. On a phone the small window over the page was hard to use
+and its bar (open, close) could end up under the music bar; leaving a
+video's page there pauses the video instead (its progress is reported).
+Elsewhere the bar sits above the docked video, clear of the music bar.
