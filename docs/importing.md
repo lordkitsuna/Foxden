@@ -12,6 +12,7 @@ playlists and collections carry over. Jellyfin's files are only read.
   files. Host-specific settings (metadata and cache folders, the ffmpeg
   binary, the transcode folder) are set back to this server's defaults
   and listed at the end.
+- The server's id (`data/device.txt`), so clients know the server again.
 - Libraries with their options and media folders, keeping their ids.
 - Users: password hashes as Jellyfin wrote them, permissions, policies,
   preferences, access schedules, profile images; API keys and devices

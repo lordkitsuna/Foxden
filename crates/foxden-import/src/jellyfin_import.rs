@@ -104,6 +104,15 @@ impl JellyfinImport {
         files.append(&mut images.files);
         files.append(&mut trickplay.files);
         files.append(&mut media.files);
+        // The server id (Jellyfin's `DeviceId`): clients know the server by
+        // it, and their saved sign-ins with it.
+        let server_id = source.folders().data.join("device.txt");
+        if server_id.is_file() {
+            files.push(FileCopy {
+                from: server_id,
+                to: internal_data.join("device.txt"),
+            });
+        }
         let tables = vec![
             libraries.rows(),
             users.users,

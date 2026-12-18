@@ -9,6 +9,7 @@ use foxden_core::DisplayPreferences;
 use foxden_core::HomeSection;
 use foxden_core::HomeSectionType;
 use foxden_core::PermissionKind;
+use foxden_core::ServerIdentity;
 use foxden_db::ActivityQuery;
 use foxden_db::Database;
 use foxden_db::DisplayPreferencesKey;
@@ -98,6 +99,17 @@ async fn users_keep_their_ids_policy_and_image(pool: PgPool) {
     let expected = folder.path().join("config/users/viewer/profile.png");
     assert_eq!(Path::new(image), expected);
     assert!(expected.is_file(), "the image file was copied");
+}
+
+/// The server keeps Jellyfin's id, so clients know it again.
+#[foxden_test_database::test]
+async fn the_server_keeps_its_id(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    imported(&database, folder.path()).await;
+    let identity =
+        ServerIdentity::load_or_create(&folder.path().join("data")).expect("reads the id");
+    assert_eq!(identity.id, "98a603668873401fb450cbd2871bf469");
 }
 
 /// A database Jellyfin never ran `AddNormalizedUsername` on (its May

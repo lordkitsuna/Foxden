@@ -30,14 +30,20 @@ impl ServerIdentity {
 
     /// Reads `<data_dir>/device.txt`, or writes a new random id there when
     /// it is missing or not a GUID (as Jellyfin does; the text is kept as
-    /// written).
+    /// written, without the byte order mark Jellyfin writes before it and
+    /// drops when reading, so clients see the id they know).
     ///
     /// # Errors
     /// The file cannot be written.
     pub fn load_or_create(data_dir: &Path) -> io::Result<Self> {
         let path = data_dir.join(ID_FILE);
-        let id = match fs::read_to_string(&path) {
-            Ok(text) if Uuid::try_parse(text.trim_start_matches('\u{feff}').trim()).is_ok() => text,
+        let text = fs::read_to_string(&path).map(|text| {
+            text.strip_prefix('\u{feff}')
+                .map(str::to_owned)
+                .unwrap_or(text)
+        });
+        let id = match text {
+            Ok(text) if Uuid::try_parse(text.trim()).is_ok() => text,
             _ => {
                 let id = Uuid::new_v4().simple().to_string();
                 fs::create_dir_all(data_dir)?;
@@ -71,6 +77,15 @@ mod tests {
         assert!(first.id.bytes().all(|byte| byte.is_ascii_hexdigit()));
         let second = ServerIdentity::load_or_create(dir.path()).unwrap();
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn reads_jellyfins_file_without_its_byte_order_mark() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "98a603668873401fb450cbd2871bf469";
+        fs::write(dir.path().join(ID_FILE), format!("\u{feff}{id}")).unwrap();
+        let identity = ServerIdentity::load_or_create(dir.path()).unwrap();
+        assert_eq!(identity.id, id);
     }
 
     #[test]
