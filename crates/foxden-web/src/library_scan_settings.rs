@@ -44,14 +44,14 @@ impl LibraryScanSettings {
     /// The section: the switch and its own save button.
     pub fn section(self, text: Translations) -> impl IntoView + use<> {
         view! {
-            <form class="settings-form" method="post" action=format!("web/{PAGE}/scan")>
+            <form class="settings-form" method="post" action=format!("web/{PAGE}/scan") data-in-place="">
                 <h2>{text.get("FoxdenDiscFoldersHeader")}</h2>
                 <label class="settings-toggle">
                     <input type="checkbox" name="disc-folders" value="true" checked=self.disc_folders/>
                     {text.get("FoxdenDiscFolders")}
                 </label>
                 <p class="settings-hint">{text.get("FoxdenDiscFoldersHelp")}</p>
-                <button class="button" type="submit">{text.get("Save")}</button>
+                <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
             </form>
         }
     }

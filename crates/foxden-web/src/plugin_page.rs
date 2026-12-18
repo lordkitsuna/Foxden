@@ -111,7 +111,7 @@ async fn render(
             {notice}
             <form class="settings-form config-form" method="post" action=action data-in-place="">
                 {fields}
-                <button class="button" type="submit">{text.get("Save")}</button>
+                <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
             </form>
             <p><a href="web/dashboard/plugins">{text.get("TabPlugins")}</a></p>
         }

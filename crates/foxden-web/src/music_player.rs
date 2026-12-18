@@ -121,6 +121,7 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
             <div class="music-end">
                 <Volume music=music/>
                 <QueueButton music=music/>
+                <CloseButton music=music/>
             </div>
             <NowPlayingView music=music/>
         </div>
@@ -188,6 +189,22 @@ fn QueueButton(music: MusicPlayback) -> impl IntoView {
             aria-expanded=move || if music.open.get() { "true" } else { "false" }
             on:click=move |_| music.open.update(|open| *open = !*open)>
             <svg class="icon" aria-hidden="true"><use href=format!("{icons}#queue")></use></svg>
+        </button>
+    }
+}
+
+/// Stops the music and puts the bar away (not in a SyncPlay group, which
+/// is left on its own bar).
+#[component]
+fn CloseButton(music: MusicPlayback) -> impl IntoView {
+    let (title, icons) = music
+        .target
+        .with_value(|target| (target.labels.close.clone(), target.icons.clone()));
+    view! {
+        <button class="music-button music-close" type="button" title=title
+            hidden=move || music.group.active.get()
+            on:click=move |_| music.close()>
+            <svg class="icon" aria-hidden="true"><use href=format!("{icons}#remove")></use></svg>
         </button>
     }
 }

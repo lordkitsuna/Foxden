@@ -642,6 +642,7 @@
     if (options.replace) history.replaceState(null, "", response.url);
     else history.pushState(null, "", response.url);
     if (!options.keepScroll) window.scrollTo(0, 0);
+    return response.ok;
   }
 
   document.addEventListener("click", (event) => {
@@ -700,16 +701,41 @@
       // A form making something to share (a guest link) copies the new
       // address the returned page lists.
       const known = new Set([...document.querySelectorAll("[data-copy]")].map((button) => button.dataset.copy));
+      const saving = savedButton(form, submitter);
       const sent = form.dataset.part
         ? part(url.href, data, form.dataset.part)
         : go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true });
-      sent.then(() => {
+      sent.then((swapped) => {
+        if (saving && swapped) showSaved(saving);
         if (!form.hasAttribute("data-copy-new")) return;
         const fresh = [...document.querySelectorAll("[data-copy]")].find((button) => !known.has(button.dataset.copy));
         if (fresh) copyFrom(fresh);
       });
     }
   });
+
+  // A Save button marked `data-saved` (a settings form) says so on the
+  // page that comes back, for a moment, unless that page shows an error
+  // (`role="alert"`). The page is new, so the button is found again: the
+  // form by its action, the button by its place among the form's.
+  function savedButton(form, submitter) {
+    if (!submitter?.hasAttribute("data-saved")) return null;
+    const index = [...form.querySelectorAll("[data-saved]")].indexOf(submitter);
+    return { action: form.getAttribute("action"), index };
+  }
+  function showSaved({ action, index }) {
+    if (document.querySelector("main#content [role=alert]")) return;
+    const form = [...document.querySelectorAll("main#content form")].find((candidate) => candidate.getAttribute("action") === action);
+    const button = form?.querySelectorAll("[data-saved]")[index];
+    if (!button) return;
+    const label = button.textContent;
+    button.textContent = button.dataset.saved;
+    button.classList.add("saved");
+    setTimeout(() => {
+      button.textContent = label;
+      button.classList.remove("saved");
+    }, 2000);
+  }
 
   // A form marked `data-part` (the SyncPlay room's guest links) is sent,
   // and only the element with that id is taken from the page it returns

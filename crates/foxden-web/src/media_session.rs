@@ -87,6 +87,14 @@ pub fn set_metadata(entry: &QueueEntry) {
     }
 }
 
+/// Nothing playing any more: the system's controls let go.
+pub fn clear() {
+    if let Some(session) = session() {
+        set(&session, "metadata", &JsValue::NULL);
+        set(&session, "playbackState", &JsValue::from_str("none"));
+    }
+}
+
 /// Whether the system shows playing or paused.
 pub fn set_playing(playing: bool) {
     if let Some(session) = session() {

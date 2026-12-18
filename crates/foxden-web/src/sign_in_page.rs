@@ -633,7 +633,7 @@ fn provider_form(editing: &Editing, text: Translations) -> impl IntoView + use<>
                 <span class="settings-hint">{secret_hint}</span>
             </label>
             {clear}
-            <button class="button" type="submit" name="save" value="true">{text.get("Save")}</button>
+            <button class="button" type="submit" name="save" value="true" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }

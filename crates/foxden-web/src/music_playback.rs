@@ -348,6 +348,32 @@ impl MusicPlayback {
         self.save(true);
     }
 
+    /// The viewer is done with the player: playback stops, the queue is
+    /// forgotten and the bar goes until something plays again. Not in a
+    /// SyncPlay group, whose queue it is (the group is left instead).
+    pub fn close(self) {
+        if self.group.is_active() {
+            return;
+        }
+        self.finish_report();
+        self.with_native(NativePlayer::stop);
+        self.deck.clear();
+        if let Some(element) = self.element() {
+            drop(element.pause());
+            drop(element.remove_attribute("src"));
+            element.load();
+        }
+        self.plan.set_value(None);
+        self.paused.set(true);
+        self.failed.set(false);
+        self.open.set(false);
+        self.position.set(0.0);
+        self.duration.set(0.0);
+        self.queue.set(MusicQueue::default());
+        self.save(true);
+        media_session::clear();
+    }
+
     pub fn move_entry(self, from: usize, to: usize) {
         if self.group.is_active() {
             if let (Some(entry), Some(index)) = (self.group.row(from), self.group.group_index(to)) {

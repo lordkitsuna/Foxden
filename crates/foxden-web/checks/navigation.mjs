@@ -2,7 +2,8 @@
 // without reloading the shell. A playing video's island moves to the
 // dock when its page is left, keeps playing there, and moves back when
 // the item's page opens again; the music bar keeps playing across pages,
-// and pauses while a video plays (and the video while music plays).
+// and pauses while a video plays (and the video while music plays);
+// closing it stops the music for good.
 // On a touch device (emulated) there is no dock: leaving the page pauses
 // the video. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
@@ -17,6 +18,21 @@ export default async function check({ browser, url, server }) {
     await page.evaluate(() => document.querySelector("#user-menu [data-select-server]")?.hidden === true),
     "no Select Server in a browser (no app shell)",
   );
+
+  // A settings form's Save says it saved, then is Save again.
+  await page.goto(`${url}/web/settings/display`);
+  await page.evaluate(() => (window.sameDocument = true));
+  const saveLabel = await page.evaluate(() => document.querySelector("main form [data-saved]").textContent);
+  await page.click("main form [data-saved]");
+  await page.waitFor("Save saying it saved", () => {
+    const button = document.querySelector("main form [data-saved]");
+    return button?.classList.contains("saved") && button.textContent === button.dataset.saved;
+  });
+  await page.waitFor("Save again after a moment", (label) => {
+    const button = document.querySelector("main form [data-saved]");
+    return !button.classList.contains("saved") && button.textContent === label;
+  }, saveLabel);
+  expect(await page.evaluate(() => window.sameDocument === true), "saved in place, no reload");
 
   // A video, docked and brought back.
   await page.goto(`${url}/web/item/${server.movie.Id}`);
@@ -79,6 +95,19 @@ export default async function check({ browser, url, server }) {
   await page.waitFor("the music playing, the video paused", () =>
     document.querySelector("main video.player").paused &&
     [...document.querySelectorAll(".music-bar audio")].some((audio) => !audio.paused));
+
+  // Closing the music bar stops the music and forgets the queue: no bar
+  // after a reload either.
+  await page.click(".music-bar .music-close");
+  await page.waitFor("the music stopped, the bar gone", () =>
+    document.querySelector(".music-bar").hidden &&
+    [...document.querySelectorAll(".music-bar audio")].every((audio) => audio.paused && !audio.getAttribute("src")));
+  await page.goto(`${url}/web/`);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(
+    await page.evaluate(() => !document.querySelector(".music-bar") || document.querySelector(".music-bar").hidden),
+    "no music bar after a reload",
+  );
   page.expectNoErrors();
 
   const phone = await browser.newPage();

@@ -103,7 +103,7 @@ fn device_row(index: usize, device: DeviceInfoDto, text: Translations) -> impl I
                         {text.get("LabelDevice")}
                         <input class="text-field" type="text" name="name" value=name/>
                     </label>
-                    <button class="button" type="submit">{text.get("Save")}</button>
+                    <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
                 </form>
             </div>
             <div class="menu confirm" id=delete popover="auto">

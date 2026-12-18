@@ -374,7 +374,7 @@ fn profile_form(
             </label>
             {fields}
             <AccessFieldset list=deletion policy=policy/>
-            <button class="button" type="submit">{text.get("Save")}</button>
+            <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }
@@ -433,7 +433,7 @@ fn access_form(
     view! {
         <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
             {fieldsets}
-            <button class="button" type="submit">{text.get("Save")}</button>
+            <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }

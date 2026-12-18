@@ -153,7 +153,7 @@ fn playback_form(
             {check("up-next", "EnableNextVideoInfoOverlay", store.up_next_card())}
             {skip_select("skip-forward", "LabelSkipForwardLength", store.skip_forward(), text)}
             {skip_select("skip-back", "LabelSkipBackLength", store.skip_back(), text)}
-            <button class="button" type="submit">{text.get("Save")}</button>
+            <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }
@@ -182,7 +182,7 @@ fn subtitle_form(
                 {text.get("LabelSubtitlePlaybackMode")}
                 <select name="mode">{modes}</select>
             </label>
-            <button class="button" type="submit">{text.get("Save")}</button>
+            <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }

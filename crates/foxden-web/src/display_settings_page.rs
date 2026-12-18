@@ -120,7 +120,7 @@ fn display_form(choices: FormChoices, text: Translations) -> impl IntoView + use
             {toggle("episodeimages", "UseEpisodeImagesInNextUp", "UseEpisodeImagesInNextUpHelp", display.episode_images, text)}
             <h2 class="settings-heading">{text.get("ItemDetails")}</h2>
             {toggle("banner", "EnableDetailsBanner", "EnableDetailsBannerHelp", display.details_banner, text)}
-            <button class="button" type="submit">{text.get("Save")}</button>
+            <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
         </form>
     }
 }

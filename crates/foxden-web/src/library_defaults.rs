@@ -151,7 +151,7 @@ impl LibraryDefaults {
                 <h2>{text.get("FoxdenLibraryDefaults")}</h2>
                 <p class="settings-hint">{text.get(help)}</p>
                 {rows}
-                <button class="button" type="submit">{text.get("Save")}</button>
+                <button class="button" type="submit" data-saved=text.get("SettingsSaved")>{text.get("Save")}</button>
             </form>
         }
     }

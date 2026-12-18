@@ -134,3 +134,10 @@ pages already fetch.
   183 KB gzip) after the main module; navigation.js's adoption of
   `#music-bar` is unchanged (the island is hydrated once, by either
   loader). Sizes in ADR 0034's P15.10f note.
+
+Revised 2026-12-18: the bar has a close button (not while it plays a
+SyncPlay group's queue, which the group's own bar leaves). Closing
+stops the track (its stop report sent), empties the queue kept in the
+browser and clears the `foxden-music` cookie, so the bar stays away
+after a reload until something plays again; the system's media
+controls let go too. Before, a queue once started was kept for good.
