@@ -83,7 +83,7 @@ flacenc = { version = "0.5.1", default-features = false }
 oxideav-aac = { git = "https://github.com/OxideAV/oxideav-aac", rev = "16b6520c29be09f096959df2ef7e9062c732ac6f" }
 oxideav-ac3 = "0.0.12"
 oxideav-core = "0.1.43"
-oxideav-dts = "0.0.3"
+oxideav-dts = "0.0.4"
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "mp2", "mp3", "flac", "alac", "vorbis", "aac"] }
 pkg-config = "0.3.34"
 # The login disclaimer's markdown (foxden-web, P23.8k).

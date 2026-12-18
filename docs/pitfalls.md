@@ -1847,17 +1847,22 @@ SQL were never affected.
 - The audio codec harness's synthetic clips (ADR 0040) pass codecs
   that fail on real recordings; compare a real track's decode with
   jellyfin-ffmpeg's, block by block, before turning one on. Found on a
-  real library (2026-12-18), and why those decoders are off:
-  - oxideav-ac3 (0.0.12 and 0.0.13) decodes some broadcast AC3 frames
-    exactly up to one block, then reads the rest of the frame out of
-    step: samples at 10 to 40 times full scale until the next frame
-    (ffmpeg reports no error, even with `-err_detect crccheck`). Its
-    trace switch `AC3_TRACE_BITPOS=1` shows a frame's bit position
-    ending far from the frame's length. About one frame in ten seconds
-    on one episode, one in three minutes on another.
-  - oxideav-dts (0.0.3) decodes DTS and DTS-HD MA tracks about 30 dB
-    too loud on every channel but the LFE (as `foxden_audio`'s wrapper
-    scales its integer samples).
+  real library (2026-12-18):
+  - oxideav-ac3 (0.0.12 and 0.0.13, off here) decodes some broadcast
+    AC3 frames exactly up to one block, then reads the rest of the
+    frame out of step: samples at 10 to 40 times full scale until the
+    next frame (ffmpeg reports no error, even with `-err_detect
+    crccheck`). The block is one that switches coupling off after an
+    earlier one (in the frame or the one before) had it on: each
+    channel's `in_coupling` stays set, so `chbwcod` goes unread
+    (OxideAV/oxideav-ac3 issue 23). Its trace switch
+    `AC3_TRACE_BITPOS=1` shows the frame's bit position ending far
+    from the frame's length. About one frame in ten seconds on one
+    episode, one in three minutes on another.
+  - oxideav-dts 0.0.3 decoded DTS and DTS-HD MA tracks (which declare
+    a 24-bit source) about 30 dB too loud, clipped; 0.0.4 reconstructs
+    every stream to one full scale and decodes two real tracks as
+    ffmpeg does (93 to 108 dB, peaks equal).
 - AC3 recorded from television switches layout mid-stream (5.1 for
   the programme, 2.0 for adverts or a dubbed part), so decoded frames
   need not have the probed channel count. `AudioTranscode` mixes each

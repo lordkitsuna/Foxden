@@ -68,3 +68,7 @@ machine that has it.
   allocation, decoded two real tracks (5.1 and stereo) cleanly and
   stays on. Turning a codec on also takes real recordings decoding as
   ffmpeg decodes them (docs/pitfalls.md).
+- 2026-12-18, later: DTS decoding is on again with oxideav-dts 0.0.4,
+  which fixes the level (its scale followed the header's source
+  resolution); two real tracks, DTS and DTS-HD MA's core, decode as
+  ffmpeg decodes them. AC3 waits for oxideav-ac3 issue 23.
