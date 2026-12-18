@@ -135,6 +135,28 @@ class Page {
     return this.browser.send(method, params, this.sessionId);
   }
 
+  // Hands every request to `handler(request)` (DevTools' Fetch domain)
+  // before it is sent: an answer `{ body, contentType }` is sent back
+  // instead; anything else lets the request through.
+  async intercept(handler) {
+    this.browser.listeners.add(async (message) => {
+      if (message.sessionId !== this.sessionId || message.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = message.params;
+      const answer = await handler(request);
+      if (answer) {
+        await this.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [{ name: "Content-Type", value: answer.contentType }],
+          body: Buffer.from(answer.body).toString("base64"),
+        });
+      } else {
+        await this.send("Fetch.continueRequest", { requestId });
+      }
+    });
+    await this.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+  }
+
   // Runs `source` (a script) in every document before its own scripts.
   addInitScript(source) {
     return this.send("Page.addScriptToEvaluateOnNewDocument", { source });

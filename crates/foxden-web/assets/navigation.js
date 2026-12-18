@@ -208,11 +208,33 @@
   function reportCapabilities(key) {
     if (document.body.dataset.remote === undefined || !key) return;
     apiKey = key;
+    rememberCredentials(key);
     fetch(api("Sessions/Capabilities/Full"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(capabilities),
     }).catch(() => {});
+  }
+  // jellyfin-web's saved sign-in, which the Jellyfin Android app reads
+  // when the page reports its capabilities (assets/main.bundle.js): the
+  // signed-in user and token, gone again once signed out.
+  const CREDENTIALS = "jellyfin_credentials";
+  function rememberCredentials(key) {
+    const userId = document.querySelector("main#content")?.dataset.user;
+    if (!userId) return;
+    const server = { UserId: userId, AccessToken: key, ManualAddress: base.origin, DateLastAccessed: Date.now() };
+    try {
+      localStorage.setItem(CREDENTIALS, JSON.stringify({ Servers: [server] }));
+    } catch {
+      // Storage refused (private mode): nothing for the app to read.
+    }
+  }
+  if (document.body.dataset.socket === undefined) {
+    try {
+      localStorage.removeItem(CREDENTIALS);
+    } catch {
+      // As above.
+    }
   }
   const api = (path) => {
     const url = new URL(path, base);

@@ -81,6 +81,9 @@ self.addEventListener("fetch", (event) => {
     event.waitUntil(caches.delete(PAGES));
     return;
   }
+  // The Android app's bridge (main.*.bundle.js) goes to the network every
+  // time: the app answers that request itself (assets/main.bundle.js).
+  if (url.pathname.endsWith(".bundle.js")) return;
   if (url.pathname.startsWith(`${web}assets/`)) {
     event.respondWith(cacheFirst(request, ASSETS));
   } else if (url.pathname.startsWith(`${web}pkg/`)) {

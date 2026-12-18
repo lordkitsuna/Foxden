@@ -106,12 +106,13 @@ what is only guessed.
   database use it).
 - A change to the web client's players, page navigation or subtitle
   drawing also runs `cargo xtask web-check`: browser checks in
-  `crates/foxden-web/checks/` (the desktop apps' player bridge emulated,
-  navigation keeping playback, ASS drawn like libass) against a server
-  of their own on a fresh database. It needs node 22 or newer, Chromium
-  or Chrome (`CHROME` names another), jellyfin-ffmpeg and `DATABASE_URL`;
-  it rebuilds the web client as a dev build. Name checks to run only
-  those; a new check is a module there, listed in `run.mjs`.
+  `crates/foxden-web/checks/` (the desktop apps' player bridge and the
+  Android app's shell emulated, navigation keeping playback, ASS drawn
+  like libass) against a server of their own on a fresh database. It
+  needs node 22 or newer, Chromium or Chrome (`CHROME` names another),
+  jellyfin-ffmpeg and `DATABASE_URL`; it rebuilds the web client as a
+  dev build. Name checks to run only those; a new check is a module
+  there, listed in `run.mjs`.
 - Tests that need jellyfin-ffmpeg find it in `JELLYFIN_FFMPEG_DIR` and
   skip without it; say in the pull request whether they ran. GPU
   tests skip without a Vulkan Video device; `FOXDEN_REQUIRE_GPU=1` makes

@@ -7,7 +7,7 @@
 import { launch } from "./browser.mjs";
 import { makeMedia, setUpServer } from "./setup.mjs";
 
-const CHECKS = ["native-video", "native-music", "navigation", "ass-render"];
+const CHECKS = ["native-video", "native-music", "android-shell", "navigation", "ass-render"];
 
 const url = process.env.FOXDEN_CHECK_URL;
 const work = process.env.FOXDEN_CHECK_WORK;

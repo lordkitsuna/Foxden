@@ -1284,6 +1284,23 @@ SQL were never affected.
   with `clip()` survive nested `save`/`restore` pairs and also clip
   `drawImage` copies from the scratch canvas; set the event's clip
   before drawing its passes and restore it after.
+- The Jellyfin Android app (org.jellyfin.mobile) is not an API client:
+  it is a WebView around the server's own web client, written for
+  jellyfin-web. It loads the server's root and gives up after 10 s
+  ("Connection cannot be established") unless a script whose path
+  matches `.*/main\.[^/\s]+\.bundle\.js` loads; it answers that request
+  with its own script (its native shell, then the file again with
+  `?deferred=true`). When the page requests
+  `.../sessions/capabilities/full` it reads localStorage's
+  `jellyfin_credentials` (`Servers[0].UserId`, `.AccessToken`) and fails
+  the same way without them. So every page links
+  `asset::APP_BRIDGE` (`main.<hash>.bundle.js`, a classic script that
+  runs nothing, never cached, skipped by the service worker so the app
+  sees each request), and navigation.js keeps `jellyfin_credentials`
+  while signed in. The app's shell has no mpv bridge (`window.api`), so
+  playback stays in the page. `cargo xtask web-check android-shell`
+  plays the app's part. Clients on the API (Android TV, Findroid,
+  Swiftfin, Kodi) need none of this.
 - The video and music players are lazy islands: a click on "Play"
   before the island has loaded does nothing. The browser checks click
   again until the player answers (`playVideo`, `playAlbum` in

@@ -141,6 +141,8 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 // The nonce lets the navigation script start the island
                 // loader of a page it swaps in.
                 <script type="module" src=asset::NAVIGATION.href() nonce=use_nonce()></script>
+                // For the Jellyfin Android app (assets/main.bundle.js).
+                <script src=asset::APP_BRIDGE.href() nonce=use_nonce() defer=true></script>
                 {scripts}
             </head>
             <body data-socket=socket data-remote=remote>{body}</body>

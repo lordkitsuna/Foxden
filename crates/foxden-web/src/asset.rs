@@ -21,6 +21,8 @@ pub struct Asset {
     content_type: &'static str,
     body: &'static str,
     hash: u64,
+    /// `stem.version.extension` instead of `stem-version.extension`.
+    dotted: bool,
 }
 
 /// The style sheet.
@@ -52,10 +54,20 @@ pub const NAVIGATION: Asset = Asset::new(
     "text/javascript; charset=utf-8",
     include_str!("../assets/navigation.js"),
 );
+/// Named for the Jellyfin Android app, which looks for jellyfin-web's
+/// `main.*.bundle.js` (the file says why); it runs nothing.
+pub const APP_BRIDGE: Asset = Asset {
+    stem: "main",
+    extension: "bundle.js",
+    content_type: "text/javascript; charset=utf-8",
+    body: include_str!("../assets/main.bundle.js"),
+    hash: fnv1a(include_str!("../assets/main.bundle.js").as_bytes()),
+    dotted: true,
+};
 /// The service worker, served at a fixed address (`web/sw.js`).
 const SERVICE_WORKER: &str = include_str!("../assets/service-worker.js");
 
-const ALL: [Asset; 4] = [THEME, ICONS, LOGO, NAVIGATION];
+const ALL: [Asset; 5] = [THEME, ICONS, LOGO, NAVIGATION, APP_BRIDGE];
 
 impl Asset {
     const fn new(
@@ -70,12 +82,19 @@ impl Asset {
             content_type,
             body,
             hash: fnv1a(body.as_bytes()),
+            dotted: false,
         }
     }
 
     /// The file name, versioned by content.
     pub fn file_name(&self) -> String {
-        format!("{}-{}.{}", self.stem, self.version(), self.extension)
+        let separator = if self.dotted { "." } else { "-" };
+        format!(
+            "{}{separator}{}.{}",
+            self.stem,
+            self.version(),
+            self.extension
+        )
     }
 
     /// The version: the content's hash.
@@ -94,7 +113,8 @@ impl Asset {
     }
 }
 
-/// `GET /web/assets/{file}`: a current asset, cached for a year. The
+/// `GET /web/assets/{file}`: a current asset, cached for a year (but
+/// `APP_BRIDGE`). The
 /// theme also sets a cookie naming its version, so later pages link it
 /// instead of inlining it (`page_shell`).
 pub async fn serve(Path(file): Path<String>, caller: Caller) -> Response {
@@ -108,7 +128,13 @@ pub async fn serve(Path(file): Path<String>, caller: Caller) -> Response {
         ),
         (
             header::CACHE_CONTROL,
-            HeaderValue::from_static("public, max-age=31536000, immutable"),
+            // The Android app must see the bridge's request on every page
+            // load (it answers it itself), so that one is never cached.
+            HeaderValue::from_static(if *asset == APP_BRIDGE {
+                "no-cache"
+            } else {
+                "public, max-age=31536000, immutable"
+            }),
         ),
     ];
     let mut response = (headers, asset.body).into_response();
@@ -166,5 +192,10 @@ mod tests {
         assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c, "the FNV-1a test vector");
         assert!(THEME.file_name().starts_with("theme-") && THEME.file_name().ends_with(".css"));
         assert_ne!(THEME.hash, ICONS.hash, "different files, different names");
+        let bridge = APP_BRIDGE.file_name();
+        assert!(
+            bridge.starts_with("main.") && bridge.ends_with(".bundle.js") && !bridge.contains('/'),
+            "the name the Android app looks for (main.*.bundle.js): {bridge}"
+        );
     }
 }
