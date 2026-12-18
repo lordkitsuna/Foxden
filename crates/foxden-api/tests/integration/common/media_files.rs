@@ -20,10 +20,9 @@ pub fn make_source(folder: &Path, seconds: u32) -> PathBuf {
 /// A 640x360 Matroska file of `seconds` with the video encoded by
 /// `video_options` (ffmpeg options) and 5.1 AC-3 audio.
 pub fn make_coded_source(folder: &Path, seconds: u32, video_options: &[&str]) -> PathBuf {
-    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR")
+        .map(PathBuf::from)
+        .expect("JELLYFIN_FFMPEG_DIR is set (the caller found ffmpeg)");
     let path = folder.join("source.mkv");
     let video = format!("testsrc2=size=640x360:rate=25:duration={seconds}");
     let audio = format!(
@@ -85,10 +84,9 @@ pub async fn store_as_heat(f: &Fixture, path: &Path) {
 /// so the opening is in the first quarter).
 /// Own tunes use different pitch classes, as chromaprint folds octaves.
 pub fn make_episode_audio(folder: &Path, number: u32, lead: u32) -> PathBuf {
-    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR")
+        .map(PathBuf::from)
+        .expect("JELLYFIN_FFMPEG_DIR is set (the caller found ffmpeg)");
     let path = folder.join(format!("E{number}.mka"));
     let opening = "aevalsrc=0.4*sin(2*PI*(220+55*floor(mod(2*t\\,8)))*t)\
                    +0.2*sin(2*PI*(660+30*floor(mod(3*t\\,5)))*t):s=44100:d=40";

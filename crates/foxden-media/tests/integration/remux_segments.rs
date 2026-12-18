@@ -2,8 +2,7 @@
 //! request makes it, read back by jellyfin-ffmpeg: init plus every
 //! segment demux to the source's packets (pts, sizes, CRC-32) and decode
 //! without errors, and each segment starts where the playlist says
-//! (`runtimeTicks`). Skipped without jellyfin-ffmpeg (`JELLYFIN_FFMPEG_DIR`
-//! or the dev environment's `/home/claude/tools/jellyfin-ffmpeg`).
+//! (`runtimeTicks`). Skipped without jellyfin-ffmpeg (`JELLYFIN_FFMPEG_DIR`).
 
 use std::fs::File;
 use std::path::Path;
@@ -21,10 +20,7 @@ fn media_dir() -> PathBuf {
 }
 
 fn ffmpeg_dir() -> Option<PathBuf> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     dir.join("ffprobe").exists().then_some(dir)
 }
 

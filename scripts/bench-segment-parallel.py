@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Segment-parallel HLS encoding benchmark (ADR 0024): one ffmpeg against
 # two workers on consecutive segment ranges. Needs /tmp/bench/src.mkv (a
-# 10-minute 1080p source, see docs/performance.md) and jellyfin-ffmpeg.
+# 10-minute 1080p source, see docs/performance.md) and jellyfin-ffmpeg (JELLYFIN_FFMPEG_DIR).
 import subprocess, time, os, sys, shutil, resource
-T='/home/claude/tools/jellyfin-ffmpeg/ffmpeg'
+T=os.path.join(os.environ['JELLYFIN_FFMPEG_DIR'], 'ffmpeg')
 SRC='/tmp/bench/src.mkv'
 def args(out, start, count, threads):
     a=['-hide_banner','-loglevel','error','-analyzeduration','200M','-probesize','1G']

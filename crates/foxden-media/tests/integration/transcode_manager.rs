@@ -26,10 +26,7 @@ use foxden_os::Confinement;
 use foxden_os::Priority;
 
 fn ffmpeg() -> Option<FfmpegBinary> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     let ffmpeg = dir.join("ffmpeg");
     if !ffmpeg.exists() {
         return None;
@@ -62,10 +59,9 @@ fn arguments(text: &str) -> Vec<String> {
 /// ffmpeg confined to `folder` (its input and output), as the server
 /// confines it (`foxden_os::Confinement`).
 fn confined_to(folder: &Path) -> Confinement {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR")
+        .map(PathBuf::from)
+        .expect("JELLYFIN_FFMPEG_DIR is set (the caller found ffmpeg)");
     Confinement::for_program(&dir.join("ffmpeg"), Priority::Normal).write(folder)
 }
 

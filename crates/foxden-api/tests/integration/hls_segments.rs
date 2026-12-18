@@ -64,10 +64,7 @@ fn media(name: &str) -> PathBuf {
 }
 
 fn ffmpeg_dir() -> Option<PathBuf> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     dir.join("ffprobe").exists().then_some(dir)
 }
 

@@ -36,6 +36,6 @@ without migrations or fallbacks.
 
 Browsers signed in before the rename sign in again; a data folder made
 under the old default must be moved or named with `--datadir`.
-HISTORY.md keeps the old names as written; earlier ADRs say
+Commit messages keep the old names as written; earlier ADRs say
 jellyfin-rs where they record how things were decided, but name the
 crates by their new names.

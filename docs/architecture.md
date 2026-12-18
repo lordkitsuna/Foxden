@@ -71,7 +71,7 @@ them (open an issue to discuss one).
   - **File naming follows the *arr layout, not Emby.Naming** (ADR 0003):
     `foxden-naming` pairs sidecars with videos the way the *arr Kodi metadata
     writes them, finds extras folders, and only without an NFO parses names
-    with a small parser for the user's Sonarr/Radarr formats. One video file
+    with a small parser for common Sonarr/Radarr formats. One video file
     per item: no multiple versions, multi-part stacks, stub files or 3D
     filename tags; versions are dropped from the API too (ADR 0017).
   - **Read-only:** the server never writes NFOs or artwork into media folders

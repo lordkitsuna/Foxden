@@ -26,10 +26,7 @@ fn repository() -> PathBuf {
 }
 
 fn ffmpeg() -> Option<PathBuf> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     let ffmpeg = dir.join("ffmpeg");
     ffmpeg.exists().then_some(ffmpeg)
 }

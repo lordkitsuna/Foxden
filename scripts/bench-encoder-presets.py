@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 FFMPEG = os.path.join(
-    os.environ.get('JELLYFIN_FFMPEG_DIR', '/home/claude/tools/jellyfin-ffmpeg'), 'ffmpeg')
+    os.environ['JELLYFIN_FFMPEG_DIR'], 'ffmpeg')
 JELLYFIN_X264 = 'subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0'
 PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow']
 SECONDS = int(sys.argv[1]) if len(sys.argv) > 1 else 20

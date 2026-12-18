@@ -207,10 +207,7 @@ pub async fn fixture_with_gpu_only(pool: PgPool) -> Option<Fixture> {
 
 /// jellyfin-ffmpeg from `JELLYFIN_FFMPEG_DIR` or the tools folder.
 pub fn real_ffmpeg() -> Option<foxden_media::ffmpeg_binary::FfmpegBinary> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || std::path::PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        std::path::PathBuf::from,
-    );
+    let dir = std::path::PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     let ffmpeg = dir.join("ffmpeg");
     if !ffmpeg.exists() {
         return None;

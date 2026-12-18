@@ -232,7 +232,7 @@ fn is_subset(media: &str, range: &MediaRange) -> bool {
 /// Renames object keys with .NET's `JsonNamingPolicy.CamelCase`. Exact for
 /// types without dictionaries; dictionary keys are not property names and
 /// must keep their case, so DTOs with maps need the serde-level version
-/// (PROGRESS.md: before the first such DTO is served).
+/// (still to do before the first such DTO is served).
 fn camel_case_keys(value: serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Object(map) => map

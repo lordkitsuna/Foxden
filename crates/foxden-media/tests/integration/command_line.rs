@@ -312,10 +312,7 @@ fn progressive_lines() {
 }
 
 fn tools() -> Option<PathBuf> {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
+    let dir = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
     dir.join("ffmpeg").exists().then_some(dir)
 }
 

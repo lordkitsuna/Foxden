@@ -167,10 +167,9 @@ fn hdr10_plus_is_dropped_for_dolby_vision_players() {
 
 #[test]
 fn jellyfin_ffmpeg_runs_every_removal_filter() {
-    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || std::path::PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        std::path::PathBuf::from,
-    );
+    let Some(dir) = std::env::var_os("JELLYFIN_FFMPEG_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
     if !dir.join("ffmpeg").exists() {
         return;
     }
