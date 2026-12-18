@@ -8089,3 +8089,22 @@ the README and the licence, and its SHA-256. Built on a rolling
 distribution, so it needs a glibc (2.43) and libraries as new as that;
 P30.3 makes portable builds. Smoke-tested from the unpacked tarball
 (web client and API served, the lock in force).
+
+## Browser checks in the repository
+
+The web client's browser checks were scripts in `.agent-tmp/web/` on the
+old development container and were lost with it; four are written again
+and committed. `cargo xtask web-check [name...]` builds the debug server
+and a dev web client, makes database `foxden_web_check` on
+`DATABASE_URL`'s server, starts the server under `target/web-check/` and
+runs `crates/foxden-web/checks/run.mjs` with node: media made by
+jellyfin-ffmpeg (a 60 s movie with an ASS track and an attached font, an
+album of two tracks), the server set up through the API, each check in
+headless Chromium through a small DevTools Protocol client
+(`browser.mjs`, no npm packages). Checks: `native-video` and
+`native-music` (the desktop apps' mpv bridge, emulated by
+`fake-shell.js`), `navigation` (a playing video docks and comes back,
+music plays on across pages, no reload), `ass-render` (the canvas
+against libass at the canvas's size: ink boxes within 2%, ink amount
+within 25%; first run 1.2/255 mean difference). xtask gains sqlx, tokio
+and url.

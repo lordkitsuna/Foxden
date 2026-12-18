@@ -1284,10 +1284,15 @@ SQL were never affected.
   with `clip()` survive nested `save`/`restore` pairs and also clip
   `drawImage` copies from the scratch canvas; set the event's clip
   before drawing its passes and restore it after.
+- The video and music players are lazy islands: a click on "Play"
+  before the island has loaded does nothing. The browser checks click
+  again until the player answers (`playVideo`, `playAlbum` in
+  `crates/foxden-web/checks/setup.mjs`).
 - A card is a link, and a link cannot hold buttons or forms: a card with
   a menu is wrapped (`.card-frame`) with the "⋯" button and its popover
-  beside the link. `.agent-tmp/web/nav.mjs` predates the P15.9 player
-  (it plays the bare `<video>`); `dock2.mjs` checks navigation now.
+  beside the link. `cargo xtask web-check navigation`
+  (`crates/foxden-web/checks/navigation.mjs`) checks that a playing
+  video docks and comes back, and that music plays on across pages.
 - `preventDefault` on an Escape keydown cancels the browser's close
   request for an open popover: a page-wide key handler must leave keys
   alone while `:popover-open` matches, or Escape stops closing popovers.

@@ -1,6 +1,6 @@
 //! Codegen and helper commands (outside the layer model).
 //!
-//! Usage: `cargo xtask <check-layers|spec-report|gen-model|api-coverage|foxden-openapi|codec-status|web-build> [args]`
+//! Usage: `cargo xtask <check-layers|spec-report|gen-model|api-coverage|foxden-openapi|codec-status|web-build|web-check> [args]`
 
 mod api_coverage;
 mod codec_status;
@@ -9,6 +9,7 @@ mod gen_model;
 mod layers;
 mod spec_report;
 mod web_build;
+mod web_check;
 
 use std::env;
 use std::process;
@@ -53,9 +54,10 @@ fn main() {
             };
             exit_code(web_build::run(profile))
         }
+        Some("web-check") => exit_code(web_check::run(&args[1..])),
         _ => {
             eprintln!(
-                "usage: xtask <check-layers|spec-report|gen-model [--check]|api-coverage [--check]|foxden-openapi [--check]|codec-status [--check]|web-build [--dev]>"
+                "usage: xtask <check-layers|spec-report|gen-model [--check]|api-coverage [--check]|foxden-openapi [--check]|codec-status [--check]|web-build [--dev]|web-check [name...]>"
             );
             2
         }

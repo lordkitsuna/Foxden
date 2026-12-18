@@ -45,7 +45,9 @@ not identical; the gaps are listed below.
   while an event moves or fades.
 - Checked against libass in headless Chrome with a test script using
   each feature and an embedded font renamed to a family no system has
-  (`.agent-tmp/web/ass.mjs`): frames match the server's burn-in to
+  (a script since lost; `cargo xtask web-check ass-render`,
+  `crates/foxden-web/checks/ass-render.mjs`, now compares the canvas with
+  libass on every run, for placement, size and colour): frames match the server's burn-in to
   within a few pixels of glyph placement (mean difference about 7/255,
   most of it the transcode's own); libass draws a BorderStyle 3 box per
   run where we draw one per line. Playback starts about 0.7 s after the

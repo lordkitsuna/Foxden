@@ -123,8 +123,9 @@ pages already fetch.
   queue's advance (`finished`) and endless play. The browser deck stays
   unused, so gapless playback and crossfade are the browser's only;
   leaving the page stops mpv (the queue resumes after the reload).
-  Tested by emulation only (`.agent-tmp/web/music-native.mjs`, a fake
-  shell recording the calls). `base_url::absolute` is now shared by mpv,
+  Tested by emulation only (`cargo xtask web-check native-music`,
+  `crates/foxden-web/checks/native-music.mjs`: a fake shell recording
+  the calls). `base_url::absolute` is now shared by mpv,
   the video player and the media session. WASM after P15.10e: 587 KB
   (245 KB gzip).
 - P15.10f: `MusicPlayer` is a lazy island too: pages with the bar or a
