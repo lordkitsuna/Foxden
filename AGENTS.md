@@ -1,82 +1,70 @@
 # AGENTS.md
 
-Instructions for any coding agent working in this repository.
+Instructions for coding agents, and the people directing them, working
+on Foxden. Human contributors: the same rules apply to you.
 
 Foxden rewrites Jellyfin 10.11.11 (server and web) in Rust, wire
 compatible with existing clients: axum 0.8, PostgreSQL 19 via sqlx, Leptos
-islands. Fixed decisions: PLAN.md section 1.
+islands. `README.md` says what it is for and how it differs from Jellyfin.
+The fixed decisions are in PLAN.md section 1: a pull request does not
+reopen them (open an issue to discuss one).
 
 ## Files and when to read them
 
-- `PROGRESS.md`: State and Next. Read at the start of every session.
-- `PLAN.md`: find headings with `grep -n '^#' PLAN.md` and read only the
-  section for the current step; section 3 (architecture, layers, design
-  and performance rules) applies always.
-- `STYLE.md`: before the first code edit of a session, and for the review
-  before each commit.
+- `PROGRESS.md`: where the project stands and what comes next.
+- `PLAN.md`: the phases and steps. Find headings with
+  `grep -n '^#' PLAN.md` and read only the section you work in;
+  section 3 (architecture, layers, design and performance rules) applies
+  always.
+- `STYLE.md`: before your first code edit, and for the review before
+  each commit.
 - `docs/pitfalls.md`: search it for your area before starting there.
 - `docs/wire-format.md` (wire facts), `docs/decisions/` (ADRs),
-  `docs/api-coverage.md`, `docs/arr-layout.md`: search when the step
+  `docs/api-coverage.md`, `docs/arr-layout.md`: search when your change
   touches them.
-- `docs/dev-environment.md`: when a tool, the database or ffmpeg is
-  missing (the container can be replaced).
+- `docs/dev-environment.md`: toolchains, the test database, ffmpeg and
+  the GPU stack.
 - `HISTORY.md`: append-only record of finished steps; search, don't read.
 - `spec/jellyfin-openapi-10.11.11.json`: the API contract.
   `spec/rustpiped-openapi-2026-12-11.json`: rustpiped's `/x` routes
   (remote channels, ADR 0010), as rustpiped published them.
-  `reference/server`, `reference/web`: the C# sources (gitignored, placed
-  by the user).
+- `reference/server`, `reference/web` (gitignored): Jellyfin's sources at
+  v10.11.11, the behaviour to match. Clone them when a change needs them
+  (`docs/dev-environment.md` has the commands).
 
 Crates (layer in brackets; dependencies only point down, `cargo xtask
 check-layers`): `foxden-core` (L0 domain types), `foxden-model` (L0 wire DTOs
 generated from the spec), `foxden-naming` (L1 *arr file layout), `foxden-probe` (L1
 native probing and demuxing, replaces ffprobe), `foxden-images` (L1), `foxden-ass` (L1 ASS
 subtitle model and layout, shared by foxden-web and burn-in), `foxden-os` (L1
-Linux facilities: background priority, no-ops elsewhere), `foxden-sync-play`
-(L1 SyncPlay groups without I/O), `foxden-db` (L2 sqlx),
+Linux facilities: background priority, sandboxing, no-ops elsewhere),
+`foxden-sync-play` (L1 SyncPlay groups without I/O), `foxden-db` (L2 sqlx),
 `foxden-auth`, `foxden-library`, `foxden-media`, `foxden-providers` (L3), `foxden-api` (L4 axum
 routers), `foxden-server` (L5 wiring), `foxden-web` (Leptos client), `xtask`
 (codegen and checks), `foxden-test-database` (test support: a fresh
 database per test), `examples/notifier` (an example plugin: an outside
 program on the public API, depending on no internal crate).
 
-## Session memory
+## Making a change
 
-Conversations get compacted and lose detail; these files don't. All live
-in `.agent-tmp/` (gitignored), so they survive restarts but never reach a
-commit.
-- `TASK.md`: at the start of a session, copy the instructions that started
-  it (the user's message or the scheduled prompt) word for word. Never
-  edit it afterwards.
-- `WORK.md`: working memory for the current step: goal, checklist with
-  status, facts the step depends on, files touched, background jobs, things
-  not to touch, next action. Update it at each milestone by editing only the
-  lines that changed. After the step's commit, replace the whole file with
-  one line naming the step and its commit hash.
-- `FINDINGS.md`: research notes (source code read, what was confirmed and
-  what only inferred). Move lasting conclusions into `docs/` in the step's
-  commit; discard the rest when the step is done.
-- After a compaction, read `WORK.md`, then `TASK.md`, before anything else.
-  If they and the summary disagree, write a resume note in `WORK.md` and ask
-  the user instead of guessing.
-- At the start of a session with uncommitted changes, compare them with
-  `WORK.md` to see where the work stopped.
-
-## Workflow
-
+- Larger changes start as an issue: new features, anything PLAN.md does
+  not cover, new dependencies, changes to behaviour clients see.
+- Work on a branch (in a fork) and open a pull request against `main`:
+  one logical change per pull request, without unrelated reformatting.
+- Match Jellyfin on the API only: paths, query names, JSON fields, enum
+  strings and status codes follow the spec. Behind the API, a better
+  design is welcome.
+- A design decision gets an ADR in `docs/decisions/` (the next number,
+  the existing files' layout). Facts that will still matter (wire
+  quirks, traps) go into `docs/`.
+- `PLAN.md`, `PROGRESS.md` and `HISTORY.md` are kept by the maintainer:
+  a pull request does not edit them.
+- Tests come with the change. Tests use the fixtures in the repository
+  or generated by `scripts/gen-*`, never your own media.
 - Your memory of Rust crates and language features is out of date. Get
   third-party API facts from the crate source on disk
   (`scripts/crate-info <crate>@<version> --src`, then search it), never from
   memory.
-- Work through the plan sub-step by sub-step without waiting: when a step
-  is done and nothing needs the user's answer, go on to the next (schedule a
-  continuation if the session would otherwise stop). Check in at phase ends
-  (milestones) and when a decision is genuinely the user's.
-- Commit directly to `main` (no feature branches or PRs), one commit per
-  finished sub-step, and push. The same commit appends the step's entry to
-  `HISTORY.md` (what was built, notable choices, anything installed),
-  rewrites `PROGRESS.md` (State and Next only, no history, no commit
-  hashes), and adds anything learned that will still matter to `docs/`.
 - Before every commit: `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, `cargo xtask gen-model --check`,
@@ -84,27 +72,38 @@ commit.
   `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`,
   and for the web client's islands `cargo clippy -p foxden-web --features
   hydrate --target wasm32-unknown-unknown -- -D warnings`.
-  Advisory, never blocking (user decision 2026-12-10): `cargo clippy -p
-  <changed crates> --all-targets -- -W clippy::too_many_lines` lists
-  functions past 100 lines; look at new ones, and split only where it
-  reads better (STYLE.md [Modules]).
-  Database tests need
-  `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
-  databases: `#[foxden_test_database::test]` (not `#[sqlx::test]`) copies a
-  migrated template into a database per test. After changing a
-  `query!`/`query_file!` or a migration, run `cargo sqlx prepare --workspace`
-  and commit `.sqlx/` (builds without a database use it).
+  Advisory, never blocking: `cargo clippy -p <changed crates>
+  --all-targets -- -W clippy::too_many_lines` lists functions past 100
+  lines; look at new ones, and split only where it reads better
+  (STYLE.md [Modules]).
+- Database tests need `DATABASE_URL` pointing at a PostgreSQL 19 server
+  whose role may create databases: `#[foxden_test_database::test]` (not
+  `#[sqlx::test]`) copies a migrated template into a database per test.
+  After changing a `query!`/`query_file!` or a migration, run
+  `cargo sqlx prepare --workspace` and commit `.sqlx/` (builds without a
+  database use it).
+- Tests that need jellyfin-ffmpeg find it in `JELLYFIN_FFMPEG_DIR`. GPU
+  tests skip without a Vulkan Video device; `FOXDEN_REQUIRE_GPU=1` makes
+  them fail instead, for machines that have one.
+- The pull request says what changed and why, how it was tested (which
+  checks ran, and whether the GPU tests ran or skipped), and how AI was
+  used, if it was: which parts it wrote or reviewed.
 
-Never: force-push, rewrite pushed history, print API keys or tokens,
-use the user's email address anywhere, change connection strings, secrets
-or `.env` files, or work around a blocked download or permission (report
-it instead). End commit messages with the attribution lines the session
-supplies.
+Never:
+- push to `main` directly, force-push it, or rewrite its history;
+- commit or print secrets: API keys, tokens, passwords, connection
+  strings, `.env` files;
+- put personal or machine details into commits, code, tests or docs:
+  names, email addresses, home folders, host names, IP addresses, the
+  titles of your media;
+- make the server write into media folders: they belong to the *arr
+  manager (ADR 0018, ADR 0023, ADR 0070);
+- work around a blocked download or permission: report it instead.
 
 ## Rust style (applications)
 
-Follow `STYLE.md` (read it before your first Rust edit in a session; it is
-not loaded automatically). Lint-enforced rules are in `Cargo.toml`
+Follow `STYLE.md` (read it before your first Rust edit; it is not loaded
+automatically). Lint-enforced rules are in `Cargo.toml`
 `[workspace.lints]`: run `cargo fmt --check` and `cargo clippy --all-targets`
 before every commit; new warnings in changed code must be fixed. While
 writing code:
