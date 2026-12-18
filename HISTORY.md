@@ -8031,3 +8031,12 @@ transcodes did not move. User decision: LTO in `[profile.release]`
 (an incremental release build goes from 1m35 to about 8 minutes), no
 PGO. The real-media runs found that a cold first scan reads every
 Matroska file in full for ADR 0021's subtitle extraction: Phase 28.
+
+## P28.1: subtitle extraction off the scan
+
+The scan's probe hook only queues files with embedded text subtitles
+(`SubtitleExtractions::queue_probed`); one worker on the background
+runtime (`run_queue`, started beside the picture queue) extracts them a
+file at a time, skipping any a playback already extracted. A cold first
+scan of the real-media test library went from 313 s to 14 s; the
+subtitles follow in the background. ADR 0021 amended.

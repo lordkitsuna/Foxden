@@ -2414,16 +2414,37 @@ subtitles walks every block header, and those lie close enough that
 the disk reads everything (146 GB at about 500 MB/s; a probe alone
 reads about 1% of a file). On spinning disks a first scan of a large
 library would take hours.
-- P28.1 Extraction leaves the scan: the scan only probes; a
+- P28.1 (done) Extraction leaves the scan: the scan only probes; a
   low-priority background job afterwards extracts the text tracks of
   files whose cache is missing or stale (new and changed files), and
   playback still starts an extraction on demand when one is not done
   (ADR 0021's PlaybackInfo path). ADR 0021 amended.
 - P28.2 Where a file's `Cues` index every block of a text subtitle
   track (mkvmerge writes such entries), extraction reads only those
-  blocks (`CueRelativePosition`, else the cluster's block headers);
-  otherwise it walks the file as now. Measure the bytes read on real
-  files.
+  blocks (`CueRelativePosition`); otherwise it walks the file as now.
+  Measure the bytes read on real files. Done for files mkvmerge wrote
+  (others may cue only some blocks); see ADR 0021's notes.
+
+### Phase 29: Read-only server (user discussion 2026-12-17)
+The whole server under Landlock, as ffmpeg is (P26.4), so no bug or
+exploited parser can change the media: the ruleset handles only the
+write rights (write, truncate, create, remove, rename, link), so reads
+stay open (libraries added later need nothing) and writes are allowed
+only in the server's own folders (data, cache, logs, configuration,
+transcodes, the socket's folder, the temporary folder) and `/dev`.
+Applied at the top of `main`, before any thread starts (a ruleset only
+tightens; a changed transcode or cache folder needs a restart, as most
+path changes do). `FOXDEN_SANDBOX=off` turns it off.
+- Item deletion from disk is refused softly while the lock is on:
+  `CanDelete` is false for media items for every user, so clients hide
+  "Delete", and a `DELETE /Items` answers Jellyfin's 401 as for a user
+  without deletion rights; collections and playlists (in the data
+  folder) stay deletable; foxden-web's user page greys out "Allow media
+  deletion" with a note. Deleting happens in the *arr manager; the
+  watcher then drops the item.
+- The execute right too (user decision 2026-12-17): the server may
+  start only ffmpeg (its folder) and system programs.
+- Order: after Phase 28 (user decision 2026-12-17: build it).
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

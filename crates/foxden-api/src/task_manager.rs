@@ -178,11 +178,16 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
         let state = state.for_background();
         background::spawn(async move { picture_queue::run_picture_queue(&state).await })
     };
+    let subtitles = {
+        let extractions = Arc::clone(&state.subtitle_extractions);
+        background::spawn(async move { extractions.run_queue().await })
+    };
     tokio::select! {
         () = shutdown.cancelled() => {}
         () = run_post_scan_tasks(&state) => {}
     }
     pictures.abort();
+    subtitles.abort();
     for worker in state.tasks.workers() {
         worker.replace_timers(Vec::new());
         worker.cancel();

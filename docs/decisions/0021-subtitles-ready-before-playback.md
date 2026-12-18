@@ -36,8 +36,8 @@ user asked on 2026-12-06 for a fix that does not burn the subtitles in.
 
 Subtitle requests answer from the cache, so third-party clients get the
 subtitles before the opening lines without any change on their side;
-the responses keep Jellyfin's shape. Scans read a little more of each
-Matroska file and the cache grows by the text tracks (usually tens of
+the responses keep Jellyfin's shape. Extraction reads a Matroska file
+nearly in full (see the P28.1 note), not "a little more" of it and the cache grows by the text tracks (usually tens of
 KB each). Clients that read subtitles from the stream themselves (Kodi,
 mpv-based players) were never affected and see no change.
 
@@ -70,3 +70,14 @@ mpv-based players) were never affected and see no change.
   selected WebVTT track has loaded or failed, at most 4 s
   (`foxden_web::subtitles`, ADR 0034 notes). ASS is burned in by the server
   for now, so there is no renderer or font loading to wait for.
+- P28.1 (2026-12-17, user decision): the scan no longer extracts. Text
+  subtitle blocks lie between the video's, so reading their headers
+  reads the whole file from disk (Phase 27 measured a cold first scan of
+  146 GB of episodes going from 108 s with the files cached to 313 s;
+  a probe alone reads about 1% of a file). The probe hook now only
+  queues files with text tracks (`SubtitleExtractions::queue_probed`),
+  and one worker on the background runtime extracts them a file at a
+  time after the scan (`run_queue`); the scan finishes without waiting,
+  and a file played before its turn is extracted by `prepare` as
+  before. The queue is in memory: files still queued when the server
+  stops are extracted when first played.

@@ -561,14 +561,11 @@ fn content_type_overrides(server: &ServerConfiguration) -> Vec<ContentTypeOverri
     overrides
 }
 
-/// Extracts each probed file's embedded text subtitles into the subtitle
-/// cache, ADR 0021.
+/// Queues each probed file's embedded text subtitles for extraction into
+/// the subtitle cache after the scan, ADR 0021.
 fn subtitle_extraction_hook(extractions: Arc<SubtitleExtractions>) -> ProbeHook {
     ProbeHook::new(move |probed| {
-        let stored = extractions.store_probed(probed.item.as_uuid(), probed.path, probed.result);
-        if let Err(error) = stored {
-            tracing::warn!(file = %probed.path.display(), %error, "cannot extract subtitles");
-        }
+        extractions.queue_probed(probed.item.as_uuid(), probed.path, probed.result);
     })
 }
 

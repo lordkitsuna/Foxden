@@ -341,6 +341,13 @@ in full once the files are not in the page cache (108 s warm, 313 s
 cold, 500 MB/s of reads): the embedded subtitle extraction of ADR 0021,
 not the probe (about 1% of a file). Phase 28 moves it off the scan.
 
+## Subtitle extraction (Phase 28)
+
+P28.1 queues the extraction for a background worker: the same cold
+first scan (files dropped from the page cache) took 14.4 s instead of
+313 s, and the worker filled the subtitle caches while intro detection
+ran.
+
 ## Statements per request (P8.x1)
 
 `crates/foxden-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`
