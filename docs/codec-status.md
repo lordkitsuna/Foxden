@@ -14,9 +14,9 @@ cases pass; "none" means no native codec yet.
 | mp2 | enabled | untested |
 | mp3 | enabled | untested |
 | aac | enabled | enabled |
-| ac3 | enabled | untested |
+| ac3 | passes | untested |
 | eac3 | enabled | untested |
-| dts | enabled | untested |
+| dts | passes | untested |
 | truehd | none | untested |
 | mlp | none | untested |
 | flac | enabled | enabled |

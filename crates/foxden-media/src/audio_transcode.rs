@@ -138,13 +138,20 @@ impl fmt::Debug for AudioTranscode {
 
 /// The steps after the decoder.
 struct Chain {
+    mixing: Mixing,
+    output: AudioSpec,
+    encoder: Box<dyn AudioEncoder>,
+}
+
+/// The steps between the decoder and the encoder, for one input layout.
+struct Mixing {
+    /// The decoded spec they take.
+    input: AudioSpec,
     filters: Option<ChannelMixer>,
     /// swresample's stage: the rematrix and the resampler in its order.
     rematrix: Option<ChannelMixer>,
     resampler: Option<Resampler>,
     resample_first: bool,
-    output: AudioSpec,
-    encoder: Box<dyn AudioEncoder>,
 }
 
 impl AudioTranscode {
@@ -243,7 +250,7 @@ impl AudioTranscode {
         if pcm.is_empty() {
             return Ok(Vec::new());
         }
-        if pcm.spec() != self.source.decoder.spec {
+        if pcm.spec().sample_rate != self.source.decoder.spec.sample_rate {
             return Err(AudioError::InvalidData {
                 codec: self.source.decoder.codec,
                 reason: format!(
@@ -252,6 +259,21 @@ impl AudioTranscode {
                     self.source.decoder.spec
                 ),
             });
+        }
+        if pcm.spec() != self.chain.mixing.input {
+            // The stream changed layout (AC3 from television switches
+            // between 5.1 and 2.0): mixed again from the new one into
+            // the same output, as ffmpeg reconfigures its filters.
+            let packets = self
+                .chain
+                .adopt(&self.source, &self.target, pcm.spec().channels)?;
+            let mut rest = self.process(pcm, pts)?;
+            if packets.is_empty() {
+                return Ok(rest);
+            }
+            let mut all = packets;
+            all.append(&mut rest);
+            return Ok(all);
         }
         let mut first = self.clock.place(pts, pcm.frame_count());
         if let Some(grid) = self.grid {
@@ -293,29 +315,121 @@ impl AudioTranscode {
 impl Chain {
     fn try_new(source: &AudioSource, target: &AudioTarget) -> Result<Self, AudioError> {
         let decoded = source.decoder.spec;
+        if source.layout.channel_count() != decoded.channels {
+            return Err(AudioError::Config {
+                codec: target.codec,
+                reason: format!(
+                    "layout {:?} for {} channels",
+                    source.layout, decoded.channels
+                ),
+            });
+        }
+        let (mixing, output) = Mixing::try_new(
+            decoded,
+            source.layout,
+            source.stored_layout.clone(),
+            target,
+            target.channels,
+        )?;
+        let encoder = foxden_audio::open_encoder(&EncoderConfig {
+            codec: target.codec,
+            spec: output,
+            bit_rate: target.bit_rate,
+            bits_per_sample: None,
+        })?;
+        Ok(Self {
+            mixing,
+            output,
+            encoder,
+        })
+    }
+
+    /// Takes audio of `channels` channels from now on, into the same
+    /// output: what the old steps still hold is encoded first.
+    fn adopt(
+        &mut self,
+        source: &AudioSource,
+        target: &AudioTarget,
+        channels: u16,
+    ) -> Result<Vec<EncodedFrame>, AudioError> {
+        let codec = source.decoder.codec;
+        let layout =
+            ChannelLayout::default_for(channels).ok_or_else(|| AudioError::InvalidData {
+                codec,
+                reason: format!("no layout for {channels} channels"),
+            })?;
+        let input = AudioSpec::new(source.decoder.spec.sample_rate, channels);
+        let stored_layout =
+            crate::down_mix_algorithm::guessed_layout(i32::from(channels)).to_owned();
+        let (mixing, output) = Mixing::try_new(
+            input,
+            layout,
+            stored_layout,
+            target,
+            Some(self.output.channels),
+        )?;
+        if output != self.output {
+            return Err(AudioError::InvalidData {
+                codec,
+                reason: format!(
+                    "decoded {input:?} mixes to {output:?}, not {:?}",
+                    self.output
+                ),
+            });
+        }
+        let tail = self.mixing.finish();
+        self.mixing = mixing;
+        if tail.is_empty() {
+            Ok(Vec::new())
+        } else {
+            self.encoder.encode(&tail)
+        }
+    }
+
+    /// `pcm` through the mixing and the encoder.
+    fn run(&mut self, pcm: &PcmBuffer) -> Result<Vec<EncodedFrame>, AudioError> {
+        let pcm = self.mixing.run(pcm);
+        if pcm.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.encoder.encode(&pcm)
+    }
+
+    /// What the resampler and the encoder still hold.
+    fn finish(&mut self) -> Result<Vec<EncodedFrame>, AudioError> {
+        let mut packets = Vec::new();
+        let tail = self.mixing.finish();
+        if !tail.is_empty() {
+            packets = self.encoder.encode(&tail)?;
+        }
+        packets.extend(self.encoder.finish()?);
+        Ok(packets)
+    }
+}
+
+impl Mixing {
+    /// The steps from `input`, of `layout`, to `channels` (`-ac`, none
+    /// to keep them), and the output they give.
+    fn try_new(
+        input: AudioSpec,
+        layout: ChannelLayout,
+        stored_layout: String,
+        target: &AudioTarget,
+        channels: Option<u16>,
+    ) -> Result<(Self, AudioSpec), AudioError> {
+        let decoded = input;
         let refused = |reason: String| AudioError::Config {
             codec: target.codec,
             reason,
         };
-        if source.layout.channel_count() != decoded.channels {
-            return Err(refused(format!(
-                "layout {:?} for {} channels",
-                source.layout, decoded.channels
-            )));
-        }
         let mix = AudioMix {
-            input: source.layout,
-            stored_layout: source.stored_layout.clone(),
-            output_channels: target.channels,
+            input: layout,
+            stored_layout,
+            output_channels: channels,
         };
         let stages = mix
             .stages(target.down_mix.as_ref(), sample_type(target.codec))
-            .ok_or_else(|| {
-                refused(format!(
-                    "cannot mix {:?} to {:?}",
-                    source.layout, target.channels
-                ))
-            })?;
+            .ok_or_else(|| refused(format!("cannot mix {layout:?} to {channels:?}")))?;
         let output_rate = target.sample_rate.unwrap_or(decoded.sample_rate);
         let mixed_channels = stages.filters.as_ref().map_or(decoded.channels, |filters| {
             u16::try_from(filters.output_channels()).unwrap_or(u16::MAX)
@@ -332,24 +446,18 @@ impl Chain {
         } else {
             output_channels
         };
-        let encoder = foxden_audio::open_encoder(&EncoderConfig {
-            codec: target.codec,
-            spec: AudioSpec::new(output_rate, output_channels),
-            bit_rate: target.bit_rate,
-            bits_per_sample: None,
-        })?;
-        Ok(Self {
+        let mixing = Self {
+            input,
             filters: stages.filters,
             rematrix: stages.rematrix,
             resampler: Resampler::try_new(resampled_channels, decoded.sample_rate, output_rate),
             resample_first,
-            output: AudioSpec::new(output_rate, output_channels),
-            encoder,
-        })
+        };
+        Ok((mixing, AudioSpec::new(output_rate, output_channels)))
     }
 
-    /// `pcm` through the mixers, the resampler and the encoder.
-    fn run(&mut self, pcm: &PcmBuffer) -> Result<Vec<EncodedFrame>, AudioError> {
+    /// `pcm` through the mixers and the resampler.
+    fn run<'a>(&mut self, pcm: &'a PcmBuffer) -> Cow<'a, PcmBuffer> {
         let mut pcm = Cow::Borrowed(pcm);
         if let Some(filters) = &self.filters {
             pcm = Cow::Owned(filters.mix(&pcm));
@@ -369,28 +477,21 @@ impl Chain {
                 pcm = Cow::Owned(resampler.process(&pcm));
             }
         }
-        if pcm.is_empty() {
-            return Ok(Vec::new());
-        }
-        self.encoder.encode(&pcm)
+        pcm
     }
 
-    /// What the resampler and the encoder still hold.
-    fn finish(&mut self) -> Result<Vec<EncodedFrame>, AudioError> {
-        let mut packets = Vec::new();
-        if let Some(resampler) = self.resampler.as_mut() {
-            let mut tail = resampler.finish();
-            if self.resample_first
-                && let Some(rematrix) = &self.rematrix
-            {
-                tail = rematrix.mix(&tail);
-            }
-            if !tail.is_empty() {
-                packets = self.encoder.encode(&tail)?;
-            }
+    /// What the resampler still holds, mixed; empty without one.
+    fn finish(&mut self) -> PcmBuffer {
+        let Some(resampler) = self.resampler.as_mut() else {
+            return PcmBuffer::new(self.input);
+        };
+        let mut tail = resampler.finish();
+        if self.resample_first
+            && let Some(rematrix) = &self.rematrix
+        {
+            tail = rematrix.mix(&tail);
         }
-        packets.extend(self.encoder.finish()?);
-        Ok(packets)
+        tail
     }
 }
 

@@ -264,7 +264,7 @@ fn dolby_vision_source(folder: &Path) -> std::path::PathBuf {
             "-i",
             "sine=frequency=440:duration=1,pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0",
         ])
-        .args(["-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "ac3"])
+        .args(["-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "eac3"])
         .arg(&plain)
         .status()
         .expect("ffmpeg runs");

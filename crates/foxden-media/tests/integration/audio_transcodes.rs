@@ -469,3 +469,122 @@ fn lossy_sources_are_cut_cleanly() {
         "ours {ours:?}, ffmpeg's from -ss {theirs:?}"
     );
 }
+
+/// An AC3 track of 2 s of 5.1, 2 s of stereo and 2 s of 5.1 again, as
+/// television recordings switch, in Matroska.
+fn layout_switching_ac3(ffmpeg: &Path, folder: &Path) -> PathBuf {
+    let mut raw = Vec::new();
+    for (index, layout) in ["5.1", "stereo", "5.1"].into_iter().enumerate() {
+        let channels = if layout == "stereo" { 2 } else { 6 };
+        let part = folder.join(format!("part{index}.ac3"));
+        let source = format!(
+            "aevalsrc=exprs={}:s=48000:d=2:c={layout}",
+            VOICES[..channels].join("|")
+        );
+        let status = Command::new(ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &source])
+            .args(["-c:a", "ac3", "-b:a", "384000"])
+            .arg(&part)
+            .status()
+            .expect("run ffmpeg");
+        assert!(status.success(), "ffmpeg made no part");
+        raw.extend(std::fs::read(&part).expect("reads the part"));
+    }
+    let joined = folder.join("joined.ac3");
+    std::fs::write(&joined, raw).expect("writes the track");
+    let path = folder.join("switching.mkv");
+    let status = Command::new(ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&joined)
+        .args(["-c", "copy"])
+        .arg(&path)
+        .status()
+        .expect("run ffmpeg");
+    assert!(status.success(), "ffmpeg made no Matroska file");
+    path
+}
+
+/// `source`'s first stream, probed as 5.1, transcoded to `target` from
+/// the start.
+fn transcode_whole(source: &Path, target: AudioTarget) -> (AudioTranscode, Vec<EncodedFrame>) {
+    let mut demuxer = SourceDemuxer::open(source).expect("opens");
+    let stream = demuxer.streams()[0].clone();
+    let layout = ChannelLayout::from_name("5.1(side)").expect("a layout");
+    let audio_source = AudioSource {
+        decoder: DecoderConfig {
+            codec: AudioCodec::Ac3,
+            spec: AudioSpec::new(48_000, 6),
+            extradata: stream.codec_private.clone(),
+        },
+        layout,
+        stored_layout: "5.1".to_owned(),
+        time_base: stream.time_base,
+    };
+    let mut transcode = AudioTranscode::try_new(audio_source, target, 0).expect("a native chain");
+    demuxer.select_streams(&[stream.index]);
+    let mut packets = Vec::new();
+    while let Some(packet) = demuxer.next_packet().expect("reads") {
+        packets.extend(
+            transcode
+                .push(&packet)
+                .expect("transcodes past the switches"),
+        );
+    }
+    packets.extend(transcode.finish().expect("finishes"));
+    (transcode, packets)
+}
+
+/// The root mean square of `channel` over frames `from..to`.
+fn level(pcm: &PcmBuffer, channel: usize, from: usize, to: usize) -> f64 {
+    let channels = usize::from(pcm.spec().channels);
+    let frames = &pcm.samples()[from * channels..to * channels];
+    let sum: f64 = frames
+        .chunks(channels)
+        .map(|frame| f64::from(frame[channel]).powi(2))
+        .sum();
+    #[expect(clippy::cast_precision_loss, reason = "a frame count")]
+    let count = (to - from) as f64;
+    (sum / count).sqrt()
+}
+
+#[test]
+fn ac3_switching_layout_keeps_playing() {
+    let Some(ffmpeg) = pgs_script::ffmpeg() else {
+        eprintln!("skipped: no jellyfin-ffmpeg");
+        return;
+    };
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let source = layout_switching_ac3(&ffmpeg, folder.path());
+    let aac = |channels| AudioTarget {
+        codec: AudioCodec::Aac,
+        bit_rate: Some(192_000),
+        channels,
+        sample_rate: Some(AAC_RATE),
+        down_mix: Some(AudioEncodingSettings::default()),
+    };
+
+    // Downmixed to stereo: all 6 s, the stereo part audible on both sides.
+    let (transcode, packets) = transcode_whole(&source, aac(Some(2)));
+    let decoded = decode_aac(&transcode, &packets);
+    let seconds = decoded.frame_count() / 48_000;
+    assert!(
+        (5..=6).contains(&seconds),
+        "{} frames",
+        decoded.frame_count()
+    );
+    for channel in 0..2 {
+        let stereo_part = level(&decoded, channel, 48_000 * 5 / 2, 48_000 * 7 / 2);
+        assert!(
+            stereo_part > 0.05,
+            "channel {channel} in the stereo part: {stereo_part}"
+        );
+    }
+
+    // Kept 5.1: the stereo part goes to the front pair.
+    let (_, packets) = transcode_whole(&source, aac(None));
+    assert!(
+        packets.len() >= 6 * 48_000 / 1024,
+        "{} packets",
+        packets.len()
+    );
+}

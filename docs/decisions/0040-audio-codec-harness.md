@@ -58,3 +58,13 @@ machine that has it.
   real time in thread CPU time. Lossy cases run on two signals, the
   steady tones and struck notes with sharp attacks.
 
+- 2026-12-18: native AC3 and DTS decoding are switched off; ffmpeg
+  decodes those streams (the job goes to ffmpeg). Real recordings from
+  a large library showed faults the harness's synthetic clips cannot:
+  oxideav-ac3 decodes some broadcast AC3 frames out of step (loud noise
+  to the end of the frame, about one frame in ten seconds on one
+  episode, the same in 0.0.13), and oxideav-dts decodes DTS and DTS-HD
+  tracks about 30 dB too loud. E-AC3, which shares oxideav-ac3's bit
+  allocation, decoded two real tracks (5.1 and stereo) cleanly and
+  stays on. Turning a codec on also takes real recordings decoding as
+  ffmpeg decodes them (docs/pitfalls.md).

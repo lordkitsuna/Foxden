@@ -18,7 +18,8 @@ pub fn make_source(folder: &Path, seconds: u32) -> PathBuf {
 }
 
 /// A 640x360 Matroska file of `seconds` with the video encoded by
-/// `video_options` (ffmpeg options) and 5.1 AC-3 audio.
+/// `video_options` (ffmpeg options) and 5.1 E-AC-3 audio (decoded
+/// natively; AC-3 is ffmpeg's, ADR 0040).
 pub fn make_coded_source(folder: &Path, seconds: u32, video_options: &[&str]) -> PathBuf {
     let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR")
         .map(PathBuf::from)
@@ -32,7 +33,7 @@ pub fn make_coded_source(folder: &Path, seconds: u32, video_options: &[&str]) ->
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio])
         .args(video_options)
-        .args(["-c:a", "ac3"])
+        .args(["-c:a", "eac3"])
         .arg(&path)
         .status()
         .expect("ffmpeg runs");

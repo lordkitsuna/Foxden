@@ -95,18 +95,24 @@ pub fn channel_layout(stream: &MediaStream) -> String {
     {
         return layout.to_owned();
     }
-    let guessed = match stream.audio.channels {
-        Some(1) => "mono",
-        Some(2) => "stereo",
-        Some(3) => "2.1",
-        Some(4) => "4.0",
-        Some(5) => "5.0",
-        Some(6) => "5.1",
-        Some(7) => "6.1",
-        Some(8) => "7.1",
+    stream.audio.channels.map_or("", guessed_layout).to_owned()
+}
+
+/// The layout `InferChannelLayout` guesses for `channels` channels;
+/// empty past eight.
+#[must_use]
+pub fn guessed_layout(channels: i32) -> &'static str {
+    match channels {
+        1 => "mono",
+        2 => "stereo",
+        3 => "2.1",
+        4 => "4.0",
+        5 => "5.0",
+        6 => "5.1",
+        7 => "6.1",
+        8 => "7.1",
         _ => "",
-    };
-    guessed.to_owned()
+    }
 }
 
 #[cfg(test)]

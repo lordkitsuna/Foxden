@@ -18,8 +18,14 @@ pub const FAMILIES: [&str; 13] = [
 ];
 
 /// The enabled families by direction. Add one only with its harness
-/// cases passing.
-const ENABLED: [(CodecDirection, &str); 14] = [
+/// cases passing, and with real recordings decoding as ffmpeg decodes
+/// them: the harness's synthetic clips missed the faults below
+/// (docs/pitfalls.md), whose streams ffmpeg decodes instead. Off
+/// although their cases pass:
+/// - AC3 decoding: oxideav-ac3's bit allocation reads some broadcast
+///   frames out of step, the rest of the frame loud noise;
+/// - DTS decoding: oxideav-dts decodes real tracks about 30 dB too loud.
+const ENABLED: [(CodecDirection, &str); 12] = [
     (CodecDirection::Decode, "pcm"),
     (CodecDirection::Encode, "pcm"),
     (CodecDirection::Decode, "mp2"),
@@ -28,9 +34,7 @@ const ENABLED: [(CodecDirection, &str); 14] = [
     (CodecDirection::Decode, "alac"),
     (CodecDirection::Decode, "aac"),
     (CodecDirection::Decode, "opus"),
-    (CodecDirection::Decode, "ac3"),
     (CodecDirection::Decode, "eac3"),
-    (CodecDirection::Decode, "dts"),
     (CodecDirection::Encode, "flac"),
     (CodecDirection::Encode, "opus"),
     (CodecDirection::Encode, "aac"),
