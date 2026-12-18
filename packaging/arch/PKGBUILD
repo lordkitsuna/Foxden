@@ -1,0 +1,63 @@
+# Arch Linux package of Foxden, built from this checkout:
+#   cd packaging/arch && makepkg
+# then `pacman -U foxden-*.pkg.tar.zst` on the media server. The server
+# needs Arch's current glibc and libraries (the binary links against
+# them); PostgreSQL 19 is not packaged by Arch yet: run it in a
+# container (docs/postgresql.md).
+
+pkgname=foxden
+pkgver=0.1.0alpha
+pkgrel=1
+pkgdesc="Jellyfin-compatible media server in Rust, with its web client"
+arch=('x86_64')
+url="https://github.com/lordkitsuna/Foxden"
+license=('GPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'libplacebo' 'shaderc' 'glslang' 'spirv-tools'
+         'lcms2' 'libdovi' 'libunwind' 'xz' 'vulkan-icd-loader')
+makedepends=('cargo' 'git')
+optdepends=('jellyfin-ffmpeg: transcoding the GPU paths cannot do'
+            'vulkan-driver: GPU transcoding (Vulkan Video)'
+            'nginx: a reverse proxy for access from outside'
+            'podman: PostgreSQL 19 in a container')
+backup=('etc/foxden/environment')
+install=foxden.install
+# makepkg's flags would build for this machine's CPU (target-cpu=native,
+# -march=native) and add LTO and debug info of its own: the binary must
+# run on any x86-64 server, as a plain `cargo build` makes it.
+options=('!lto' '!debug')
+source=('foxden.service' 'foxden.sysusers' 'foxden.tmpfiles' 'environment')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+_checkout() {
+  realpath "$startdir/../.."
+}
+
+pkgver() {
+  cd "$(_checkout)"
+  # v0.1.0-alpha-12-g18017b5e: 0.1.0alpha.r12.g18017b5e
+  git describe --tags --long | sed 's/^v//; s/-alpha/alpha/; s/-\([0-9]*\)-g/.r\1.g/'
+}
+
+build() {
+  cd "$(_checkout)"
+  unset RUSTFLAGS CFLAGS CXXFLAGS LDFLAGS LTOFLAGS
+  cargo build --release --locked -p foxden-server
+  cargo xtask web-build
+}
+
+package() {
+  local checkout
+  checkout="$(_checkout)"
+  install -Dm755 "$checkout/target/release/foxden" "$pkgdir/usr/bin/foxden"
+  install -d "$pkgdir/usr/share/foxden"
+  cp -r --no-preserve=ownership "$checkout/crates/foxden-web/site" "$pkgdir/usr/share/foxden/web"
+  install -Dm644 foxden.service "$pkgdir/usr/lib/systemd/system/foxden.service"
+  install -Dm644 foxden.sysusers "$pkgdir/usr/lib/sysusers.d/foxden.conf"
+  install -Dm644 foxden.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/foxden.conf"
+  install -Dm640 environment "$pkgdir/etc/foxden/environment"
+  install -Dm644 "$checkout/LICENSE" "$pkgdir/usr/share/licenses/foxden/LICENSE"
+  install -d "$pkgdir/usr/share/doc/foxden"
+  install -m644 "$checkout/README.md" "$checkout/docs/importing.md" \
+    "$checkout/docs/postgresql.md" "$checkout/docs/reverse-proxy.md" \
+    "$checkout/docs/deployment.md" "$pkgdir/usr/share/doc/foxden/"
+}

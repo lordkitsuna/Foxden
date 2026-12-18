@@ -1,0 +1,4 @@
+# The user the server runs as; in render and video for the GPU.
+u foxden - "Foxden media server" /var/lib/foxden
+m foxden render
+m foxden video

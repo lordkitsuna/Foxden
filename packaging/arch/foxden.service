@@ -1,0 +1,54 @@
+[Unit]
+Description=Foxden media server
+Documentation=https://github.com/lordkitsuna/Foxden
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+# Ready once it takes requests; a watchdog restarts it if it hangs.
+Type=notify
+WatchdogSec=30s
+User=foxden
+Group=foxden
+# /var/lib/foxden (data and configuration), /var/cache/foxden,
+# /var/log/foxden and /run/foxden (for a socket), owned by foxden.
+StateDirectory=foxden
+CacheDirectory=foxden
+LogsDirectory=foxden
+RuntimeDirectory=foxden
+RuntimeDirectoryMode=0750
+UMask=0027
+# DATABASE_URL, JELLYFIN_FFMPEG, FOXDEN_BIND and the like.
+EnvironmentFile=/etc/foxden/environment
+ExecStart=/usr/bin/foxden \
+    --datadir /var/lib/foxden --cachedir /var/cache/foxden \
+    --logdir /var/log/foxden --webdir /usr/share/foxden/web
+Restart=on-failure
+# Until PostgreSQL is up.
+RestartSec=5s
+# A restart asked for from the dashboard (exit status 75).
+RestartForceExitStatus=75
+
+# Hardening. The server writes only its own directories, and locks
+# itself to them with Landlock as well. Media is only read.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

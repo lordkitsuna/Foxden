@@ -121,6 +121,11 @@ sudo mkdir -p /usr/local/share/foxden
 sudo cp -r foxden-0.1.0-alpha/web /usr/local/share/foxden/web
 ```
 
+On Arch Linux, `packaging/arch` builds a package from a checkout
+(`cd packaging/arch && makepkg`, then `pacman -U` the result): the server
+as the `foxden` user and service, the web client, and the settings in
+`/etc/foxden/environment`.
+
 ### Building from source
 
 You need Rust 1.100 or newer with the `wasm32-unknown-unknown` target,

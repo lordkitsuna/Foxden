@@ -1,0 +1,11 @@
+post_install() {
+  cat <<'MESSAGE'
+Foxden is installed but not started. Next:
+  1. Put DATABASE_URL (a PostgreSQL 19 database) in /etc/foxden/environment.
+  2. Give the foxden user read access to your media (its group, say:
+     usermod -aG <media group> foxden).
+  3. Moving from Jellyfin: stop it and run `foxden import` first
+     (/usr/share/doc/foxden/importing.md).
+  4. systemctl enable --now foxden, then open http://<host>:8096/web/
+MESSAGE
+}

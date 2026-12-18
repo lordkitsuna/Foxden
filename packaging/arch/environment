@@ -1,0 +1,14 @@
+# Foxden's start-up settings, read by foxden.service (`foxden --help`
+# lists them all). Kept across upgrades.
+
+# The PostgreSQL 19 database (docs/postgresql.md), for example over the
+# socket of a container:
+#   DATABASE_URL=postgres:///foxden?host=/run/foxden-postgres&user=foxden&password=...
+DATABASE_URL=
+
+# jellyfin-ffmpeg, for what the native and GPU paths cannot do.
+JELLYFIN_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg
+
+# The TCP address. Jellyfin's port by default: stop Jellyfin first, or
+# pick another port while both run.
+FOXDEN_BIND=0.0.0.0:8096
