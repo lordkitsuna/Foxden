@@ -36,7 +36,7 @@ with PostgreSQL for its data.
 - **Guest links:** share a title with someone who has no account.
 - **Remote channels:** your YouTube and Twitch subscriptions as a library,
   through a [rustpiped](docs/decisions/0010-remote-channels-via-rustpiped.md)
-  instance.
+  instance. (still in progress upstream project not yet ready name likely to change)
 - **Fast on large libraries.** An unchanged rescan of 120,000 items takes
   about 10 seconds; streaming a file directly costs a fraction of a CPU
   core; scans and other background work run at low priority so playback
@@ -127,7 +127,7 @@ cargo build --release -p foxden-server   # target/release/foxden
 cargo xtask web-build                     # crates/foxden-web/site
 ```
 
-The release build uses link-time optimisation and takes several
+The release build uses link-time optimization and takes several
 minutes.
 
 ### Setting it up
