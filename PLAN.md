@@ -2445,6 +2445,24 @@ path changes do). `FOXDEN_SANDBOX=off` turns it off.
 - The execute right too (user decision 2026-12-17): the server may
   start only ffmpeg (its folder) and system programs.
 - Order: after Phase 28 (user decision 2026-12-17: build it).
+- P29.1 (done) All of the above, ADR 0070.
+
+### Phase 30: Public face (user request 2026-12-17)
+After Phase 29, the GitHub repository is made ready for others.
+- P30.1 A README: Foxden as an API-compatible rewrite of Jellyfin
+  10.11.11 in Rust (existing clients work); what it adds; what is
+  notably different (nginx in front is expected, an *arr manager owns
+  the media, PostgreSQL, Linux first with Landlock and systemd);
+  installing; basic configuration.
+- P30.2 The release build (fat LTO) published as an alpha 0.1 GitHub
+  release with the web client files.
+- P30.3 Portable release builds (user discussion 2026-12-17): built
+  in a container of an older distribution (a lower glibc), with
+  libplacebo, shaderc, glslang, SPIRV-Tools, lcms2 and libdovi built
+  from pinned sources and linked statically, so only glibc, the C++
+  runtime and the Vulkan loader come from the host; a script packs the
+  server and web client; an OCI image from the same recipe. Alpha 0.1
+  goes out before this, built on the current rolling distribution.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

@@ -1202,9 +1202,12 @@ codegen unit (scans about 13% less CPU, rebuilds minutes longer); no
 PGO. Phase 28 took embedded subtitle extraction off the scan: the
 probe hook queues files for one background worker
 (`SubtitleExtractions::run_queue`), and files mkvmerge wrote are read
-through their Cues (`MatroskaDemuxer::read_through_cues`). Next:
-Phase 29, the read-only server (Landlock for writes and execute over
-the whole process, `CanDelete` false for media).
+through their Cues (`MatroskaDemuxer::read_through_cues`). Phase 29
+locks the whole server with Landlock before any thread starts
+(`foxden_os::ProcessLock`, ADR 0070): writes only below its own
+folders, programs only from system folders, ffmpeg's and its own;
+`CanDelete` is false for media. Next: Phase 30, the README and an
+alpha 0.1 release.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

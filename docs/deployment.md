@@ -49,6 +49,19 @@ nice 19. Where a confined ffmpeg fails on an unusual system (drivers
 or fonts outside those folders), `FOXDEN_SANDBOX=off` starts it
 unconfined; the server logs that once.
 
+The server itself runs read-only outside its own folders (ADR 0070): at
+start, before anything else, it lets itself write only below its data,
+configuration, cache and log folders, the transcode folder, the Unix
+socket's folder, the temporary folder and `/dev`, and start only
+programs from the system's folders, ffmpeg's and its own. Reading is
+not restricted, so libraries need no setup. The log says "media are
+read-only" when the lock holds. Clients get no "Delete" for media
+(collections and playlists still can be deleted); delete through the
+*arr manager. A folder changed in the dashboard (the transcode folder)
+becomes writable at the next fresh start: under systemd the dashboard's
+restart is one (`RestartForceExitStatus=75` in the unit,
+docs/reverse-proxy.md). `FOXDEN_SANDBOX=off` also turns this off.
+
 ## Client addresses behind the proxy
 
 The server must see each client's real address (remote access rules, LAN

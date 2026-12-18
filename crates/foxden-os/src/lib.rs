@@ -6,12 +6,15 @@
 pub mod background;
 mod confinement;
 pub mod journal_stream;
+pub mod process_lock;
 pub mod readahead;
 mod systemd_notifier;
 pub mod thread_priority;
 
 pub use confinement::Confinement;
 pub use confinement::Priority;
+pub use process_lock::LockOutcome;
+pub use process_lock::ProcessLock;
 pub use systemd_notifier::Notice;
 pub use systemd_notifier::SystemdNotifier;
 pub use systemd_notifier::watchdog_interval;

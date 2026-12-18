@@ -7,6 +7,7 @@ use foxden_core::PermissionKind;
 use foxden_db::UserDetails;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::PlayAccess;
+use foxden_os::process_lock;
 
 /// Full with media playback allowed, else none.
 #[must_use]
@@ -21,10 +22,15 @@ pub fn play_access(user: &UserDetails) -> PlayAccess {
 /// `BaseItem.CanDelete(user)`: the item can be deleted and the user may
 /// delete everywhere or in the item's library
 /// (`EnableContentDeletionFromFolders`). Without a user (an API key),
-/// only whether the item can be deleted.
+/// only whether the item can be deleted. While the server is locked
+/// (`foxden_os::process_lock`, Phase 29) the media are read-only: only
+/// collections and playlists, kept in the server's data folder, can be.
 #[must_use]
 pub fn can_delete(item: &Item, user: Option<&UserDetails>) -> bool {
     if !item_can_be_deleted(item) {
+        return false;
+    }
+    if process_lock::is_active() && !matches!(item.kind, ItemKind::BoxSet | ItemKind::Playlist) {
         return false;
     }
     let Some(user) = user else {

@@ -11,6 +11,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use foxden_core::Library;
+use foxden_core::LibraryOptions;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_core::TrickplayInfo;
@@ -27,6 +28,7 @@ use foxden_media::trickplay_generator::TrickplayRequest;
 use foxden_media::trickplay_sheets::SheetLayout;
 use foxden_model::generated::objects::TrickplayOptions;
 use foxden_os::background;
+use foxden_os::process_lock;
 
 use crate::AppState;
 use crate::encoding_settings::EncodingSettings;
@@ -78,8 +80,7 @@ pub async fn refresh(
         return Ok(());
     };
     let media_path = Path::new(&video.path);
-    let location =
-        TrickplayLocation::from_save_with_media(library.options.save_trickplay_with_media);
+    let location = TrickplayLocation::from_save_with_media(saves_with_media(&library.options));
     let directory = foxden_core::trickplay_dir(
         &state.environment.paths.internal_data_dir(),
         video.id,
@@ -393,7 +394,7 @@ pub async fn move_sets(
         return Ok(());
     }
     let _one_at_a_time = state.pictures.lock().await;
-    let (from, to) = if library.options.save_trickplay_with_media {
+    let (from, to) = if saves_with_media(&library.options) {
         (TrickplayLocation::DataFolder, TrickplayLocation::WithMedia)
     } else {
         (TrickplayLocation::WithMedia, TrickplayLocation::DataFolder)
@@ -469,6 +470,13 @@ fn is_backdrop(media_path: &Path) -> bool {
         .parent()
         .and_then(Path::file_name)
         .is_some_and(|name| name.eq_ignore_ascii_case("backdrops"))
+}
+
+/// `SaveTrickplayWithMedia`, unless the server is locked
+/// (`foxden_os::process_lock`, Phase 29): the media folders are then
+/// read-only and the sets stay in the data folder.
+pub fn saves_with_media(options: &LibraryOptions) -> bool {
+    options.save_trickplay_with_media && !process_lock::is_active()
 }
 
 #[cfg(test)]

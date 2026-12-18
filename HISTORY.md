@@ -8051,3 +8051,21 @@ walked as before. `SourceDemuxer::read_through_index` uses it for
 subtitle extraction. On 120 real episodes the 96 mkvmerge ones read
 823 MB in 17 s instead of 108 GB in 312 s, with the same packets as
 the walk in every file; mkvmerge 3.2 (2010) wrote no subtitle cues.
+
+## P29.1: the read-only server
+
+`foxden_os::ProcessLock` restricts the calling thread and all it later
+starts with Landlock, handling only the write rights and executing:
+reads stay open. foxden-server's `server_lock` applies it at the top of
+`main`, before the runtime starts: writes below the data, configuration,
+cache and log folders, `TranscodingTempPath` and `MetadataPath`, the
+socket's folder, the temporary folder and `/dev`; programs from the
+system's folders, ffmpeg's and the server's. While locked, `CanDelete`
+is false for all but collections and playlists (a client's delete gets
+Jellyfin's 401), `SaveTrickplayWithMedia` counts as off, and a restart
+under systemd exits with 75 for a fresh start
+(`RestartForceExitStatus=75` in the documented unit). foxden-web's
+deletion settings carry a hint. ADR 0070. Checked on a release server:
+a fixture library (delete refused, file kept; playlists deleted;
+backup written; burn-in and WebVTT subtitles) and the real-media
+playback and transcode scenarios on ffmpeg and the GPU.

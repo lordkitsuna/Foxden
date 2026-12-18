@@ -2,6 +2,7 @@
 
 mod import_options;
 mod logging;
+mod server_lock;
 mod shutdown_signal;
 mod startup_options;
 mod task_supervisor;
@@ -14,6 +15,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
+use foxden_os::LockOutcome;
 use foxden_os::Notice;
 use foxden_os::SystemdNotifier;
 use std::sync::Arc;
@@ -47,10 +49,32 @@ fn main() -> anyhow::Result<()> {
     {
         return ImportOptions::parse_from(&arguments[1..]).run();
     }
+    let options = StartupOptions::parse();
+    let paths = server_paths(&options);
+    // Before any thread starts: a lock binds the threads started after it.
+    let lock = server_lock::lock(&options, &paths)?;
     let restart = tokio::runtime::Runtime::new()
         .context("starting the async runtime")?
-        .block_on(run())?;
-    if restart { restart_process() } else { Ok(()) }
+        .block_on(run(options, paths, lock))?;
+    if !restart {
+        Ok(())
+    } else if lock == LockOutcome::Locked && SystemdNotifier::from_environment().is_some() {
+        // A fresh start from systemd, so the new process locks anew.
+        std::process::exit(server_lock::RESTART_EXIT_STATUS)
+    } else {
+        restart_process()
+    }
+}
+
+/// The server's folders from the startup options.
+fn server_paths(options: &StartupOptions) -> ServerPaths {
+    ServerPaths::new(
+        &options.data_dir(),
+        options.config_dir.as_deref(),
+        options.cache_dir.as_deref(),
+        options.log_dir.as_deref(),
+        &options.web_dir,
+    )
 }
 
 /// Restores the backup `POST /Backup/Restore` asked for, before anything
@@ -80,19 +104,15 @@ fn log_pruning(config: &ConfigStore) -> LogPruning {
 /// Runs the server until it stops; returns whether a restart was asked for
 /// (`/System/Restart`). Logs, listeners and the database are closed when it
 /// returns.
-async fn run() -> anyhow::Result<bool> {
-    let options = StartupOptions::parse();
-    let paths = ServerPaths::new(
-        &options.data_dir(),
-        options.config_dir.as_deref(),
-        options.cache_dir.as_deref(),
-        options.log_dir.as_deref(),
-        &options.web_dir,
-    );
-    paths.create_dirs().context("creating server folders")?;
+async fn run(
+    options: StartupOptions,
+    paths: ServerPaths,
+    lock: LockOutcome,
+) -> anyhow::Result<bool> {
     let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
     let _log_guard = logging::init(&paths.log_dir, log_pruning(&config))?;
     tracing::info!(?paths, "starting");
+    server_lock::report(lock);
     if config.network().enable_https {
         tracing::warn!(
             "EnableHttps is set but this server does not do TLS; put a reverse proxy in front (docs/deployment.md)"

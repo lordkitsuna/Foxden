@@ -29,6 +29,7 @@ use crate::file_response;
 use crate::image_routes;
 use crate::item_list;
 use crate::items_request;
+use crate::trickplay_refresh;
 use crate::user_checks;
 
 pub const TRICKPLAY_ROUTES: &[ApiRoute] = &[
@@ -127,7 +128,7 @@ async fn sheet_path(
             .libraries()
             .get(library)
             .await?
-            .is_some_and(|library| library.options.save_trickplay_with_media),
+            .is_some_and(|library| trickplay_refresh::saves_with_media(&library.options)),
         None => false,
     };
     let location = TrickplayLocation::from_save_with_media(save_with_media);

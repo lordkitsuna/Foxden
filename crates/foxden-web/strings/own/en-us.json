@@ -132,6 +132,7 @@
  "FoxdenLyricsNeedPermission": "Changing lyrics needs the permission to manage lyrics, given on the user's profile in the dashboard.",
  "FoxdenMaxStreamsPerUser": "Streams per user",
  "FoxdenMaxStreamsPerUserHelp": "How many videos or songs the server may transcode or remux for one user at a time. Playback that goes straight to the app does not count. 0 means no limit.",
+ "FoxdenMediaDeletionHint": "Media are read-only on a Linux server: deleting removes collections and playlists only, and media are deleted through the *arr manager. With FOXDEN_SANDBOX=off this also allows deleting media files.",
  "FoxdenMergeResumeNextUp": "Show Continue Watching and Next Up as one row",
  "FoxdenMinutes": "{0} min",
  "FoxdenMissingEpisodes": "Not in the library: {0}",

@@ -109,10 +109,12 @@ ExecStart=/usr/local/bin/foxden \
 Restart=on-failure
 # Until PostgreSQL is up (docs/postgresql.md).
 RestartSec=5s
+# A restart asked for from the dashboard: the server exits with 75 and
+# systemd starts it afresh (ADR 0070).
+RestartForceExitStatus=75
 
-# Hardening. The server writes only its own directories (and, if set
-# up to, artwork, NFO files or subtitles next to the media: add those
-# folders to ReadWritePaths).
+# Hardening. The server writes only its own directories; it also locks
+# itself to them with Landlock (ADR 0070).
 ReadWritePaths=/etc/jellyfin
 NoNewPrivileges=yes
 ProtectSystem=strict

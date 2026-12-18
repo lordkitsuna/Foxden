@@ -2306,3 +2306,15 @@ give ffmpeg files elsewhere confine it the same way and catch that.
 collides with ours for `TcpConnection` (coherence cannot rule out
 `SocketAddr` being `TcpConnection`): foxden-server wraps the listener
 in `NoDelayListener` instead, with its own `Connected` impl.
+
+## The server's own lock (ADR 0070)
+
+The release server can write only below its own folders and start
+programs only from system folders, ffmpeg's and its own
+(foxden-server `server_lock`). Tests never run locked (the lock is
+process-wide and one-way), so code that writes somewhere new, or
+starts another program, passes the tests and fails in production with
+"Permission denied": add the folder or program in `server_lock::lock`,
+and check it on a running release server. Landlock rights are fixed at
+`open`: descriptors opened before the lock (stdout, the journal) are
+not affected.

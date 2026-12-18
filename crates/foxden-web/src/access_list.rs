@@ -97,12 +97,13 @@ pub fn devices(entries: Vec<Choice>) -> AccessList {
 }
 
 /// The deletion fieldset over `libraries` (ids and names): where the
-/// user may delete media.
+/// user may delete media. Its hint says that a locked server (Phase 29)
+/// deletes collections and playlists only.
 pub fn deletion(entries: Vec<Choice>) -> AccessList {
     AccessList {
         legend: "HeaderAllowMediaDeletionFrom",
         all_label: "AllLibraries",
-        help: None,
+        help: Some("FoxdenMediaDeletionHint"),
         all_key: "EnableContentDeletion",
         list_key: "EnableContentDeletionFromFolders",
         entries,
