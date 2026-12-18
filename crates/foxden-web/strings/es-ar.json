@@ -876,6 +876,7 @@
  "Select": "Seleccionar",
  "SelectAll": "Seleccionar todo",
  "SelectAudioNormalizationHelp": "Ganancia de la pista - ajusta el volumen de cada pista para que se reproduzcan con el mismo nivel de volumen. Ganancia del álbum - ajusta el volumen de todas las pistas de un álbum, manteniendo el rango dinámico del álbum. Cambiar entre 'Apagar' y otras opciones requiere reiniciar la reproducción actual.",
+ "SelectServer": "Seleccionar servidor",
  "Series": "Serie",
  "Settings": "Configuraciones",
  "SettingsSaved": "Configuraciones guardadas.",

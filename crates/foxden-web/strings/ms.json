@@ -179,6 +179,7 @@
  "QuickConnectDescription": "Untuk log masuk dengan Sambung Pantas, pilihlah butang 'Sambung Pantas' pada peranti yang anda menggunakan untuk log masuk dan memasukkan kod yang muncul di bawah.",
  "QuickConnectInvalidCode": "Kod Sambung Pantas tidak sah",
  "QuickConnectNotActive": "Sambung Pantas tidak aktif pada pelayan ini",
+ "SelectServer": "Pilih pelayan",
  "Settings": "Tetapan",
  "SettingsSaved": "Tetapan Disimpan.",
  "Shows": "Tayangan",

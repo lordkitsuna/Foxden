@@ -876,6 +876,7 @@
  "Select": "Seleziona",
  "SelectAll": "Seleziona Tutto",
  "SelectAudioNormalizationHelp": "Gain (guadagno) traccia - regola il volume di ogni traccia in modo che vengano riprodotte con lo stesso volume. Gain (guadagno) album - regola il volume di tutte le tracce di un album, mantenendo la gamma dinamica dell'album.Per passare da \"Off\" ad altre opzioni è necessario riavviare la riproduzione corrente.",
+ "SelectServer": "Seleziona Server",
  "Series": "Serie TV",
  "Settings": "Impostazioni",
  "SettingsSaved": "Settaggi salvati.",

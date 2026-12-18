@@ -876,6 +876,7 @@
  "Select": "Vybrat",
  "SelectAll": "Vybrat vše",
  "SelectAudioNormalizationHelp": "Normalizace na úrovni skladby upraví hlasitost všech skladeb tak, aby byla všude stejná. Normalizace na úrovni alba upraví hlasitost všech skladeb tak, aby byla hlasitost stejná v rámci jednotlivých alb. Vypnutí a následné zapnutí vyžaduje restart aktuálně hrající skladby.",
+ "SelectServer": "Vybrat server",
  "Series": "Seriály",
  "Settings": "Nastavení",
  "SettingsSaved": "Nastavení uloženo.",

@@ -857,6 +857,7 @@
  "Select": "선택",
  "SelectAll": "모두 선택",
  "SelectAudioNormalizationHelp": "트랙 게인 - 각 트랙의 볼륨을 조정하여 모든 트랙이 동일한 볼륨으로 재생되도록 합니다. 앨범 게인 - 앨범 내의 모든 트랙의 볼륨을 조정하여 앨범의 다이내믹 레인지를 유지합니다. 켜거나 끄는 경우 다시 재생해야 반영됩니다.",
+ "SelectServer": "서버 선택",
  "Series": "시리즈",
  "Settings": "설정",
  "SettingsSaved": "설정이 저장되었습니다.",

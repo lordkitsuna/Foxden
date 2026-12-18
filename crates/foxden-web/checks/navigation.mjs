@@ -13,6 +13,10 @@ export default async function check({ browser, url, server }) {
   const page = await browser.newPage();
   await signIn(page, url);
   await page.evaluate(() => (window.sameDocument = true));
+  expect(
+    await page.evaluate(() => document.querySelector("#user-menu [data-select-server]")?.hidden === true),
+    "no Select Server in a browser (no app shell)",
+  );
 
   // A video, docked and brought back.
   await page.goto(`${url}/web/item/${server.movie.Id}`);

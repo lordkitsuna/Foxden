@@ -876,6 +876,7 @@
  "Select": "Auswählen",
  "SelectAll": "Alles auswählen",
  "SelectAudioNormalizationHelp": "Titel Gain - passt die Lautstärke der einzelnen Tracks an, damit sie mit der gleichen Lautstärke wiedergegeben werden. Album Gain - passt nur die Lautstärke aller Titel eines Albums an, wobei der Dynamikbereich des Albums erhalten bleibt. Um zwischen „Aus“ und anderen Optionen zu wechseln, muss die aktuelle Wiedergabe neu gestartet werden.",
+ "SelectServer": "Server auswählen",
  "Series": "Serien",
  "Settings": "Einstellungen",
  "SettingsSaved": "Einstellungen gespeichert.",

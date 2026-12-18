@@ -141,8 +141,8 @@ fn Drawer(views: Vec<BaseItemDto>, section: Section, is_administrator: bool) -> 
     }
 }
 
-/// The user's menu: settings, the shortcut list, the About page,
-/// signing out.
+/// The user's menu: settings, the shortcut list, the About page, the
+/// app's server list (in the Jellyfin apps' shell only), signing out.
 #[component]
 fn UserMenu(name: String) -> impl IntoView {
     let text = expect_context::<Translations>();
@@ -152,6 +152,7 @@ fn UserMenu(name: String) -> impl IntoView {
         <a class="menu-item" href="web/settings/display">{text.get("Settings")}</a>
         <button class="menu-item" type="button" popovertarget="key-help">{text.get("FoxdenKeysTitle")}</button>
         <a class="menu-item" href="web/about">{text.get("FoxdenAbout")}</a>
+        <button class="menu-item" type="button" data-select-server hidden>{text.get("SelectServer")}</button>
         <form method="post" action="web/logout">
             <button class="menu-item" type="submit">
                 <Icon name=IconName::SignOut/>

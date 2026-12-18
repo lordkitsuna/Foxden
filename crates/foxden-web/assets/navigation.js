@@ -628,6 +628,7 @@
       live();
       themeMedia();
       customCss(page);
+      showSelectServer();
       const field = next.querySelector("input[autofocus]");
       if (field) {
         field.focus();
@@ -840,6 +841,49 @@
   document.documentElement.classList.add("scripted");
 
   window.addEventListener("popstate", () => go(location.href, { replace: true, keepScroll: true }));
+
+  // The Jellyfin apps' shell (the Android app): its server list. Shown,
+  // as jellyfin-web does, when the shell has `NativeShell.selectServer`
+  // (the shell's script loads after this one, so checked again on load,
+  // with each page swapped in and when the user menu opens).
+  const hasServerList = () => typeof window.NativeShell?.selectServer === "function";
+  function showSelectServer() {
+    for (const button of document.querySelectorAll("[data-select-server]")) button.hidden = !hasServerList();
+  }
+  window.addEventListener("load", showSelectServer);
+  document.addEventListener("beforetoggle", showSelectServer, true);
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("[data-select-server]") && hasServerList()) {
+      window.NativeShell.selectServer();
+    }
+  });
+
+  // The Android app's back button calls `window.NavigationHelper.goBack()`,
+  // an object jellyfin-web makes from the app's NavigationPlugin; this
+  // client loads no app plugins, so it makes its own. Back first closes
+  // what is open over the page, then goes back as jellyfin-web's router
+  // does: not from the start pages (home, sign-in), where the app closes.
+  const START_PAGES = /\/web\/(login)?$/;
+  window.NavigationHelper = {
+    goBack() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+        return;
+      }
+      const open = document.querySelector(":popover-open");
+      if (open) {
+        open.hidePopover();
+        return;
+      }
+      const nowPlaying = document.querySelector(".now-playing:not([hidden]) .np-close");
+      if (nowPlaying) {
+        nowPlaying.click();
+        return;
+      }
+      if (!START_PAGES.test(location.pathname) && history.length > 1) history.back();
+      else window.NativeInterface?.exitApp?.();
+    },
+  };
 
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;
   live();

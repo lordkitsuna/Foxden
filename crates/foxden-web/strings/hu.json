@@ -876,6 +876,7 @@
  "Select": "Kiválasztás",
  "SelectAll": "Összes kiválasztása",
  "SelectAudioNormalizationHelp": "Számerősítés – az egyes számok hangerejét állítja be, hogy azonos hangerővel legyenek lejátszva. Albumerősítés – az album összes számának hangerejét állítja, megtartva az album dinamikatartományát.",
+ "SelectServer": "Szerver kiválasztása",
  "Series": "Sorozatok",
  "Settings": "Beállítások",
  "SettingsSaved": "Beállítások mentve.",

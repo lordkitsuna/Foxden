@@ -1298,8 +1298,16 @@ SQL were never affected.
   runs nothing, never cached, skipped by the service worker so the app
   sees each request), and navigation.js keeps `jellyfin_credentials`
   while signed in. The app's shell has no mpv bridge (`window.api`), so
-  playback stays in the page. `cargo xtask web-check android-shell`
-  plays the app's part. Clients on the API (Android TV, Findroid,
+  playback stays in the page. Its back button calls
+  `window.NavigationHelper.goBack()` and its server list is
+  `NativeShell.selectServer()`: jellyfin-web makes `NavigationHelper`
+  from a plugin the app hands it (`NativeShell.getPlugins()`), which
+  this client does not load, so navigation.js defines its own (closes
+  what is open, then `history.back()`, or `NativeInterface.exitApp()`
+  on the home and sign-in pages, as jellyfin-web's router) and shows
+  "Select Server" only when the shell has `selectServer`. Without them
+  back does nothing and the app's server list is out of reach.
+  `cargo xtask web-check android-shell` plays the app's part. Clients on the API (Android TV, Findroid,
   Swiftfin, Kodi) need none of this.
 - Chrome's demuxer (desktop and the Android app's WebView) will not open
   a FLAC file whose PICTURE block has an empty MIME type ("FFmpegDemuxer:

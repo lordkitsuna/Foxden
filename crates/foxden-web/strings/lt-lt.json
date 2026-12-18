@@ -876,6 +876,7 @@
  "Select": "Pasirinkti",
  "SelectAll": "Pasirinkti viską",
  "SelectAudioNormalizationHelp": "Track gain (takelio stiprinimas) - reguliuoja kiekvieno takelio garsumą, kad jie būtų atkuriami vienodai garsiai. Albumo stiprinimas - reguliuoja tik albumo visų takelių garsumą, išlaikydamas albumo dinaminį diapazoną. Perjungiant iš \"Off\" į kitas parinktis, reikia iš naujo paleisti dabartinį atkūrimą.",
+ "SelectServer": "Pasirinkite serverį",
  "Series": "Serijos",
  "Settings": "Nustatymai",
  "SettingsSaved": "Nustatymai išsaugoti.",

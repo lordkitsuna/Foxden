@@ -874,6 +874,7 @@
  "Select": "Velg",
  "SelectAll": "Merk alle",
  "SelectAudioNormalizationHelp": "Sporjustering - justerer volumet for hvert spor så de spiller av med samme volum. Albumsjustering - justerer volumet på alle sporene i et album, og beholder albumets dynamiske rekkevidde. Bytte mellom \"Av\" og andre alternativer krever at du starter den gjeldende avspillingen på nytt.",
+ "SelectServer": "Velg server",
  "Series": "Serier",
  "Settings": "Innstillinger",
  "SettingsSaved": "Innstillinger lagret.",

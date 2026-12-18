@@ -876,6 +876,7 @@
  "Select": "Hautatu",
  "SelectAll": "Denak aukeratu",
  "SelectAudioNormalizationHelp": "Pista irabazia - pista bakoitzaren bolumena doitzen du ozentasun berarekin erreproduzitu daitezen. Album irabazia - pista bakoitzaren bolumena doitzen du album batean soilik, albumaren eremu dinamikoa mantentzeko. \"Itzalita\" eta beste aukeren artean aldatzeak uneko erreproduzkzioa berrabiaraztea behar du.",
+ "SelectServer": "Hautatu zerbitzaria",
  "Series": "Serieak",
  "Settings": "Ezarpenak",
  "SettingsSaved": "Konfigurazio gordea.",

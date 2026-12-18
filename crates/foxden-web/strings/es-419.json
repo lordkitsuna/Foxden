@@ -773,6 +773,7 @@
  "Search": "Buscar",
  "SearchForMissingMetadata": "Buscar metadatos faltantes",
  "SelectAudioNormalizationHelp": "Ganancia de pista - ajusta el volumen de cada pista para que la reproducción suene con la misma intensidad. Ganancia de Album - ajusta el volumen de todas las pistas del album, manteniendo el rango dinámico del mismo.",
+ "SelectServer": "Seleccionar Servidor",
  "Series": "Series",
  "Settings": "Configuración",
  "SettingsSaved": "Configuración guardada.",

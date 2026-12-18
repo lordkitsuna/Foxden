@@ -876,6 +876,7 @@
  "Select": "Valitse",
  "SelectAll": "Valitse kaikki",
  "SelectAudioNormalizationHelp": "Kappalekohtainen vahvistus – jokaisen kappaleen äänenvoimakkuus pyritään säätämään samalle tasolle. Albumikohtainen vahvistus – kappaleiden äänenvoimakkuus pyritään tasaamaan albumikohtaisesti albumikohtaisen dynamiikan säilyttämiseksi. Asetuksen vaihtaminen voi edellyttää nykyisen toiston käynnistämistä uudelleen.",
+ "SelectServer": "Valitse palvelin",
  "Series": "Sarjat",
  "Settings": "Asetukset",
  "SettingsSaved": "Asetukset tallennettu.",

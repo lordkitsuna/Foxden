@@ -10,7 +10,10 @@
 // without them it fails the same way. This check plays the app's part
 // (from the app's JellyfinWebViewClient, Constants and
 // injectionScript.js, read 2026-12-17), then plays a video with the
-// shell present and signs out.
+// shell present and signs out. On the way: "Select Server" opens the
+// app's server list (NativeShell.selectServer), and the app's back
+// button (window.NavigationHelper.goBack(), from its NavigationPlugin)
+// goes back a page, and from the home page closes the app.
 import { expect } from "./expect.mjs";
 import { PASSWORD, USER, playVideo } from "./setup.mjs";
 
@@ -31,7 +34,16 @@ const INJECTION = `
 
 // A stand-in for the app's native shell: no mpv bridge (window.api), so
 // the page plays in the WebView itself.
-const NATIVE_SHELL = `window.NativeShell = { AppHost: { init() {}, getDefaultLayout: () => "mobile" } }; window.nativeShellLoaded = true;`;
+const NATIVE_SHELL = `
+window.NativeInterface = {
+  openServerSelection() { window.serverListOpened = true; },
+  exitApp() { window.appExited = true; },
+};
+window.NativeShell = {
+  AppHost: { init() {}, getDefaultLayout: () => "mobile" },
+  selectServer() { window.NativeInterface.openServerSelection(); },
+};
+window.nativeShellLoaded = true;`;
 
 export default async function check({ browser, url, server }) {
   const page = await browser.newPage();
@@ -57,6 +69,12 @@ export default async function check({ browser, url, server }) {
   await page.waitFor("the bundle the app waits for", () => window.nativeShellLoaded === true);
   const waited = Date.now() - started;
   expect(seen.injected >= 1 && waited < 10000, `the app's bundle within its 10 s (${waited} ms)`);
+  await page.waitFor("Select Server on the sign-in page", () => {
+    const button = document.querySelector("[data-select-server]");
+    return button && !button.hidden;
+  });
+  await page.click("[data-select-server]");
+  await page.waitFor("the app's server list", () => window.serverListOpened === true);
 
   const signedIn = page.next("Page.loadEventFired");
   await page.evaluate((user, password) => {
@@ -75,6 +93,22 @@ export default async function check({ browser, url, server }) {
   const check = await fetch(`${url}/Users/${saved.UserId}`, { headers: { "X-Emby-Token": saved.AccessToken } });
   expect(check.ok, `jellyfin_credentials' token works (${check.status})`);
   expect(seen.deferred >= 1, "the deferred bundle loaded from the server");
+  await page.waitFor("Select Server in the user menu", () =>
+    window.nativeShellLoaded && document.querySelector("#user-menu [data-select-server]")?.hidden === false);
+
+  // The app's back button: a page back, then from home the app closes.
+  await page.evaluate((id) => {
+    const link = document.createElement("a");
+    link.href = `web/item/${id}`;
+    document.querySelector("main#content").append(link);
+    link.click();
+  }, server.movie.Id);
+  await page.waitFor("the item's page", () => location.pathname.includes("/item/"));
+  await page.evaluate(() => window.NavigationHelper.goBack());
+  await page.waitFor("back on the home page", () => location.pathname.endsWith("/web/"));
+  expect(await page.evaluate(() => window.appExited !== true), "a page back, the app still open");
+  await page.evaluate(() => window.NavigationHelper.goBack());
+  await page.waitFor("the app closed from the home page", () => window.appExited === true);
 
   await page.goto(`${url}/web/item/${server.movie.Id}`);
   await page.waitFor("the shell on the item page", () => window.nativeShellLoaded === true);

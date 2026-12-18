@@ -876,6 +876,7 @@
  "Select": "Selecionar",
  "SelectAll": "Selecionar tudo",
  "SelectAudioNormalizationHelp": "Ganho de faixa - ajusta o volume de cada faixa para que sejam reproduzidas com o mesmo volume. Ganho do álbum - ajusta o volume de todas as faixas apenas de um álbum, mantendo a faixa dinâmica do álbum. Alternar entre \"Desativado\" e outras opções requer o reinício da reprodução atual.",
+ "SelectServer": "Selecionar Servidor",
  "Series": "Séries",
  "Settings": "Definições",
  "SettingsSaved": "Definições guardadas.",

@@ -876,6 +876,7 @@
  "Select": "Vælg",
  "SelectAll": "Vælg alle",
  "SelectAudioNormalizationHelp": "Track gain - justerer volumen for hvert track så de afspiller med samme volume. Album gain - justerer volumen kun volumen for alle tracks i et album, samt bevarer albummets dynamic range. Skift mellem \"Fra\" og andre muligheder kræver genstart af den indeværende afspilning.",
+ "SelectServer": "Vælg server",
  "Series": "Serier",
  "Settings": "Indstillinger",
  "SettingsSaved": "Gemte indstillinger.",

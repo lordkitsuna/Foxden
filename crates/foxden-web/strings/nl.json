@@ -876,6 +876,7 @@
  "Select": "Selecteren",
  "SelectAll": "Alles selecteren",
  "SelectAudioNormalizationHelp": "Nummerversterking past het volume van elk individueel nummer aan, zodat alle nummers ongeveer even luid worden afgespeeld. Albumversterking past het volume van alle nummers op een album aan, waarbij het dynamische bereik van het album behouden blijft. Na het wisselen tussen deze opties moet het afspelen opnieuw worden gestart.",
+ "SelectServer": "Server selecteren",
  "Series": "Series",
  "Settings": "Instellingen",
  "SettingsSaved": "Instellingen opgeslagen.",

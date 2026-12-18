@@ -876,6 +876,7 @@
  "Select": "Izberi",
  "SelectAll": "Izberi vse",
  "SelectAudioNormalizationHelp": "Ojačitev skladbe - prilagodi glasnost vsake skladbe, tako da se predvaja z enako glasnostjo. Ojačitev albuma – prilagodi glasnost vseh skladb samo v albumu, pri čemer ohrani dinamični razpon albuma. Preklapljanje med »Izklopljeno« in drugimi možnostmi zahteva ponovni zagon trenutnega predvajanja.",
+ "SelectServer": "Izberi strežnik",
  "Series": "Serija",
  "Settings": "Nastavitve",
  "SettingsSaved": "Nastavitve shranjene.",

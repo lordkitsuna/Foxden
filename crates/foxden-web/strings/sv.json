@@ -876,6 +876,7 @@
  "Select": "Välj",
  "SelectAll": "Välj alla",
  "SelectAudioNormalizationHelp": "Spårförstärkning - justerar volymen för varje ljudspår så att de spelas upp med samma ljudnivå. Albumförstärkning - justerar endast volymen för alla spår i ett album. Behåller albumets dynamiska volymräckvidd. För att byta mellan \"Av\" och andra alternativ kräver omstart av aktuell uppspelning.",
+ "SelectServer": "Välj server",
  "Series": "Serier",
  "Settings": "Inställningar",
  "SettingsSaved": "Inställningarna har sparats.",

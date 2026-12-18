@@ -876,6 +876,7 @@
  "Select": "Seçiniz",
  "SelectAll": "Tümünü Seç",
  "SelectAudioNormalizationHelp": "Parça ses kazancı - her parçanın ses seviyesini, aynı ses yüksekliğinde çalınacak şekilde ayarlar. Albüm ses kazancı - albümün dinamik aralığını koruyarak yalnızca bir albümdeki tüm parçaların ses düzeyini ayarlar. \"Kapalı\" ve diğer seçenekler arasında geçiş yapmak için mevcut oynatmanın yeniden başlatılması gerekir.",
+ "SelectServer": "Sunucu Seç",
  "Series": "Diziler",
  "Settings": "Ayarlar",
  "SettingsSaved": "Ayarlar kaydedildi.",

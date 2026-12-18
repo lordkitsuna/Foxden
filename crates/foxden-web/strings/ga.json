@@ -876,6 +876,7 @@
  "Select": "Roghnaigh",
  "SelectAll": "Roghnaigh Gach Rud",
  "SelectAudioNormalizationHelp": "Track gnóthachan - choigeartú an méid de gach rian ionas go athsheinm siad leis an treise céanna. Gnóthachan albam - coigeartaíonn sé toirt na rianta go léir in albam amháin, ag coinneáil raon dinimiciúil an albaim. Éilíonn athrú idir \"Off\" agus roghanna eile an athsheinm reatha a atosú.",
+ "SelectServer": "Roghnaigh Freastalaí",
  "Series": "Sraith",
  "Settings": "Socruithe",
  "SettingsSaved": "Sábháladh socruithe.",

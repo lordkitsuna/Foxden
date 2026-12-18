@@ -876,6 +876,7 @@
  "Select": "Selecció",
  "SelectAll": "Selecciona-ho tot",
  "SelectAudioNormalizationHelp": "Guany de pista - ajusta el volum de cada pista perquè la reproducció soni al mateix volum. Guany d'àlbum - ajusta el volum de totes les pistes d'un àlbum, mantenint el rang dinàmic de l'àlbum. Canviant entre “Apagat” i altres opcions requereix reiniciar la reproducció actual.",
+ "SelectServer": "Seleccioneu un servidor",
  "Series": "Sèries",
  "Settings": "Configuració",
  "SettingsSaved": "Configuració desada.",

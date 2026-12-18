@@ -858,6 +858,7 @@
  "Select": "Auswielen",
  "SelectAll": "Alles auswielen",
  "SelectAudioNormalizationHelp": "Spur-Verstäerkung – passt d’Laustäerkt vun all Spur un, fir se mat der selwechter Lautstärk ofzespillen. Album-Verstäerkung – passt d’Laustäerkt vun allen Spuren an engem Album un, wärend den dynamesche Beräich vum Album erhale bleift. Tëschent “Aus” an aneren Optiounen ze wiesselen erfuerdert en Neustart vun der aktueller Ofspillung.",
+ "SelectServer": "Server auswielen",
  "Series": "Série",
  "Settings": "Astellungen",
  "SettingsSaved": "Astellungen gespäichert",

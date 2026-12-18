@@ -108,6 +108,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                     {provider_forms(&buttons, &next)}
                     {quick_connect}
                     <a class="button secondary" href="web/login/forgot-password">{text.get("ButtonForgotPassword")}</a>
+                    <button class="button secondary" type="button" data-select-server hidden>{text.get("SelectServer")}</button>
                     {disclaimer}
                 </div>
             </div>

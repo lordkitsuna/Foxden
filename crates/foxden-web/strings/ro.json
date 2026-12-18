@@ -876,6 +876,7 @@
  "Select": "Selecteaza",
  "SelectAll": "Selectează Tot",
  "SelectAudioNormalizationHelp": "Gain piesă - reglează volumul fiecărei piese, astfel încât acestea să fie redate cu aceeași intensitate. Gain Album - reglează volumul tuturor pieselor dintr-un album numai, păstrând gama dinamică a albumului. Comutarea între „Oprit” și alte opțiuni necesită repornirea redării curente.",
+ "SelectServer": "Selectează server",
  "Series": "Serial",
  "Settings": "Setări",
  "SettingsSaved": "Setări salvate.",

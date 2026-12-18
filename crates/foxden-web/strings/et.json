@@ -876,6 +876,7 @@
  "Select": "Vali",
  "SelectAll": "Vali kõik",
  "SelectAudioNormalizationHelp": "Loo helitugevuse korrektsioon – reguleerib iga loo helitugevust nii, et neid esitataks sama valjususega. Albumi helitugevuse korrektsioon – reguleerib ainult albumi kõigi lugude helitugevust, säilitades albumi dünaamilise ulatuse. Muutes valikuid tuleb taasesitus uuesti käivitada.",
+ "SelectServer": "Vali server",
  "Series": "Sarjad",
  "Settings": "Seaded",
  "SettingsSaved": "Seaded salvestatud.",

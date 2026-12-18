@@ -868,6 +868,7 @@
  "Select": "Izvēlēties",
  "SelectAll": "Izvēlēties visu",
  "SelectAudioNormalizationHelp": "Audioceliņa pastiprinājums — pielāgo katra celiņa skaļumu, lai tie tiktu atskaņoti ar tādu pašu skaļumu. Albuma pastiprinājums - pielāgo visus albuma audio, saglabājot albuma dinamisko diapazonu. Pārslēdzoties starp \"Izslēgts\" un pārējām iespējām, ir nepieciešams pārstartēt pašreizējo atskaņošanu.",
+ "SelectServer": "Izvēlēties serveri",
  "Series": "Seriāli",
  "Settings": "Iestatījumi",
  "SettingsSaved": "Iestatījumi ir saglabāti.",

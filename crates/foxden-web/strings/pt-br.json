@@ -876,6 +876,7 @@
  "Select": "Selecionar",
  "SelectAll": "Selecionar Tudo",
  "SelectAudioNormalizationHelp": "Nivelar volume de faixas - ajusta o volume de cada faixa para que a reprodução esteja no mesmo volume. Nivelar volume de álbum - ajusta o volume de faixas em um álbum/disco, mandendo o alcance dinâmico. Alternando entre \"desligado\" e outras opções necessita o reinicio da atual reprodução.",
+ "SelectServer": "Selecionar Servidor",
  "Series": "Séries",
  "Settings": "Configurações",
  "SettingsSaved": "Configurações salvas.",

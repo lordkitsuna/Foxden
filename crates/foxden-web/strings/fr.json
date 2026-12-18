@@ -876,6 +876,7 @@
  "Select": "Sélectionner",
  "SelectAll": "Tout sélectionner",
  "SelectAudioNormalizationHelp": "Gain de piste - permet de régler le volume de chaque piste de manière à ce qu'elles soient lues avec la même intensité sonore. Gain de l'album - ajuste le volume de toutes les pistes d'un album uniquement, en conservant la plage dynamique de l'album. Passer de \"Off\" à une autre option, requiert le redémarrage la lecture en cours.",
+ "SelectServer": "Sélectionnez un serveur",
  "Series": "Séries",
  "Settings": "Paramètres",
  "SettingsSaved": "Paramètres enregistrés.",

@@ -876,6 +876,7 @@
  "Select": "選擇",
  "SelectAll": "全選",
  "SelectAudioNormalizationHelp": "音軌增益：調整個別音軌的增益以獲得一致的音量。專輯增益：調整專輯中全部音軌的音量。在「關閉」和其他選項之間切換時需要重新啟動播放才會生效。",
+ "SelectServer": "選擇伺服器",
  "Series": "電視劇",
  "Settings": "設定",
  "SettingsSaved": "設定已保存。",

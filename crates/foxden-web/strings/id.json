@@ -864,6 +864,7 @@
  "Select": "Pilih",
  "SelectAll": "Pilih Semua",
  "SelectAudioNormalizationHelp": "Penguatan trek - menyesuaikan volume setiap trek sehingga diputar dengan kenyaringan yang sama. Perolehan album - menyesuaikan volume semua trek dalam satu album saja, menjaga rentang dinamis album. Beralih antara \"Off/Mati\" ke opsi lainnya membutuhkan restart pemutaran terkini.",
+ "SelectServer": "Pilih Server",
  "Series": "Seri",
  "Settings": "Pengaturan",
  "SettingsSaved": "Pengaturan disimpan.",
