@@ -1,9 +1,9 @@
 // Page navigation without reloading the shell (ADR 0033): links, GET
 // forms and in-place POST forms below web/ fetch the next page and swap
-// its <main> in, keeping
-// the top bar, the drawer and the dock. A playing player island moves to
-// the dock instead of being dropped, and moves back when its page opens
-// again. Islands in the new content are hydrated. A signed-in page keeps
+// its <main> in, keeping the top bar, the drawer and the music bar. A
+// playing video stays only through a refresh of its own page (a mark
+// sent in place); leaving the page stops it, its place saved. Islands
+// in the new content are hydrated. A signed-in page keeps
 // the server's WebSocket open (<body data-socket>); a page that asks for
 // it (`data-live-refresh`, the home page) is refreshed in place when the
 // server reports a change of the user's data. Also registers the service
@@ -32,55 +32,40 @@
     return null;
   };
 
-  // Touch devices (phones, tablets) get no dock: a small window over the
-  // page is hard to handle there, so leaving the page pauses the video
-  // (its progress is reported) and the player goes with the page.
   const touchOnly = matchMedia("(hover: none) and (pointer: coarse)");
-  function dock(island) {
-    const slot = document.getElementById("dock");
-    if (!slot || !island) return;
-    if (touchOnly.matches) {
-      island.querySelector("video")?.pause();
-      return;
-    }
-    for (const old of [...slot.children]) {
-      old.querySelector("video")?.pause();
-      old.remove();
-    }
-    const frame = document.createElement("div");
-    frame.className = "dock-frame";
+
+  // The island in `root` playing the video `href`.
+  const islandOf = (root, href) =>
+    [...root.querySelectorAll("leptos-island")].find((island) => island.querySelector("video")?.dataset.href === href);
+
+  // The playing video before `next` replaces `main`. Through a refresh
+  // of its own page (a played or favourite mark sent in place) it waits
+  // in the shell's hidden slot, to take the new page's player's place:
+  // a media element taken out of the page pauses. Any other page stops
+  // it: the player pauses, reports where it stopped (the resume point)
+  // and goes with the page.
+  function holdOrStop(main, next) {
+    const island = activePlayer(main);
+    if (!island) return;
     const href = island.querySelector("video").dataset.href;
-    frame.innerHTML =
-      `<div class="dock-bar"><a class="dock-open" href="${href}">↗</a>` +
-      `<button class="dock-close" type="button" aria-label="Close">×</button></div>`;
-    frame.querySelector(".dock-close").addEventListener("click", () => {
-      frame.querySelector("video")?.pause();
-      frame.remove();
-    });
-    slot.append(frame);
-    const playerFrame = island.querySelector(".player-frame");
-    playerFrame?.classList.remove("theatre");
-    if (playerFrame?.classList.contains("app-fullscreen")) {
-      playerFrame.classList.remove("app-fullscreen");
-      window.NativeShell?.disableFullscreen?.();
+    const slot = document.getElementById("player-hold");
+    if (slot && islandOf(next, href)) {
+      move(slot, island);
+    } else {
+      window.dispatchEvent(new Event("foxden-leave"));
     }
-    // Below the bar, which stays in sight above the music bar.
-    move(frame, island);
   }
 
-  // Put a docked player back where its page shows the same item.
-  function undock(main) {
-    const docked = document.querySelector("#dock leptos-island");
-    if (!docked) return;
-    const href = docked.querySelector("video")?.dataset.href;
-    for (const fresh of main.querySelectorAll("leptos-island")) {
-      if (fresh.querySelector("video")?.dataset.href === href) {
-        const frame = docked.closest(".dock-frame");
-        move(fresh.parentNode, docked, fresh);
-        fresh.remove();
-        frame?.remove();
-        return;
-      }
+  // The held player back in the new page, in place of its fresh copy.
+  function unhold(main) {
+    const held = document.querySelector("#player-hold leptos-island");
+    if (!held) return;
+    const fresh = islandOf(main, held.querySelector("video").dataset.href);
+    if (fresh) {
+      move(fresh.parentNode, held, fresh);
+      fresh.remove();
+    } else {
+      held.remove();
     }
   }
 
@@ -312,7 +297,7 @@
         go(location.href, { replace: true, keepScroll: true });
       }
     } else if (item && (!data.PlayCommand || data.PlayCommand === "PlayNow")) {
-      // Whatever plays stops first (a playing video would dock).
+      // Whatever plays stops first.
       tell("foxden-remote-video", { MessageType: "Playstate", Data: { Command: "Stop" } });
       tell("foxden-remote-music", { MessageType: "Playstate", Data: { Command: "Pause" } });
       const seconds = Math.max(0, Number(data.StartPositionTicks) || 0) / 1e7;
@@ -357,8 +342,8 @@
       return;
     }
     // The first page had no islands: run the new page's island loader,
-    // which hydrates them all (marked, so that a docked one returning to
-    // its page is not hydrated twice).
+    // which hydrates them all (marked, so that a player held through a
+    // refresh of its page is not hydrated twice).
     for (const island of islands) island.$$hydrated = true;
     const loader = [...page.querySelectorAll("head script[type=module]")].find((script) =>
       script.textContent.includes("hydrateIslands"),
@@ -430,8 +415,8 @@
     play();
   }
   // One player at a time: media starting stops the theme media and pauses
-  // whatever else plays (the music bar for a video, a video in the page
-  // or the dock for music or another video). The players follow their
+  // whatever else plays (the music bar for a video, a video for music or
+  // another video). The players follow their
   // elements' pause events, so their controls, progress reports and saved
   // queue keep up. The music bar's two elements crossfade together.
   const isMusic = (element) => Boolean(element.closest(".music-bar"));
@@ -605,11 +590,11 @@
     const swap = () => {
       // A desktop app's mpv stops (nothing could show it while browsing).
       window.dispatchEvent(new Event("foxden-navigate"));
-      dock(activePlayer(main));
+      holdOrStop(main, next);
       // `true` from a link; the seconds to start at from another client.
       if (options.autoplay) next.dataset.autoplay = options.autoplay === true ? "" : options.autoplay;
       main.replaceWith(next);
-      undock(next);
+      unhold(next);
       // Media parsed into the detached document refused to load there
       // ("URL safety check"); load it again in this one.
       for (const video of next.querySelectorAll("video")) if (video.error) video.load();

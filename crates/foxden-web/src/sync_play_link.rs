@@ -1,7 +1,6 @@
 //! `SyncPlayLink`: how the SyncPlay bar and the video player find each
 //! other. Both are islands of the same WASM module, on different parts
-//! of the page (the bar in the shell, the player in `<main>` or the
-//! dock): the player attaches while it shows a group's entry, and the
+//! of the page (the bar in the shell, the player in `<main>`): the player attaches while it shows a group's entry, and the
 //! bar reads its media element and hands it each step, or keeps the
 //! entry to open for the next player to start; the player's requests
 //! (play, pause, seek, its reports) go to the group through the bar.

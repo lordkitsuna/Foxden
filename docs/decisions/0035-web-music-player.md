@@ -6,8 +6,8 @@ P15.10 gives the web client music playback designed for listening
 rather than borrowed from the video player: a mini player that stays
 while the user browses, a Now Playing view with the queue, gapless
 playback, endless play and system media controls. The video player
-(ADR 0034) lives on its item's page and moves into the dock when the
-page is left (ADR 0033); music is the other way round: playback outlives
+(ADR 0034) lives on its item's page and stops when the page is left
+(ADR 0033); music is the other way round: playback outlives
 every page, and pages only feed it. jellyfin-web keeps its queue in
 memory (`playqueuemanager.js`), so a reload loses it, and asks
 `PlaybackInfo` for each track it plays.

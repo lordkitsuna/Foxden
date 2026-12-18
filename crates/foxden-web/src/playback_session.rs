@@ -97,6 +97,12 @@ impl PlaybackSession {
         let Some(plan) = self.plan.get_untracked().filter(|_| target.reports) else {
             return;
         };
+        // Progress only between a start and a stop: stopping pauses the
+        // element, whose pause report would otherwise come after the stop
+        // and show the item playing again.
+        if matches!(event, PlaybackEvent::Progress { .. }) && !self.started.get_value() {
+            return;
+        }
         let position = self.position();
         self.last_report.set_value(position);
         #[expect(

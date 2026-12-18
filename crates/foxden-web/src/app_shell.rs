@@ -67,7 +67,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         // The user, for the settings the page script reads from the
         // browser's storage (the screensaver's).
         <main id="content" class="content" data-user=user_id>{children()}</main>
-        <div id="dock" class="dock"></div>
+        <div id="player-hold" hidden></div>
         <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
         <KeyHelp/>
@@ -91,7 +91,7 @@ pub fn GuestShell(shell: ShellData, children: Children) -> impl IntoView {
             </a>
         </header>
         <main id="content" class="content">{children()}</main>
-        <div id="dock" class="dock"></div>
+        <div id="player-hold" hidden></div>
         <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
         <KeyHelp/>

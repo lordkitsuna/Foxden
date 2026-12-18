@@ -707,8 +707,7 @@ impl Player {
 
     /// The media ended: reported, then, with "play next episode
     /// automatically" (off by default), the next episode (a group's next
-    /// entry) unless the viewer hid "Up next", browses elsewhere (docked),
-    /// the sleep timer ran out (ADR 0038) or episodes seem to be missing
+    /// entry) unless the viewer hid "Up next", the sleep timer ran out (ADR 0038) or episodes seem to be missing
     /// before it (P23.8o). Otherwise the card stays, asking.
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
@@ -737,12 +736,7 @@ impl Player {
                         .as_ref()
                         .is_some_and(NextEpisode::plays_by_itself)
             });
-        let docked = self
-            .frame
-            .get_untracked()
-            .and_then(|frame| frame.closest("#dock").ok().flatten())
-            .is_some();
-        if has_next && !docked && self.up_next.plays_next() {
+        if has_next && self.up_next.plays_next() {
             self.open_next();
         }
     }
@@ -757,8 +751,7 @@ impl Player {
         self.open_next();
     }
 
-    /// Plays the next episode: this playback stops (so it does not dock)
-    /// and its page opens through `navigation.js`, which starts its player
+    /// Plays the next episode: this playback stops and its page opens through `navigation.js`, which starts its player
     /// (`data-autoplay`).
     fn open_next(self) {
         let Some(next) = self.target.with_value(|target| target.next.clone()) else {

@@ -17,7 +17,7 @@ opens a library.
 ## Decision
 
 - Our pages share one shell (ADR 0032, P15.4b): top bar, drawer,
-  `<main id="content">` and a dock. A small script of our own
+  `<main id="content">` and a hidden slot for a player (below). A small script of our own
   (`assets/navigation.js`, about 4 KB, loaded as a module so it never
   delays the first paint) takes over clicks on links and GET forms below
   `web/`: it fetches the page (`X-JF-Navigation: 1`), swaps `<main>`, the
@@ -25,10 +25,12 @@ opens a library.
   and pushes the history entry. Anything else (other origins, assets,
   POST forms, failed fetches, non-HTML answers) is a normal navigation,
   so the client still works without it.
-- A player island that has started moves into the dock before the swap
-  (`moveBefore` where the browser has it, so the media element keeps
-  playing) and moves back when its item's page opens again; the island
-  keeps its state because the element is the same. New islands are
+- A player island that has started keeps playing only through a
+  refresh of its own page (a mark sent in place): it waits in the
+  shell's hidden slot during the swap (`moveBefore` where the browser
+  has it, so the media element keeps playing) and takes the new page's
+  player's place; the island keeps its state because the element is
+  the same. Leaving the page for another stops it (revised below). New islands are
   hydrated with Leptos's `__hydrateIsland`; when the first page had no
   islands, the new page's island loader is run first.
 - A service worker (`web/sw.js`, versioned by the assets' hashes,
@@ -50,8 +52,7 @@ opens a library.
 ## Consequences
 
 Pages stay full HTML documents, so reloads, bookmarks and the first
-visit are unchanged; the swapper is an enhancement. The dock is the
-place where P15.9's player and P15.10's mini player live. Leptos's
+visit are unchanged; the swapper is an enhancement. Leptos's
 islands router stays unused (no `islands-router` feature).
 
 Revised 2026-12-17: touch devices (`(hover: none) and (pointer: coarse)`)
@@ -65,3 +66,11 @@ listener, which already stopped theme media when other media played,
 pauses whatever else plays: a video starting pauses the music bar, music
 starting pauses a video in the page or the dock. The players follow
 their elements' pause events, so their controls and reports keep up.
+
+Revised 2026-12-18: no dock at all. On a media server, leaving the
+video's page usually means not watching that episode now, so the small
+window kept playing what the viewer had left. Leaving the page stops the
+video wherever it plays: the player pauses, reports playback stopped
+with its position (the resume point; a transcode ends) and goes with the
+page (`foxden-leave`). Only a refresh of the same page (a played or
+favourite mark sent in place) keeps it playing, through the hidden slot.

@@ -359,7 +359,6 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .player-frame:not(.osd-idle) .subtitle-layer:not(:empty) { bottom: max(var(--subtitle-bottom, 7%), 128px); }
 /* The viewer's appearance (SubtitleStyle) over the theme's look. */
 .subtitle-cue { max-width: 100%; padding: 0.08em 0.45em; border-radius: 0.2em; background: var(--subtitle-background, rgb(0 0 0 / 0.5)); color: var(--subtitle-color, #fff); font-family: var(--subtitle-font, inherit); font-variant: var(--subtitle-variant, normal); font-weight: var(--subtitle-weight, 500); white-space: pre-line; text-shadow: var(--subtitle-shadow, 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.9)); }
-.dock .subtitle-layer { top: auto; bottom: 6px; font-size: 13px; }
 /* ASS/SSA drawn by our renderer (ADR 0036): a canvas over the whole frame. */
 .ass-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
@@ -376,7 +375,6 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .up-next-actions { display: flex; gap: 8px; margin-top: auto; }
 .up-next-actions .button { padding: 7px 14px; font-size: 0.85rem; }
 .up-next ~ .skip-button, .player-frame:has(.up-next) .skip-button { bottom: 240px; }
-.dock .skip-button, .dock .up-next { display: none; }
 @keyframes osd-rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* A desktop app's mpv (P15.9f) draws the picture under the page: in the
@@ -445,9 +443,6 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .osd-chip[aria-pressed="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); }
 .osd-offset { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
 /* Docked, the OSD keeps the seek bar and play/pause only. */
-.dock .osd-top, .dock .osd-time, .dock .osd-volume, .dock .osd-row > .osd-button:not(.big), .dock .osd-menu { display: none; }
-.dock .osd-bottom { padding: 16px 8px 4px; }
-.dock .osd-row { justify-content: center; }
 @media (max-width: 640px) {
   .hero-body { flex-direction: column; align-items: flex-start; }
   .hero .poster { width: 150px; }
@@ -499,13 +494,6 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .button.saved::before { content: "\2713"; }
 .error { color: #ff7a7a; margin: 0; text-align: center; }
 
-/* The dock: a player that keeps playing while the user browses. */
-.dock { position: fixed; right: 16px; bottom: 16px; z-index: 30; }
-.dock-frame { width: min(360px, calc(100vw - 32px)); border-radius: var(--radius); overflow: hidden; background: #000; box-shadow: var(--shadow); }
-.dock-frame .player { border-radius: 0; box-shadow: none; max-height: none; display: block; }
-.dock-bar { display: flex; justify-content: space-between; padding: 4px 6px; background: var(--bg-raised); }
-.dock-bar a, .dock-bar button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 1rem; }
-.dock-bar a:hover, .dock-bar button:hover { background: var(--bg-hover); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -513,11 +501,10 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 }
 
 /* The music player's bar (P15.10a, ADR 0035): fixed at the bottom while
-   there is a queue; the content and the video dock make room for it. */
+   there is a queue; the content makes room for it. */
 .music-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(200px, 2fr) auto; align-items: center; gap: 20px; padding: 10px 20px; border-top: 1px solid var(--line); background: rgb(20 15 12 / 0.92); backdrop-filter: blur(18px); box-shadow: 0 -8px 24px rgb(0 0 0 / 0.35); }
 .music-bar[hidden] { display: none; }
 body:has(.music-bar:not([hidden])) .content { padding-bottom: 96px; }
-body:has(.music-bar:not([hidden])) .dock { bottom: 92px; }
 .music-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .music-cover { width: 52px; height: 52px; flex: none; border-radius: 8px; object-fit: cover; background: var(--bg-raised); box-shadow: var(--shadow); }
 .music-titles { display: flex; flex-direction: column; min-width: 0; }
@@ -538,8 +525,6 @@ body:has(.music-bar:not([hidden])) .dock { bottom: 92px; }
 @media (max-width: 760px) {
   .music-bar { grid-template-columns: 1fr auto; gap: 10px; padding: 8px 12px; }
   .music-position, .music-volume { display: none; }
-  /* The narrow music bar can wrap onto a second row. */
-  body:has(.music-bar:not([hidden])) .dock { bottom: 136px; }
 }
 
 /* SyncPlay (P21.3b): the group's pill under the top bar, and the

@@ -1,11 +1,10 @@
-// Page navigation keeps playback going (ADR 0033): links swap <main>
-// without reloading the shell. A playing video's island moves to the
-// dock when its page is left, keeps playing there, and moves back when
-// the item's page opens again; the music bar keeps playing across pages,
-// and pauses while a video plays (and the video while music plays);
-// closing it stops the music for good.
-// On a touch device (emulated) there is no dock: leaving the page pauses
-// the video. Real playback in the browser (no app shell).
+// Page navigation (ADR 0033): links swap <main> without reloading the
+// shell. A playing video keeps playing through a mark sent in place (its
+// page comes back), and leaving its page stops it: reported as stopped
+// with its place, on a computer and a touch device (emulated) alike.
+// The music bar keeps playing across pages, and pauses while a video
+// plays (and the video while music plays); closing it stops the music
+// for good. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { playAlbum, playVideo, signIn } from "./setup.mjs";
@@ -34,7 +33,8 @@ export default async function check({ browser, url, server }) {
   }, saveLabel);
   expect(await page.evaluate(() => window.sameDocument === true), "saved in place, no reload");
 
-  // A video, docked and brought back.
+  // A video keeps playing through a mark sent in place, and stops when
+  // its page is left.
   await page.goto(`${url}/web/item/${server.movie.Id}`);
   await page.evaluate(() => (window.sameDocument = true));
   await playVideo(page, () => {
@@ -42,18 +42,13 @@ export default async function check({ browser, url, server }) {
     if (video && video.currentTime > 1) window.checkedVideo = video;
     return Boolean(window.checkedVideo);
   });
-  await page.click("header a.brand");
-  await page.waitFor("the home page, the video in the dock", () =>
-    !location.pathname.includes("/item/") && document.querySelector("#dock video.player") === window.checkedVideo);
-  await stillAdvancing(page, "the docked video", () => window.checkedVideo.currentTime);
-  await page.click("#dock .dock-open");
-  await page.waitFor("the item's page, the video back in it", () =>
-    location.pathname.includes("/item/") &&
-    document.querySelector("main video.player") === window.checkedVideo &&
-    !document.querySelector("#dock video"));
-  await stillAdvancing(page, "the video back on its page", () => window.checkedVideo.currentTime);
-  expect(await page.evaluate(() => window.sameDocument === true), "no reload while the video moved");
-  await page.evaluate(() => window.checkedVideo.pause());
+  await page.evaluate(() => document.querySelector('main form[action$="/favorite"]').requestSubmit());
+  await page.waitFor("the page back after the mark, the same video in it", () =>
+    document.querySelector('main form[action$="/favorite"] [aria-pressed="true"]') &&
+    document.querySelector("main video.player") === window.checkedVideo);
+  await stillAdvancing(page, "the video after the mark", () => window.checkedVideo.currentTime);
+  await leavesAndStops(page, server);
+  expect(await page.evaluate(() => window.sameDocument === true), "no reload");
 
   // Music, across pages.
   await page.goto(`${url}/web/item/${server.album.Id}`);
@@ -120,10 +115,41 @@ export default async function check({ browser, url, server }) {
     if (video && video.currentTime > 1) window.checkedVideo = video;
     return Boolean(window.checkedVideo);
   });
-  await phone.click("header a.brand");
-  await phone.waitFor("the home page, no dock, the video paused", () =>
-    !location.pathname.includes("/item/") && !document.querySelector("#dock video") && window.checkedVideo.paused);
+  await leavesAndStops(phone, server);
   phone.expectNoErrors();
+}
+
+// Leaves the playing video's page for the home page: the video pauses
+// and goes with its page, the player reports playback stopped with the
+// place it stopped at (the check's movie is too short for the server to
+// keep it as a resume point, as in Jellyfin), and the server shows it
+// playing no more (no progress report came after the stop).
+async function leavesAndStops(page, server) {
+  await page.evaluate(() => {
+    window.stopReports = [];
+    const original = window.fetch;
+    window.fetch = (resource, options) => {
+      if (String(resource).endsWith("Sessions/Playing/Stopped")) window.stopReports.push(JSON.parse(options.body));
+      return original(resource, options);
+    };
+  });
+  await page.click("header a.brand");
+  await page.waitFor("the home page, the video paused and gone", () =>
+    !location.pathname.includes("/item/") &&
+    window.checkedVideo.paused &&
+    !window.checkedVideo.isConnected &&
+    !document.querySelector("video.player"));
+  const [stop] = await page.evaluate(() => window.stopReports);
+  expect(stop?.ItemId === server.movie.Id && stop.PositionTicks > 10_000_000, `a stop report with its place (${JSON.stringify(stop)})`);
+  for (let attempt = 0; ; attempt++) {
+    await sleep(100);
+    const sessions = await server.api.get("/Sessions");
+    if (!sessions.some((session) => session.NowPlayingItem?.Id === server.movie.Id)) break;
+    expect(attempt < 50, "the server shows the movie playing no more");
+  }
+  await sleep(1000);
+  const sessions = await server.api.get("/Sessions");
+  expect(!sessions.some((session) => session.NowPlayingItem?.Id === server.movie.Id), "still stopped a second later (no report after the stop)");
 }
 
 // Two readings of `position` (seconds), 2.5 s apart, must grow.

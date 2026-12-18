@@ -3,7 +3,7 @@
 //! (resuming, or from the beginning), it fills the window with our
 //! controls (`PlayerOsd`) and plays what `PlaybackInfo` offers
 //! (`Player`), reporting as jellyfin-web does (`PlaybackSession`).
-//! Escape returns it to the page; leaving the page docks it (ADR 0033).
+//! Escape returns it to the page; leaving the page stops it (ADR 0033).
 
 use leptos::ev;
 use leptos::prelude::*;
@@ -29,9 +29,12 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
             .target
             .with_value(|target| player.session.stop(target));
     });
+    // navigation.js leaves the page for another: the video stops where it
+    // is, reported as stopped (its resume point), and goes with the page.
+    let leave_page = window_event_listener_untyped("foxden-leave", move |_| player.stop());
     let keys = window_event_listener(ev::keydown, move |event| player.key(&event));
     // navigation.js is about to swap the page: mpv, which no page shows,
-    // stops (a browser player docks instead).
+    // stops.
     let navigate = window_event_listener_untyped("foxden-navigate", move |_| player.stop_native());
     // Another client's command, which navigation.js gives the playing
     // video (P23.7a).
@@ -54,6 +57,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         leave.remove();
         keys.remove();
         navigate.remove();
+        leave_page.remove();
         remote.remove();
     });
     // In the browser only: the viewer's subtitle size, the tab's sleep
