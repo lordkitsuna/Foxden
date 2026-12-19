@@ -19,12 +19,10 @@ use crate::music_queue::Repeat;
 use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::RoomHandle;
+use crate::ticks;
 
 /// The most ids one lookup asks for (the address stays short).
 const LOOKUP_CHUNK: usize = 100;
-
-/// Ticks in a minute.
-const TICKS_PER_MINUTE: i64 = 600_000_000;
 
 /// What the room is given by its page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,7 +136,7 @@ impl RoomItem {
     fn describe(&self, labels: &RoomLabels) -> Description {
         let name = self.name.clone().unwrap_or_default();
         let length = self.run_time_ticks.filter(|ticks| *ticks > 0).map(|ticks| {
-            let minutes = (ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE;
+            let minutes = (ticks + ticks::PER_MINUTE / 2) / ticks::PER_MINUTE;
             labels.minutes.replace("{0}", &minutes.max(1).to_string())
         });
         match &self.series_name {

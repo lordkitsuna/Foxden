@@ -12,8 +12,8 @@ use crate::playback_info::PlayMethod;
 use crate::playback_info::PlaybackPlan;
 use crate::playback_report::PlaybackReport;
 use crate::player::PlaybackTarget;
+use crate::ticks;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Seconds between progress reports while playing.
 const REPORT_INTERVAL: f64 = 10.0;
 
@@ -105,11 +105,7 @@ impl PlaybackSession {
         }
         let position = self.position();
         self.last_report.set_value(position);
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "positions are far below 2^63 ticks"
-        )]
-        let position_ticks = (position * TICKS_PER_SECOND) as i64;
+        let position_ticks = ticks::from_seconds(position);
         let report = PlaybackReport {
             item_id: target.item_id.clone(),
             media_source_id: plan.media_source_id.clone(),

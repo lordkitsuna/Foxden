@@ -62,10 +62,10 @@ use crate::sync_play_follower::PlayerStep;
 use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::PlayerHandle;
+use crate::ticks;
 use crate::trickplay::TrickplaySheet;
 use crate::up_next::UpNext;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// How long the controls stay after the last movement.
 const CONTROLS_LINGER: Duration = Duration::from_secs(3);
 
@@ -339,11 +339,7 @@ impl Player {
             StartAt::Beginning => 0,
             StartAt::Ticks(ticks) => ticks.max(0),
         };
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "positions are far below 2^52 ticks"
-        )]
-        self.resume_at.set_value(ticks as f64 / TICKS_PER_SECOND);
+        self.resume_at.set_value(ticks::to_seconds(ticks));
         self.state.set(PlayerState::Loading);
         self.set_theatre(true);
         self.load(StreamChoice {
@@ -853,12 +849,7 @@ impl Player {
                     self.start_in_group(pending.position)
                 }
                 _ => self.start(at.map_or(StartAt::Beginning, |seconds| {
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        reason = "positions are far below 2^63 ticks"
-                    )]
-                    let ticks = (seconds * TICKS_PER_SECOND) as i64;
-                    StartAt::Ticks(ticks)
+                    StartAt::Ticks(ticks::from_seconds(seconds))
                 })),
             }
         }
@@ -1488,11 +1479,7 @@ async fn ask_server(
         limit,
         transcode_only,
     } = asked;
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "positions are far below 2^63 ticks"
-    )]
-    let start_ticks = (start * TICKS_PER_SECOND) as i64;
+    let start_ticks = ticks::from_seconds(start);
     let mut request = PlaybackInfoRequest::new(profile, start_ticks);
     if let Some(limit) = limit {
         request.max_streaming_bitrate = limit;

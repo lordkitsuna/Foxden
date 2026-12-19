@@ -15,9 +15,9 @@ use crate::group_message::CommandKind;
 use crate::group_message::GroupCommand;
 use crate::group_message::JoinedGroup;
 use crate::group_message::QueueUpdate;
+use crate::ticks;
 use crate::utc_time::UtcTime;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Closer than this, the media element is not moved (a seek costs a
 /// rebuffer; jellyfin-web uses the same 400 ms).
 const SEEK_TOLERANCE: f64 = 0.4;
@@ -162,7 +162,7 @@ impl SyncPlayFollower {
         }
         self.entry = Some(playing.playlist_item_id.clone());
         self.last_command = None;
-        let mut position = ticks_to_seconds(update.start_position_ticks);
+        let mut position = ticks::to_seconds(update.start_position_ticks);
         if update.is_playing {
             position += (clock.to_server(now) - update.last_update).max(0.0) / 1000.0;
         }
@@ -192,7 +192,7 @@ impl SyncPlayFollower {
         }
         self.last_command = Some(command.clone());
         let at = clock.to_local(command.when);
-        let position = ticks_to_seconds(command.position_ticks);
+        let position = ticks::to_seconds(command.position_ticks);
         let far = |target: f64| (media.position - target).abs() > SEEK_TOLERANCE;
         match command.kind {
             CommandKind::Unpause if at > now => {
@@ -242,7 +242,7 @@ impl SyncPlayFollower {
     ) -> Option<PlayerReport> {
         Some(PlayerReport {
             when: clock.to_server(now).to_iso(),
-            position_ticks: seconds_to_ticks(media.position),
+            position_ticks: ticks::from_seconds(media.position),
             is_playing: !media.paused,
             playlist_item_id: self.entry.clone()?,
         })
@@ -283,18 +283,6 @@ impl SpeedCorrection {
         let change = (drift * CORRECTION_GAIN).clamp(-MAX_SPEED_CHANGE, MAX_SPEED_CHANGE);
         SpeedChange::Rate(1.0 + change)
     }
-}
-
-pub fn ticks_to_seconds(ticks: i64) -> f64 {
-    #[expect(clippy::cast_precision_loss, reason = "ticks of a film fit an f64")]
-    let ticks = ticks as f64;
-    ticks / TICKS_PER_SECOND
-}
-
-pub fn seconds_to_ticks(seconds: f64) -> i64 {
-    #[expect(clippy::cast_possible_truncation, reason = "a position in ticks")]
-    let ticks = (seconds * TICKS_PER_SECOND).round() as i64;
-    ticks
 }
 
 #[cfg(test)]

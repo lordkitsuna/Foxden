@@ -56,6 +56,7 @@ mod sync_play_client;
 mod sync_play_follower;
 mod sync_play_link;
 mod sync_play_room;
+mod ticks;
 mod track_item;
 mod trickplay;
 mod up_next;

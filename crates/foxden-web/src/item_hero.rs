@@ -24,9 +24,9 @@ use crate::item_image::CardImage;
 use crate::item_name;
 use crate::item_name::ParentInfo;
 use crate::spoiler_protection::SpoilerProtection;
+use crate::ticks;
 use crate::translations::Translations;
 
-const TICKS_PER_MINUTE: i64 = 600_000_000;
 /// Logos are drawn at most this wide (CSS pixels, twice for sharpness).
 const LOGO_WIDTHS: PictureSizes = PictureSizes {
     widths: &[300, 450, 600, 900],
@@ -295,7 +295,7 @@ fn years_between(start: DateTime<Utc>, end: DateTime<Utc>) -> i32 {
 
 /// jellyfin-web's `getDisplayDuration`: "2h 28m", at least "1m".
 pub fn display_duration(ticks: i64) -> String {
-    let rounded = (ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE;
+    let rounded = (ticks + ticks::PER_MINUTE / 2) / ticks::PER_MINUTE;
     let minutes = rounded.max(1);
     let hours = minutes / 60;
     if hours > 0 {
@@ -347,8 +347,8 @@ mod tests {
     #[test]
     fn durations_read_like_jellyfin_web() {
         assert_eq!(display_duration(0), "1m");
-        assert_eq!(display_duration(45 * TICKS_PER_MINUTE), "45m");
-        assert_eq!(display_duration(148 * TICKS_PER_MINUTE + 1), "2h 28m");
-        assert_eq!(display_duration(60 * TICKS_PER_MINUTE), "1h 0m");
+        assert_eq!(display_duration(45 * ticks::PER_MINUTE), "45m");
+        assert_eq!(display_duration(148 * ticks::PER_MINUTE + 1), "2h 28m");
+        assert_eq!(display_duration(60 * ticks::PER_MINUTE), "1h 0m");
     }
 }

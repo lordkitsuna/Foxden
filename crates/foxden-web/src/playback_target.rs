@@ -31,10 +31,9 @@ use crate::player_stats::StatsLabels;
 use crate::settings_store::SettingsStore;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::subtitles::SubtitleSize;
+use crate::ticks;
 use crate::translations::Translations;
 use crate::trickplay::TrickplaySheet;
-
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// The player's target for `item`, played by `user_id` with `token`.
 pub async fn load(
@@ -107,7 +106,7 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
     let mut chapters = Vec::new();
     for chapter in item.chapters.iter().flatten() {
         chapters.push(ChapterMark {
-            start_seconds: seconds(chapter.start_position_ticks),
+            start_seconds: ticks::to_seconds(chapter.start_position_ticks),
             name: chapter.name.clone().unwrap_or_default(),
         });
     }
@@ -136,7 +135,7 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
             .user_data
             .as_ref()
             .map_or(0, |data| data.playback_position_ticks),
-        run_time_seconds: seconds(item.run_time_ticks.unwrap_or(0)),
+        run_time_seconds: ticks::to_seconds(item.run_time_ticks.unwrap_or(0)),
         chapters,
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),
@@ -153,16 +152,6 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
         reports: viewer.reports,
         labels: player_labels(&text),
     }
-}
-
-/// `ticks` in seconds.
-fn seconds(ticks: i64) -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "positions are far below 2^52 ticks"
-    )]
-    let ticks = ticks as f64;
-    ticks / TICKS_PER_SECOND
 }
 
 /// The item's media segments (`GET /MediaSegments/{itemId}`), each with
@@ -183,8 +172,8 @@ async fn segments(
         };
         segments.push(SkipSegment {
             kind: segment.r#type.as_str().to_owned(),
-            start_seconds: seconds(segment.start_ticks),
-            end_seconds: seconds(segment.end_ticks),
+            start_seconds: ticks::to_seconds(segment.start_ticks),
+            end_seconds: ticks::to_seconds(segment.end_ticks),
             label: text.format("MediaSegmentSkipPrompt", text.get(name_key)),
         });
     }

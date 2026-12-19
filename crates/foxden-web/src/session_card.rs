@@ -26,7 +26,7 @@ use crate::icon::IconName;
 use crate::item_name;
 use crate::item_name::ParentInfo;
 use crate::page_error::PageError;
-use crate::track_list;
+use crate::ticks;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
@@ -226,8 +226,8 @@ pub fn SessionCard(session: SessionInfoDto) -> impl IntoView {
             .unwrap_or(0);
         format!(
             "{} / {}",
-            track_list::running_time(position),
-            track_list::running_time(item.run_time_ticks.unwrap_or(0))
+            ticks::running_time(position),
+            ticks::running_time(item.run_time_ticks.unwrap_or(0))
         )
     });
     let bar = progress(&session).map(|(played, transcoded)| {

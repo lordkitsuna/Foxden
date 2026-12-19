@@ -15,11 +15,10 @@ use web_sys::Event;
 use web_sys::wasm_bindgen::JsCast;
 
 use crate::music_queue::Repeat;
+use crate::ticks;
 
 /// The session storage key of a `Play` for the music player.
 pub const PENDING_PLAY: &str = "foxden-remote-play";
-
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// A player command.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -171,11 +170,7 @@ impl RemotePlay {
 
 /// A tick count in seconds.
 fn ticks_in_seconds(ticks: &Value) -> Option<f64> {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "positions are far below 2^52 ticks"
-    )]
-    let seconds = ticks.as_i64()? as f64 / TICKS_PER_SECOND;
+    let seconds = ticks::to_seconds(ticks.as_i64()?);
     Some(seconds.max(0.0))
 }
 

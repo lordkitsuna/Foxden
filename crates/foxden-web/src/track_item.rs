@@ -4,8 +4,7 @@
 use serde::Deserialize;
 
 use crate::music_queue::QueueEntry;
-
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
+use crate::ticks;
 
 /// A list of items (`Items`).
 #[derive(Debug, Deserialize)]
@@ -62,11 +61,7 @@ impl TrackItem {
             .map(|(album, tag)| {
                 format!("Items/{album}/Images/Primary?quality=90&tag={tag}&fillWidth=300")
             });
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "run times are far below 2^52 ticks"
-        )]
-        let seconds = self.run_time_ticks.unwrap_or(0) as f64 / TICKS_PER_SECOND;
+        let seconds = ticks::to_seconds(self.run_time_ticks.unwrap_or(0));
         QueueEntry {
             id: self.id,
             name: self.name.unwrap_or_default(),

@@ -62,10 +62,10 @@ use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::MusicHandle;
 use crate::sync_play_link::PendingLoad;
 use crate::sync_play_link::PlayerHandle;
+use crate::ticks;
 use crate::track_item::TrackItem;
 use crate::track_item::TrackItems;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Ids per `Items?Ids=` request (the address stays short).
 const LOOKUP_CHUNK: usize = 100;
 /// What another client's `Rewind` and `FastForward` skip, in seconds
@@ -958,11 +958,7 @@ impl MusicPlayback {
         };
         let position = self.position.get_untracked();
         self.last_report.set_value(position);
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "positions are far below 2^63 ticks"
-        )]
-        let position_ticks = (position * TICKS_PER_SECOND) as i64;
+        let position_ticks = ticks::from_seconds(position);
         let report = PlaybackReport {
             item_id,
             media_source_id: plan.media_source_id.clone(),

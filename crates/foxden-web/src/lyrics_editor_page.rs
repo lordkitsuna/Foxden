@@ -29,6 +29,7 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
+use crate::ticks;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
@@ -37,9 +38,6 @@ pub const MAX_UPLOAD_BYTES: usize = 2 * 1000 * 1000;
 
 /// The file types jellyfin-web's uploader takes.
 const EXTENSIONS: [&str; 2] = ["lrc", "txt"];
-
-/// Ticks (100 ns) in a second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 
 /// The page's query: a search asked for (and `failed`, `Outcome`'s).
 #[derive(Debug, Default, Deserialize)]
@@ -158,9 +156,9 @@ fn lyrics_text(lyrics: &Value) -> String {
         let words = line.get("Text").and_then(Value::as_str).unwrap_or_default();
         match line.get("Start").and_then(Value::as_i64) {
             Some(start) => {
-                let minutes = start / (60 * TICKS_PER_SECOND);
-                let seconds = start % (60 * TICKS_PER_SECOND) / TICKS_PER_SECOND;
-                let hundredths = start % TICKS_PER_SECOND / 100_000;
+                let minutes = start / (60 * ticks::PER_SECOND);
+                let seconds = start % (60 * ticks::PER_SECOND) / ticks::PER_SECOND;
+                let hundredths = start % ticks::PER_SECOND / 100_000;
                 lines.push(format!(
                     "[{minutes:02}:{seconds:02}.{hundredths:02}] {words}"
                 ));
@@ -251,7 +249,7 @@ fn search_result(id: &str, result: &Value, text: Translations) -> Option<AnyView
         .and_then(|metadata| metadata.get("Length"))
         .and_then(Value::as_i64)
         .map(|ticks| {
-            let seconds = ticks / TICKS_PER_SECOND;
+            let seconds = ticks / ticks::PER_SECOND;
             format!(
                 "{}: {}:{:02}",
                 text.get("LabelDuration"),

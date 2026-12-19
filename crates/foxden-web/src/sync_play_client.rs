@@ -34,11 +34,11 @@ use crate::music_queue::Repeat;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
 use crate::sync_play_bar::SyncPlayLabels;
 use crate::sync_play_bar::SyncPlayTarget;
-use crate::sync_play_follower;
 use crate::sync_play_follower::PlayerStep;
 use crate::sync_play_follower::SyncPlayFollower;
 use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
+use crate::ticks;
 use crate::utc_time::UtcTime;
 
 /// Quick clock samples after the socket opens.
@@ -414,7 +414,7 @@ impl SyncPlayClient {
                 GroupRequest::Pause => self.post("SyncPlay/Pause", &()).await,
                 GroupRequest::Seek(seconds) => {
                     let body = SeekBody {
-                        position_ticks: sync_play_follower::seconds_to_ticks(seconds),
+                        position_ticks: ticks::from_seconds(seconds),
                     };
                     self.post("SyncPlay/Seek", &body).await;
                 }

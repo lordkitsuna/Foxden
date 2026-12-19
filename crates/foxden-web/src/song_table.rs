@@ -13,7 +13,7 @@ use crate::library_query::LibraryQuery;
 use crate::library_query::SortOrder;
 use crate::library_view::SONG_SORTS;
 use crate::music_entries;
-use crate::track_list;
+use crate::ticks;
 use crate::track_list::QueueMenu;
 use crate::translations::Translations;
 
@@ -63,7 +63,7 @@ fn SongRow(song: BaseItemDto, index: usize) -> impl IntoView {
         Some(album) => view! { <a href=format!("web/item/{album}")>{name}</a> }.into_any(),
         None => name.into_any(),
     });
-    let length = song.run_time_ticks.map(track_list::running_time);
+    let length = song.run_time_ticks.map(ticks::running_time);
     let plays = song.user_data.as_ref().map_or(0, |data| data.play_count);
     let added = song
         .date_created

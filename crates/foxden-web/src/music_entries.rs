@@ -7,8 +7,7 @@ use leptos::serde_json;
 
 use crate::item_image;
 use crate::music_queue::QueueEntry;
-
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
+use crate::ticks;
 
 /// The entry for track `item`.
 pub fn entry(item: &BaseItemDto) -> QueueEntry {
@@ -16,11 +15,7 @@ pub fn entry(item: &BaseItemDto) -> QueueEntry {
         Some(artists) if !artists.is_empty() => artists.join(", "),
         _ => item.album_artist.clone().unwrap_or_default(),
     };
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "run times are far below 2^52 ticks"
-    )]
-    let seconds = item.run_time_ticks.unwrap_or(0) as f64 / TICKS_PER_SECOND;
+    let seconds = ticks::to_seconds(item.run_time_ticks.unwrap_or(0));
     QueueEntry {
         id: item.id.to_string(),
         name: item.name.clone().unwrap_or_default(),

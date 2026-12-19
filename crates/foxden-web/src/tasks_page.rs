@@ -31,13 +31,13 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
+use crate::ticks;
 use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
-/// Ticks in a minute and in an hour.
-const TICKS_PER_MINUTE: i64 = 600_000_000;
-const TICKS_PER_HOUR: i64 = 60 * TICKS_PER_MINUTE;
+/// Ticks in an hour.
+const TICKS_PER_HOUR: i64 = 60 * ticks::PER_MINUTE;
 /// jellyfin-web's interval choices, in minutes.
 const INTERVAL_MINUTES: [i64; 11] = [15, 30, 45, 60, 120, 180, 240, 360, 480, 720, 1440];
 /// The days, Sunday first, as jellyfin-web lists them.
@@ -245,7 +245,7 @@ fn trigger_name(trigger: &TaskTriggerInfo, text: Translations) -> String {
                 .replace("{1}", &time)
         }
         TaskTriggerInfoType::IntervalTrigger => {
-            let minutes = trigger.interval_ticks.unwrap_or(0) / TICKS_PER_MINUTE;
+            let minutes = trigger.interval_ticks.unwrap_or(0) / ticks::PER_MINUTE;
             match minutes {
                 60 => text.get("EveryHour").to_owned(),
                 minutes if minutes < 60 => text.format("EveryXMinutes", &minutes.to_string()),
@@ -258,7 +258,7 @@ fn trigger_name(trigger: &TaskTriggerInfo, text: Translations) -> String {
 
 /// A time of day from ticks after midnight, "03:30".
 fn clock(ticks: i64) -> String {
-    let minutes = ticks / TICKS_PER_MINUTE;
+    let minutes = ticks / ticks::PER_MINUTE;
     format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
 }
 
@@ -280,14 +280,14 @@ fn trigger_form(id: &str, text: Translations) -> impl IntoView + use<> {
         .collect_view();
     let times = (0..96)
         .map(|quarter| {
-            let ticks = i64::from(quarter) * 15 * TICKS_PER_MINUTE;
+            let ticks = i64::from(quarter) * 15 * ticks::PER_MINUTE;
             view! { <option value=ticks.to_string()>{clock(ticks)}</option> }
         })
         .collect_view();
     let intervals = INTERVAL_MINUTES
         .into_iter()
         .map(|minutes| {
-            let ticks = minutes * TICKS_PER_MINUTE;
+            let ticks = minutes * ticks::PER_MINUTE;
             let trigger = TaskTriggerInfo {
                 r#type: TaskTriggerInfoType::IntervalTrigger,
                 interval_ticks: Some(ticks),
@@ -449,7 +449,7 @@ mod tests {
         assert_eq!(duration_text(3_725), "1h 2m");
         assert_eq!(duration_text(184), "3m 4s");
         assert_eq!(duration_text(5), "5s");
-        assert_eq!(clock(3 * TICKS_PER_HOUR + 30 * TICKS_PER_MINUTE), "03:30");
+        assert_eq!(clock(3 * TICKS_PER_HOUR + 30 * ticks::PER_MINUTE), "03:30");
     }
 
     #[test]

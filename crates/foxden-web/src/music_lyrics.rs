@@ -16,9 +16,7 @@ use serde::Deserialize;
 
 use crate::music_now_playing;
 use crate::music_playback::MusicPlayback;
-
-/// Ticks (100 ns) in a second.
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
+use crate::ticks;
 
 /// `LyricDto`, the part shown.
 #[derive(Debug, Deserialize)]
@@ -56,8 +54,7 @@ impl TrackLyrics {
     fn from_answer(item_id: String, answer: LyricsAnswer) -> Self {
         let mut lines = Vec::with_capacity(answer.lyrics.len());
         for line in answer.lyrics {
-            #[expect(clippy::cast_precision_loss, reason = "a track's ticks fit")]
-            let start = line.start.map(|ticks| ticks as f64 / TICKS_PER_SECOND);
+            let start = line.start.map(ticks::to_seconds);
             lines.push(LyricsLine {
                 text: line.text,
                 start,
