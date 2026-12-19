@@ -61,12 +61,13 @@ pub fn is_at_limit(state: &AppState, user_id: Uuid, play_session_id: &str) -> bo
         && running.len() >= usize::try_from(limit).unwrap_or(usize::MAX)
 }
 
-/// The user's running streams, by `stream_key`.
+/// The user's running streams, by `stream_key`: jobs whose ffmpeg has
+/// ended stay listed until their files are cleaned up, and count no more.
 fn streams_of(state: &AppState, user_id: Uuid) -> BTreeSet<String> {
     let mut running = BTreeSet::new();
     for job in state.transcodes.active_jobs() {
         let identity = &job.identity;
-        if identity.user_id == Some(user_id) {
+        if identity.user_id == Some(user_id) && !job.has_exited() {
             running.insert(stream_key(
                 identity.play_session_id.as_deref(),
                 identity.device_id.as_deref(),

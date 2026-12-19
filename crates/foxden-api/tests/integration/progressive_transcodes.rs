@@ -299,3 +299,40 @@ async fn streams_past_the_users_limit_are_refused(pool: PgPool) {
     let stopped = json!({"ItemId": id.to_string(), "PlaySessionId": "second"});
     common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
 }
+
+/// A stream whose ffmpeg has finished no longer counts against the limit,
+/// though its job is kept until its files are cleaned up.
+#[foxden_test_database::test]
+async fn finished_streams_do_not_count(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 2)).await;
+    let id = f.heat.id;
+    let one = json!({"MaxStreamsPerUser": 1});
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Streaming/Settings", &one).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let first = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "first"));
+    let (status, _, bytes) = fetch(&f, &first).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!bytes.is_empty());
+    for _ in 0..100 {
+        if f.transcodes
+            .active_jobs()
+            .iter()
+            .all(|job| job.has_exited())
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let jobs = f.transcodes.active_jobs();
+    assert!(
+        !jobs.is_empty() && jobs.iter().all(|job| job.has_exited()),
+        "the finished job is still listed"
+    );
+    let second = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "second"));
+    let (status, _, _) = fetch(&f, &second).await;
+    assert_eq!(status, StatusCode::OK, "the finished stream does not count");
+}
