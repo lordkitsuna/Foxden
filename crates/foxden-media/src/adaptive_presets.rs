@@ -29,6 +29,12 @@ pub(crate) const LADDER: [EncoderPreset; 6] = [
 /// A preset is tried for the first time when the one before ran this much
 /// faster than the margin.
 const EXPLORE_HEADROOM: f32 = 1.25;
+/// What each segment-parallel worker must keep (ADR 0024): at the start
+/// and after a seek the client plays the chunk one worker writes, so that
+/// worker must outrun playback, with a quarter to spare for heavier
+/// scenes. Once it has, the chunks ahead are done and only the group's
+/// total speed matters.
+const WORKER_MARGIN: f32 = 1.25;
 
 /// The chosen preset and why.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +107,7 @@ pub fn plan(
         }
         (None, _) if start.forced.is_some() => start.forced,
         (None, Some(rule)) => {
+            let rule = rule.for_workers(start.workers);
             let choice = rule.choose(speeds, &key, start.default);
             tracing::info!(
                 preset = choice.preset.x26x_name(),
@@ -134,6 +141,21 @@ pub struct AdaptivePresets {
 }
 
 impl AdaptivePresets {
+    /// The rule for each of `workers` segment-parallel workers, whose
+    /// speeds are learned per worker: together they keep the margin, and
+    /// each keeps `WORKER_MARGIN`; never stricter than for one ffmpeg.
+    #[must_use]
+    pub fn for_workers(self, workers: usize) -> Self {
+        if workers <= 1 {
+            return self;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "a handful of workers")]
+        let share = self.margin / workers as f32;
+        Self {
+            margin: share.max(WORKER_MARGIN).min(self.margin),
+        }
+    }
+
     /// The preset for an encode like `key` (whose preset is ignored) that
     /// Jellyfin would run at `default`.
     #[must_use]
@@ -285,5 +307,42 @@ mod tests {
             EncoderPreset::Slow,
             "outside the ladder"
         );
+    }
+
+    #[test]
+    fn workers_keep_the_margin_together() {
+        let rule = AdaptivePresets { margin: 2.0 };
+        assert_eq!(rule.for_workers(1), rule, "one ffmpeg");
+        let margin = |workers: usize| rule.for_workers(workers).margin;
+        assert!((margin(3) - 1.25).abs() < 1e-6, "each outruns playback");
+        assert!((margin(2) - 1.25).abs() < 1e-6);
+        let strict = AdaptivePresets { margin: 4.0 };
+        assert!(
+            (strict.for_workers(2).margin - 2.0).abs() < 1e-6,
+            "4x together"
+        );
+        let loose = AdaptivePresets { margin: 1.2 };
+        assert!(
+            (loose.for_workers(3).margin - 1.2).abs() < 1e-6,
+            "never stricter than one ffmpeg"
+        );
+
+        // A group of three whose workers ran veryfast at 2x and faster at
+        // 1.7x each (5.1x together): fast is tried next, where one ffmpeg
+        // at 1.7x keeps veryfast.
+        let speeds = EncoderSpeeds::default();
+        let group = SpeedKey {
+            workers: 3,
+            ..key(1080)
+        };
+        speeds.record(group.clone(), 2.0);
+        speeds.record(group.with_preset(EncoderPreset::Faster), 1.7);
+        let chosen = rule
+            .for_workers(3)
+            .choose(&speeds, &group, EncoderPreset::Veryfast);
+        assert_eq!(chosen.preset, EncoderPreset::Fast, "{}", chosen.reason);
+        speeds.record(key(1080), 1.7);
+        let single = rule.choose(&speeds, &key(1080), EncoderPreset::Veryfast);
+        assert_eq!(single.preset, EncoderPreset::Veryfast, "{}", single.reason);
     }
 }

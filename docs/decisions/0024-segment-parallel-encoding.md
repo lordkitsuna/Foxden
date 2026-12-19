@@ -77,6 +77,17 @@ with the GPU pipeline do not use it.
   off by up to one per worker). It is kept under its own key, with the
   worker count (`SpeedKey::workers`, 1 for one ffmpeg), because each
   worker has only its share of the cores.
+- 2026-12-19, measured on a 24-core host (3 workers, 1080p 10-bit
+  H.264 source): x265 at veryfast ran 2.75× per worker (about 8.7× in
+  total, against 2.3× for one ffmpeg), x264 at veryfast 6.6× per worker.
+  At the user's request, a group's starting preset is now chosen less
+  strictly than the earlier note set: each worker keeps 1.25× (the chunk
+  at the client must outrun playback, with a quarter to spare) and the
+  workers together keep the margin (`AdaptivePresets::for_workers`,
+  never stricter than for one ffmpeg). A stall is possible only while
+  the client is still in the first chunk, so a quarter to spare is
+  enough. Spending the 5 seconds of start-up the user allowed would only
+  bring each worker down to about 0.92×.
 - 2026-12-19: x265 takes its thread pool from the cores, not from
   `-threads`, so each worker built a pool of every core. A worker's x265
   options now end with `pools=<its threads>`.

@@ -99,3 +99,6 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
   so the margin (still 2 by default) means the same for both: the
   segment the client waits for is written at that many times real time.
   "Other encodes running" counts only jobs whose ffmpeg still runs.
+- 2026-12-19: for segment-parallel groups the margin is applied per
+  worker as `max(margin / workers, 1.25)`, at most the margin itself
+  (ADR 0024). The default 2 then asks 1.25× of each of 2 or more workers.
