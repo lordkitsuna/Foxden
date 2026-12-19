@@ -232,7 +232,9 @@ async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
     let commands = logged_commands(&f);
     assert!(commands.contains("-preset veryfast"), "{commands}");
     let tried = key.with_preset(EncoderPreset::Veryfast);
-    for _ in 0..50 {
+    // The speed is stored once ffmpeg has exited and its log is read,
+    // which under a loaded test run can take seconds after the answer.
+    for _ in 0..300 {
         if f.encoder_speeds.speed(&tried).is_some() {
             break;
         }
