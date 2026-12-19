@@ -226,3 +226,37 @@ fn ignore_files_follow_gitignore_shapes() {
     assert!(check(&["[ab]*.mkv"], "/m/b1.mkv", false), "class");
     assert!(!check(&["[!ab]*.mkv"], "/m/b1.mkv", false), "negated class");
 }
+
+/// Patterns come from `.ignore` files in the media folders: ones that
+/// backtracking would take exponential time over end at once.
+#[test]
+fn many_runs_match_in_linear_time() {
+    let name = format!("{}.mkv", "a".repeat(200));
+    let started = std::time::Instant::now();
+    assert!(!check(&["*a*a*a*a*a*a*a*a*a*a*a*a*b"], &name, false));
+    assert!(!check(
+        &["**/a/**/a/**/a/**/a/**/a/**/b"],
+        &"a/".repeat(60),
+        true
+    ));
+    assert!(check(&["*a*a*a*a*a*a*a*a*a*a*a*a*"], &name, false));
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
+
+#[test]
+fn runs_and_single_characters() {
+    for (rule, path, ignored) in [
+        ("*.mkv", "movie.mkv", true),
+        ("*.mkv", "movie.mkv.part", false),
+        ("m?vie*", "movie.mkv", true),
+        ("*ov*e.*", "movie.mkv", true),
+        ("*x*", "movie.mkv", false),
+        ("a/**/b", "a/b", true),
+        ("a/**/b", "a/x/y/b", true),
+        ("a/**/b", "a/x/y/c", false),
+        ("/a/*/c", "a/b/c", true),
+        ("/a/*/c", "a/b/x/c", false),
+    ] {
+        assert_eq!(check(&[rule], path, false), ignored, "{rule} {path}");
+    }
+}

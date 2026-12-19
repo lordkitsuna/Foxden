@@ -236,26 +236,63 @@ fn rule_matches(rule: &Rule, path: &[&str], is_directory: bool) -> bool {
 }
 
 fn segments_match(pattern: &[Segment], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((Segment::AnyDepth, rest)) => {
-            (0..=path.len()).any(|skip| segments_match(rest, &path[skip..]))
-        }
-        Some((Segment::Glob(tokens), rest)) => path.split_first().is_some_and(|(first, others)| {
-            glob_matches(tokens, &first.chars().collect::<Vec<char>>())
-                && segments_match(rest, others)
-        }),
-    }
+    wildcard_match(
+        pattern,
+        path,
+        |segment| matches!(segment, Segment::AnyDepth),
+        |segment, name| match segment {
+            Segment::Glob(tokens) => glob_matches(tokens, &name.chars().collect::<Vec<char>>()),
+            Segment::AnyDepth => true,
+        },
+    )
 }
 
 fn glob_matches(tokens: &[Token], text: &[char]) -> bool {
-    match tokens.split_first() {
-        None => text.is_empty(),
-        Some((Token::Run, rest)) => (0..=text.len()).any(|skip| glob_matches(rest, &text[skip..])),
-        Some((token, rest)) => text.split_first().is_some_and(|(character, others)| {
-            token_accepts(token, *character) && glob_matches(rest, others)
-        }),
+    wildcard_match(
+        tokens,
+        text,
+        |token| matches!(token, Token::Run),
+        |token, character| token_accepts(token, *character),
+    )
+}
+
+/// Whether `pattern` matches all of `text`, where an item `is_run` stands
+/// for any number of text items and every other one for one item it
+/// `accepts`. Backtracking only to the last run keeps this linear in
+/// practice and quadratic at worst: trying every split at every run
+/// (`*a*a*a*a*b` against a long name of `a`s) is exponential, and these
+/// patterns come from `.ignore` files in the media folders.
+fn wildcard_match<P, T>(
+    pattern: &[P],
+    text: &[T],
+    is_run: impl Fn(&P) -> bool,
+    accepts: impl Fn(&P, &T) -> bool,
+) -> bool {
+    let (mut at_pattern, mut at_text) = (0, 0);
+    // After the last run: where the pattern goes on, and the text it was
+    // last tried from.
+    let mut last_run: Option<(usize, usize)> = None;
+    while at_text < text.len() {
+        match pattern.get(at_pattern) {
+            Some(item) if is_run(item) => {
+                at_pattern += 1;
+                last_run = Some((at_pattern, at_text));
+            }
+            Some(item) if accepts(item, &text[at_text]) => {
+                at_pattern += 1;
+                at_text += 1;
+            }
+            _ => match last_run {
+                Some((resume, tried_from)) => {
+                    at_pattern = resume;
+                    at_text = tried_from + 1;
+                    last_run = Some((resume, at_text));
+                }
+                None => return false,
+            },
+        }
     }
+    pattern[at_pattern..].iter().all(is_run)
 }
 
 fn token_accepts(token: &Token, character: char) -> bool {
