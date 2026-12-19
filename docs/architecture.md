@@ -134,7 +134,11 @@ crates/
                overrides; local providers only, ADR 0060 (NFO reading itself
                lives in foxden-library::metadata)
   foxden-auth/     users, passwords, tokens, auth header, sessions
-  foxden-api/      axum routers (thin), extractors (auth), error mapping
+  foxden-api/      axum routers (thin), extractors (auth), error mapping, in
+               a folder per area: http (routing, extractors, errors), state
+               (AppState), config, dto, users, items, library, images,
+               playback, hls, subtitles, sessions, events, sync_play,
+               rustpiped, tasks, system
   foxden-server/   the binary: wiring, startup, scheduled tasks, WebSocket
   foxden-web/      Leptos islands web client (SSR + WASM islands); checks/ holds
                its browser checks (`cargo xtask web-check`)

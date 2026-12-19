@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate crates/foxden-api/src/drive_type_table.rs from .NET 9's
+"""Generate crates/foxden-api/src/system/drive_type_table.rs from .NET 9's
 Interop.UnixFileSystemTypes.cs (statfs magic -> name) and
 Interop.MountPoints.FormatInfo.cs (name -> DriveType).
 

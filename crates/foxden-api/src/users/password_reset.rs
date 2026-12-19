@@ -1,0 +1,231 @@
+//! `PasswordReset`: Jellyfin's `DefaultPasswordResetProvider`. Asking for
+//! a reset from the local network writes a PIN to a file in the server's
+//! data folder; whoever can read that file redeems the PIN, which becomes
+//! the user's password.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use chrono::DateTime;
+use chrono::TimeDelta;
+use chrono::Utc;
+use foxden_model::generated::enums::ForgotPasswordAction;
+use foxden_model::generated::objects::ForgotPasswordResult;
+use foxden_model::generated::objects::PinRedeemResult;
+use serde::Deserialize;
+use serde::Serialize;
+
+use crate::ApiError;
+use crate::AppState;
+use crate::events::activity_entries::UserChange;
+use crate::events::activity_log;
+use crate::users::user_admin_routes;
+use crate::users::user_checks;
+
+/// Reset files are `passwordreset<md5 of the upper-cased name>.json`.
+const FILE_PREFIX: &str = "passwordreset";
+/// How long a PIN stays valid.
+const PIN_LIFETIME: TimeDelta = TimeDelta::minutes(30);
+
+/// `SerializablePasswordReset`, as Jellyfin writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ResetFile {
+    pin_file: String,
+    expiration_date: DateTime<Utc>,
+    pin: String,
+    user_name: String,
+}
+
+/// The reset files of a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordReset {
+    folder: PathBuf,
+}
+
+impl PasswordReset {
+    /// Reset files in `folder` (Jellyfin's `ProgramDataPath`).
+    #[must_use]
+    pub fn in_folder(folder: &Path) -> Self {
+        Self {
+            folder: folder.to_path_buf(),
+        }
+    }
+
+    /// `StartForgotPasswordProcess`: for a user that exists and a request
+    /// from the local network, a new PIN in the reset file; the answer is
+    /// the same either way, so it tells nothing about the name.
+    ///
+    /// # Errors
+    /// The user lookup or the file write fails.
+    pub async fn start(
+        &self,
+        state: &AppState,
+        entered_username: &str,
+        origin: RequestOrigin,
+    ) -> Result<ForgotPasswordResult, ApiError> {
+        let expires = Utc::now() + PIN_LIFETIME;
+        let hash = foxden_core::md5_guid(&entered_username.to_uppercase()).simple();
+        let pin_file = self.folder.join(format!("{FILE_PREFIX}{hash}.json"));
+        let user = find_user(state, entered_username).await?;
+        if let (Some(user), RequestOrigin::LocalNetwork) = (user, origin) {
+            let mut bytes = [0_u8; 4];
+            getrandom::fill(&mut bytes).expect("the OS random source works");
+            let pin = bytes.map(|byte| format!("{byte:02X}")).join("-");
+            let file = ResetFile {
+                pin_file: pin_file.display().to_string(),
+                expiration_date: expires,
+                pin,
+                user_name: user.username,
+            };
+            let text = serde_json::to_string(&file)
+                .map_err(|error| ApiError::Internal(error.to_string()))?;
+            fs::write(&pin_file, text).map_err(|error| {
+                ApiError::Internal(format!("writing {}: {error}", pin_file.display()))
+            })?;
+        }
+        Ok(ForgotPasswordResult {
+            action: ForgotPasswordAction::PinCode,
+            pin_expiration_date: Some(expires.into()),
+            pin_file: Some(pin_file.display().to_string()),
+        })
+    }
+
+    /// `RedeemPasswordResetPin`: every unexpired reset file whose PIN
+    /// matches (dashes ignored) sets its user's password to the PIN as
+    /// entered and is deleted; expired files are deleted. None matching
+    /// is `ResourceNotFoundException` (404).
+    ///
+    /// Ours: a file is deleted before the password changes, so a PIN
+    /// works once even when two redeem it at the same moment or the file
+    /// cannot be deleted (Jellyfin ignores that, leaving the PIN usable);
+    /// the user's devices are signed out, as on a password change.
+    ///
+    /// # Errors
+    /// No PIN matches, or a user or the database cannot be reached.
+    pub async fn redeem(&self, state: &AppState, pin: &str) -> Result<PinRedeemResult, ApiError> {
+        let entered = pin.replace('-', "");
+        let mut users_reset = Vec::new();
+        for (path, file) in self.files() {
+            if file.expiration_date < Utc::now() {
+                let _ = fs::remove_file(&path);
+                continue;
+            }
+            if file.pin.replace('-', "") != entered {
+                continue;
+            }
+            let Some(user) = find_user(state, &file.user_name).await? else {
+                return Err(ApiError::Exception(axum::http::StatusCode::NOT_FOUND));
+            };
+            match tokio::fs::remove_file(&path).await {
+                Ok(()) => {}
+                // Redeemed by another request just now.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(ApiError::Internal(format!(
+                        "deleting {}: {error}",
+                        path.display()
+                    )));
+                }
+            }
+            foxden_auth::change_password(&state.database, user.id, pin)
+                .await
+                .map_err(user_admin_routes::password_error)?;
+            let revoked = state
+                .database
+                .devices()
+                .revoke_user_tokens(user.id, None)
+                .await?;
+            user_checks::end_sessions(state, &revoked);
+            activity_log::log_user_change(
+                state,
+                UserChange::PasswordChanged,
+                user.id,
+                &user.username,
+            )
+            .await;
+            users_reset.push(user.username);
+        }
+        if users_reset.is_empty() {
+            return Err(ApiError::Exception(axum::http::StatusCode::NOT_FOUND));
+        }
+        Ok(PinRedeemResult {
+            success: true,
+            users_reset,
+        })
+    }
+
+    /// The readable reset files; others are logged and skipped.
+    fn files(&self) -> Vec<(PathBuf, ResetFile)> {
+        let Ok(entries) = fs::read_dir(&self.folder) else {
+            return Vec::new();
+        };
+        let mut files = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_reset_file = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(FILE_PREFIX));
+            if !is_reset_file || !path.is_file() {
+                continue;
+            }
+            let parsed = fs::read_to_string(&path)
+                .map_err(|error| error.to_string())
+                .and_then(|text| {
+                    serde_json::from_str::<ResetFile>(&text).map_err(|error| error.to_string())
+                });
+            match parsed {
+                Ok(file) => files.push((path, file)),
+                Err(error) => {
+                    tracing::warn!(file = %path.display(), %error, "unreadable password reset file")
+                }
+            }
+        }
+        files
+    }
+}
+
+/// Where a reset request came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestOrigin {
+    LocalNetwork,
+    Remote,
+}
+
+/// A user found by name.
+struct FoundUser {
+    id: uuid::Uuid,
+    username: String,
+}
+
+/// `GetUserByName`: the user with this name ignoring case, if any and if
+/// their password is local.
+async fn find_user(state: &AppState, name: &str) -> Result<Option<FoundUser>, ApiError> {
+    if name.trim().is_empty() {
+        return Ok(None);
+    }
+    let users = state.database.users();
+    let id = users
+        .id_by_normalized_name(&foxden_core::normalize_username(name))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let details = users
+        .details(&[id])
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    // A sign-in provider keeps that user's password (ADR 0063): no reset,
+    // answered as for a name nobody has.
+    let user = details
+        .into_iter()
+        .next()
+        .filter(|user| foxden_auth::uses_local_password(&user.authentication_provider_id));
+    Ok(user.map(|user| FoundUser {
+        id,
+        username: user.username,
+    }))
+}
