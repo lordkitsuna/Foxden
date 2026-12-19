@@ -8,7 +8,7 @@ Behind the API it is its own design: a Linux server for a library that
 an *arr manager (Sonarr, Radarr, Lidarr) keeps, behind a reverse proxy,
 with PostgreSQL for its data.
 
-> **Status: alpha (0.2).** It runs a real library day to day, but expect
+> **Status: alpha (0.3).** It runs a real library day to day, but expect
 > rough edges, and keep your Jellyfin installation until you are happy.
 > Importing one leaves it untouched.
 
@@ -115,10 +115,10 @@ distributions, build from source (below) until the portable builds
 planned for the next releases.
 
 ```sh
-tar xf foxden-0.2.0-alpha-x86_64-linux.tar.gz
-sudo install -m 755 foxden-0.2.0-alpha/foxden /usr/local/bin/foxden
+tar xf foxden-0.3.0-alpha-x86_64-linux.tar.gz
+sudo install -m 755 foxden-0.3.0-alpha/foxden /usr/local/bin/foxden
 sudo mkdir -p /usr/local/share/foxden
-sudo cp -r foxden-0.2.0-alpha/web /usr/local/share/foxden/web
+sudo cp -r foxden-0.3.0-alpha/web /usr/local/share/foxden/web
 ```
 
 On Arch Linux, `packaging/arch` builds a package from a checkout
