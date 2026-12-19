@@ -98,9 +98,9 @@ impl RasterCoverage {
         if sigma < 0.01 {
             return;
         }
-        let kernel = gaussian_kernel(sigma);
         let width = self.mask.width() as usize;
         let height = self.mask.height() as usize;
+        let kernel = gaussian_kernel(sigma, width.max(height));
         let mut values: Vec<f32> = self
             .mask
             .data()
@@ -192,13 +192,16 @@ fn blend(target: u8, source: f32, alpha: f32) -> u8 {
 }
 
 /// A normalised Gaussian kernel reaching three deviations out.
-fn gaussian_kernel(sigma: f64) -> Vec<f32> {
+/// The weights of a Gaussian of `sigma` out to three of it, but no
+/// further than `longest` (the region's longer side: weights past it fall
+/// outside the region, and a huge `\blur` would ask for billions).
+fn gaussian_kernel(sigma: f64, longest: usize) -> Vec<f32> {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "small radius"
+        reason = "a saturating cast, capped by the region"
     )]
-    let radius = (sigma * 3.0).ceil() as usize;
+    let radius = ((sigma * 3.0).ceil() as usize).min(longest);
     let mut kernel = Vec::with_capacity(radius * 2 + 1);
     for offset in 0..=radius * 2 {
         #[expect(clippy::cast_precision_loss, reason = "small offsets")]
@@ -227,4 +230,18 @@ fn convolve(line: &[f32], at: usize, kernel: &[f32]) -> f32 {
         }
     }
     sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_huge_blur_stays_within_the_region() {
+        let bounds = Rect::from_xywh(10.0, 10.0, 20.0, 20.0).expect("a rectangle");
+        let mut coverage = RasterCoverage::new(bounds, 0.0, 64, 64).expect("a region");
+        coverage.blur(1e12);
+        assert_eq!(gaussian_kernel(1e12, 20).len(), 41);
+        assert_eq!(gaussian_kernel(1.0, 20).len(), 7);
+    }
 }

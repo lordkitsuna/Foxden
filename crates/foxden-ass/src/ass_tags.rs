@@ -199,6 +199,19 @@ fn flush(plain: &mut String, pieces: &mut Vec<AssPiece>) {
 
 /// The tags of an override block (the text between `{` and `}`).
 pub fn parse_block(block: &str) -> Vec<AssTag> {
+    tags_of(block, Nesting::Block)
+}
+
+/// Where tags are read: a `\t` inside a `\t` is ignored, as libass
+/// ignores it; nesting them would otherwise recurse once per level, and a
+/// line of nested `\t(` would overflow the stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Nesting {
+    Block,
+    Transform,
+}
+
+fn tags_of(block: &str, nesting: Nesting) -> Vec<AssTag> {
     let mut tags = Vec::new();
     let mut rest = block;
     while let Some(start) = rest.find('\\') {
@@ -216,6 +229,9 @@ pub fn parse_block(block: &str) -> Vec<AssTag> {
             let end = rest.find('\\').unwrap_or(rest.len());
             argument = Argument::Plain(rest[..end].trim());
             rest = &rest[end..];
+        }
+        if *name == "t" && nesting == Nesting::Transform {
+            continue;
         }
         if let Some(tag) = make_tag(name, argument) {
             tags.push(tag);
@@ -289,8 +305,9 @@ fn style_tag(name: &str, argument: Argument<'_>) -> Option<AssTag> {
         "shad" => AssTag::Shadow(number),
         "xshad" => AssTag::ShadowX(number),
         "yshad" => AssTag::ShadowY(number),
-        "blur" => AssTag::Blur(number.map(|value| value.max(0.0))),
-        "be" => AssTag::EdgeBlur(number.map(|value| value.max(0.0))),
+        // libass's limits (`BLUR_MAX_RADIUS`, `MAX_BE`).
+        "blur" => AssTag::Blur(number.map(|value| value.clamp(0.0, 100.0))),
+        "be" => AssTag::EdgeBlur(number.map(|value| value.clamp(0.0, 127.0))),
         "fn" => {
             let font = argument.text();
             AssTag::FontName((!font.is_empty() && font != "0").then(|| font.to_owned()))
@@ -470,7 +487,7 @@ fn transform(text: &str) -> Option<AssTag> {
     Some(AssTag::Transform {
         times,
         acceleration,
-        tags: parse_block(&text[tags_start..]),
+        tags: tags_of(&text[tags_start..], Nesting::Transform),
     })
 }
 
@@ -637,5 +654,25 @@ mod tests {
         assert_eq!(leading_number("-3"), Some(-3.0));
         assert_eq!(leading_number("4."), Some(4.0));
         assert_eq!(leading_number("x"), None);
+    }
+
+    #[test]
+    fn hostile_tags_are_bounded() {
+        let nested = format!("{}\\bord2{}", r"\t(".repeat(100_000), ")".repeat(100_000));
+        let tags = parse_block(&nested);
+        let [AssTag::Transform { tags: inner, .. }] = tags.as_slice() else {
+            panic!("one transform: {tags:?}");
+        };
+        assert!(
+            inner
+                .iter()
+                .all(|tag| !matches!(tag, AssTag::Transform { .. })),
+            "no transform inside a transform"
+        );
+        assert_eq!(
+            parse_block(r"\blur5000\be99999"),
+            vec![AssTag::Blur(Some(100.0)), AssTag::EdgeBlur(Some(127.0))],
+            "libass's limits"
+        );
     }
 }
