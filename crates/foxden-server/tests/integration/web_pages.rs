@@ -3143,7 +3143,7 @@ async fn pages_carry_a_content_security_policy(pool: PgPool) {
         html.contains(&format!("nonce=\"{nonce}\"")),
         "inline elements carry it: {html}"
     );
-    assert!(!html.contains("foxden-nonce-placeholder"), "{html}");
+    assert!(!html.contains("foxden-nonce-"), "{html}");
     let again = send(&f, "GET", "/web/", Some(&cookie), None).await;
     assert_eq!(
         again.headers().get(header::ETAG),

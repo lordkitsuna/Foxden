@@ -13,9 +13,13 @@ use std::sync::OnceLock;
 use leptos::nonce::Nonce;
 use uuid::Uuid;
 
-/// What pages are rendered with where the nonce goes: never found in a
-/// page otherwise.
-const PLACEHOLDER: &str = "foxden-nonce-placeholder-3c9e51b0a7d24f68";
+/// What pages are rendered with where the nonce goes, made once per run:
+/// every occurrence is filled in, so it must not be known outside the
+/// server (markup injected with a fixed placeholder would get the nonce).
+fn placeholder_text() -> &'static str {
+    static PLACEHOLDER: OnceLock<String> = OnceLock::new();
+    PLACEHOLDER.get_or_init(|| format!("foxden-nonce-{}", Uuid::new_v4().simple()))
+}
 
 /// A page's nonce.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +29,7 @@ impl PageNonce {
     /// The nonce to provide while rendering: the placeholder.
     #[must_use]
     pub fn placeholder() -> Nonce {
-        Nonce::from_value(PLACEHOLDER)
+        Nonce::from_value(placeholder_text())
     }
 
     /// The nonce of `html` (rendered with the placeholder), and the page
@@ -42,7 +46,7 @@ impl PageNonce {
         for byte in digest.iter().take(16) {
             nonce.push_str(&format!("{byte:02x}"));
         }
-        let page = html.replace(PLACEHOLDER, &nonce);
+        let page = html.replace(placeholder_text(), &nonce);
         (Self(nonce), page)
     }
 
@@ -86,7 +90,8 @@ mod tests {
 
     #[test]
     fn the_same_page_keeps_its_nonce() {
-        let page = format!("<script nonce=\"{PLACEHOLDER}\">go()</script>");
+        let placeholder = placeholder_text();
+        let page = format!("<script nonce=\"{placeholder}\">go()</script>");
         let (first, sealed) = PageNonce::seal(&page);
         let (again, _) = PageNonce::seal(&page);
         assert_eq!(first, again, "the same page");
@@ -95,7 +100,11 @@ mod tests {
             sealed.contains(&format!("nonce=\"{}\"", first.0)),
             "{sealed}"
         );
-        assert!(!sealed.contains(PLACEHOLDER), "{sealed}");
+        assert!(!sealed.contains(placeholder), "{sealed}");
+        assert!(
+            !placeholder.contains("3c9e51b0a7d24f68"),
+            "not the placeholder that was public"
+        );
         let (other, _) = PageNonce::seal(&format!("{page}<p>injected</p>"));
         assert_ne!(first, other, "another page");
         assert!(
