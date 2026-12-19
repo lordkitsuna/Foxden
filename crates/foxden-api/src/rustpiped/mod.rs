@@ -6,4 +6,3 @@ pub mod rustpiped_history;
 pub mod rustpiped_routes;
 pub mod rustpiped_sync;
 pub mod rustpiped_sync_task;
-pub mod subscription_items;

@@ -30,14 +30,15 @@ use foxden_core::PathCase;
 use foxden_library::build;
 use foxden_library::build::BuildContext;
 use foxden_library::build::ScannedItem;
-use foxden_providers::LiveChannel;
-use foxden_providers::RemoteChannel;
-use foxden_providers::RemoteItem;
-use foxden_providers::RemoteItemKey;
-use foxden_providers::RemoteItemKind;
-use foxden_providers::RemoteService;
-use foxden_providers::best_thumbnail;
 use uuid::Uuid;
+
+use crate::LiveChannel;
+use crate::RemoteChannel;
+use crate::RemoteItem;
+use crate::RemoteItemKey;
+use crate::RemoteItemKind;
+use crate::RemoteService;
+use crate::best_thumbnail;
 
 /// The widest picture taken from Twitch's fixed sizes.
 const PICTURE_WIDTH: u32 = 1280;

@@ -1082,7 +1082,7 @@ Ported in `foxden_api::user_views_routes` (P8.2d), with the obsolete
 ## Seasons and episodes (`/Shows/{seriesId}/...`)
 
 `TvShowsController.GetSeasons`/`GetEpisodes`, ported in
-`foxden_api::tv_shows_routes` and `foxden_api::episode_order` (P8.3a). The user
+`foxden_api::tv_shows_routes` and `foxden_library::series::episode_order` (P8.3a). The user
 is `userId` or the caller; an API key or an unknown user means no user
 (no restrictions, no user data), not 404.
 - Seasons: by sort name (seasons sort as `0000`, `0001`, ...: specials
@@ -1412,8 +1412,8 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
 
 ## Scheduled tasks (`/ScheduledTasks`)
 
-P14.3a (`foxden_api::task_manager`, `task_worker`, `task_trigger`,
-`scheduled_tasks_routes`); administrators only.
+P14.3a (`foxden_api::task_manager`, `task_worker`, `task_trigger_dto`,
+`scheduled_tasks_routes`; the timing in `foxden_core::TaskTrigger`); administrators only.
 - Task ids are Jellyfin's: the MD5 (UTF-16, `N`) of the .NET task type's
   full name, so "Scan Media Library" is `7738148ffcd07979c7ceb148e06b3aed`
   (`RefreshMediaLibraryTask`, key `RefreshLibrary`, category `Library`,

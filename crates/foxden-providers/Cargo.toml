@@ -13,6 +13,7 @@ workspace = true
 chrono = { workspace = true }
 image = { workspace = true }
 foxden-core = { path = "../foxden-core" }
+foxden-db = { path = "../foxden-db" }
 foxden-images = { path = "../foxden-images" }
 foxden-library = { path = "../foxden-library" }
 reqwest = { workspace = true }
@@ -22,6 +23,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true }
