@@ -10,6 +10,11 @@ use crate::subtitles::subtitle_picture::SubtitlePicture;
 
 /// The largest SPU put back together from packets (`ctx->buf`).
 const MAX_SPU: usize = 0x10000;
+/// The most pixels decoded for one packet: two bitmaps of the largest size
+/// (4096 by 4096, the 12-bit coordinates' limit). Each control sequence
+/// may decode a bitmap again, from the same few bytes, so a 64 KiB
+/// packet could otherwise ask for thousands of them; DVDs use one.
+const MAX_PIXELS_PER_SPU: usize = 2 * 4096 * 4096;
 /// libavutil's `colorspace.h` fixed point.
 const SCALE_BITS: u32 = 10;
 const ONE_HALF: i32 = 1 << (SCALE_BITS - 1);
@@ -250,6 +255,7 @@ impl VobSubDecoder {
         let mut menu = false;
         let mut eight_bit = false;
         let mut yuv_palette: Option<usize> = None;
+        let mut pixels_decoded = 0_usize;
         while command_at > 0 && command_at < limit {
             let sequence = usize::try_from(command_at).expect("positive");
             let date = u32::from(read_be16(data, sequence));
@@ -344,6 +350,10 @@ impl VobSubDecoder {
                 let width = usize::try_from((x2 - x1 + 1).max(0)).expect("non-negative");
                 let height = usize::try_from((y2 - y1 + 1).max(0)).expect("non-negative");
                 if width > 0 && height > 1 {
+                    pixels_decoded += width * height;
+                    if pixels_decoded > MAX_PIXELS_PER_SPU {
+                        return SpuOutcome::Failed;
+                    }
                     self.used.fill(false);
                     let mut indexes = vec![0; width * height];
                     // Even lines from the first field, odd from the second.
@@ -934,6 +944,51 @@ mod tests {
         assert_eq!(discarded.decode(&packet, Some(0)), None);
         assert!(discarded.pending.is_empty(), "a lone discarded packet");
         assert!(discarded.decode(&SPU, Some(0)).is_some(), "decodes on");
+    }
+
+    /// An SPU with `sequences` control sequences, each decoding the same
+    /// 4096 by 4096 bitmap (every line one run of colour 2 to its end).
+    fn repeating_spu(sequences: u16) -> Vec<u8> {
+        let rle_at: u16 = 4;
+        let control_at: u16 = rle_at + 4096;
+        let sequence_size: u16 = 20;
+        let size = control_at + sequences * sequence_size;
+        let mut data = Vec::new();
+        data.extend_from_slice(&size.to_be_bytes());
+        data.extend_from_slice(&control_at.to_be_bytes());
+        for _ in 0..2048 {
+            data.extend_from_slice(&[0x00, 0x02]);
+        }
+        for index in 0..sequences {
+            let at = control_at + index * sequence_size;
+            let next = if index + 1 == sequences {
+                at
+            } else {
+                at + sequence_size
+            };
+            data.extend_from_slice(&[0, 0]);
+            data.extend_from_slice(&next.to_be_bytes());
+            // Every colour opaque, then the area.
+            data.extend_from_slice(&[0x04, 0xFF, 0xFF]);
+            data.extend_from_slice(&[0x05, 0x00, 0x0F, 0xFF, 0x00, 0x0F, 0xFF]);
+            data.push(0x06);
+            data.extend_from_slice(&rle_at.to_be_bytes());
+            data.extend_from_slice(&rle_at.to_be_bytes());
+            data.push(0xFF);
+        }
+        data
+    }
+
+    #[test]
+    fn bitmaps_decoded_per_packet_are_limited() {
+        let picture = decoder()
+            .decode(&repeating_spu(1), Some(0))
+            .expect("picture");
+        assert_eq!(only_bitmap(&picture).width, 4096);
+        assert!(
+            decoder().decode(&repeating_spu(3), Some(0)).is_none(),
+            "a third full bitmap is past the budget"
+        );
     }
 
     /// An HD SPU (4-byte offsets, 8-bit runs): 4x2 at (0, 0), line 0

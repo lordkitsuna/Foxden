@@ -20,6 +20,10 @@ const MAX_OBJECTS: usize = 64;
 const MAX_OBJECT_REFERENCES: u8 = 2;
 /// `AV_INPUT_BUFFER_PADDING_SIZE`, added to every run-length buffer.
 const INPUT_PADDING: usize = 64;
+/// The largest object decoded, in pixels: a UHD Blu-ray's are at most
+/// 3840 by 2160. ffmpeg allows any that fits its canvas (up to about 2^29
+/// pixels, gigabytes once in colour); larger ones are skipped here.
+const MAX_OBJECT_PIXELS: u64 = 4096 * 4096;
 /// libavutil's allocation limit (`max_alloc_size`, `INT_MAX`).
 const MAX_ALLOCATION: usize = 0x7FFF_FFFF;
 /// Canvases up to this height take BT.601 palettes, taller BT.709.
@@ -402,9 +406,14 @@ impl PgsDecoder {
 /// when the data runs out first. Reads past the data give zeros: ffmpeg
 /// reads its buffer's zeroed padding there, except for an object still
 /// missing fragments, whose unfilled bytes may hold an earlier object's
-/// data (a damaged stream; not reproduced).
+/// data (a damaged stream; not reproduced). Objects past
+/// [`MAX_OBJECT_PIXELS`] give `None` too.
 fn decode_rle(data: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    let area = usize::try_from(u64::from(width) * u64::from(height)).ok()?;
+    let area = u64::from(width) * u64::from(height);
+    if area > MAX_OBJECT_PIXELS {
+        return None;
+    }
+    let area = usize::try_from(area).ok()?;
     let mut pixels = vec![0; area];
     let mut count = 0;
     let mut lines = 0;
@@ -588,5 +597,10 @@ mod tests {
         );
         // A run of transparent 0s, then colour 3 once.
         assert_eq!(decode_rle(&[0, 3, 3, 0, 0], 4, 1), Some(vec![0, 0, 0, 3]));
+        assert_eq!(
+            decode_rle(&[0, 0x7F, 0xFF], 20_000, 20_000),
+            None,
+            "past the largest object, nothing is allocated"
+        );
     }
 }
