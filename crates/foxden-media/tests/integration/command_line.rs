@@ -183,6 +183,23 @@ fn segment_parallel_chunk_lines() {
         "{built}"
     );
     assert!(built.ends_with(" -y /t/abc.m3u8"), "{built}");
+    assert!(!built.contains("pools="), "x264 takes -threads: {built}");
+
+    let mut hevc = Setup::new(TranscodingJobKind::Hls);
+    hevc.request.video_codec = Some("hevc".to_owned());
+    let hevc = hevc.job();
+    let built = line(&hevc, &settings)
+        .hls_chunk(hls_output(playlist, 10), chunk)
+        .join(" ");
+    let params = built
+        .split(" -x265-params:0 ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or_else(|| panic!("x265 options: {built}"));
+    assert!(
+        params.ends_with(":pools=4"),
+        "x265's pool is the worker's share: {params}"
+    );
 }
 
 #[test]

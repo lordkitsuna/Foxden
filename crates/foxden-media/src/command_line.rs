@@ -433,7 +433,9 @@ impl CommandLine<'_> {
     /// from `chunk.start_ticks` (an exact seek, so that chunks meet on the
     /// segment grid), ending at `chunk.end_ticks` (`-to`, in the source's
     /// time, as `-copyts` keeps it), with its own thread count and, unless
-    /// it is the group's first, its own playlist and fMP4 header.
+    /// it is the group's first, its own playlist and fMP4 header. x265
+    /// gets the thread count as its pool size too (`pools`): it would
+    /// otherwise build a pool of every core in each worker.
     #[must_use]
     pub fn hls_chunk(&self, output: HlsOutput<'_>, chunk: ChunkOutput) -> Vec<String> {
         let mut job = self.job.clone();
@@ -453,6 +455,10 @@ impl CommandLine<'_> {
                     arguments.push(own_playlist.to_string_lossy().into_owned());
                 }
                 Some("-threads") => arguments.push(chunk.threads.to_string()),
+                // x265 builds its thread pool from the cores, not -threads.
+                Some(flag) if flag.starts_with("-x265-params") => {
+                    arguments.push(format!("{word}:pools={}", chunk.threads));
+                }
                 Some("-hls_fmp4_init_filename") if chunk.files == ChunkFiles::Own => {
                     let stem = word.strip_suffix(".mp4").unwrap_or(&word);
                     arguments.push(format!("{stem}-chunk{}.mp4", output.start_number));

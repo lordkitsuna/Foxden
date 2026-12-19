@@ -77,3 +77,6 @@ with the GPU pipeline do not use it.
   off by up to one per worker). It is kept under its own key, with the
   worker count (`SpeedKey::workers`, 1 for one ffmpeg), because each
   worker has only its share of the cores.
+- 2026-12-19: x265 takes its thread pool from the cores, not from
+  `-threads`, so each worker built a pool of every core. A worker's x265
+  options now end with `pools=<its threads>`.
