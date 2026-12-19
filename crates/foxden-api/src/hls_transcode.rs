@@ -82,10 +82,11 @@ pub async fn segment(
 ) -> Result<Response, ApiError> {
     let state = &call.state;
     let ffmpeg = state
+        .media
         .ffmpeg
         .clone()
         .ok_or_else(stream_routes::no_transcoder)?;
-    let manager = Arc::clone(&state.transcodes);
+    let manager = Arc::clone(&state.media.transcodes);
     let output = HlsFiles::of(call, &job, &request.extension);
     let segment_path = output.segment(request.segment_id);
     if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
@@ -146,7 +147,7 @@ async fn restart_at(
         ?current,
         "starting ffmpeg for an HLS segment"
     );
-    let manager = &call.state.transcodes;
+    let manager = &call.state.media.transcodes;
     let device = job.request.device_id.clone().unwrap_or_default();
     // A group deletes its own unfinished segments when it stops.
     let group = manager
@@ -196,12 +197,12 @@ async fn preset_step(
 ) -> Option<PresetStep> {
     let state = &call.state;
     let rule = state.config.transcoding().playback_steps()?;
-    let manager = &state.transcodes;
+    let manager = &state.media.transcodes;
     let running = manager.job_for_path(&output.playlist, TranscodingJobKind::Hls)?;
     let encode = running.running_encode()?;
     let at = output.current_index(manager).await?;
     let others = manager.active_jobs().len().saturating_sub(1);
-    let choice = rule.step(&state.encoder_speeds, &encode, others)?;
+    let choice = rule.step(&state.media.encoder_speeds, &encode, others)?;
     let from = encode.key.preset;
     let slower = choice.preset < from;
     let ahead = at - request.segment_id;
@@ -231,6 +232,7 @@ async fn change_preset(
     );
     let device = job.request.device_id.clone().unwrap_or_default();
     call.state
+        .media
         .transcodes
         .kill_jobs(
             &device,
@@ -332,6 +334,7 @@ async fn start(
         parallel,
     };
     state
+        .media
         .transcodes
         .start(ffmpeg, start)
         .await
@@ -451,7 +454,7 @@ async fn serve(
 ) -> Result<Response, ApiError> {
     let path = output.segment(request.segment_id);
     let guard = running.clone().map(|running| SegmentServed {
-        manager: Arc::clone(&call.state.transcodes),
+        manager: Arc::clone(&call.state.media.transcodes),
         job: running,
         end_ticks: Some(
             job.request.current_runtime_ticks + job.request.actual_segment_length_ticks,
@@ -538,10 +541,11 @@ pub async fn live_playlist(
 ) -> Result<String, ApiError> {
     let state = &call.state;
     let ffmpeg = state
+        .media
         .ffmpeg
         .clone()
         .ok_or_else(stream_routes::no_transcoder)?;
-    let manager = Arc::clone(&state.transcodes);
+    let manager = Arc::clone(&state.media.transcodes);
     let output = HlsFiles::of(call, &job, extension);
     let mut started = None;
     if !tokio::fs::try_exists(&output.playlist)

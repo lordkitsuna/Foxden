@@ -108,6 +108,7 @@ async fn initiate(
         return disabled(&negotiation);
     }
     let request = state
+        .sign_in
         .quick_connect
         .initiate(&client, Utc::now())
         .map_err(|error| quick_connect_error(&error))?;
@@ -125,7 +126,7 @@ async fn connect(
     if !enabled_flag(&state) {
         return disabled(&negotiation);
     }
-    match state.quick_connect.status(secret, Utc::now()) {
+    match state.sign_in.quick_connect.status(secret, Utc::now()) {
         Ok(request) => negotiation.json(&request),
         Err(_) => user_checks::status_text(&negotiation, StatusCode::NOT_FOUND, "Unknown secret"),
     }
@@ -161,6 +162,7 @@ async fn authorize(
     }
     let now = Utc::now();
     let request = state
+        .sign_in
         .quick_connect
         .begin_authorize(&code, now)
         .map_err(|error| quick_connect_error(&error))?;
@@ -178,6 +180,7 @@ async fn authorize(
     };
     let result = client_fields::start_session(&state, &user, &client, None).await?;
     state
+        .sign_in
         .quick_connect
         .complete_authorize(&request, result, now);
     negotiation.json(&true)
@@ -207,6 +210,7 @@ async fn authenticate(
         return Err(ApiError::Exception(StatusCode::UNAUTHORIZED));
     }
     let result = state
+        .sign_in
         .quick_connect
         .authorized(&request.secret, Utc::now())
         .map_err(|error| quick_connect_error(&error))?;

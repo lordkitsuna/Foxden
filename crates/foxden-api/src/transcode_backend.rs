@@ -39,7 +39,7 @@ pub fn refuse_unservable(
     } else if state.config.transcoding().fallback_policy() == FallbackPolicy::Fail {
         // Progressive transcodes always need ffmpeg.
         Some("the Fail policy leaves out ffmpeg".to_owned())
-    } else if state.ffmpeg.is_none() {
+    } else if state.media.ffmpeg.is_none() {
         Some("no ffmpeg binary was found".to_owned())
     } else {
         None

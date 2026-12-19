@@ -348,7 +348,7 @@ async fn begin_sign_in(state: &AppState, begin: Begin<'_>) -> Result<StartAnswer
     }
     let started = foxden_auth::start_oidc_sign_in(
         &state.database,
-        &state.oidc,
+        &state.sign_in.oidc,
         provider_id,
         remote_ip,
         begin.purpose,
@@ -523,7 +523,7 @@ async fn finish(
     let signed_in_as = signed_in_user(&auth);
     let result = foxden_auth::finish_oidc_sign_in(
         &state.database,
-        &state.oidc,
+        &state.sign_in.oidc,
         callback,
         signed_in_as,
         context,
@@ -569,7 +569,10 @@ async fn record_refusal(state: &AppState, error: &OidcSignInError, remote_ip: Ip
         OidcSignInError::NotAllowed(person) | OidcSignInError::NoUser(person) => person.as_str(),
         _ => return,
     };
-    state.login_throttle.record_failure(remote_ip, Utc::now());
+    state
+        .sign_in
+        .login_throttle
+        .record_failure(remote_ip, Utc::now());
     let attempt = FailedLogin::Session {
         username: person,
         remote: &remote_ip.to_string(),

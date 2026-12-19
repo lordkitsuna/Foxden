@@ -127,7 +127,7 @@ async fn legacy_video_segment(
             "Hls segment not found.",
         );
     };
-    let manager = Arc::clone(&state.transcodes);
+    let manager = Arc::clone(&state.media.transcodes);
     let keep: Box<dyn Any + Send + Sync> =
         match manager.begin_request(&playlist, TranscodingJobKind::Hls) {
             Some(job) => Box::new(SegmentServed::without_position(Arc::clone(&manager), job)),
@@ -227,8 +227,9 @@ async fn stop_encoding(
     if !own_device && !user_checks::is_admin(principal) {
         return Err(ApiError::Exception(StatusCode::FORBIDDEN));
     }
-    state.hls_jobs.stop(device_id, play_session_id);
+    state.media.hls_jobs.stop(device_id, play_session_id);
     state
+        .media
         .transcodes
         .kill_jobs(
             device_id.unwrap_or_default(),

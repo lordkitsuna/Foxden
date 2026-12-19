@@ -81,7 +81,7 @@ pub fn after_playback(
     let Some(video) = owned_video(item, user_id) else {
         return;
     };
-    if !stopped && !state.rustpiped_history_pushes.due(user_id, &video) {
+    if !stopped && !state.rustpiped.history_pushes.due(user_id, &video) {
         return;
     }
     let duration = run_time(item);
@@ -152,7 +152,7 @@ async fn client_for(
     };
     let key = RustpipedKey::new(account.api_key);
     Ok(Some(RustpipedClient::try_new(
-        &state.rustpiped_http,
+        &state.rustpiped.http,
         &address,
         &key,
     )?))

@@ -65,7 +65,7 @@ pub fn is_at_limit(state: &AppState, user_id: Uuid, play_session_id: &str) -> bo
 /// ended stay listed until their files are cleaned up, and count no more.
 fn streams_of(state: &AppState, user_id: Uuid) -> BTreeSet<String> {
     let mut running = BTreeSet::new();
-    for job in state.transcodes.active_jobs() {
+    for job in state.media.transcodes.active_jobs() {
         let identity = &job.identity;
         if identity.user_id == Some(user_id) && !job.has_exited() {
             running.insert(stream_key(
@@ -74,7 +74,7 @@ fn streams_of(state: &AppState, user_id: Uuid) -> BTreeSet<String> {
             ));
         }
     }
-    for key in state.hls_jobs.streams_of(user_id) {
+    for key in state.media.hls_jobs.streams_of(user_id) {
         running.insert(key);
     }
     running

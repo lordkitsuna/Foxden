@@ -85,7 +85,7 @@ pub async fn detail(
     ) else {
         return Ok(None);
     };
-    if let Some(detail) = state.remote_details.get(&video) {
+    if let Some(detail) = state.rustpiped.details.get(&video) {
         return Ok(Some(detail));
     }
     let address = rustpiped_routes::load_settings(state)?.address;
@@ -96,9 +96,9 @@ pub async fn detail(
         return Ok(None);
     };
     let key = RustpipedKey::new(account.api_key);
-    let client = RustpipedClient::try_new(&state.rustpiped_http, &address, &key)?;
+    let client = RustpipedClient::try_new(&state.rustpiped.http, &address, &key)?;
     let detail = Arc::new(client.video_detail(&video).await?);
-    state.remote_details.put(&video, Arc::clone(&detail));
+    state.rustpiped.details.put(&video, Arc::clone(&detail));
     Ok(Some(detail))
 }
 

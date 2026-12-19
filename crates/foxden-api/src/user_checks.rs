@@ -185,6 +185,7 @@ pub fn end_sessions(state: &AppState, device_ids: &[String]) {
 /// 429 with the wait.
 pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), ApiError> {
     state
+        .sign_in
         .login_throttle
         .check(address, Utc::now())
         .map_err(|retry| ApiError::TooManyRequests {
@@ -199,6 +200,7 @@ pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), Api
 /// The address must wait.
 pub fn begin_login_attempt(state: &AppState, address: IpAddr) -> Result<(), ApiError> {
     state
+        .sign_in
         .login_throttle
         .begin(address, Utc::now())
         .map_err(|retry| ApiError::TooManyRequests {
@@ -211,11 +213,14 @@ pub fn begin_login_attempt(state: &AppState, address: IpAddr) -> Result<(), ApiE
 /// a success clears the address.
 pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result<T, LoginError>) {
     match result {
-        Ok(_) => state.login_throttle.record_success(address),
+        Ok(_) => state.sign_in.login_throttle.record_success(address),
         Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
-            state.login_throttle.record_failure(address, Utc::now());
+            state
+                .sign_in
+                .login_throttle
+                .record_failure(address, Utc::now());
         }
-        Err(_) => state.login_throttle.release(address),
+        Err(_) => state.sign_in.login_throttle.release(address),
     }
 }
 

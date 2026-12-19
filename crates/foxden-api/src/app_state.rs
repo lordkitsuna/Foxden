@@ -4,8 +4,6 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use foxden_auth::LoginThrottle;
-use foxden_auth::OidcClient;
 use foxden_core::LocalNetwork;
 use foxden_core::PathCase;
 use foxden_core::ServerIdentity;
@@ -33,32 +31,27 @@ use foxden_media::encoding_job::EncodingJob;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
 use foxden_media::gpu_backend::GpuAvailability;
 use foxden_media::job_pacing::PacingSource;
-use foxden_media::shared_gpu::SharedGpu;
 use foxden_media::transcode_manager;
 use foxden_media::transcode_manager::TranscodeManager;
 
 use crate::ConfigStore;
-use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
 use crate::library_settings_routes;
-use crate::remote_detail::RemoteDetails;
-use crate::remote_playback::RemotePlaylists;
-use crate::rustpiped_history::HistoryPushes;
-use crate::rustpiped_sync::LiveSeen;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_providers::MetadataProviders;
 use foxden_providers::RemoteImageFetcher;
 
 use crate::ImageService;
-use crate::KeyGates;
-use crate::QuickConnect;
+use crate::MediaState;
+use crate::RustpipedState;
 use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
+use crate::SignInState;
+use crate::SocketFeeds;
 use crate::SubtitleExtractions;
 use crate::SyncPlayHub;
 use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
-use crate::activity_log_listener::ActivityLogListener;
 use crate::audio_normalization_task::AudioNormalizationTask;
 use crate::automatic_progress::AutomaticProgress;
 use crate::chapter_images_task::ChapterImagesTask;
@@ -71,19 +64,15 @@ use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
 use crate::picture_queue::PictureQueue;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::rustpiped_sync_task::RustpipedSyncTask;
-use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::server_events;
 use crate::session_sockets::SessionSockets;
-use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
 use crate::sync_play_settings_routes;
 use crate::task_manager::TaskManager;
-use crate::transcode_summaries::TranscodeSummaries;
 use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
 use crate::trickplay_refresh::RefreshMode;
 use crate::user_data_cleanup_task::UserDataCleanupTask;
-use crate::user_data_notifier::UserDataNotifier;
 use crate::webhook_delivery::WebhookDelivery;
 
 /// The encoder speeds file in the internal data folder.
@@ -108,32 +97,14 @@ pub struct AppState {
     pub sessions: Arc<SessionRegistry>,
     /// The sessions' open WebSockets.
     pub session_sockets: Arc<SessionSockets>,
-    /// The sockets following the session list (`SessionsStart`).
-    pub sessions_listener: Arc<SessionsListener>,
     /// Server events for plugins (ADR 0061).
     pub events: Arc<EventHub>,
     /// The webhooks events are posted to.
     pub webhooks: Arc<WebhookDelivery>,
     /// The scheduled tasks.
     pub tasks: Arc<TaskManager>,
-    /// The sockets subscribed to the activity log.
-    pub activity_log_listener: Arc<ActivityLogListener>,
-    /// The sockets subscribed to task lists.
-    pub scheduled_tasks_listener: Arc<ScheduledTasksListener>,
     /// The playing sessions' automatic progress.
     pub automatic_progress: Arc<AutomaticProgress>,
-    /// `UserDataChanged` messages waiting to be sent.
-    pub user_data_notifier: Arc<UserDataNotifier>,
-    /// `LibraryChanged` messages waiting to be sent.
-    pub library_change_notifier: Arc<LibraryChangeNotifier>,
-    /// `RefreshProgress` messages waiting to be sent.
-    pub refresh_progress_notifier: Arc<RefreshProgressNotifier>,
-    /// Pending and authorized QuickConnect requests.
-    pub quick_connect: Arc<QuickConnect>,
-    /// Failed logins per client address.
-    pub login_throttle: Arc<LoginThrottle>,
-    /// OpenID Connect sign-ins under way, provider documents.
-    pub oidc: Arc<OidcClient>,
     /// Library scans (the server runs its loop).
     pub scans: Arc<ScanCoordinator>,
     /// Item image processing.
@@ -142,47 +113,23 @@ pub struct AppState {
     pub remote_images: Arc<RemoteImageFetcher>,
     /// The metadata providers and external ids.
     pub metadata_providers: Arc<MetadataProviders>,
-    /// The open remux sources of HLS playbacks.
-    pub hls_jobs: Arc<HlsJobs>,
-    /// The subtitle cache and its extractions (ADR 0021).
-    pub subtitle_extractions: Arc<SubtitleExtractions>,
-    /// One font extraction per attachment folder at a time.
-    pub attachment_extractions: Arc<KeyGates<PathBuf>>,
-    /// The running ffmpeg jobs.
-    pub transcodes: Arc<TranscodeManager>,
-    /// What each device's transcode makes, for its session.
-    pub transcode_summaries: Arc<TranscodeSummaries>,
-    /// How fast this host encodes (ADR 0025): in memory until ffmpeg is
-    /// found, then kept in the data folder.
-    pub encoder_speeds: Arc<EncoderSpeeds>,
-    /// The jellyfin-ffmpeg binary found at startup, if any.
-    pub ffmpeg: Option<FfmpegBinary>,
-    /// The Vulkan Video device found at startup (`probe_gpu`), if any.
-    pub gpu: GpuAvailability,
-    /// The device GPU transcodes share, opened by the first.
-    pub gpu_device: Arc<SharedGpu>,
     /// Problems found at startup, for the dashboard.
     pub warnings: Arc<ServerWarnings>,
     /// Videos waiting for trickplay sets and chapter pictures, and the
     /// turn to make them.
     pub pictures: Arc<PictureQueue>,
-    /// The HTTP client every user's rustpiped link shares (P20.9).
-    pub rustpiped_http: reqwest::Client,
     /// LRCLIB, the lyrics provider (P22d, ADR 0067).
     pub lrclib: Arc<foxden_providers::LrcLibClient>,
-    /// Held by the rustpiped sync: one at a time (the task and a fresh
-    /// link may overlap).
-    pub rustpiped_sync_turn: Arc<tokio::sync::Mutex<()>>,
-    /// rustpiped master playlists read lately (P20.9d).
-    pub remote_playlists: Arc<RemotePlaylists>,
-    /// rustpiped video details read lately (P20.9e).
-    pub remote_details: Arc<RemoteDetails>,
-    /// Each user's live broadcasts at their last rustpiped sync (P20.9f).
-    pub rustpiped_live_seen: Arc<LiveSeen>,
-    /// When each user's rustpiped videos were last pushed (P20.9g).
-    pub rustpiped_history_pushes: Arc<HistoryPushes>,
     /// The SyncPlay groups (ADR 0064).
     pub sync_play: Arc<SyncPlayHub>,
+    /// Transcoding, streaming and their caches.
+    pub media: MediaState,
+    /// What subscribed WebSockets are sent.
+    pub feeds: SocketFeeds,
+    /// QuickConnect, OpenID Connect and the login throttle.
+    pub sign_in: SignInState,
+    /// rustpiped links (P20.9).
+    pub rustpiped: RustpipedState,
 }
 
 impl AppState {
@@ -245,42 +192,22 @@ impl AppState {
             environment,
             sessions: Arc::new(SessionRegistry::new()),
             session_sockets: Arc::new(SessionSockets::new()),
-            sessions_listener: Arc::new(SessionsListener::new()),
             events,
             webhooks,
             automatic_progress: Arc::new(AutomaticProgress::new()),
             tasks,
-            scheduled_tasks_listener: Arc::new(ScheduledTasksListener::new()),
-            activity_log_listener: Arc::new(ActivityLogListener::new()),
-            user_data_notifier: Arc::new(UserDataNotifier::new()),
-            library_change_notifier,
-            refresh_progress_notifier,
-            quick_connect: Arc::new(QuickConnect::new()),
-            login_throttle: Arc::new(LoginThrottle::new()),
-            oidc: Arc::new(OidcClient::new().expect("the HTTP client builds")),
             scans,
             images,
             remote_images,
             metadata_providers,
-            hls_jobs: Arc::new(HlsJobs::new()),
-            subtitle_extractions,
-            attachment_extractions: Arc::new(KeyGates::default()),
-            transcodes,
-            transcode_summaries: Arc::new(TranscodeSummaries::new()),
-            encoder_speeds: Arc::new(EncoderSpeeds::default()),
-            ffmpeg: None,
-            gpu: GpuAvailability::Missing("not probed".to_owned()),
-            gpu_device: Arc::new(SharedGpu::new()),
             warnings: Arc::new(ServerWarnings::new()),
             pictures,
-            rustpiped_http,
             lrclib,
-            rustpiped_sync_turn: Arc::new(tokio::sync::Mutex::new(())),
-            remote_playlists: Arc::new(RemotePlaylists::default()),
-            remote_details: Arc::new(RemoteDetails::default()),
-            rustpiped_live_seen: Arc::new(LiveSeen::default()),
-            rustpiped_history_pushes: Arc::new(HistoryPushes::default()),
             sync_play,
+            media: MediaState::new(transcodes, subtitle_extractions),
+            feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
+            sign_in: SignInState::new(),
+            rustpiped: RustpipedState::new(rustpiped_http),
         }
     }
 
@@ -316,11 +243,11 @@ impl AppState {
             job,
             default,
             configured: settings.video.encoder_preset,
-            others: self.transcodes.active_jobs().len(),
+            others: self.media.transcodes.active_jobs().len(),
             forced,
         };
         let rule = self.config.transcoding().adaptive_presets();
-        let plan = adaptive_presets::plan(rule, &self.encoder_speeds, start);
+        let plan = adaptive_presets::plan(rule, &self.media.encoder_speeds, start);
         if let Some(preset) = plan.preset {
             settings.video.encoder_preset = Some(preset);
         }
@@ -334,7 +261,7 @@ impl AppState {
     #[must_use]
     pub fn encoder_options(&self) -> EncoderOptions {
         let settings = EncodingSettings::read(&self.config);
-        let found = self.ffmpeg.as_ref();
+        let found = self.media.ffmpeg.as_ref();
         EncoderOptions {
             allow_hevc_encoding: settings.allow_hevc_encoding.unwrap_or(false),
             allow_av1_encoding: settings.allow_av1_encoding.unwrap_or(false),
@@ -350,8 +277,8 @@ impl AppState {
     pub fn backends(&self) -> BackendChain {
         BackendChain::new(
             self.config.transcoding().fallback_policy(),
-            self.gpu.clone(),
-            self.ffmpeg.as_ref().map(|found| found.ffmpeg.clone()),
+            self.media.gpu.clone(),
+            self.media.ffmpeg.as_ref().map(|found| found.ffmpeg.clone()),
         )
     }
 
@@ -374,8 +301,8 @@ impl AppState {
                     .internal_data_dir()
                     .join(ENCODER_SPEEDS_FILE);
                 let host = encoder_speeds::host_fingerprint(&found.version);
-                self.encoder_speeds = Arc::new(EncoderSpeeds::open(&path, &host));
-                self.ffmpeg = Some(found);
+                self.media.encoder_speeds = Arc::new(EncoderSpeeds::open(&path, &host));
+                self.media.ffmpeg = Some(found);
             }
             Err(missing) => {
                 tracing::error!("{missing}");
@@ -401,7 +328,7 @@ impl AppState {
     /// Looks for a Vulkan Video device at startup (blocking, about a
     /// tenth of a second) for the GPU backend.
     pub fn probe_gpu(&mut self) {
-        self.gpu = match foxden_gpu::probe() {
+        self.media.gpu = match foxden_gpu::probe() {
             Ok(capabilities) => {
                 tracing::info!(gpu = %capabilities, "Vulkan Video device found");
                 GpuAvailability::Found(capabilities)

@@ -64,7 +64,8 @@ impl RefreshProgressNotifier {
     /// Announces the steps until `shutdown` (once per notifier).
     pub async fn run(state: AppState, shutdown: CancellationToken) {
         let queued = state
-            .refresh_progress_notifier
+            .feeds
+            .refresh_progress
             .queued
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -89,7 +89,7 @@ impl LibraryChangeNotifier {
     pub async fn run(state: AppState, shutdown: CancellationToken) {
         loop {
             let batch = tokio::select! {
-                batch = state.library_change_notifier.batcher.next() => batch,
+                batch = state.feeds.library_changes.batcher.next() => batch,
                 () = shutdown.cancelled() => return,
             };
             if let Err(error) = send(&state, batch).await {

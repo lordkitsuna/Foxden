@@ -247,14 +247,14 @@ pub async fn playlist(
         (None, None, Some(vod)) => format!("twitch-vod:{vod}"),
         (None, None, None) => return Ok(None),
     };
-    if let Some(playlist) = state.remote_playlists.get(&key) {
+    if let Some(playlist) = state.rustpiped.playlists.get(&key) {
         return Ok(Some(playlist));
     }
     let address = rustpiped_routes::load_settings(state)?.address;
     if address.is_empty() {
         return Err(RemotePlaybackError::NoAddress);
     }
-    let client = RustpipedClient::without_key(&state.rustpiped_http, &address)?;
+    let client = RustpipedClient::without_key(&state.rustpiped.http, &address)?;
     let url = match (&video, twitch_channel, twitch_vod) {
         (Some(video), _, _) => client.video_playlist(video, None)?,
         (None, Some(channel), _) => twitch_live_playlist(state, &address, item, &channel).await?,
@@ -283,7 +283,7 @@ pub async fn playlist(
         is_live,
         takes_max_height: video.is_some(),
     });
-    state.remote_playlists.put(&key, Arc::clone(&playlist));
+    state.rustpiped.playlists.put(&key, Arc::clone(&playlist));
     Ok(Some(playlist))
 }
 
@@ -328,7 +328,7 @@ async fn twitch_live_playlist(
         return Err(offline());
     };
     let key = RustpipedKey::new(account.api_key);
-    let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
+    let client = RustpipedClient::try_new(&state.rustpiped.http, address, &key)?;
     let login = client
         .live()
         .await?

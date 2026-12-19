@@ -147,17 +147,18 @@ pub(crate) async fn transcode(
     if *call.method == Method::HEAD {
         return response(Body::empty(), &content_type);
     }
-    state.transcode_summaries.record(&ServedRequest {
+    state.media.transcode_summaries.record(&ServedRequest {
         job,
         backend: BackendKind::Ffmpeg,
         container,
         position_ticks: job.request.start_time_ticks,
     });
     let ffmpeg = state
+        .media
         .ffmpeg
         .clone()
         .ok_or_else(stream_routes::no_transcoder)?;
-    let manager = Arc::clone(&state.transcodes);
+    let manager = Arc::clone(&state.media.transcodes);
     let lock = manager.lock(&output).await;
     let running = if tokio::fs::try_exists(&output).await.unwrap_or(false) {
         manager.begin_request(&output, TranscodingJobKind::Progressive)
@@ -213,6 +214,7 @@ async fn start_job(
     let mut start = job_start(state, job, output, arguments, confinement).await;
     start.learning = learning;
     state
+        .media
         .transcodes
         .start(ffmpeg, start)
         .await

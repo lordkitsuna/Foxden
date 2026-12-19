@@ -210,7 +210,7 @@ async fn save_settings(
     settings.address = settings.address.trim().to_owned();
     if !settings.address.is_empty() {
         let key = RustpipedKey::new("check".to_owned());
-        if let Err(error) = RustpipedClient::try_new(&state.rustpiped_http, &settings.address, &key)
+        if let Err(error) = RustpipedClient::try_new(&state.rustpiped.http, &settings.address, &key)
         {
             return Err(refused("Address", &error.to_string()));
         }
@@ -264,7 +264,7 @@ async fn link(
         ));
     }
     let key = RustpipedKey::new(key.to_owned());
-    let client = RustpipedClient::try_new(&state.rustpiped_http, &address, &key)
+    let client = RustpipedClient::try_new(&state.rustpiped.http, &address, &key)
         .map_err(|error| refused("ApiKey", &error.to_string()))?;
     check_key(&client).await?;
     let accounts = state.database.rustpiped_accounts();

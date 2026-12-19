@@ -16,7 +16,8 @@ use crate::session_registry::SessionEvent;
 /// Tells the listeners about `event`.
 pub fn publish(state: &AppState, event: SessionEvent) {
     state
-        .sessions_listener
+        .feeds
+        .sessions
         .notify(&state.sessions, &state.session_sockets, event);
 }
 

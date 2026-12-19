@@ -138,7 +138,11 @@ async fn extracted_file(
     };
     // A player asks for every font at once: the first request extracts
     // them all, the others wait for it.
-    let turn = state.attachment_extractions.turn(folder.clone()).await;
+    let turn = state
+        .media
+        .attachment_extractions
+        .turn(folder.clone())
+        .await;
     if tokio::fs::try_exists(&path).await.unwrap_or(false) {
         return Ok(path);
     }

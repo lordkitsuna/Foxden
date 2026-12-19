@@ -59,7 +59,7 @@ impl UserDataNotifier {
     pub async fn run(state: AppState, shutdown: CancellationToken) {
         loop {
             let batch = tokio::select! {
-                batch = state.user_data_notifier.batcher.next() => batch,
+                batch = state.feeds.user_data.batcher.next() => batch,
                 () = shutdown.cancelled() => return,
             };
             for (user_id, items) in batch {

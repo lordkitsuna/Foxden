@@ -173,14 +173,14 @@ async fn ping(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let play_session_id = params.required("playSessionId")?;
-    state.transcodes.ping(play_session_id, None);
+    state.media.transcodes.ping(play_session_id, None);
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// `TranscodeManager.OnPlaybackProgress` (raised by starts too).
 fn ping_transcodes(state: &AppState, play_session_id: Option<&str>, paused: Option<bool>) {
     if let Some(play_session_id) = play_session_id.filter(|id| !id.trim().is_empty()) {
-        state.transcodes.ping(play_session_id, paused);
+        state.media.transcodes.ping(play_session_id, paused);
     }
 }
 
@@ -199,8 +199,12 @@ async fn kill_transcodes(
             .device_id
             .as_deref()
             .unwrap_or_default();
-        state.hls_jobs.stop(Some(device_id), Some(play_session_id));
         state
+            .media
+            .hls_jobs
+            .stop(Some(device_id), Some(play_session_id));
+        state
+            .media
             .transcodes
             .kill_jobs(device_id, Some(play_session_id), JobFiles::Delete)
             .await;
@@ -400,8 +404,8 @@ impl Reporter<'_> {
             .as_deref()
             .filter(|id| !id.trim().is_empty());
         let has_job = play_session_id.is_some_and(|id| {
-            self.state.transcodes.job_for_session(id).is_some()
-                || self.state.hls_jobs.has_play_session(id)
+            self.state.media.transcodes.job_for_session(id).is_some()
+                || self.state.media.hls_jobs.has_play_session(id)
         });
         if has_job {
             PlayMethod::Transcode

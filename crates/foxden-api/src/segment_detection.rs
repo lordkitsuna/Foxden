@@ -49,7 +49,7 @@ pub async fn detect_all(
     if !state.config.extensions().audio_segments {
         return Ok(());
     }
-    let Some(ffmpeg) = &state.ffmpeg else {
+    let Some(ffmpeg) = &state.media.ffmpeg else {
         tracing::info!("No ffmpeg: media segments are not detected from audio");
         return Ok(());
     };

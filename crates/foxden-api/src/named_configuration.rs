@@ -84,6 +84,7 @@ impl NamedConfiguration {
                 let mut options = self.stored(state, &config_defaults::encoding_options())?;
                 // `SetFFmpegPath` records the binary it found here.
                 options.encoder_app_path_display = state
+                    .media
                     .ffmpeg
                     .as_ref()
                     .map(|found| found.ffmpeg.display().to_string());

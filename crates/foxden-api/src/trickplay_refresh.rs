@@ -235,11 +235,11 @@ async fn make(
 
 /// How pictures are made on this server.
 pub(crate) fn backends(state: &AppState) -> SamplerBackends {
-    let found = state.ffmpeg.as_ref();
+    let found = state.media.ffmpeg.as_ref();
     SamplerBackends {
         #[cfg(feature = "gpu")]
-        gpu: matches!(state.gpu, GpuAvailability::Found(_))
-            .then(|| std::sync::Arc::clone(&state.gpu_device)),
+        gpu: matches!(state.media.gpu, GpuAvailability::Found(_))
+            .then(|| std::sync::Arc::clone(&state.media.gpu_device)),
         ffmpeg: found.map(|found| found.ffmpeg.clone()),
         tonemapx: found.is_some_and(|found| found.tonemapx_supported),
         tone_mapping: EncodingSettings::read(&state.config)

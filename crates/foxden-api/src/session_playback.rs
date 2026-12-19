@@ -262,7 +262,10 @@ pub async fn report_automatic(
         .as_deref()
         .filter(|id| !id.trim().is_empty())
     {
-        state.transcodes.ping(play_session_id, Some(info.is_paused));
+        state
+            .media
+            .transcodes
+            .ping(play_session_id, Some(info.is_paused));
     }
     session_events::publish(state, SessionEvent::AutomatedProgress);
     Ok(true)

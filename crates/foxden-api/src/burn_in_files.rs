@@ -49,7 +49,7 @@ pub(crate) async fn prepare(
         sources.push(PathBuf::from(path));
     }
     let folder = fonts.clone();
-    let turn = state.attachment_extractions.turn(fonts.clone()).await;
+    let turn = state.media.attachment_extractions.turn(fonts.clone()).await;
     let extracted = tokio::task::spawn_blocking(move || {
         for source in sources {
             if let Err(error) = attachment_extraction::extract_attachments(&source, &folder) {
@@ -98,6 +98,7 @@ async fn text_file(
                 return Ok(None);
             }
             let cache = state
+                .media
                 .subtitle_extractions
                 .current_cache(target.id, &target.file, false)
                 .await?;

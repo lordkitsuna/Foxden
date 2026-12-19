@@ -234,6 +234,7 @@ async fn readable_track(
         )));
     }
     let cache = state
+        .media
         .subtitle_extractions
         .current_cache(target.id, &target.file, is_image)
         .await?;
@@ -257,7 +258,8 @@ async fn remote_track(state: &AppState, address: &str) -> Result<(Vec<u8>, Strin
         ApiError::Exception(StatusCode::BAD_GATEWAY)
     };
     let response = state
-        .rustpiped_http
+        .rustpiped
+        .http
         .get(address)
         .send()
         .await

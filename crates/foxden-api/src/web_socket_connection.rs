@@ -86,9 +86,9 @@ pub(crate) async fn serve(
             groups.session_connected(&member, now, out);
         });
     connection.run(&state, queued).await;
-    state.sessions_listener.stop(&connection.key);
-    state.scheduled_tasks_listener.stop(&connection.key);
-    state.activity_log_listener.stop(&connection.key);
+    state.feeds.sessions.stop(&connection.key);
+    state.feeds.scheduled_tasks.stop(&connection.key);
+    state.feeds.activity_log.stop(&connection.key);
     tracing::info!(%remote_ip, "WS closed");
     if !state.session_sockets.detach(&connection.key) {
         return;
@@ -187,34 +187,36 @@ impl Connection {
             SessionMessageType::SessionsStart => {
                 let data = message.data.as_deref();
                 if !state
-                    .sessions_listener
+                    .feeds
+                    .sessions
                     .start(self.key.clone(), &self.auth, data)
                 {
                     tracing::warn!(?data, "Failed to process WebSocket message");
                 }
             }
-            SessionMessageType::SessionsStop => state.sessions_listener.stop(&self.key),
+            SessionMessageType::SessionsStop => state.feeds.sessions.stop(&self.key),
             SessionMessageType::ScheduledTasksInfoStart if !user_checks::is_admin(&self.auth) => {}
             SessionMessageType::ScheduledTasksInfoStart => {
                 let data = message.data.as_deref();
-                if !state.scheduled_tasks_listener.start(self.key.clone(), data) {
+                if !state.feeds.scheduled_tasks.start(self.key.clone(), data) {
                     tracing::warn!(?data, "Failed to process WebSocket message");
                 }
             }
             SessionMessageType::ScheduledTasksInfoStop => {
-                state.scheduled_tasks_listener.stop(&self.key);
+                state.feeds.scheduled_tasks.stop(&self.key);
             }
             SessionMessageType::ActivityLogEntryStart => {
                 let data = message.data.as_deref();
                 if !state
-                    .activity_log_listener
+                    .feeds
+                    .activity_log
                     .start(self.key.clone(), &self.auth, data)
                 {
                     tracing::warn!(?data, "Failed to process WebSocket message");
                 }
             }
             SessionMessageType::ActivityLogEntryStop => {
-                state.activity_log_listener.stop(&self.key);
+                state.feeds.activity_log.stop(&self.key);
             }
             _ => {}
         }

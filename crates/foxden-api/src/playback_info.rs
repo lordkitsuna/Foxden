@@ -157,7 +157,7 @@ pub async fn playback_info(
         }
     }
     // ADR 0021: subtitles extracted before the client asks for them.
-    state.subtitle_extractions.prepare(&sources);
+    state.media.subtitle_extractions.prepare(&sources);
     let attachments = batch.attachments(item);
     let dtos = sources
         .iter()

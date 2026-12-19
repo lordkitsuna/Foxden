@@ -253,8 +253,8 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
     );
     let gpu_found = matches!(ffmpeg, FfmpegSetup::MissingWithGpu) && probe_gpu(&mut state);
     set_up_ffmpeg(&mut state, ffmpeg);
-    let transcodes = Arc::clone(&state.transcodes);
-    let encoder_speeds = Arc::clone(&state.encoder_speeds);
+    let transcodes = Arc::clone(&state.media.transcodes);
+    let encoder_speeds = Arc::clone(&state.media.encoder_speeds);
     let scans = Arc::clone(&state.scans);
     let sessions = Arc::clone(&state.sessions);
     let session_sockets = Arc::clone(&state.session_sockets);
@@ -285,7 +285,7 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
 /// Probes the GPU as startup does; whether a device was found.
 fn probe_gpu(state: &mut AppState) -> bool {
     state.probe_gpu();
-    match &state.gpu {
+    match &state.media.gpu {
         GpuAvailability::Found(_) => true,
         GpuAvailability::Missing(reason) => {
             assert!(
@@ -304,7 +304,7 @@ fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
         FfmpegSetup::Pretend => with_ffmpeg_found(state),
         FfmpegSetup::Missing | FfmpegSetup::MissingWithGpu => {}
         FfmpegSetup::Real(binary) => {
-            state.ffmpeg = Some(binary);
+            state.media.ffmpeg = Some(binary);
             let timings = foxden_media::transcode_manager::TranscodeTimings {
                 progressive_ping: std::time::Duration::from_millis(1500),
                 hls_ping: std::time::Duration::from_millis(1500),
@@ -312,7 +312,7 @@ fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
                 ..foxden_media::transcode_manager::TranscodeTimings::default()
             };
             let settings = Arc::new(foxden_media::job_pacing::PacingSettings::default);
-            state.transcodes = Arc::new(
+            state.media.transcodes = Arc::new(
                 foxden_media::transcode_manager::TranscodeManager::new_with_timings(
                     settings, timings,
                 ),
@@ -323,7 +323,7 @@ fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
 
 /// As if startup had found an ffmpeg: transcodes are offered.
 pub fn with_ffmpeg_found(state: &mut AppState) {
-    state.ffmpeg = Some(foxden_media::ffmpeg_binary::FfmpegBinary {
+    state.media.ffmpeg = Some(foxden_media::ffmpeg_binary::FfmpegBinary {
         ffmpeg: "/nonexistent/jellyfin-ffmpeg".into(),
         ffprobe: "/nonexistent/jellyfin-ffprobe".into(),
         version: vec![7, 1, 4],

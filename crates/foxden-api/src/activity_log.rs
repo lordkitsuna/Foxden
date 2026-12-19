@@ -20,7 +20,7 @@ use crate::server_events;
 /// as an event consumer's would be.
 pub async fn add_activity(state: &AppState, entry: NewActivity) {
     match state.database.activity_log().create(&entry).await {
-        Ok(_) => state.activity_log_listener.notify(state, Delivery::Forced),
+        Ok(_) => state.feeds.activity_log.notify(state, Delivery::Forced),
         Err(error) => tracing::error!(%error, name = %entry.name, "cannot log the activity"),
     }
 }

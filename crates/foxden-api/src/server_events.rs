@@ -48,7 +48,7 @@ fn item_event(item: &ChangedItem) -> ItemEvent {
 /// An edit changed `item`: `LibraryChanged` for its users and
 /// `ItemUpdated`.
 pub fn item_updated(state: &AppState, item: &Item) {
-    state.library_change_notifier.updated(&state.config, item);
+    state.feeds.library_changes.updated(&state.config, item);
     let changed = ChangedItem::from_item(item);
     publish(state, ServerEvent::ItemUpdated(item_event(&changed)));
 }
@@ -58,7 +58,7 @@ pub fn item_updated(state: &AppState, item: &Item) {
 /// item.
 pub fn user_data_saved(state: &AppState, user_id: Uuid, items: &[Item], reason: UserDataReason) {
     if reason != UserDataReason::PlaybackProgress {
-        state.user_data_notifier.saved(user_id, items);
+        state.feeds.user_data.saved(user_id, items);
     }
     for item in items {
         publish(

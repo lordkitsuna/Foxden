@@ -63,7 +63,12 @@ impl ScheduledTask for AudioNormalizationTask {
             (context.progress)(0.0);
             let failed = |error: foxden_db::Error| TaskFailure::Failed(error.to_string());
             let state = context.state;
-            let Some(ffmpeg) = state.ffmpeg.as_ref().map(|found| found.ffmpeg.clone()) else {
+            let Some(ffmpeg) = state
+                .media
+                .ffmpeg
+                .as_ref()
+                .map(|found| found.ffmpeg.clone())
+            else {
                 return Err(TaskFailure::Failed("ffmpeg is not available".to_owned()));
             };
             let loudness = state.database.loudness();

@@ -75,14 +75,17 @@ async fn forgot_password_pin(
     let reset = PasswordReset::in_folder(&state.environment.paths.data_dir);
     match reset.redeem(&state, &dto.pin).await {
         Ok(result) => {
-            state.login_throttle.record_success(address);
+            state.sign_in.login_throttle.record_success(address);
             negotiation.json(&result)
         }
         Err(error) => {
             if matches!(error, ApiError::Exception(StatusCode::NOT_FOUND)) {
-                state.login_throttle.record_failure(address, Utc::now());
+                state
+                    .sign_in
+                    .login_throttle
+                    .record_failure(address, Utc::now());
             } else {
-                state.login_throttle.release(address);
+                state.sign_in.login_throttle.release(address);
             }
             Err(error)
         }

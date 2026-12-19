@@ -92,7 +92,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         user_agent: call.user_agent(),
     };
     let segment_ticks = i64::from(variant.segment_length_seconds()) * TICKS_PER_SECOND;
-    state.transcode_summaries.record(&ServedRequest {
+    state.media.transcode_summaries.record(&ServedRequest {
         job: &job,
         backend,
         container: if variant.is_fmp4() { "mp4" } else { "ts" },
@@ -114,7 +114,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
     stream_limit::check(state, &job.request)?;
-    let slot = state.hls_jobs.slot(&key, Instant::now());
+    let slot = state.media.hls_jobs.slot(&key, Instant::now());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
     let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
@@ -124,7 +124,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         Ok(bytes) => bytes,
         Err(SegmentFailure::Missing) => return Err(ApiError::Exception(StatusCode::NOT_FOUND)),
         Err(SegmentFailure::Broken(reason)) => {
-            state.hls_jobs.remove(&key);
+            state.media.hls_jobs.remove(&key);
             tracing::warn!("an HLS segment could not be made: {reason}");
             return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
         }
@@ -263,7 +263,7 @@ impl SegmentMaker {
             segment_id,
             fmp4,
             #[cfg(feature = "gpu")]
-            gpu: Arc::clone(&state.gpu_device),
+            gpu: Arc::clone(&state.media.gpu_device),
             #[cfg(feature = "gpu")]
             tone_mapping: tone_mapping(state),
             audio: EncodingSettings::read(&state.config).transcode().audio,

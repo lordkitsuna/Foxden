@@ -181,10 +181,11 @@ async fn sync_if_live_changed(
         return Ok(());
     };
     let key = RustpipedKey::new(account.api_key);
-    let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
+    let client = RustpipedClient::try_new(&state.rustpiped.http, address, &key)?;
     let live = live_ids(&client.live().await?);
     let seen = state
-        .rustpiped_live_seen
+        .rustpiped
+        .live_seen
         .lock()
         .expect("the live list is not poisoned")
         .get(&user_id)
@@ -212,7 +213,7 @@ fn address(state: &AppState) -> Result<Option<String>, SyncError> {
 
 /// Syncs the user's link as it stands once it is this sync's turn.
 async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<(), SyncError> {
-    let _turn = state.rustpiped_sync_turn.lock().await;
+    let _turn = state.rustpiped.sync_turn.lock().await;
     let Some(account) = state.database.rustpiped_accounts().get(user_id).await? else {
         return Ok(());
     };
@@ -223,7 +224,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         return Ok(());
     };
     let key = RustpipedKey::new(account.api_key.clone());
-    let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
+    let client = RustpipedClient::try_new(&state.rustpiped.http, address, &key)?;
     let now = Utc::now();
     let channels = client.subscriptions().await?;
     let live = client.live().await?;
@@ -293,9 +294,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
     if !changes.is_empty() {
         // Only the owner's clients hear of it (filtered per user); no
         // server events, which plugins and webhooks would receive.
-        state
-            .library_change_notifier
-            .record(&state.config, &changes);
+        state.feeds.library_changes.record(&state.config, &changes);
     }
     // Positions from rustpiped's history (P20.9g): a failure leaves them
     // for the next sync.
@@ -316,7 +315,8 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         )
         .await?;
     state
-        .rustpiped_live_seen
+        .rustpiped
+        .live_seen
         .lock()
         .expect("the live list is not poisoned")
         .insert(user_id, live_ids(&live));

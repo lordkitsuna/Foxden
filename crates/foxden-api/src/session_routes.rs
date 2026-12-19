@@ -187,7 +187,10 @@ fn fill_transcoding_info(state: &AppState, session: &mut SessionInfoDto) {
         return;
     }
     if let Some(device_id) = session.device_id.as_deref() {
-        session.transcoding_info = state.transcode_summaries.info(device_id, &state.transcodes);
+        session.transcoding_info = state
+            .media
+            .transcode_summaries
+            .info(device_id, &state.media.transcodes);
     }
 }
 

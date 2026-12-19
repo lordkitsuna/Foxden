@@ -135,9 +135,7 @@ pub async fn delete_item(state: &AppState, item: &Item) -> Result<(), ApiError> 
         removed: removed.iter().map(ChangedItem::from_item).collect(),
         ..LibraryChanges::default()
     };
-    state
-        .library_change_notifier
-        .record(&state.config, &changes);
+    state.feeds.library_changes.record(&state.config, &changes);
     server_events::library_changed(&state.events, &changes);
     Ok(())
 }

@@ -182,7 +182,7 @@ async fn fonts_asked_for_at_once_wait_for_one_extraction(pool: PgPool) {
     let simple = id.simple().to_string();
 
     // An extraction is running on the folder.
-    let running = f.state.attachment_extractions.turn(folder).await;
+    let running = f.state.media.attachment_extractions.turn(folder).await;
     let mut requests = Vec::new();
     for n in 0..4 {
         let app = f.app.clone();

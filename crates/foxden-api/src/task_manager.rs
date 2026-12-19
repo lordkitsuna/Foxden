@@ -179,7 +179,7 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
         background::spawn(async move { picture_queue::run_picture_queue(&state).await })
     };
     let subtitles = {
-        let extractions = Arc::clone(&state.subtitle_extractions);
+        let extractions = Arc::clone(&state.media.subtitle_extractions);
         background::spawn(async move { extractions.run_queue().await })
     };
     tokio::select! {
@@ -274,9 +274,7 @@ async fn record_end(
     worker.finish(result.clone());
     server_events::publish(state, ServerEvent::TaskCompleted(result.clone()));
     // `TaskCompleted`: the task lists, then `TaskCompletedNotifier`.
-    state
-        .scheduled_tasks_listener
-        .notify(state, Delivery::Forced);
+    state.feeds.scheduled_tasks.notify(state, Delivery::Forced);
     announce_end(state, result).await;
 }
 
@@ -312,13 +310,12 @@ async fn run(
     });
     let start = Utc::now();
     // `TaskExecuting`.
-    state
-        .scheduled_tasks_listener
-        .notify(&state, Delivery::Forced);
+    state.feeds.scheduled_tasks.notify(&state, Delivery::Forced);
     let progress = |share: f64| {
         worker.report(share);
         state
-            .scheduled_tasks_listener
+            .feeds
+            .scheduled_tasks
             .notify(&state, Delivery::WhenDue);
     };
     let context = TaskContext {

@@ -368,7 +368,7 @@ async fn test(
     let result = match provider.kind.parse::<SignInKind>() {
         Ok(SignInKind::Ldap) => test_ldap(&provider, body.username.as_deref()).await,
         Ok(SignInKind::Oidc) => {
-            match foxden_auth::check_oidc_provider(&state.oidc, &provider).await {
+            match foxden_auth::check_oidc_provider(&state.sign_in.oidc, &provider).await {
                 Ok(check) => TestResult {
                     provider: Some(TestProvider {
                         issuer: check.issuer,
