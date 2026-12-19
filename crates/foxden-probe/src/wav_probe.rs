@@ -191,9 +191,10 @@ fn read_chunks<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<WavHead
         else {
             break;
         };
-        // Chunks are word-aligned.
-        let next = next + (next & 1);
-        if next >= file_size {
+        // Chunks are word-aligned. A size reaching past the end (an RF64
+        // size near 2^64 included) ends the walk, as does one going back.
+        let next = next.saturating_add(next & 1);
+        if next >= file_size || next <= position {
             break;
         }
         position = next;
@@ -477,4 +478,37 @@ fn c_string(bytes: &[u8]) -> String {
         .position(|byte| *byte == 0)
         .unwrap_or(bytes.len());
     String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    /// An RF64 file whose `ds64` data size reaches to 2^64: the chunk
+    /// walk ends instead of wrapping round to the start.
+    #[test]
+    fn a_data_size_near_two_to_the_64_ends_the_walk() {
+        let mut file = Vec::new();
+        file.extend_from_slice(b"RF64\xFF\xFF\xFF\xFFWAVE");
+        file.extend_from_slice(b"ds64");
+        file.extend_from_slice(&28_u32.to_le_bytes());
+        file.extend_from_slice(&0_u64.to_le_bytes());
+        file.extend_from_slice(&u64::MAX.to_le_bytes());
+        file.extend_from_slice(&0_u64.to_le_bytes());
+        file.extend_from_slice(&0_u32.to_le_bytes());
+        file.extend_from_slice(b"fmt ");
+        file.extend_from_slice(&16_u32.to_le_bytes());
+        file.extend_from_slice(&1_u16.to_le_bytes());
+        file.extend_from_slice(&2_u16.to_le_bytes());
+        file.extend_from_slice(&48_000_u32.to_le_bytes());
+        file.extend_from_slice(&192_000_u32.to_le_bytes());
+        file.extend_from_slice(&4_u16.to_le_bytes());
+        file.extend_from_slice(&16_u16.to_le_bytes());
+        file.extend_from_slice(b"data\xFF\xFF\xFF\xFF");
+        file.extend_from_slice(&[0; 64]);
+        let size = u64::try_from(file.len()).expect("small");
+        let header = super::read_chunks(&mut Cursor::new(file), size).expect("reads");
+        assert!(header.format.is_some());
+        assert_eq!(header.data_end, u64::MAX);
+    }
 }

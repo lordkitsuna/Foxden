@@ -462,6 +462,9 @@ SQL were never affected.
   their first four children (ffmpeg writes a CRC-32 first) give none.
 - Checked against ffprobe's packet sizes per second on generated files
   (constant and bursty x264 + AAC, MP4 and Matroska): within 1.3%.
+- Times come from the file: a span is spread only up to 48 hours
+  (`MAX_SECONDS`), so a bogus or infinite end costs at most that many
+  steps instead of hanging the scan.
 
 ## Keyframes (foxden-probe, ADR 0019)
 
@@ -479,6 +482,9 @@ SQL were never affected.
   plus the `ctts` offset, moved by the first edit (empty edits before it
   less its `media_time`), as ffmpeg moves packet timestamps. A B-frame
   stream's first keyframe then lands at 0.
+  Only `sample_count` (`stsz`) samples are walked, whatever the `stts`
+  runs claim, and a count past 48 hours at 240 frames a second gives no
+  keyframes.
 - Checked against ffprobe's keyframe packets (`<name>.keyframes.txt`) for
   every video fixture, including irregular keyframes with B-frames and a
   Matroska file whose `Cues` were voided.

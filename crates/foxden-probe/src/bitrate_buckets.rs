@@ -28,17 +28,20 @@ impl BitrateBuckets {
     }
 
     /// Spreads `bytes` evenly over `[start, end)` seconds (at `start` when
-    /// the span is empty).
+    /// the span is empty or the end no time); the share past 48 hours is dropped, so a bogus
+    /// end (a huge or infinite time) costs no more than 48 hours.
     pub fn spread(&mut self, start: f64, end: f64, bytes: u64) {
         let start = start.max(0.0);
-        if end <= start {
+        if end.is_nan() || end <= start {
             self.add(start, bytes);
             return;
         }
         let span = end - start;
+        #[expect(clippy::cast_precision_loss, reason = "48 hours is exact")]
+        let limit = end.min(MAX_SECONDS as f64);
         let mut given = 0_u64;
         let mut second = start.floor();
-        while second < end {
+        while second < limit {
             let overlap = (second + 1.0).min(end) - second.max(start);
             let is_last = second + 1.0 >= end;
             let share = if is_last {
@@ -102,6 +105,22 @@ fn second_of(seconds: f64) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::BitrateBuckets;
+    use super::MAX_SECONDS;
+
+    #[test]
+    fn bogus_ends_stop_at_48_hours() {
+        for end in [f64::INFINITY, 1e300, 1e12] {
+            let mut buckets = BitrateBuckets::default();
+            buckets.spread(0.0, end, 1_000);
+            assert!(buckets.bytes.len() <= MAX_SECONDS, "{end}");
+        }
+        let mut buckets = BitrateBuckets::default();
+        buckets.spread(1e300, f64::INFINITY, 1_000);
+        assert!(buckets.bytes.is_empty(), "wholly past 48 hours");
+        buckets.spread(0.0, f64::NAN, 1_000);
+        buckets.spread(f64::NAN, 2.0, 1_000);
+        assert!(buckets.bytes.len() <= 2);
+    }
 
     #[test]
     fn peak_over_five_seconds() {

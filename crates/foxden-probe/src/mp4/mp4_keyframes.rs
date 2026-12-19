@@ -11,12 +11,18 @@ use crate::rational;
 /// Ticks (100 ns) per second.
 const TICKS_PER_SECOND: i128 = 10_000_000;
 
-/// The keyframes of `track` in a file lasting `duration_ticks`.
+/// More samples than a track has in 48 hours at 240 frames a second:
+/// a sample count past it is bogus, and its keyframes are not listed.
+const MAX_SAMPLES: u64 = 48 * 60 * 60 * 240;
+
+/// The keyframes of `track` in a file lasting `duration_ticks`: those of
+/// its `sample_count` samples (the time-to-sample runs may claim more).
 #[must_use]
 pub fn keyframes(track: &Track, movie_timescale: u32, duration_ticks: i64) -> Option<KeyframeData> {
-    if track.timescale == 0 {
+    if track.timescale == 0 || track.sample_count > MAX_SAMPLES {
         return None;
     }
+    let mut left = track.sample_count;
     let shift = edit_shift(track, movie_timescale);
     let sync = track.sync_samples.as_deref();
     let mut next_sync = 0;
@@ -28,10 +34,14 @@ pub fn keyframes(track: &Track, movie_timescale: u32, duration_ticks: i64) -> Op
     let mut number = 0_u32;
     let mut ticks = Vec::new();
     for run in &track.deltas {
-        for _ in 0..run.count {
+        let count = u64::from(run.count).min(left);
+        left -= count;
+        for _ in 0..count {
             number = number.saturating_add(1);
-            let presentation = decode + offsets.next().unwrap_or(0) + shift;
-            decode += i64::from(run.delta);
+            let presentation = decode
+                .saturating_add(offsets.next().unwrap_or(0))
+                .saturating_add(shift);
+            decode = decode.saturating_add(i64::from(run.delta));
             let is_sync = match sync {
                 None => true,
                 Some(numbers) => {
@@ -99,8 +109,29 @@ mod tests {
             ],
             sync_samples,
             edits,
+            sample_count: 6,
             ..Track::default()
         }
+    }
+
+    #[test]
+    fn time_runs_count_only_the_samples_there_are() {
+        let mut bogus = track(None, None);
+        bogus.deltas = vec![DeltaRun {
+            count: u32::MAX,
+            delta: 10,
+        }];
+        let data = super::keyframes(&bogus, 1000, 100_000_000).expect("keyframes");
+        let six = super::keyframes(&track(None, None), 1000, 100_000_000).expect("keyframes");
+        assert_eq!(
+            data.keyframe_ticks, six.keyframe_ticks,
+            "the six samples of the track"
+        );
+        bogus.sample_count = u64::from(u32::MAX);
+        assert!(
+            super::keyframes(&bogus, 1000, 100_000_000).is_none(),
+            "a bogus sample count"
+        );
     }
 
     #[test]
