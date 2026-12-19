@@ -23,7 +23,8 @@ opens a library.
   `web/`: it fetches the page (`X-JF-Navigation: 1`), swaps `<main>`, the
   title and the drawer (for the current entry) inside a view transition,
   and pushes the history entry. Anything else (other origins, assets,
-  POST forms, failed fetches, non-HTML answers) is a normal navigation,
+  POST forms marked `data-reload`, failed fetches, non-HTML answers) is
+  a normal navigation (POST forms: revised below),
   so the client still works without it.
 - A player island that has started keeps playing only through a
   refresh of its own page (a mark sent in place): it waits in the
@@ -74,3 +75,15 @@ video wherever it plays: the player pauses, reports playback stopped
 with its position (the resume point; a transcode ends) and goes with the
 page (`foxden-leave`). Only a refresh of the same page (a played or
 favourite mark sent in place) keeps it playing, through the hidden slot.
+
+Revised 2026-12-19: POST forms are sent by the script too. Adding a user
+reloaded the page and stopped the music bar, and so did every settings
+form not marked `data-in-place`. Every POST form below `web/` is now sent
+with `fetch`: files go as multipart, the rest URL-encoded. When the
+answer is the page the form was on (saved settings), it replaces that
+page where it stands. Otherwise (a new user's page) it is navigated to.
+The swap also refreshes the top bar's user picture and menu. Forms marked
+`data-reload` load normally because they sign in or out, send the
+browser to another site, change the shell (SyncPlay, a guest joining) or
+restart the server (a backup restore). An answer that is not HTML is
+still loaded by the browser.

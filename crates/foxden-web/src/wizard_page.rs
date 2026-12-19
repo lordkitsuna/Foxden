@@ -272,7 +272,7 @@ fn start_form(
         .collect_view();
     view! {
         <p>{text.get("ThisWizardWillGuideYou")}</p>
-        <form method="post" action=action>
+        <form method="post" action=action data-reload="">
             <label class="field">
                 {text.get("LabelServerName")}
                 <input name="server-name" value=configuration.server_name.unwrap_or_default()/>
@@ -291,7 +291,7 @@ fn start_form(
 fn user_form(user: StartupUserDto, action: String, text: Translations) -> AnyView {
     view! {
         <p>{text.get("UserProfilesIntro")}</p>
-        <form method="post" action=action>
+        <form method="post" action=action data-reload="">
             <label class="field">
                 {text.get("LabelUsername")}
                 <input name="name" value=user.name.unwrap_or_default() required=true autocomplete="username"/>
@@ -358,7 +358,7 @@ fn settings_form(
     };
     view! {
         <p>{text.get("DefaultMetadataLangaugeDescription")}</p>
-        <form method="post" action=action>
+        <form method="post" action=action data-reload="">
             <label class="field">
                 {text.get("LabelLanguage")}
                 {select("language", languages, configuration.preferred_metadata_language)}
@@ -376,7 +376,7 @@ fn settings_form(
 /// Remote access.
 fn remote_form(action: String, text: Translations) -> AnyView {
     view! {
-        <form method="post" action=action>
+        <form method="post" action=action data-reload="">
             <label class="settings-toggle">
                 <input type="checkbox" name="remote" value="true" checked=true/>
                 {text.get("AllowRemoteAccess")}
@@ -392,7 +392,7 @@ fn remote_form(action: String, text: Translations) -> AnyView {
 fn finish_form(action: String, text: Translations) -> AnyView {
     view! {
         <p><RichText text=text.get("WizardCompleted")/></p>
-        <form method="post" action=action>
+        <form method="post" action=action data-reload="">
             <button class="button" type="submit">{text.get("LabelFinish")}</button>
         </form>
     }

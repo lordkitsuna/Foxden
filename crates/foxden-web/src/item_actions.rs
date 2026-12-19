@@ -175,7 +175,7 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             text.get("FoxdenWatchTogether")
         };
         view! {
-            <form method="post" action=format!("web/item/{}/together", state.id)>
+            <form method="post" action=format!("web/item/{}/together", state.id) data-reload="">
                 <button class="button secondary" type="submit">
                     <Icon name=IconName::Group/>
                     {label}

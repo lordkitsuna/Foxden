@@ -1,6 +1,7 @@
-// Page navigation without reloading the shell (ADR 0033): links, GET
-// forms and in-place POST forms below web/ fetch the next page and swap
-// its <main> in, keeping the top bar, the drawer and the music bar. A
+// Page navigation without reloading the shell (ADR 0033): links and
+// forms below web/ fetch the next page and swap its <main> in, keeping
+// the top bar, the drawer and the music bar (POST forms marked
+// `data-reload`, which sign in or out or change the shell, load normally). A
 // playing video stays only through a refresh of its own page (a mark
 // sent in place); leaving the page stops it, its place saved. Islands
 // in the new content are hydrated. A signed-in page keeps
@@ -564,6 +565,7 @@
 
   async function go(url, options = {}) {
     const current = ++navigation;
+    options = { ...options };
     let response;
     try {
       response = await fetch(url, { method: options.method, body: options.body, headers: { "X-JF-Navigation": "1" } });
@@ -572,6 +574,12 @@
       if (options.form) options.form.submit();
       else location.href = url;
       return;
+    }
+    // A form answered with the page it was sent from (saved settings)
+    // replaces it where it stands; another page (a new user's) follows.
+    if (options.stayOnSamePage && response.url === location.href) {
+      options.replace = true;
+      options.keepScroll = true;
     }
     const type = response.headers.get("content-type") || "";
     if (!type.startsWith("text/html") || !inClient(new URL(response.url))) {
@@ -599,7 +607,8 @@
       // ("URL safety check"); load it again in this one.
       for (const video of next.querySelectorAll("video")) if (video.error) video.load();
       document.title = page.title;
-      for (const nav of ["#drawer"]) {
+      // The shell's plain parts: the drawer, the user's picture and menu.
+      for (const nav of ["#drawer", "#user-menu", "header button.avatar"]) {
         const fresh = page.querySelector(nav);
         const old = document.querySelector(nav);
         if (fresh && old) old.innerHTML = fresh.innerHTML;
@@ -666,7 +675,11 @@
   // GET forms navigate; POST forms marked `data-in-place` (an item's
   // played and favourite marks) are sent and the page they return to
   // replaces this one where it stands, those marked `data-part` replace
-  // one element of it. Other POST forms (sign-in) load normally.
+  // one element of it. Other POST forms are sent too, so the music
+  // plays on: the page they return to replaces this one when it is the
+  // same (saved settings), else it is navigated to (a new user's page).
+  // Those marked `data-reload` (signing in or out, SyncPlay, a restore)
+  // load normally.
   // A submit button's own `formmethod` and `formaction` win (a GET form
   // whose last button posts).
   document.addEventListener("submit", (event) => {
@@ -677,7 +690,8 @@
     const method = (submitter?.getAttribute("formmethod") || form.method).toLowerCase();
     const url = new URL(action, document.baseURI);
     if (!inClient(url)) return;
-    const data = new URLSearchParams(new FormData(form, submitter));
+    const fields = new FormData(form, submitter);
+    const data = new URLSearchParams(fields);
     if (method === "get") {
       event.preventDefault();
       // A menu in the shell (a card's) stays while the page is swapped.
@@ -701,6 +715,12 @@
         const fresh = [...document.querySelectorAll("[data-copy]")].find((button) => !known.has(button.dataset.copy));
         if (fresh) copyFrom(fresh);
       });
+    } else if (!form.hasAttribute("data-reload")) {
+      event.preventDefault();
+      form.closest(":popover-open")?.hidePopover();
+      // Files go as multipart, as the browser would send them.
+      const body = form.enctype === "multipart/form-data" ? fields : data;
+      go(url.href, { method: "POST", body, form, stayOnSamePage: true });
     }
   });
 

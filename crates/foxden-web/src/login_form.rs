@@ -41,7 +41,7 @@ fn provider_forms(buttons: &[ProviderLink], next: &str) -> impl IntoView + use<>
     for button in buttons {
         let next = next.to_owned();
         forms.push(view! {
-            <form method="post" action=button.action.clone()>
+            <form method="post" action=button.action.clone() data-reload="">
                 <input type="hidden" name="next" value=next/>
                 <button class="button secondary" type="submit">
                     {button.label.clone()}
@@ -93,7 +93,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                     </span>
                     <h1>{text.get("ButtonSignIn")}</h1>
                     {error.map(|message| view! { <p class="error">{message}</p> })}
-                    <form method="post" action="web/login">
+                    <form method="post" action="web/login" data-reload="">
                         <input type="hidden" name="next" value=next.clone()/>
                         <label class="field">
                             {text.get("LabelUser")}

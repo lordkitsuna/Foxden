@@ -67,7 +67,7 @@ pub fn SyncPlayBar(target: SyncPlayTarget) -> impl IntoView {
             <span class="sync-play-name">{move || client.name.get()}</span>
             <span class="sync-play-members muted">{members}</span>
             <span class="sync-play-notice" aria-live="polite">{move || client.notice.get()}</span>
-            <form method="post" action=leave_action>
+            <form method="post" action=leave_action data-reload="">
                 <button class="button secondary" type="submit">{labels.leave}</button>
             </form>
         </div>

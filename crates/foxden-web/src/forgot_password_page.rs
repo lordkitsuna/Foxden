@@ -66,7 +66,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Response {
     let heading = caller.translations().get("ButtonForgotPassword");
     card(&state, &caller, heading, |text| {
         view! {
-            <form method="post" action="web/login/forgot-password">
+            <form method="post" action="web/login/forgot-password" data-reload="">
                 <label class="field">
                     {text.get("LabelUser")}
                     <input name="username" autocomplete="username" required=true/>
@@ -132,7 +132,7 @@ fn pin_form(state: &WebState, caller: &Caller, failed: bool) -> Response {
             .then(|| view! { <p class="error">{text.get("MessageInvalidForgotPasswordPin")}</p> });
         view! {
             {error}
-            <form method="post" action="web/login/forgot-password/pin">
+            <form method="post" action="web/login/forgot-password/pin" data-reload="">
                 <label class="field">
                     {text.get("LabelPasswordRecoveryPinCode")}
                     <input name="pin" autocomplete="off" required=true/>

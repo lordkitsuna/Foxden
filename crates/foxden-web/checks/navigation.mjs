@@ -2,9 +2,9 @@
 // shell. A playing video keeps playing through a mark sent in place (its
 // page comes back), and leaving its page stops it: reported as stopped
 // with its place, on a computer and a touch device (emulated) alike.
-// The music bar keeps playing across pages, and pauses while a video
-// plays (and the video while music plays); closing it stops the music
-// for good. Real playback in the browser (no app shell).
+// The music bar keeps playing across pages and through a form sent to
+// another page (adding a user), and pauses while a video plays (and the
+// video while music plays); closing it stops the music for good. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { playAlbum, playVideo, signIn } from "./setup.mjs";
@@ -69,6 +69,30 @@ export default async function check({ browser, url, server }) {
     await page.evaluate(() => window.sameDocument === true && document.querySelector(".music-title")?.textContent === "First Song"),
     "the same document, still on the first track",
   );
+
+  // A form that leads elsewhere (adding a user) is sent without a
+  // reload, so the music plays on; the new user's page follows.
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "web/dashboard/users/add";
+    document.querySelector("main#content").append(link);
+    link.click();
+  });
+  await page.waitFor("the add user page", () => document.querySelector('main form[action="web/dashboard/users/add"]'));
+  await page.evaluate(() => {
+    const form = document.querySelector('main form[action="web/dashboard/users/add"]');
+    form.querySelector('[name="name"]').value = "Music Listener";
+    form.requestSubmit();
+  });
+  await page.waitFor("the new user's page", () =>
+    location.pathname.includes("/dashboard/users/") && !location.pathname.endsWith("/add") && !document.querySelector('main form[action="web/dashboard/users/add"]'));
+  await stillAdvancing(page, "the music after adding a user", () => {
+    const [minutes, seconds] = document.querySelector(".music-time").textContent.trim().split(":").map(Number);
+    return minutes * 60 + seconds;
+  });
+  expect(await page.evaluate(() => window.sameDocument === true), "the user added without a reload");
+  const users = await server.api.get("/Users");
+  expect(users.some((user) => user.Name === "Music Listener"), "the user exists");
 
   // One player at a time: the video starting pauses the music, the
   // music going on pauses the video.

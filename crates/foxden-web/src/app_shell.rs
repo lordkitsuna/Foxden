@@ -153,7 +153,7 @@ fn UserMenu(name: String) -> impl IntoView {
         <button class="menu-item" type="button" popovertarget="key-help">{text.get("FoxdenKeysTitle")}</button>
         <a class="menu-item" href="web/about">{text.get("FoxdenAbout")}</a>
         <button class="menu-item" type="button" data-select-server hidden>{text.get("SelectServer")}</button>
-        <form method="post" action="web/logout">
+        <form method="post" action="web/logout" data-reload="">
             <button class="menu-item" type="submit">
                 <Icon name=IconName::SignOut/>
                 {text.get("ButtonSignOut")}

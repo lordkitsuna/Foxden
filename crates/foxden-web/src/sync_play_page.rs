@@ -156,7 +156,7 @@ pub async fn show(
                 <GroupList groups=groups current=current.clone() text=text/>
                 {links}
                 <h2 class="section-title">{text.get("LabelSyncPlayNewGroup")}</h2>
-                <form class="settings-form" method="post" action="web/syncplay/new">
+                <form class="settings-form" method="post" action="web/syncplay/new" data-reload="">
                     <label class="settings-field">
                         {text.get("LabelSyncPlayNewGroupDescription")}
                         <input class="text-field" type="text" name="name" value=default_name.clone() required=""/>
@@ -204,14 +204,14 @@ fn GroupList(
         .map(|group| {
             let action = if is_current(&group) {
                 view! {
-                    <form method="post" action="web/syncplay/leave">
+                    <form method="post" action="web/syncplay/leave" data-reload="">
                         <button class="button secondary" type="submit">{text.get("LabelSyncPlayLeaveGroup")}</button>
                     </form>
                 }
                 .into_any()
             } else {
                 view! {
-                    <form method="post" action="web/syncplay/join">
+                    <form method="post" action="web/syncplay/join" data-reload="">
                         <input type="hidden" name="group" value=group.group_id.to_string()/>
                         <button class="button" type="submit">{text.get("FoxdenJoin")}</button>
                     </form>

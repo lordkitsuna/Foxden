@@ -81,7 +81,7 @@ pub fn ItemMenu(rights: MenuRights) -> impl IntoView {
         .into_any()
     } else {
         view! {
-            <form method="post" data-menu-action="web/item/{id}/together" data-menu-need="video">
+            <form method="post" data-menu-action="web/item/{id}/together" data-menu-need="video" data-reload="">
                 <button class="menu-item" type="submit">{text.get("FoxdenWatchTogether")}</button>
             </form>
         }

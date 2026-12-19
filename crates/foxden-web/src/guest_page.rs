@@ -175,7 +175,7 @@ async fn link_page(state: &WebState, caller: &Caller, code: &str) -> Result<Resp
                 };
                 view! {
                     <p class="muted">{text.get(rights)}</p>
-                    <form method="post" action=action.clone()>
+                    <form method="post" action=action.clone() data-reload="">
                         <label class="field">
                             {text.get("LabelName")}
                             <input name="name" maxlength="32" autocomplete="nickname" required=true autofocus=true/>

@@ -206,7 +206,8 @@ fn unlinked_row(provider: ProviderButton, text: Translations) -> impl IntoView +
     view! {
         <li>
             <span>{provider.name}</span>
-            <form method="post" action=action>
+            // To the provider's page: a navigation of its own.
+            <form method="post" action=action data-reload="">
                 <label class="settings-field">
                     {text.get("LabelCurrentPassword")}
                     <input class="text-field" type="password" name="password" autocomplete="current-password"/>

@@ -396,7 +396,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                     " "
                     <strong>{target.with_value(|target| target.group_name.clone())}</strong>
                 </p>
-                <form method="post" action=leave_action>
+                <form method="post" action=leave_action data-reload="">
                     <button class="button secondary" type="submit">{labels.leave}</button>
                 </form>
             </section>

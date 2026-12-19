@@ -122,7 +122,7 @@ fn backup_row(
             <button class="button secondary" type="button" popovertarget=confirm.clone()>{text.get("LabelRestore")}</button>
             <div class="menu confirm" id=confirm popover="auto">
                 <p>{text.get("MessageRestoreDisclaimer")}</p>
-                <form method="post" action="web/dashboard/backups/restore">
+                <form method="post" action="web/dashboard/backups/restore" data-reload="">
                     <input type="hidden" name="path" value=backup.path/>
                     <button class="button danger" type="submit">{text.get("LabelRestore")}</button>
                 </form>
