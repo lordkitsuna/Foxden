@@ -199,3 +199,75 @@ async fn genres_get_a_collage_after_scans(pool: PgPool) {
         .expect("images");
     assert_eq!(again, 0, "the same pictures make no new collage");
 }
+
+/// The collage files in the playlist's metadata folder.
+fn collage_files(collage: &str) -> Vec<String> {
+    let folder = std::path::Path::new(collage).parent().expect("a folder");
+    let mut files: Vec<String> = std::fs::read_dir(folder)
+        .expect("lists")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .path()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|path| path.contains("collage-"))
+        .collect();
+    files.sort();
+    files
+}
+
+/// Refreshes running at once while the items change take turns, so
+/// the last one's collage is the one saved and the others are gone.
+#[foxden_test_database::test]
+async fn overlapping_refreshes_leave_one_collage(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let folder = tempfile::tempdir().expect("temp dir");
+    with_poster(&f, folder.path(), &f.heat, [255, 0, 0]).await;
+    with_poster(&f, folder.path(), &f.alien, [0, 0, 255]).await;
+    let body = json!({"Name": "Night", "Ids": [id(&f.heat)]});
+    let (status, text) = common::post(&f, "admin-token", "/Playlists", &body).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let created: Value = serde_json::from_str(&text).expect("JSON");
+    let playlist = ItemId::from_uuid(created["Id"].as_str().expect("id").parse().expect("GUID"));
+    generated(&f, playlist, ImageSource::Collage, None).await;
+    let data_dir = f.state.environment.paths.data_dir.clone();
+    let mut refreshes = tokio::task::JoinSet::new();
+    for round in 0..10 {
+        let uri = if round % 2 == 0 {
+            format!("/Playlists/{}/Items?ids={}", id_of(playlist), id(&f.alien))
+        } else {
+            format!(
+                "/Playlists/{}/Items?entryIds={}",
+                id_of(playlist),
+                id(&f.alien)
+            )
+        };
+        let method = if round % 2 == 0 {
+            Method::POST
+        } else {
+            Method::DELETE
+        };
+        let (status, text) = common::send(&f, method, "admin-token", &uri, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+        for _ in 0..8 {
+            let database = f.database.clone();
+            let data_dir = data_dir.clone();
+            refreshes.spawn(async move {
+                scan::refresh_dynamic_image(&database, &data_dir, playlist).await
+            });
+        }
+    }
+    while let Some(done) = refreshes.join_next().await {
+        done.expect("runs").expect("refreshes");
+    }
+    // The queued refreshes run before this one's turn: Heat alone now.
+    scan::refresh_dynamic_image(&f.database, &data_dir, playlist)
+        .await
+        .expect("refreshes");
+    let saved = generated(&f, playlist, ImageSource::Collage, None).await;
+    let picture = image::open(&saved.path).expect("decodes").into_rgb8();
+    assert_eq!(picture.get_pixel(150, 450).0, [255, 0, 0], "Heat alone");
+    assert_eq!(collage_files(&saved.path), vec![saved.path.clone()]);
+}

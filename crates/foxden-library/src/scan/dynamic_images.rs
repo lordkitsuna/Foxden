@@ -45,6 +45,13 @@ use crate::LibraryError;
 /// Genres and music genres use this many items.
 const GENRE_PICTURES: u32 = 4;
 
+/// One refresh at a time. A playlist's refresh after each change and the
+/// scan's pass over every item would otherwise race: the one that read
+/// the members first could save its older image last, or remove the
+/// collage the other had just saved. Each refresh reads the item again
+/// once it has its turn.
+static REFRESHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// What an item's image should be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Wanted {
@@ -82,7 +89,7 @@ pub async fn refresh_dynamic_images(
     let items = database.items().query(&query).await?.items;
     let mut changed = 0;
     for item in items {
-        if refresh_item(database, data_dir, item).await? {
+        if refresh_dynamic_image(database, data_dir, item.id).await? {
             changed += 1;
         }
     }
@@ -99,6 +106,7 @@ pub async fn refresh_dynamic_image(
     data_dir: &Path,
     id: ItemId,
 ) -> Result<bool, LibraryError> {
+    let _turn = REFRESHING.lock().await;
     match database.items().get(id).await? {
         Some(item) => refresh_item(database, data_dir, item).await,
         None => Ok(false),
