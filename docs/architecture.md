@@ -19,9 +19,11 @@ them (open an issue to discuss one).
   (PascalCase), enum strings and status codes must match it.
 - **HTTP server:** **axum 0.8** + **tower-http** (CORS, compression, tracing,
   timeouts, `ServeDir`/`ServeFile` with range requests) on tokio. Route handlers
-  stay thin: extract → call a service in a framework-free crate → serialize. No
-  business logic in `foxden-api`. Shared state is one `AppState` (Arc) holding the
-  `PgPool` and services. axum 0.8 path syntax is `/{id}` and `/{*rest}`, never
+  stay thin: extract → call → serialize. Logic that needs only the database,
+  the configuration or an outside service lives in a service crate and takes
+  what it uses; code that coordinates several parts of the running server
+  through `AppState` may stay in `foxden-api` (ADR 0072). Shared state is one
+  `AppState` (Arc) holding the `PgPool` and services. axum 0.8 path syntax is `/{id}` and `/{*rest}`, never
   `/:id`. Jellyfin routes are case-insensitive (clients send
   `/Users/...` and `/users/...`): match literal segments case-insensitively
   without lowercasing parameter values such as genre or artist names (never
@@ -185,6 +187,11 @@ clients see, what the tests check), never its C# *structure*.
 - **Split god classes by responsibility** into small modules:
   `LibraryManager` (3.4K), `BaseItemRepository` (2.7K), `DtoService` (1.5K),
   `EncodingHelper` (8.1K). Port the behaviour, not the C# shape.
+- **Logic out of the API crate (ADR 0072):** give a service crate what a
+  piece of logic uses (the database, settings values, a client), not
+  `AppState`. Keep in `foxden-api` only what coordinates several server
+  parts (sessions, events, jobs and sockets together). Move existing code
+  across when it is next worked on.
 - **No DI container:** services are plain structs built explicitly in
   `foxden-server` and shared through one `Arc<AppState>`. Traits only where there
   are two or more implementations or an IO test seam (`MediaBackend`,
