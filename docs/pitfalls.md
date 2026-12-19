@@ -1565,6 +1565,21 @@ SQL were never affected.
   multiples of 100 ms to test inclusive starts and exclusive ends.
 
 ## GPU pipeline (foxden-gpu, Phase 16, ADR 0041)
+- Mesa's ANV (Intel) hides Vulkan Video unless `ANV_DEBUG` names
+  `video-decode` and `video-encode` (Mesa 26.3.1,
+  `anv_physical_device.c`): without them the device lists no
+  `VK_KHR_video_*` extension and no video queue family. `INTEL_DEBUG`
+  has no video word. Mesa reads `ANV_DEBUG` once, when the driver loads,
+  splitting words at commas, spaces and new lines (`all` sets every
+  word). The decode switch alone leaves the device decode-only, and
+  foxden then declines every transcode to ffmpeg. ANV encodes only up to
+  Xe-HPG (`verx10 <= 125`, the Arc A-series), so Xe2 and newer stay
+  decode-only even with the switch. H.265 decode also needs the HuC
+  firmware loaded. Mesa's `video-codecs` build option defaults to the
+  patent-free codecs (AV1, VP9): a Mesa built that way has no H.264 or
+  H.265 at all. `driver_switches` names the switch in the start-up log.
+  RADV and NVIDIA offer video without a switch, so the GPU tests on
+  RADV never see this.
 - A pointer put into a Vulkan create info must point into something that
   outlives the call. `for extension in CONST_ARRAY` copies each element
   into the loop variable, so `extension.name.as_ptr()` dangles (every

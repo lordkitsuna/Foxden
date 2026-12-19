@@ -334,6 +334,15 @@ impl AppState {
         self.media.gpu = match foxden_gpu::probe() {
             Ok(capabilities) => {
                 tracing::info!(gpu = %capabilities, "Vulkan Video device found");
+                if capabilities.encode_queue_family.is_none() {
+                    let why = capabilities
+                        .hidden_encoding
+                        .unwrap_or("it has no encode queue");
+                    tracing::warn!(
+                        "{} decodes video but does not encode it, so GPU transcoding is off: {why}",
+                        capabilities.device_name
+                    );
+                }
                 GpuAvailability::Found(capabilities)
             }
             Err(missing) => {

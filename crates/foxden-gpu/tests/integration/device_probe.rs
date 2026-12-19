@@ -14,7 +14,11 @@ use foxden_gpu::VideoDevice;
 fn probed() -> Option<GpuCapabilities> {
     match foxden_gpu::probe() {
         Ok(capabilities) => Some(capabilities),
-        Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
+        Err(
+            error @ (GpuError::NoLoader(_)
+            | GpuError::NoVideoDevice
+            | GpuError::VideoSwitchedOff { .. }),
+        ) => {
             assert!(
                 std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
                 "FOXDEN_REQUIRE_GPU is set, but: {error}"

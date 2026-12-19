@@ -99,7 +99,9 @@ The reasons behind each choice are in [docs/decisions](docs/decisions).
 - [jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg/releases)
   7.x, for what the native and GPU paths cannot do.
 - For GPU transcoding: a Vulkan driver with Vulkan Video (Mesa's RADV
-  or ANV, or NVIDIA's driver) and the Vulkan loader.
+  or ANV, or NVIDIA's driver) and the Vulkan loader. Intel's ANV offers
+  it only with `ANV_DEBUG=video-decode,video-encode` set in the server's
+  environment, and encodes only on the Arc A-series and older.
 - nginx, or another reverse proxy, for access from outside your network.
 - Media laid out by Sonarr, Radarr or Lidarr with Kodi metadata turned on.
 

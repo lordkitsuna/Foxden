@@ -14,6 +14,7 @@ mod decode_session;
 mod decoded_image;
 mod device_choice;
 mod driver_quirks;
+mod driver_switches;
 mod encode_feedback;
 mod encode_limits;
 mod encode_rate_control;

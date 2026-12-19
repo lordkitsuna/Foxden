@@ -9,6 +9,11 @@ DATABASE_URL=
 # jellyfin-ffmpeg, for what the native and GPU paths cannot do.
 JELLYFIN_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg
 
+# Intel GPUs: Mesa's ANV driver offers Vulkan Video only with this set
+# (it encodes on the Arc A-series and older only). AMD and NVIDIA need
+# nothing.
+#ANV_DEBUG=video-decode,video-encode
+
 # The TCP address. Jellyfin's port by default: stop Jellyfin first, or
 # pick another port while both run.
 FOXDEN_BIND=0.0.0.0:8096

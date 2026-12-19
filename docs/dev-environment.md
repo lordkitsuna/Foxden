@@ -30,7 +30,8 @@ distributions' libplacebo (Ubuntu 24.04 ships 6.x) is too old: build
 path out.
 
 The GPU tests need a Vulkan Video driver (Mesa's RADV or ANV, or
-NVIDIA's) and skip without one; `FOXDEN_REQUIRE_GPU=1` makes a missing
+NVIDIA's) and skip without one. ANV needs
+`ANV_DEBUG=video-decode,video-encode` in the environment (docs/pitfalls.md); `FOXDEN_REQUIRE_GPU=1` makes a missing
 device fail instead, for machines that have one. Run foxden-gpu's tests
 under the validation layer from time to time:
 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p foxden-gpu`

@@ -16,6 +16,13 @@ pub enum GpuError {
     /// No device has a queue that decodes video.
     #[error("no Vulkan device decodes video (VK_KHR_video_decode_queue)")]
     NoVideoDevice,
+    /// No device decodes video, and a device's driver keeps it switched
+    /// off (`switch` says how to turn it on).
+    #[error("no Vulkan device decodes video: {device} has it switched off ({switch})")]
+    VideoSwitchedOff {
+        device: String,
+        switch: &'static str,
+    },
     /// A Vulkan call failed.
     #[error("{call} failed: {code}")]
     Vulkan { call: &'static str, code: String },

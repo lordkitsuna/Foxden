@@ -16,6 +16,7 @@ use crate::gpu_error::GpuError;
 use crate::vulkan::capability_query;
 use crate::vulkan::device_choice::DeviceChoice;
 use crate::vulkan::driver_quirks;
+use crate::vulkan::driver_switches;
 use crate::vulkan::vulkan_instance::VulkanInstance;
 
 /// The device extensions the pipeline enables when the device has them.
@@ -262,6 +263,11 @@ fn capabilities(
         driver: choice.driver.clone(),
         decode_queue_family: Some(choice.decode_family),
         encode_queue_family: choice.encode_family,
+        hidden_encoding: choice
+            .encode_family
+            .is_none()
+            .then(|| driver_switches::hidden_encoding(choice.driver_id))
+            .flatten(),
         codecs,
     })
 }

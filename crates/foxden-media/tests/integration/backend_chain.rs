@@ -132,6 +132,7 @@ fn test_gpu(max: u32, encode: Option<u32>) -> GpuAvailability {
         driver: "test".to_owned(),
         decode_queue_family: Some(1),
         encode_queue_family: encode,
+        hidden_encoding: None,
         codecs,
     })
 }

@@ -19,6 +19,9 @@ pub struct GpuCapabilities {
     pub decode_queue_family: Option<u32>,
     /// The queue family that encodes, if any.
     pub encode_queue_family: Option<u32>,
+    /// Why the device does not encode, when its driver is known to keep
+    /// encoding back (Mesa's ANV).
+    pub hidden_encoding: Option<&'static str>,
     /// Every supported profile and direction.
     pub codecs: Vec<CodecCapability>,
 }

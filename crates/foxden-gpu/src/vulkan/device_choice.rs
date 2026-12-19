@@ -8,6 +8,7 @@ use vulkanalia::Version;
 use vulkanalia::vk;
 
 use crate::gpu_error::GpuError;
+use crate::vulkan::driver_switches;
 use crate::vulkan::vulkan_instance::NEEDED_VERSION;
 
 /// A device with a video decode queue.
@@ -42,9 +43,15 @@ impl DeviceChoice {
                 code: code.to_string(),
             })?;
         let mut best: Option<Self> = None;
+        let mut switched_off: Option<GpuError> = None;
         for physical in devices {
-            let Some(candidate) = Self::inspect(instance, physical)? else {
-                continue;
+            let candidate = match Self::inspect(instance, physical)? {
+                Inspection::Usable(candidate) => candidate,
+                Inspection::SwitchedOff(error) => {
+                    switched_off.get_or_insert(error);
+                    continue;
+                }
+                Inspection::Unusable => continue,
             };
             let rank = |choice: &Self| (choice.operations.bits().count_ones(), choice.discrete);
             if best
@@ -54,14 +61,11 @@ impl DeviceChoice {
                 best = Some(candidate);
             }
         }
-        best.ok_or(GpuError::NoVideoDevice)
+        best.ok_or(switched_off.unwrap_or(GpuError::NoVideoDevice))
     }
 
     /// `physical` as a candidate, if it has Vulkan 1.3 and a decode queue.
-    fn inspect(
-        instance: &Instance,
-        physical: vk::PhysicalDevice,
-    ) -> Result<Option<Self>, GpuError> {
+    fn inspect(instance: &Instance, physical: vk::PhysicalDevice) -> Result<Inspection, GpuError> {
         use vulkanalia::vk::HasBuilder;
         use vulkanalia::vk::InstanceV1_0;
         use vulkanalia::vk::InstanceV1_1;
@@ -73,8 +77,16 @@ impl DeviceChoice {
         unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
         let basic = properties.properties;
         if Version::from(basic.api_version) < NEEDED_VERSION {
-            return Ok(None);
+            return Ok(Inspection::Unusable);
         }
+        // A device without video whose driver keeps it switched off.
+        let no_video = || match driver_switches::hidden_decoding(driver.driver_id) {
+            Some(switch) => Inspection::SwitchedOff(GpuError::VideoSwitchedOff {
+                device: basic.device_name.to_string_lossy().into_owned(),
+                switch,
+            }),
+            None => Inspection::Unusable,
+        };
         // SAFETY: `physical` belongs to `instance`.
         let extensions = unsafe { instance.enumerate_device_extension_properties(physical, None) }
             .map_err(|code| GpuError::Vulkan {
@@ -86,14 +98,14 @@ impl DeviceChoice {
             .map(|extension| extension.extension_name)
             .collect();
         if !extensions.contains(&vk::KHR_VIDEO_QUEUE_EXTENSION.name) {
-            return Ok(None);
+            return Ok(no_video());
         }
         let families = video_families(instance, physical);
         let decode = families
             .iter()
             .find(|family| family.flags.contains(vk::QueueFlags::VIDEO_DECODE_KHR));
         let Some(decode) = decode else {
-            return Ok(None);
+            return Ok(no_video());
         };
         let encode = families
             .iter()
@@ -104,13 +116,13 @@ impl DeviceChoice {
             .iter()
             .find(|family| family.flags.contains(general_flags));
         let Some(general) = general else {
-            return Ok(None);
+            return Ok(Inspection::Unusable);
         };
         let mut operations = decode.operations;
         if let Some(encode) = encode {
             operations |= encode.operations;
         }
-        Ok(Some(Self {
+        Ok(Inspection::Usable(Self {
             physical,
             device_name: basic.device_name.to_string_lossy().into_owned(),
             driver: format!(
@@ -127,6 +139,14 @@ impl DeviceChoice {
             discrete: basic.device_type == vk::PhysicalDeviceType::DISCRETE_GPU,
         }))
     }
+}
+
+/// What a device offers the pipeline.
+enum Inspection {
+    Usable(DeviceChoice),
+    /// No video, which its driver keeps switched off.
+    SwitchedOff(GpuError),
+    Unusable,
 }
 
 /// A queue family with the codec operations it offers.
