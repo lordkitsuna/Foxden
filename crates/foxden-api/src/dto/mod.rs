@@ -9,5 +9,6 @@ pub mod media_batch;
 pub mod media_source_dto;
 pub mod related_items;
 pub mod stream_display_title;
+pub mod task_trigger_dto;
 pub mod user_data_batch;
 pub mod user_dto;

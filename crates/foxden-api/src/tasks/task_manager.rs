@@ -20,6 +20,7 @@ use foxden_os::background;
 use tokio_util::sync::CancellationToken;
 
 use crate::AppState;
+use crate::dto::task_trigger_dto;
 use crate::events::activity_entries;
 use crate::events::activity_log;
 use crate::events::server_event::ServerEvent;
@@ -31,8 +32,8 @@ use crate::sessions::web_socket_connection;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
-use crate::tasks::task_trigger::TaskTrigger;
 use crate::tasks::task_worker::TaskWorker;
+use foxden_core::TaskTrigger;
 
 /// `TaskOptions`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -142,7 +143,7 @@ impl TaskManager {
     pub fn start_triggers(&self, state: &AppState, worker: &Arc<TaskWorker>, at_startup: bool) {
         let mut timers = Vec::new();
         for info in worker.triggers() {
-            let trigger = match TaskTrigger::from_info(&info) {
+            let trigger = match task_trigger_dto::from_info(&info) {
                 Ok(trigger) => trigger,
                 Err(message) => {
                     tracing::error!(task = worker.id(), %message, "invalid trigger");

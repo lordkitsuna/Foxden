@@ -19,11 +19,11 @@ use foxden_model::generated::objects::TaskTriggerInfo;
 use foxden_os::background;
 
 use crate::AppState;
+use crate::dto::task_trigger_dto;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// The Audio Normalization task.
 #[derive(Debug, Default)]
@@ -53,7 +53,7 @@ impl ScheduledTask for AudioNormalizationTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(task_trigger::time_of_day_ticks(24)),
+            interval_ticks: Some(task_trigger_dto::time_of_day_ticks(24)),
             ..TaskTriggerInfo::default()
         }]
     }

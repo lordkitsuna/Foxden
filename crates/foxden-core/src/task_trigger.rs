@@ -10,12 +10,6 @@ use chrono::NaiveTime;
 use chrono::TimeDelta;
 use chrono::Utc;
 use chrono::Weekday;
-use foxden_model::generated::enums::DayOfWeek;
-use foxden_model::generated::enums::TaskTriggerInfoType;
-use foxden_model::generated::objects::TaskTriggerInfo;
-
-/// 100 ns ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 
 /// A trigger, checked (`GetTrigger`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,39 +29,6 @@ pub enum TaskTrigger {
 }
 
 impl TaskTrigger {
-    /// `GetTrigger`: the trigger `info` describes; the message of
-    /// Jellyfin's `ArgumentException` when a value it needs is missing.
-    ///
-    /// # Errors
-    /// A daily or weekly trigger without `TimeOfDayTicks`, a weekly one
-    /// without `DayOfWeek`, an interval one without `IntervalTicks`.
-    pub fn from_info(info: &TaskTriggerInfo) -> Result<Self, String> {
-        let time_of_day = || {
-            info.time_of_day_ticks.map(ticks).ok_or_else(|| {
-                "Info did not contain a TimeOfDayTicks. (Parameter 'info')".to_owned()
-            })
-        };
-        match info.r#type {
-            TaskTriggerInfoType::DailyTrigger => Ok(Self::Daily {
-                time_of_day: time_of_day()?,
-            }),
-            TaskTriggerInfoType::WeeklyTrigger => {
-                let time_of_day = time_of_day()?;
-                let day = info.day_of_week.map(weekday).ok_or_else(|| {
-                    "Info did not contain a DayOfWeek. (Parameter 'info')".to_owned()
-                })?;
-                Ok(Self::Weekly { day, time_of_day })
-            }
-            TaskTriggerInfoType::IntervalTrigger => {
-                let interval = info.interval_ticks.map(ticks).ok_or_else(|| {
-                    "Info did not contain a IntervalTicks. (Parameter 'info')".to_owned()
-                })?;
-                Ok(Self::Interval { interval })
-            }
-            TaskTriggerInfoType::StartupTrigger => Ok(Self::Startup),
-        }
-    }
-
     /// How long from `now` until the trigger fires; none for a startup
     /// trigger after startup. `last_end` is the task's last result's end,
     /// `last_start` when this trigger last fired.
@@ -90,22 +51,6 @@ impl TaskTrigger {
             )),
             Self::Startup => at_startup.then(|| TimeDelta::seconds(3)),
         }
-    }
-}
-
-fn ticks(value: i64) -> TimeDelta {
-    TimeDelta::microseconds(value / 10)
-}
-
-fn weekday(day: DayOfWeek) -> Weekday {
-    match day {
-        DayOfWeek::Sunday => Weekday::Sun,
-        DayOfWeek::Monday => Weekday::Mon,
-        DayOfWeek::Tuesday => Weekday::Tue,
-        DayOfWeek::Wednesday => Weekday::Wed,
-        DayOfWeek::Thursday => Weekday::Thu,
-        DayOfWeek::Friday => Weekday::Fri,
-        DayOfWeek::Saturday => Weekday::Sat,
     }
 }
 
@@ -162,12 +107,6 @@ fn interval_due(
         }
     };
     (fire - now).min(TimeDelta::days(7))
-}
-
-/// `TimeOfDayTicks` of a time, for default triggers.
-#[must_use]
-pub const fn time_of_day_ticks(hours: i64) -> i64 {
-    hours * 3600 * TICKS_PER_SECOND
 }
 
 #[cfg(test)]
@@ -228,26 +167,6 @@ mod tests {
             interval_due(now, Some(now), None, TimeDelta::days(30)),
             TimeDelta::days(7),
             "capped"
-        );
-    }
-
-    #[test]
-    fn triggers_need_their_values() {
-        let info = TaskTriggerInfo {
-            r#type: TaskTriggerInfoType::DailyTrigger,
-            ..TaskTriggerInfo::default()
-        };
-        assert!(TaskTrigger::from_info(&info).is_err());
-        let info = TaskTriggerInfo {
-            r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(time_of_day_ticks(12)),
-            ..TaskTriggerInfo::default()
-        };
-        assert_eq!(
-            TaskTrigger::from_info(&info),
-            Ok(TaskTrigger::Interval {
-                interval: TimeDelta::hours(12)
-            })
         );
     }
 }

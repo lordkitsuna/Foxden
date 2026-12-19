@@ -11,7 +11,6 @@ pub mod scheduled_task;
 pub mod scheduled_tasks_routes;
 pub mod splashscreen_task;
 pub mod task_manager;
-pub mod task_trigger;
 pub mod task_worker;
 pub mod trickplay_images_task;
 pub mod trickplay_move_task;

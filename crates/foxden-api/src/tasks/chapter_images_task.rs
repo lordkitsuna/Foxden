@@ -11,6 +11,7 @@ use std::path::Path;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
+use crate::dto::task_trigger_dto;
 use crate::images::chapter_image_refresh;
 use crate::images::chapter_image_refresh::ChapterOutcome;
 use crate::images::chapter_image_refresh::Extraction;
@@ -18,7 +19,6 @@ use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// .NET ticks per second.
 const TICKS_PER_SECOND: i64 = 10_000_000;
@@ -55,7 +55,7 @@ impl ScheduledTask for ChapterImagesTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::DailyTrigger,
-            time_of_day_ticks: Some(task_trigger::time_of_day_ticks(2)),
+            time_of_day_ticks: Some(task_trigger_dto::time_of_day_ticks(2)),
             max_runtime_ticks: Some(MAX_RUNTIME_TICKS),
             ..TaskTriggerInfo::default()
         }]

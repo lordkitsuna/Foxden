@@ -7,11 +7,11 @@
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
+use crate::dto::task_trigger_dto;
 use crate::library::segment_detection;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// The Media Segment Scan task.
 #[derive(Debug, Default)]
@@ -45,7 +45,7 @@ impl ScheduledTask for MediaSegmentExtractionTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(task_trigger::time_of_day_ticks(12)),
+            interval_ticks: Some(task_trigger_dto::time_of_day_ticks(12)),
             ..TaskTriggerInfo::default()
         }]
     }

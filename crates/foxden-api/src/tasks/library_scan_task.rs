@@ -8,11 +8,11 @@ use std::time::Duration;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
+use crate::dto::task_trigger_dto;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// How often the progress is read while a scan runs.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
@@ -45,7 +45,7 @@ impl ScheduledTask for LibraryScanTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(task_trigger::time_of_day_ticks(12)),
+            interval_ticks: Some(task_trigger_dto::time_of_day_ticks(12)),
             ..TaskTriggerInfo::default()
         }]
     }

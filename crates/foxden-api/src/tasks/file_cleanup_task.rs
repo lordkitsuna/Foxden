@@ -20,13 +20,13 @@ use foxden_model::generated::objects::TaskTriggerInfo;
 use foxden_os::background;
 use tokio_util::sync::CancellationToken;
 
+use crate::dto::task_trigger_dto;
 use crate::system::log_archive;
 use crate::system::log_archive::LogArchive;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -160,7 +160,7 @@ impl ScheduledTask for FileCleanupTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         let daily = TaskTriggerInfo {
             r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(task_trigger::time_of_day_ticks(24)),
+            interval_ticks: Some(task_trigger_dto::time_of_day_ticks(24)),
             ..TaskTriggerInfo::default()
         };
         if *self == Self::Transcode {

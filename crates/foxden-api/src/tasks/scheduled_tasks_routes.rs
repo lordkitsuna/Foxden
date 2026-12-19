@@ -20,8 +20,8 @@ use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
+use crate::dto::task_trigger_dto;
 use crate::tasks::task_manager::RunOptions;
-use crate::tasks::task_trigger::TaskTrigger;
 
 /// The scheduled task routes.
 pub const SCHEDULED_TASKS_ROUTES: &[ApiRoute] = &[
@@ -139,7 +139,7 @@ async fn update_triggers(
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
     let JsonBody(triggers) = body.map_err(|rejection| rejection.for_parameter("triggerInfos"))?;
     for trigger in &triggers {
-        TaskTrigger::from_info(trigger)
+        task_trigger_dto::from_info(trigger)
             .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
     }
     worker

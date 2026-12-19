@@ -6,13 +6,13 @@
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
+use crate::dto::task_trigger_dto;
 use crate::images::trickplay_refresh;
 use crate::images::trickplay_refresh::RefreshMode;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// The Generate Trickplay Images task.
 #[derive(Debug, Default)]
@@ -42,7 +42,7 @@ impl ScheduledTask for TrickplayImagesTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::DailyTrigger,
-            time_of_day_ticks: Some(task_trigger::time_of_day_ticks(3)),
+            time_of_day_ticks: Some(task_trigger_dto::time_of_day_ticks(3)),
             ..TaskTriggerInfo::default()
         }]
     }

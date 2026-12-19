@@ -8,11 +8,11 @@ use chrono::Utc;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
+use crate::dto::task_trigger_dto;
 use crate::tasks::scheduled_task::ScheduledTask;
 use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
-use crate::tasks::task_trigger;
 
 /// How long data of removed media is kept (Jellyfin's `LimitDays`).
 const RETENTION_DAYS: i64 = 90;
@@ -45,7 +45,7 @@ impl ScheduledTask for UserDataCleanupTask {
     fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
         vec![TaskTriggerInfo {
             r#type: TaskTriggerInfoType::IntervalTrigger,
-            interval_ticks: Some(task_trigger::time_of_day_ticks(24)),
+            interval_ticks: Some(task_trigger_dto::time_of_day_ticks(24)),
             ..TaskTriggerInfo::default()
         }]
     }
