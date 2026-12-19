@@ -14,10 +14,13 @@ pub fn html_decode(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         decoded.push_str(&rest[..at]);
         let candidate = &rest[at..];
-        match candidate
-            .find(';')
-            .and_then(|end| Some((reference(&candidate[1..end])?, end)))
-        {
+        // A name never holds `&`: the search ends at the next one, so text
+        // of many `&` and no `;` is read once, not once per `&`.
+        let end = candidate[1..]
+            .find([';', '&'])
+            .map(|end| end + 1)
+            .filter(|end| candidate.as_bytes()[*end] == b';');
+        match end.and_then(|end| Some((reference(&candidate[1..end])?, end))) {
             Some((decoded_char, end)) => {
                 decoded.push(decoded_char);
                 rest = &candidate[end + 1..];
@@ -57,5 +60,12 @@ mod tests {
             "a & b <i> ééé '"
         );
         assert_eq!(super::html_decode("&nope; & &#xZZ;"), "&nope; & &#xZZ;");
+    }
+
+    #[test]
+    fn many_ampersands_are_read_once() {
+        let text = "&".repeat(200_000);
+        assert_eq!(super::html_decode(&text), text);
+        assert_eq!(super::html_decode("&&amp;&#65;&x"), "&&A&x");
     }
 }
