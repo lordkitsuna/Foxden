@@ -14,6 +14,20 @@ use crate::matroska::ids;
 
 /// The largest seek head read.
 const SEEK_HEAD_LIMIT: u64 = 1024 * 1024;
+/// The top-level elements kept: the ones the probe reads.
+const WANTED: [u32; 7] = [
+    ids::SEEK_HEAD,
+    ids::INFO,
+    ids::TRACKS,
+    ids::CHAPTERS,
+    ids::TAGS,
+    ids::ATTACHMENTS,
+    ids::CUES,
+];
+/// The most elements kept (ffmpeg's `level1_elems`, "too many level1
+/// elements or circular seekheads"): a file of millions of small
+/// elements, or of seek heads naming more seek heads, stays cheap.
+const MAX_ELEMENTS: usize = 64;
 
 /// The segment's top-level elements that the probe reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,7 +36,8 @@ pub struct SegmentLayout {
     pub doc_type: String,
     pub segment_start: u64,
     pub segment_end: u64,
-    /// Each element's headers in file order, first occurrence per position.
+    /// Each wanted element's headers in file order, first occurrence per
+    /// position, at most [`MAX_ELEMENTS`].
     pub elements: Vec<ElementHeader>,
     pub first_cluster: Option<u64>,
 }
@@ -116,16 +131,7 @@ impl SegmentLayout {
                     continue;
                 };
                 let Ok(id) = u32::try_from(id) else { continue };
-                let wanted = [
-                    ids::SEEK_HEAD,
-                    ids::INFO,
-                    ids::TRACKS,
-                    ids::CHAPTERS,
-                    ids::TAGS,
-                    ids::ATTACHMENTS,
-                    ids::CUES,
-                ];
-                if !wanted.contains(&id) {
+                if !WANTED.contains(&id) {
                     continue;
                 }
                 let position = self.segment_start.saturating_add(offset);
@@ -141,6 +147,9 @@ impl SegmentLayout {
     }
 
     fn add(&mut self, header: ElementHeader) {
+        if !WANTED.contains(&header.id) || self.elements.len() >= MAX_ELEMENTS {
+            return;
+        }
         if !self
             .elements
             .iter()
@@ -148,5 +157,34 @@ impl SegmentLayout {
         {
             self.elements.push(header);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    #[test]
+    fn many_elements_keep_only_the_wanted_few() {
+        let mut file = vec![0x1A, 0x45, 0xDF, 0xA3, 0x80];
+        // A segment of unknown size.
+        file.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF]);
+        file.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF]);
+        for _ in 0..100 {
+            file.extend_from_slice(&[0x12, 0x54, 0xC3, 0x67, 0x80]);
+        }
+        for _ in 0..200_000 {
+            file.extend_from_slice(&[0xEC, 0x80]);
+        }
+        file.extend_from_slice(&[0x1F, 0x43, 0xB6, 0x75, 0x80]);
+        let size = u64::try_from(file.len()).expect("small");
+        let mut cursor = Cursor::new(file);
+        let mut reader = EbmlReader::new(&mut cursor, size);
+        let layout = SegmentLayout::read(&mut reader).expect("a layout");
+        assert_eq!(layout.elements.len(), MAX_ELEMENTS);
+        assert!(layout.elements.iter().all(|header| header.id == ids::TAGS));
+        assert!(layout.first_cluster.is_some(), "walked past the voids");
     }
 }

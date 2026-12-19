@@ -3,11 +3,15 @@
 //! as in ffprobe.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 /// An ordered tag dictionary.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
     entries: Vec<(String, String)>,
+    /// Each entry's position by its key in ASCII lower case: files can
+    /// hold millions of tags, and a scan per tag would be quadratic.
+    positions: HashMap<String, usize>,
 }
 
 impl Metadata {
@@ -15,22 +19,35 @@ impl Metadata {
     /// entry takes its place, and the new one is appended; no value only
     /// removes.
     pub fn set(&mut self, key: &str, value: Option<&str>) {
-        if let Some(index) = self.position(key) {
-            self.entries.swap_remove(index);
-        }
+        self.remove(key);
         if let Some(value) = value {
-            self.entries.push((key.to_owned(), value.to_owned()));
+            self.push(key.to_owned(), value.to_owned());
         }
     }
 
     /// `av_dict_set(..., AV_DICT_APPEND)`: the value is added to an
-    /// existing one.
+    /// existing one (which moves to the end, as `set` moves it).
     pub fn append(&mut self, key: &str, value: &str) {
-        let joined = match self.get(key) {
-            Some(old) => format!("{old}{value}"),
-            None => value.to_owned(),
-        };
-        self.set(key, Some(&joined));
+        let mut joined = self.remove(key).unwrap_or_default();
+        joined.push_str(value);
+        self.push(key.to_owned(), joined);
+    }
+
+    /// Removes `key` (ignoring case), the last entry taking its place;
+    /// its value.
+    fn remove(&mut self, key: &str) -> Option<String> {
+        let index = self.positions.remove(&key.to_ascii_lowercase())?;
+        let (_, value) = self.entries.swap_remove(index);
+        if let Some((moved, _)) = self.entries.get(index) {
+            self.positions.insert(moved.to_ascii_lowercase(), index);
+        }
+        Some(value)
+    }
+
+    fn push(&mut self, key: String, value: String) {
+        self.positions
+            .insert(key.to_ascii_lowercase(), self.entries.len());
+        self.entries.push((key, value));
     }
 
     /// The value for `key`, ignoring case.
@@ -59,6 +76,7 @@ impl Metadata {
     /// ones, rebuilding the dictionary in order.
     pub fn convert(&mut self, table: &[(&str, &str)]) {
         let old = std::mem::take(&mut self.entries);
+        self.positions.clear();
         for (key, value) in old {
             let key = table
                 .iter()
@@ -76,9 +94,7 @@ impl Metadata {
     }
 
     fn position(&self, key: &str) -> Option<usize> {
-        self.entries
-            .iter()
-            .position(|(existing, _)| existing.eq_ignore_ascii_case(key))
+        self.positions.get(&key.to_ascii_lowercase()).copied()
     }
 }
 
@@ -106,5 +122,28 @@ mod tests {
             "new spelling, joined value"
         );
         assert_eq!(map.len(), 2);
+    }
+
+    #[test]
+    fn many_tags_stay_in_ffmpegs_order() {
+        let mut tags = Metadata::default();
+        for index in 0..200_000 {
+            tags.set(&format!("KEY{index}"), Some("v"));
+        }
+        for _ in 0..100_000 {
+            tags.append("key0", "x");
+        }
+        assert_eq!(tags.get("Key0").map(str::len), Some(100_001));
+        assert_eq!(
+            tags.entries.last().map(|(key, _)| key.as_str()),
+            Some("key0")
+        );
+        assert_eq!(
+            tags.entries[0].0, "KEY199999",
+            "the last took the first's place"
+        );
+        for (index, (key, _)) in tags.entries.iter().enumerate() {
+            assert_eq!(tags.position(key), Some(index), "{key}");
+        }
     }
 }
