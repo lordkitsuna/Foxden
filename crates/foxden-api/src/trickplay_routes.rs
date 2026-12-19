@@ -18,6 +18,7 @@ use foxden_core::ItemId;
 use foxden_core::TrickplayInfo;
 use foxden_core::TrickplayLocation;
 use foxden_core::mime_types;
+use foxden_library::trickplay_placement;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -29,7 +30,6 @@ use crate::file_response;
 use crate::image_routes;
 use crate::item_list;
 use crate::items_request;
-use crate::trickplay_refresh;
 use crate::user_checks;
 
 pub const TRICKPLAY_ROUTES: &[ApiRoute] = &[
@@ -122,16 +122,17 @@ async fn sheet_path(
     let Some(media) = item.path.as_deref() else {
         return Ok(None);
     };
-    let save_with_media = match item.links.top_parent_id {
+    let location = match item.links.top_parent_id {
         Some(library) => state
             .database
             .libraries()
             .get(library)
             .await?
-            .is_some_and(|library| trickplay_refresh::saves_with_media(&library.options)),
-        None => false,
+            .map_or(TrickplayLocation::DataFolder, |library| {
+                trickplay_placement::location(&library.options)
+            }),
+        None => TrickplayLocation::DataFolder,
     };
-    let location = TrickplayLocation::from_save_with_media(save_with_media);
     let folder = foxden_core::trickplay_dir(
         &state.environment.paths.internal_data_dir(),
         item.id,

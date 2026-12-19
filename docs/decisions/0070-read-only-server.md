@@ -31,7 +31,12 @@ paths in advance.
   so clients hide "Delete"; a `DELETE /Items` answers Jellyfin's 401.
   Media are deleted in the *arr manager, and the folder watcher drops
   the item. foxden-web's deletion settings say so.
-- `SaveTrickplayWithMedia` is treated as off while locked.
+- `SaveTrickplayWithMedia` is treated as off while locked. A
+  `<video>.trickplay` folder beside the media is changed (written,
+  moved from, deleted when the file changes) only when the library
+  keeps its sets there and the server is unlocked; any other, such as
+  one Jellyfin left, is only read and copied (`trickplay_placement`,
+  added after the audit of 2026-12-18 found scans deleting them).
 - A ruleset is never lifted, not even by `exec`: an in-place restart
   (`/System/Restart`) under systemd exits with status 75 instead, and
   the unit's `RestartForceExitStatus=75` starts a fresh process, so a

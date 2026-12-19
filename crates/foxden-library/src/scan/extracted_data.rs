@@ -1,9 +1,12 @@
 //! Trickplay sets and chapter pictures made from a video's file, dropped
 //! when the file changes (Jellyfin's
 //! `ExternalDataManager.DeleteExternalItemDataAsync`, run when a refresh
-//! finds a new write time: both trickplay folders, the chapters folder and
+//! finds a new write time: the trickplay folders, the chapters folder and
 //! their rows) or the item goes (`LibraryManager`'s internal metadata
 //! paths: the data folder's trickplay folder; the rows go by cascade).
+//! Unlike Jellyfin, the set beside the media goes only where the library
+//! keeps its sets there (`trickplay_placement`): any other is not the
+//! server's (ADR 0070).
 
 use std::io;
 use std::path::Path;
@@ -17,13 +20,15 @@ use crate::LibraryError;
 use crate::build::ScannedItem;
 
 /// Drops the trickplay sets and chapter pictures of the videos in `items`
-/// whose files changed; `data_dir` is the program data folder.
+/// whose files changed; `data_dir` is the program data folder, `location`
+/// where the library keeps its sets (`trickplay_placement::location`).
 ///
 /// # Errors
 /// The database fails.
 pub async fn prune_changed(
     database: &Database,
     data_dir: &Path,
+    location: TrickplayLocation,
     items: &[ScannedItem],
 ) -> Result<(), LibraryError> {
     let data = ServerPaths::internal_data_dir_of(data_dir);
@@ -37,7 +42,11 @@ pub async fn prune_changed(
             continue;
         };
         tracing::info!(path, "File changed, pruning extracted data");
-        for location in [TrickplayLocation::DataFolder, TrickplayLocation::WithMedia] {
+        let mut locations = vec![TrickplayLocation::DataFolder];
+        if location == TrickplayLocation::WithMedia {
+            locations.push(TrickplayLocation::WithMedia);
+        }
+        for location in locations {
             remove_folder(&foxden_core::trickplay_dir(
                 &data,
                 item.id,

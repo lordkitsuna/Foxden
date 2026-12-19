@@ -2107,7 +2107,9 @@ SQL were never affected.
 
 - Jellyfin prunes extracted data when a refresh sees a new write time
   (`MetadataService`, `item.HasChanged`): both trickplay folders and the
-  rows, for videos only. Here the scan's probe planning flags
+  rows, for videos only. Here the folder beside the media goes only
+  when the library keeps its sets there (`trickplay_placement`, ADR
+  0070); any other set there is not the server's. Here the scan's probe planning flags
   `file_changed` for videos (write time only, as Jellyfin; a size change
   alone does not count, nor a time that cannot be read) and the scan
   prunes after saving. The change hook then queues the video, which gets
@@ -2126,6 +2128,9 @@ SQL were never affected.
   `<folder>.partial` so a failed copy leaves the old set whole. After a
   move the old place's item folder is removed only when empty (Jellyfin's
   non-recursive delete): files of the user's beside the media keep it.
+  Moving into the data folder copies a set beside the media and leaves
+  it (ADR 0070), once: a set already in the data folder is not copied
+  again, so the task does not repeat the copy on every run.
 
 ## Chapter pictures (P19.1d)
 

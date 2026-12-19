@@ -11,13 +11,13 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use foxden_core::Library;
-use foxden_core::LibraryOptions;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_core::TrickplayInfo;
 use foxden_core::TrickplayLocation;
 use foxden_db::TrickplayVideo;
 use foxden_images::ImageFacts;
+use foxden_library::trickplay_placement;
 use foxden_media::file_position;
 #[cfg(feature = "gpu")]
 use foxden_media::gpu_backend::GpuAvailability;
@@ -28,7 +28,6 @@ use foxden_media::trickplay_generator::TrickplayRequest;
 use foxden_media::trickplay_sheets::SheetLayout;
 use foxden_model::generated::objects::TrickplayOptions;
 use foxden_os::background;
-use foxden_os::process_lock;
 
 use crate::AppState;
 use crate::encoding_settings::EncodingSettings;
@@ -80,7 +79,7 @@ pub async fn refresh(
         return Ok(());
     };
     let media_path = Path::new(&video.path);
-    let location = TrickplayLocation::from_save_with_media(saves_with_media(&library.options));
+    let location = trickplay_placement::location(&library.options);
     let directory = foxden_core::trickplay_dir(
         &state.environment.paths.internal_data_dir(),
         video.id,
@@ -372,7 +371,9 @@ async fn remove_folder(folder: &Path) {
 /// Moves `video`'s sets (`sets`) to where its library keeps them now
 /// (`MoveGeneratedTrickplayDataAsync`): each set whose folder in the other
 /// place holds files replaces the one in the right place; the other
-/// place's item folder goes when no set folder is left in it.
+/// place's item folder goes when no set folder is left in it. A set
+/// beside the media that is not the server's (`trickplay_placement`) is
+/// copied instead, once, and left where it is.
 ///
 /// # Errors
 /// The database fails, or a set cannot be moved.
@@ -394,37 +395,58 @@ pub async fn move_sets(
         return Ok(());
     }
     let _one_at_a_time = state.pictures.lock().await;
-    let (from, to) = if saves_with_media(&library.options) {
-        (TrickplayLocation::DataFolder, TrickplayLocation::WithMedia)
-    } else {
-        (TrickplayLocation::WithMedia, TrickplayLocation::DataFolder)
+    let (from, to, source) = match trickplay_placement::location(&library.options) {
+        TrickplayLocation::WithMedia => (
+            TrickplayLocation::DataFolder,
+            TrickplayLocation::WithMedia,
+            Source::Take,
+        ),
+        TrickplayLocation::DataFolder => (
+            TrickplayLocation::WithMedia,
+            TrickplayLocation::DataFolder,
+            Source::Leave,
+        ),
     };
     let data = state.environment.paths.internal_data_dir();
     let media = Path::new(&video.path);
-    let source = foxden_core::trickplay_dir(&data, video.id, media, from);
+    let origin = foxden_core::trickplay_dir(&data, video.id, media, from);
     let target = foxden_core::trickplay_dir(&data, video.id, media, to);
     let mut moved_any = false;
     for set in sets {
         let folder = set.folder_name();
-        let moving = source.join(&folder);
+        let moving = origin.join(&folder);
         if sheet_files(&moving).await.is_empty() {
             continue;
         }
-        move_folder(&moving, &target.join(&folder)).await?;
+        let destination = target.join(&folder);
+        if source == Source::Leave && !sheet_files(&destination).await.is_empty() {
+            continue;
+        }
+        move_folder(&moving, &destination, source).await?;
         moved_any = true;
         tracing::info!(path = %video.path, to = %target.display(), "Moved trickplay images");
     }
-    if moved_any && no_folders_in(&source).await {
+    if source == Source::Take && moved_any && no_folders_in(&origin).await {
         // As Jellyfin: only an empty folder goes (files in it keep it).
-        let _ = tokio::fs::remove_dir(&source).await;
+        let _ = tokio::fs::remove_dir(&origin).await;
     }
     Ok(())
 }
 
+/// What a move does with the folder it moves from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// The server's: it goes.
+    Take,
+    /// Beside the media and not the server's: it stays as it is.
+    Leave,
+}
+
 /// Moves `from` to `to`, replacing it; across file systems by copying
-/// (`ManagedFileSystem.MoveDirectory`). The set reaches `<to>.partial`
-/// first, so a failed move leaves `to` as it was.
-async fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+/// (`ManagedFileSystem.MoveDirectory`), and always by copying when
+/// `source` is left. The set reaches `<to>.partial` first, so a failed
+/// move leaves `to` as it was.
+async fn move_folder(from: &Path, to: &Path, source: Source) -> io::Result<()> {
     let mut staging = to.as_os_str().to_owned();
     staging.push(".partial");
     let staging = PathBuf::from(staging);
@@ -432,7 +454,7 @@ async fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
         tokio::fs::create_dir_all(parent).await?;
     }
     remove_folder(&staging).await;
-    let copied = tokio::fs::rename(from, &staging).await.is_err();
+    let copied = source == Source::Leave || tokio::fs::rename(from, &staging).await.is_err();
     if copied {
         tokio::fs::create_dir_all(&staging).await?;
         let mut entries = tokio::fs::read_dir(from).await?;
@@ -444,7 +466,7 @@ async fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
     }
     remove_folder(to).await;
     tokio::fs::rename(&staging, to).await?;
-    if copied {
+    if copied && source == Source::Take {
         tokio::fs::remove_dir_all(from).await?;
     }
     Ok(())
@@ -470,13 +492,6 @@ fn is_backdrop(media_path: &Path) -> bool {
         .parent()
         .and_then(Path::file_name)
         .is_some_and(|name| name.eq_ignore_ascii_case("backdrops"))
-}
-
-/// `SaveTrickplayWithMedia`, unless the server is locked
-/// (`foxden_os::process_lock`, Phase 29): the media folders are then
-/// read-only and the sets stay in the data folder.
-pub fn saves_with_media(options: &LibraryOptions) -> bool {
-    options.save_trickplay_with_media && !process_lock::is_active()
 }
 
 #[cfg(test)]

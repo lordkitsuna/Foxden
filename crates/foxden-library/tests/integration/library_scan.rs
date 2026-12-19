@@ -430,6 +430,35 @@ async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
 }
 
 #[foxden_test_database::test]
+async fn trickplay_saved_with_the_media_goes_with_a_changed_file(pool: PgPool) {
+    let mut fixture = Fixture::new(pool).await;
+    fixture.data_dir = fixture.dir.path().join("program-data");
+    fixture.library.options.save_trickplay_with_media = true;
+    fixture
+        .database
+        .libraries()
+        .update_options(fixture.library.id, &fixture.library.options)
+        .await
+        .expect("trickplay setting");
+    fixture.scan(0).await;
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    let folders = trickplay_set(&fixture, &heat).await;
+    let later = SystemTime::now() + Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(heat.path.as_deref().expect("a file"))
+        .expect("opens")
+        .set_modified(later)
+        .expect("touches");
+    fixture.scan(120).await;
+    assert!(
+        folders.exist() == [false, false],
+        "the library keeps its sets beside the media, so both go: {:?}",
+        folders.exist()
+    );
+}
+
+#[foxden_test_database::test]
 async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
     let mut fixture = Fixture::new(pool).await;
     fixture.data_dir = fixture.dir.path().join("program-data");
@@ -459,7 +488,10 @@ async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
         0,
         "a changed file loses its set"
     );
-    assert!(heat_folders.exist() == [false, false], "in both places");
+    assert!(
+        heat_folders.exist() == [false, true],
+        "in the data folder; the one beside the media is not the server's (ADR 0070)"
+    );
     assert_eq!(
         fixture.trickplay_sets(trailer.id).await,
         1,

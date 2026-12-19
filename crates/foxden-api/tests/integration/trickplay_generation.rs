@@ -248,14 +248,18 @@ async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
     std::fs::write(&notes, "the user's").expect("a file of the user's");
     set_with_media(&f, false).await;
     run_task(&f, &move_id).await;
-    assert!(in_data.exists(), "moved back");
-    assert!(notes.exists(), "a folder with other files is kept");
+    assert!(in_data.exists(), "copied back");
+    assert!(notes.exists(), "the user's file is kept");
     assert!(
-        !source
-            .with_extension("trickplay")
-            .join("320 - 10x10")
-            .exists(),
-        "the set moved out"
+        with_media.exists(),
+        "beside the media nothing changes once the library keeps its sets elsewhere (ADR 0070)"
+    );
+    std::fs::write(&in_data, "kept").expect("mark the copy");
+    run_task(&f, &move_id).await;
+    assert_eq!(
+        std::fs::read(&in_data).expect("the copy"),
+        b"kept",
+        "a set already copied is not copied again"
     );
 
     // The library turned off: nothing moves.

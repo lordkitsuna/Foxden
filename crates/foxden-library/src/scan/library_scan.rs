@@ -53,6 +53,7 @@ use crate::metadata::PersonIds;
 use crate::scan::ChangedItem;
 use crate::scan::LibraryChanges;
 use crate::scan::extracted_data;
+use crate::trickplay_placement;
 use crate::walk;
 use crate::walk::WalkOptions;
 
@@ -184,7 +185,8 @@ pub async fn scan_library(
     report.unmatched = unmatched(&items);
     report.changes = changes(&stored, &items);
     report.rows_written = save(database, &items).await?;
-    extracted_data::prune_changed(database, settings.data_dir, &items).await?;
+    let location = trickplay_placement::location(&library.options);
+    extracted_data::prune_changed(database, settings.data_dir, location, &items).await?;
     if report.unreadable_folders.is_empty() {
         report.removed = remove_gone(database, &stored, &items, &mut report.changes).await?;
         let gone: Vec<ItemId> = report.changes.removed.iter().map(|item| item.id).collect();
