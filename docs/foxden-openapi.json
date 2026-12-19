@@ -1025,6 +1025,22 @@
         ],
         "type": "object"
       },
+      "StorageSettingsDto": {
+        "description": "The settings on the wire.",
+        "properties": {
+          "TrickplayPath": {
+            "default": "",
+            "description": "The folder trickplay sets are kept in from the next start: an\nabsolute path outside the libraries' folders, or empty for\n`trickplay` in the server's data folder.",
+            "type": "string"
+          },
+          "TrickplayPathInUse": {
+            "default": "",
+            "description": "The folder they are kept in now (ignored when posted).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StreamingSettingsDto": {
         "description": "The settings on the wire and in `streaming.toml`.",
         "properties": {
@@ -3081,6 +3097,69 @@
           }
         },
         "summary": "What this server is and which of its extensions are on."
+      }
+    },
+    "/foxden/System/Storage": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageSettingsDto"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Where the server keeps trickplay sets: the saved setting and the folder in use."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "The folder is not an absolute path, or it is in a library's folder or holds one."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets where the server keeps trickplay sets from its next start; the sets move there then."
       }
     },
     "/foxden/Users/{userId}/EqualizerProfiles": {

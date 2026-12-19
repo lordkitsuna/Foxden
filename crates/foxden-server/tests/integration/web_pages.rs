@@ -2143,6 +2143,22 @@ async fn dashboard_playback_settings(pool: PgPool) {
     .await;
     let limits = api_json(&f, &cookie, "/foxden/Streaming/Settings").await;
     assert_eq!(limits["MaxStreamsPerUser"], 2, "{limits}");
+    let storage = page_text(&f, &cookie, "/web/dashboard/playback/storage").await;
+    assert!(
+        storage.contains("name=\"TrickplayPath\" value=\"\""),
+        "the default, empty: {storage}"
+    );
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/storage",
+        Some(&cookie),
+        Some("TrickplayPath=%2Fsrv%2Ftrickplay"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/playback/storage");
+    let storage = api_json(&f, &cookie, "/foxden/System/Storage").await;
+    assert_eq!(storage["TrickplayPath"], "/srv/trickplay", "{storage}");
     let transcoding = page_text(&f, &cookie, "/web/dashboard/playback/transcoding").await;
     for expected in [
         "name=\"EncoderPreset\"",

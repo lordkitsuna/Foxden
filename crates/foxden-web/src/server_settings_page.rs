@@ -65,6 +65,8 @@ enum SettingsKind {
     Streaming,
     /// Our own: how many streams one user may have made at once.
     StreamLimits,
+    /// Our own: the trickplay folder (ADR 0071).
+    Storage,
     Transcoding,
 }
 
@@ -82,6 +84,7 @@ impl SettingsKind {
             Self::Branding => "/System/Configuration/branding",
             Self::Subscriptions => "/foxden/Rustpiped/Settings",
             Self::StreamLimits => "/foxden/Streaming/Settings",
+            Self::Storage => "/foxden/System/Storage",
         }
     }
 
@@ -97,6 +100,7 @@ impl SettingsKind {
             Self::Resume => "web/dashboard/playback/resume",
             Self::Streaming => "web/dashboard/playback/streaming",
             Self::StreamLimits => "web/dashboard/playback/streamlimits",
+            Self::Storage => "web/dashboard/playback/storage",
             Self::Transcoding => "web/dashboard/playback/transcoding",
         }
     }
@@ -113,6 +117,7 @@ impl SettingsKind {
             Self::Resume => DashboardPage::Resume,
             Self::Streaming => DashboardPage::Streaming,
             Self::StreamLimits => DashboardPage::StreamLimits,
+            Self::Storage => DashboardPage::Storage,
             Self::Transcoding => DashboardPage::Transcoding,
         }
     }
@@ -138,6 +143,7 @@ impl SettingsKind {
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
             Self::StreamLimits => "FoxdenStreamLimits",
+            Self::Storage => "FoxdenStorage",
             Self::Transcoding => "Transcoding",
         }
     }
@@ -189,6 +195,13 @@ impl SettingsKind {
                         FieldKind::Number,
                     )
                     .with_help("FoxdenMaxStreamsPerUserHelp"),
+                ],
+            }]),
+            Self::Storage => Ok(vec![ConfigSection {
+                title: "FoxdenStorage",
+                fields: vec![
+                    ConfigField::new("TrickplayPath", "FoxdenTrickplayPath", FieldKind::Text)
+                        .with_help("FoxdenTrickplayPathHelp"),
                 ],
             }]),
             Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),
@@ -384,7 +397,7 @@ pub async fn show_playback(
     show(&state, &caller, kind).await
 }
 
-/// `POST /web/dashboard/playback/{resume|streaming|streamlimits|transcoding|trickplay}`.
+/// `POST /web/dashboard/playback/{resume|streaming|streamlimits|storage|transcoding|trickplay}`.
 pub async fn save_playback(
     State(state): State<WebState>,
     Path(page): Path<String>,
@@ -404,6 +417,7 @@ fn playback_kind(page: &str) -> Option<SettingsKind> {
         "resume" => Some(SettingsKind::Resume),
         "streaming" => Some(SettingsKind::Streaming),
         "streamlimits" => Some(SettingsKind::StreamLimits),
+        "storage" => Some(SettingsKind::Storage),
         "transcoding" => Some(SettingsKind::Transcoding),
         "trickplay" => Some(SettingsKind::Trickplay),
         _ => None,

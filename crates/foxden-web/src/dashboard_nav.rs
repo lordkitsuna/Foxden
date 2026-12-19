@@ -21,6 +21,7 @@ pub enum DashboardPage {
     Resume,
     Streaming,
     StreamLimits,
+    Storage,
     Transcoding,
     Trickplay,
     Tasks,
@@ -41,7 +42,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 23] = [
+const ENTRIES: [Entry; 24] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -111,6 +112,11 @@ const ENTRIES: [Entry; 23] = [
         page: DashboardPage::Trickplay,
         href: "web/dashboard/playback/trickplay",
         label: "Trickplay",
+    },
+    Entry {
+        page: DashboardPage::Storage,
+        href: "web/dashboard/playback/storage",
+        label: "FoxdenStorage",
     },
     Entry {
         page: DashboardPage::Tasks,

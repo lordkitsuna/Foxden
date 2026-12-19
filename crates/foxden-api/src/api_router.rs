@@ -113,6 +113,8 @@ use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_DOCS;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
+use crate::storage_routes::STORAGE_DOCS;
+use crate::storage_routes::STORAGE_ROUTES;
 use crate::stream_limit_routes::STREAM_LIMIT_DOCS;
 use crate::stream_limit_routes::STREAM_LIMIT_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
@@ -277,6 +279,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     SYNC_PLAY_SETTINGS_ROUTES,
     LIBRARY_SETTINGS_ROUTES,
     STREAM_LIMIT_ROUTES,
+    STORAGE_ROUTES,
     GUEST_LINK_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
@@ -302,6 +305,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     SYNC_PLAY_SETTINGS_DOCS,
     LIBRARY_SETTINGS_DOCS,
     STREAM_LIMIT_DOCS,
+    STORAGE_DOCS,
     GUEST_LINK_DOCS,
     PLUGIN_REGISTRATION_DOCS,
 ];

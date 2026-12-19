@@ -197,6 +197,7 @@ mod startup_routes;
 mod static_stream;
 mod stereo_downmix_routes;
 mod storage_options;
+mod storage_routes;
 mod stream_display_title;
 mod stream_limit;
 mod stream_limit_routes;

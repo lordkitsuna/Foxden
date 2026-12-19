@@ -13,7 +13,9 @@ settings, whose sets stay tied to their videos.
 
 - `TrickplayPath` in our own `storage.toml` (Jellyfin has no such
   setting) names the folder: an absolute path, or empty for
-  `<data>/trickplay`. Below it Jellyfin's layout stays
+  `<data>/trickplay`. It is set on the dashboard's Storage page
+  (`/foxden/System/Storage`), which refuses relative paths and folders
+  overlapping a library's media folders. Below it Jellyfin's layout stays
   (`<first two characters of the id>/<id>/<width> - <W>x<H>/`); the
   database ties each set to its video as before (`TrickplayStore`).
 - The setting is read at start, like the other folders the lock makes

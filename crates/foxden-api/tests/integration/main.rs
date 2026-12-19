@@ -68,6 +68,7 @@ mod search_routes;
 mod server_events;
 mod sign_in_provider_routes;
 mod stereo_downmix_routes;
+mod storage_routes;
 mod stream_builder;
 mod stream_routes;
 mod subtitle_admin_routes;
