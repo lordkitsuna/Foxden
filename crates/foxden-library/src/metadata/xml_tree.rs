@@ -5,12 +5,18 @@
 //! have stray end tags or truncated content. The tree keeps every root,
 //! closes elements at an end tag that matches any open one, ignores end
 //! tags that match none, and on a syntax error keeps what was read.
+//! Elements nested past [`MAX_DEPTH`] are left out (their text goes to
+//! the deepest kept one): the tree is walked and dropped recursively, so
+//! a file of a million nested tags would otherwise overflow the stack.
 
 use quick_xml::Reader;
 use quick_xml::XmlVersion;
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
 use quick_xml::events::Event;
+
+/// The deepest elements kept; NFOs nest a few levels.
+const MAX_DEPTH: usize = 32;
 
 /// An element with its attributes and content.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -98,8 +104,11 @@ pub fn parse_roots(document: &str) -> Vec<XmlElement> {
     let mut open: Vec<XmlElement> = Vec::new();
     while let Ok(event) = reader.read_event() {
         match event {
-            Event::Start(start) => open.push(element(&start)),
-            Event::Empty(start) => attach(&mut roots, &mut open, element(&start)),
+            Event::Start(start) if open.len() < MAX_DEPTH => open.push(element(&start)),
+            Event::Empty(start) if open.len() < MAX_DEPTH => {
+                attach(&mut roots, &mut open, element(&start));
+            }
+            Event::Start(_) | Event::Empty(_) => {}
             Event::End(end) => {
                 let name = end.name().as_ref().to_owned();
                 if let Some(depth) = open.iter().rposition(|element| element.name == name) {
@@ -207,5 +216,21 @@ mod tests {
                 .as_deref(),
             Some("two")
         );
+    }
+
+    #[test]
+    fn deep_nesting_is_cut() {
+        let depth = 1_000_000;
+        let document = format!("{}x{}", "<a>".repeat(depth), "</a>".repeat(depth));
+        let roots = parse_roots(&document);
+        let mut deepest = &roots[0];
+        let mut levels = 1;
+        while let Some(child) = deepest.elements().next() {
+            deepest = child;
+            levels += 1;
+        }
+        assert_eq!(levels, MAX_DEPTH);
+        assert_eq!(deepest.text(), "x", "the text goes to the deepest kept");
+        assert!(roots[0].descendant("b").is_none());
     }
 }
