@@ -14,6 +14,9 @@ const FOOTER_SIZE: u64 = 32;
 const ID3V1_SIZE: u64 = 128;
 /// Items larger than this end the walk (a broken tag).
 const ITEM_LIMIT: u64 = 16 << 20;
+/// Tags larger than this are not read: the footer's size is read whole,
+/// and a broken one could claim 4 GiB.
+const TAG_LIMIT: u64 = 4 * ITEM_LIMIT;
 
 /// The items of an APEv2 tag ending the file (or just before an ID3v1
 /// tag), in order; an item that runs past the end stops the walk.
@@ -44,6 +47,9 @@ pub fn read_tail<R: Read + Seek>(
         u32::from_le_bytes([footer[at], footer[at + 1], footer[at + 2], footer[at + 3]])
     };
     let (size, count) = (u64::from(word(12)), word(16));
+    if size > TAG_LIMIT {
+        return Ok(items);
+    }
     let Some(start) = (file_size - shift).checked_sub(size) else {
         return Ok(items);
     };
@@ -130,5 +136,60 @@ mod tests {
                 .expect("read")
                 .is_empty()
         );
+    }
+
+    /// A file of `size` zero bytes ending in `tail`, never in memory.
+    struct Sparse {
+        size: u64,
+        tail: Vec<u8>,
+        at: u64,
+        read: u64,
+    }
+
+    impl Read for Sparse {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let tail_at = self.size - u64::try_from(self.tail.len()).expect("small");
+            let mut count = 0;
+            for byte in buffer.iter_mut() {
+                if self.at >= self.size {
+                    break;
+                }
+                *byte = match self.at.checked_sub(tail_at) {
+                    Some(index) => self.tail[usize::try_from(index).expect("small")],
+                    None => 0,
+                };
+                self.at += 1;
+                count += 1;
+            }
+            self.read += u64::try_from(count).expect("small");
+            Ok(count)
+        }
+    }
+
+    impl Seek for Sparse {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            if let std::io::SeekFrom::Start(at) = position {
+                self.at = at;
+            }
+            Ok(self.at)
+        }
+    }
+
+    #[test]
+    fn a_tag_claiming_gigabytes_is_not_read() {
+        let mut footer = PREAMBLE.to_vec();
+        footer.extend(2000_u32.to_le_bytes());
+        footer.extend(0xFFFF_FFF0_u32.to_le_bytes());
+        footer.extend(1_u32.to_le_bytes());
+        footer.extend([0; 12]);
+        let size = 5 << 30;
+        let mut file = Sparse {
+            size,
+            tail: footer,
+            at: 0,
+            read: 0,
+        };
+        assert!(read_tail(&mut file, size).expect("read").is_empty());
+        assert!(file.read < 1024, "{} bytes read", file.read);
     }
 }

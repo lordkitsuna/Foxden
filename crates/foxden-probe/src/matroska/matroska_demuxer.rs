@@ -10,6 +10,7 @@ use crate::ProbeError;
 use crate::matroska::block_header;
 use crate::matroska::block_header::BlockHeader;
 use crate::matroska::cluster_sizes;
+use crate::matroska::content_encoding;
 use crate::matroska::content_encoding::ContentEncoding;
 use crate::matroska::cue_points;
 use crate::matroska::ebml_reader::EbmlReader;
@@ -515,6 +516,7 @@ impl Block {
         });
         let keyframe = self.group_keyframe.unwrap_or(header.keyframe);
         let mut start = header_length + laces.header_length;
+        let mut inflate_budget = content_encoding::INFLATED_LIMIT;
         for size in laces.sizes {
             let frame = self
                 .data
@@ -528,7 +530,7 @@ impl Block {
                 dts: None,
                 duration: Some(lace_duration).filter(|duration| *duration > 0),
                 keyframe,
-                data: track.encoding.decode(frame)?,
+                data: track.encoding.decode(frame, &mut inflate_budget)?,
             });
             pts = pts
                 .filter(|_| lace_duration > 0)

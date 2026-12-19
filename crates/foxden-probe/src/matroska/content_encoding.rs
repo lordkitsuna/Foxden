@@ -10,8 +10,10 @@ use crate::matroska::element;
 use crate::matroska::element::Element;
 use crate::matroska::ids;
 
-/// The largest frame inflated from zlib.
-const INFLATED_LIMIT: u64 = 64 * 1024 * 1024;
+/// The most bytes inflated from zlib for one block, all its laced frames
+/// together (a block may lace 256 frames; a zlib frame of a few bytes
+/// may inflate to gigabytes).
+pub const INFLATED_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// A track's frame encoding.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -76,11 +78,14 @@ impl ContentEncoding {
         })
     }
 
-    /// The frame as the codec sees it.
+    /// The frame as the codec sees it, inflating no more than `budget`
+    /// bytes (what is left of [`INFLATED_LIMIT`] for the block), which it
+    /// takes from.
     ///
     /// # Errors
-    /// The encoding is unsupported or the zlib stream is invalid.
-    pub fn decode(&self, frame: Vec<u8>) -> Result<Vec<u8>, ProbeError> {
+    /// The encoding is unsupported, the zlib stream is invalid, or it
+    /// inflates past the budget.
+    pub fn decode(&self, frame: Vec<u8>, budget: &mut u64) -> Result<Vec<u8>, ProbeError> {
         match self {
             Self::Plain => Ok(frame),
             Self::HeaderStripping { prefix } => {
@@ -91,12 +96,18 @@ impl ContentEncoding {
             }
             Self::Zlib => {
                 let mut decoded = Vec::new();
+                // One byte past the budget tells a stream that fits from
+                // one that does not.
                 flate2::read::ZlibDecoder::new(frame.as_slice())
-                    .take(INFLATED_LIMIT)
+                    .take(budget.saturating_add(1))
                     .read_to_end(&mut decoded)
                     .map_err(|error| {
                         ProbeError::invalid(MATROSKA, format!("zlib frame: {error}"))
                     })?;
+                let inflated = u64::try_from(decoded.len()).unwrap_or(u64::MAX);
+                *budget = budget.checked_sub(inflated).ok_or_else(|| {
+                    ProbeError::invalid(MATROSKA, "zlib frames inflate past 64 MiB in one block")
+                })?;
                 Ok(decoded)
             }
             Self::Unsupported => Err(ProbeError::invalid(
@@ -110,6 +121,7 @@ impl ContentEncoding {
 #[cfg(test)]
 mod tests {
     use super::ContentEncoding;
+    use super::INFLATED_LIMIT;
     use crate::matroska::element;
 
     #[test]
@@ -131,14 +143,41 @@ mod tests {
                 prefix: b"Hel".to_vec()
             }
         );
-        assert_eq!(found.decode(b"lo".to_vec()).expect("decoded"), b"Hello");
+        let mut budget = INFLATED_LIMIT;
+        assert_eq!(
+            found.decode(b"lo".to_vec(), &mut budget).expect("decoded"),
+            b"Hello"
+        );
         assert_eq!(
             ContentEncoding::of_track(&[]).expect("none"),
             ContentEncoding::Plain
         );
         assert!(
-            ContentEncoding::Unsupported.decode(Vec::new()).is_err(),
+            ContentEncoding::Unsupported
+                .decode(Vec::new(), &mut budget)
+                .is_err(),
             "never guessed"
+        );
+    }
+
+    #[test]
+    fn zlib_frames_share_the_blocks_budget() {
+        use std::io::Write;
+
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(&[0; 1 << 20]).expect("compresses");
+        let frame = encoder.finish().expect("compressed");
+        let mut budget = 3 << 20;
+        for _ in 0..3 {
+            let decoded = ContentEncoding::Zlib
+                .decode(frame.clone(), &mut budget)
+                .expect("within the budget");
+            assert_eq!(decoded.len(), 1 << 20);
+        }
+        assert_eq!(budget, 0);
+        assert!(
+            ContentEncoding::Zlib.decode(frame, &mut budget).is_err(),
+            "past the budget"
         );
     }
 }
