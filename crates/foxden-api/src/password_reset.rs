@@ -21,6 +21,7 @@ use crate::AppState;
 use crate::activity_entries::UserChange;
 use crate::activity_log;
 use crate::user_admin_routes;
+use crate::user_checks;
 
 /// Reset files are `passwordreset<md5 of the upper-cased name>.json`.
 const FILE_PREFIX: &str = "passwordreset";
@@ -96,6 +97,11 @@ impl PasswordReset {
     /// entered and is deleted; expired files are deleted. None matching
     /// is `ResourceNotFoundException` (404).
     ///
+    /// Ours: a file is deleted before the password changes, so a PIN
+    /// works once even when two redeem it at the same moment or the file
+    /// cannot be deleted (Jellyfin ignores that, leaving the PIN usable);
+    /// the user's devices are signed out, as on a password change.
+    ///
     /// # Errors
     /// No PIN matches, or a user or the database cannot be reached.
     pub async fn redeem(&self, state: &AppState, pin: &str) -> Result<PinRedeemResult, ApiError> {
@@ -112,9 +118,26 @@ impl PasswordReset {
             let Some(user) = find_user(state, &file.user_name).await? else {
                 return Err(ApiError::Exception(axum::http::StatusCode::NOT_FOUND));
             };
+            match tokio::fs::remove_file(&path).await {
+                Ok(()) => {}
+                // Redeemed by another request just now.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(ApiError::Internal(format!(
+                        "deleting {}: {error}",
+                        path.display()
+                    )));
+                }
+            }
             foxden_auth::change_password(&state.database, user.id, pin)
                 .await
                 .map_err(user_admin_routes::password_error)?;
+            let revoked = state
+                .database
+                .devices()
+                .revoke_user_tokens(user.id, None)
+                .await?;
+            user_checks::end_sessions(state, &revoked);
             activity_log::log_user_change(
                 state,
                 UserChange::PasswordChanged,
@@ -123,7 +146,6 @@ impl PasswordReset {
             )
             .await;
             users_reset.push(user.username);
-            let _ = fs::remove_file(&path);
         }
         if users_reset.is_empty() {
             return Err(ApiError::Exception(axum::http::StatusCode::NOT_FOUND));

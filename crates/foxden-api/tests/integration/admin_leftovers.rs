@@ -180,6 +180,12 @@ async fn a_pin_from_the_server_folder_resets_the_password(pool: PgPool) {
         hash.verify(&typed).expect("verifies"),
         "the PIN as entered is the password"
     );
+    let (status, _) = common::get(&f, "admin-token", "/Users/Me").await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "the reset signs the user out everywhere"
+    );
     let (status, _) = anonymous_post(&f, "/Users/ForgotPassword/Pin", &json!({"Pin": typed})).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "only once");
 }

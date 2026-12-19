@@ -1705,7 +1705,10 @@ ignored). Segments come from chapter names:
   404. **Deviation (M1 review, C):** wrong PINs count against the address
   like failed logins (429 with `Retry-After` after three); Jellyfin
   allows unlimited guesses of the 32-bit PIN. Unreadable reset files are
-  skipped with a warning (Jellyfin fails the request).
+  skipped with a warning (Jellyfin fails the request). Ours deletes the
+  file before changing the password and fails (500) when it cannot, so
+  a PIN works once (Jellyfin ignores a failed delete), and signs the
+  user's devices out, as a password change does.
 
 ## Backups (`/Backup`, administrators, ADR 0029)
 
