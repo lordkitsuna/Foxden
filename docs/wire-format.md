@@ -680,7 +680,10 @@ In memory; `QuickConnectAvailable` (server configuration) switches it.
   the negotiated string "Quick connect is disabled". Returns
   `QuickConnectResult {Authenticated false, Secret (32 random bytes,
   upper-case hex), Code (6 digits, 100000–999999), DeviceId, DeviceName,
-  AppName, AppVersion, DateAdded}`.
+  AppName, AppVersion, DateAdded}`. **Ours:** a code no current request
+  has (Jellyfin replaces the request holding a repeated code, so a flood
+  of anonymous requests could take over the one a user is authorizing),
+  and at most 1,000 requests at once: past that, `503`.
 - `GET /QuickConnect/Connect?secret=`: disabled → 401 string; unknown →
   404 "Unknown secret" (string); else the request.
 - `POST /QuickConnect/Authorize?code=&userId=` (`[Authorize]`): another

@@ -83,6 +83,7 @@ fn quick_connect_error(error: &QuickConnectError) -> ApiError {
         QuickConnectError::NotFound => ApiError::Exception(StatusCode::NOT_FOUND),
         // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
         QuickConnectError::AlreadyAuthorized => ApiError::Exception(StatusCode::CONFLICT),
+        QuickConnectError::Busy => ApiError::Exception(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
 
@@ -106,7 +107,11 @@ async fn initiate(
     if !enabled_flag(&state) {
         return disabled(&negotiation);
     }
-    negotiation.json(&state.quick_connect.initiate(&client, Utc::now()))
+    let request = state
+        .quick_connect
+        .initiate(&client, Utc::now())
+        .map_err(|error| quick_connect_error(&error))?;
+    negotiation.json(&request)
 }
 
 /// `GET /QuickConnect/Connect?secret=` (anonymous): the request's state;

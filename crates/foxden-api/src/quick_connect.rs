@@ -18,6 +18,10 @@ use crate::ClientFields;
 
 /// Requests and authorized secrets expire after this long.
 const TIMEOUT_MINUTES: i64 = 10;
+/// The most requests kept at once. Anyone may start one, and a code
+/// typed wrong could match another's; this keeps that chance under one in
+/// 900 and memory bounded (Jellyfin has no limit).
+const MAX_REQUESTS: usize = 1_000;
 
 /// Why a QuickConnect operation failed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -28,6 +32,9 @@ pub enum QuickConnectError {
     /// 409 (Jellyfin: `InvalidOperationException`, 500).
     #[error("Request is already authorized")]
     AlreadyAuthorized,
+    /// [`MAX_REQUESTS`] are pending: 503 (ours).
+    #[error("Too many Quick Connect requests are pending")]
+    Busy,
 }
 
 /// An authorized request's login, kept until it expires.
@@ -106,16 +113,34 @@ impl QuickConnect {
         self.requests.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `TryConnect`: a new request for this client.
-    #[must_use]
-    pub fn initiate(&self, client: &ClientFields, now: DateTime<Utc>) -> QuickConnectResult {
+    /// `TryConnect`: a new request for this client, under a code no
+    /// current request has (Jellyfin replaces the request holding it, so
+    /// a flood of requests could take over the code a user is about to
+    /// authorize).
+    ///
+    /// # Errors
+    /// [`MAX_REQUESTS`] are current.
+    pub fn initiate(
+        &self,
+        client: &ClientFields,
+        now: DateTime<Utc>,
+    ) -> Result<QuickConnectResult, QuickConnectError> {
         let mut requests = self.lock();
         requests.expire(now);
+        if requests.current.len() >= MAX_REQUESTS {
+            return Err(QuickConnectError::Busy);
+        }
+        let code = loop {
+            let code = code();
+            if !requests.current.contains_key(&code) {
+                break code;
+            }
+        };
         let request = QuickConnectResult {
             app_name: client.app.clone(),
             app_version: client.app_version.clone(),
             authenticated: false,
-            code: code(),
+            code,
             date_added: now.into(),
             device_id: client.device_id.clone(),
             device_name: client.device_name.clone(),
@@ -124,7 +149,7 @@ impl QuickConnect {
         requests
             .current
             .insert(request.code.clone(), request.clone());
-        request
+        Ok(request)
     }
 
     /// `CheckRequestStatus`: the request with this secret.
@@ -171,7 +196,7 @@ impl QuickConnect {
     }
 
     /// The second half: the login is kept for the secret and the request
-    /// marked authenticated.
+    /// holding it marked authenticated.
     pub fn complete_authorize(
         &self,
         request: &QuickConnectResult,
@@ -186,9 +211,12 @@ impl QuickConnect {
                 result,
             },
         );
-        let mut done = request.clone();
-        done.authenticated = true;
-        requests.current.insert(done.code.clone(), done);
+        if let Some(current) = requests.current.get_mut(&request.code)
+            && current.secret == request.secret
+        {
+            current.authenticated = true;
+            current.date_added = request.date_added;
+        }
     }
 
     /// `GetAuthorizedRequest`: the login made for this secret.
@@ -242,7 +270,7 @@ mod tests {
     fn requests_expire_after_ten_minutes() {
         let quick_connect = QuickConnect::new();
         let start = Utc::now();
-        let request = quick_connect.initiate(&client(), start);
+        let request = quick_connect.initiate(&client(), start).expect("room");
         let later = start + Duration::minutes(9);
         assert_eq!(
             quick_connect.status(&request.secret, later),
@@ -259,7 +287,7 @@ mod tests {
     fn authorizing_extends_the_request_and_keeps_the_login() {
         let quick_connect = QuickConnect::new();
         let start = Utc::now();
-        let request = quick_connect.initiate(&client(), start);
+        let request = quick_connect.initiate(&client(), start).expect("room");
         let at = start + Duration::minutes(9);
         let pending = quick_connect
             .begin_authorize(&request.code, at)
@@ -279,6 +307,29 @@ mod tests {
         assert_eq!(
             quick_connect.authorized(&request.secret, gone).err(),
             Some(QuickConnectError::NotFound)
+        );
+    }
+
+    #[test]
+    fn codes_are_never_shared_and_requests_are_capped() {
+        let quick_connect = QuickConnect::new();
+        let start = Utc::now();
+        let mut codes = std::collections::HashSet::new();
+        for _ in 0..MAX_REQUESTS {
+            let request = quick_connect.initiate(&client(), start).expect("room");
+            assert!(
+                codes.insert(request.code),
+                "a code in use is not given again"
+            );
+        }
+        assert_eq!(
+            quick_connect.initiate(&client(), start),
+            Err(QuickConnectError::Busy)
+        );
+        let later = start + Duration::minutes(11);
+        assert!(
+            quick_connect.initiate(&client(), later).is_ok(),
+            "room again once they expire"
         );
     }
 }
