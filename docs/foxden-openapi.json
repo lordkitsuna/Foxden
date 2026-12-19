@@ -145,7 +145,7 @@
           },
           "DisabledLayers": {
             "default": [],
-            "description": "Our layers turned off for this device (`CompatibleAudioTrack`,\n`VideoCopy`, `PeakBitrate`).",
+            "description": "Our layers turned off for this device (`CompatibleAudioTrack`,\n`VideoCopy`, `PeakBitrate`, `KnownClient`).",
             "items": {
               "type": "string"
             },

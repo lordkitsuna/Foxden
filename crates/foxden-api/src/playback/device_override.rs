@@ -55,7 +55,7 @@ pub struct DeviceOverride {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_audio_channels: Option<i32>,
     /// Our layers turned off for this device (`CompatibleAudioTrack`,
-    /// `VideoCopy`, `PeakBitrate`).
+    /// `VideoCopy`, `PeakBitrate`, `KnownClient`).
     pub disabled_layers: Vec<String>,
 }
 

@@ -306,6 +306,7 @@ async fn universal_audio(
         stereo_downmix,
         learned: &learned,
         overrides: overrides.as_ref(),
+        client: info.client.as_deref(),
     };
     let response = decide(&state, &item, user.as_ref(), &query, &caller).await?;
     let session = response.play_session_id.clone().unwrap_or_default();

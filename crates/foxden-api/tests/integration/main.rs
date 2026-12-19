@@ -37,6 +37,7 @@ mod item_refresh_routes;
 mod item_update_routes;
 mod items_routes;
 mod jellyfin_configurations;
+mod known_clients;
 mod latest_routes;
 mod library_routes;
 mod linked_items;

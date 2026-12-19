@@ -191,6 +191,7 @@ async fn post_playback_info(
         stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
         learned: &learned,
         overrides: overrides.as_ref(),
+        client: info.client.as_deref(),
     };
     playback_info::decide_sources(
         &state,

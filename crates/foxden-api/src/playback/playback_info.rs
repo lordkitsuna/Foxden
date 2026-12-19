@@ -21,6 +21,8 @@ use foxden_media::compatible_audio;
 use foxden_media::device_profile;
 use foxden_media::device_profile::EncodingContext;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
+use foxden_media::known_client;
+use foxden_media::known_client::KnownClient;
 use foxden_media::stereo_downmix;
 use foxden_media::stream_url;
 use foxden_media::stream_url::SubtitleRequest;
@@ -93,6 +95,8 @@ pub struct Caller<'a> {
     pub learned: &'a LearnedLimits,
     /// ADR 0019: an administrator's settings for this device.
     pub overrides: Option<&'a DeviceOverride>,
+    /// The client app's name (`Client=`), for its known limits (ADR 0073).
+    pub client: Option<&'a str>,
 }
 
 /// Whether `user_id` asked for server-side stereo on `device_id` (ADR
@@ -383,6 +387,17 @@ fn apply_layers(
     is_audio: bool,
 ) -> Result<AppliedLayers, ApiError> {
     let mut applied = AppliedLayers::default();
+    let disabled = |layer: &str| {
+        caller
+            .overrides
+            .is_some_and(|settings| settings.disables(layer))
+    };
+    if let Some(known) = KnownClient::find(caller.client)
+        && !disabled(known_client::LAYER)
+    {
+        known.apply(options);
+        applied.names.push(known_client::LAYER.to_owned());
+    }
     if caller.stereo_downmix {
         applied.names.push(STEREO_DOWNMIX_LAYER.to_owned());
     }
@@ -392,11 +407,6 @@ fn apply_layers(
         applied.names.push(PEAK_BITRATE_LAYER.to_owned());
     }
     let extensions = state.config.extensions();
-    let disabled = |layer: &str| {
-        caller
-            .overrides
-            .is_some_and(|settings| settings.disables(layer))
-    };
     if !is_audio && extensions.compatible_audio_track && !disabled(compatible_audio::LAYER) {
         let better = compatible_audio::better_track(builder, options)
             .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;

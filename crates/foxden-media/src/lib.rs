@@ -61,6 +61,7 @@ pub mod hls_variant;
 pub mod init_segment;
 pub mod job_pacing;
 pub mod job_streams;
+pub mod known_client;
 mod loudness;
 pub mod main_playlist;
 pub mod master_playlist;

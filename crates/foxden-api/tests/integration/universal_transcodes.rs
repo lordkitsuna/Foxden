@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 /// A 20 s 5.1 FLAC song in the movies library.
-async fn flac_song(f: &Fixture, folder: &Path) -> Item {
+pub(crate) async fn flac_song(f: &Fixture, folder: &Path) -> Item {
     let ffmpeg = common::real_ffmpeg().expect("ffmpeg");
     let path = folder.join("song.flac");
     let status = Command::new(&ffmpeg.ffmpeg)
@@ -94,7 +94,8 @@ async fn fetch(f: &Fixture, uri: &str) -> (StatusCode, Vec<u8>) {
     (status, bytes.to_vec())
 }
 
-fn probe(bytes: &[u8], folder: &Path, name: &str) -> String {
+/// The distinct `codec,channels` of the streams in `bytes`.
+pub(crate) fn probe(bytes: &[u8], folder: &Path, name: &str) -> String {
     let path = folder.join(name);
     std::fs::write(&path, bytes).expect("write");
     let ffprobe = common::real_ffmpeg().expect("ffmpeg").ffprobe;

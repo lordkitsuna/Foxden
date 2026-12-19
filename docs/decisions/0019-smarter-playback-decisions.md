@@ -70,3 +70,6 @@ and how, is checked per client at M3.
   run on every copy that needs them, progressive MP4 and Matroska
   included, where Jellyfin applies none (a correction: the copy decision
   assumed the removal).
+- ADR 0073: a `KnownClient` layer tightens the profiles of apps known to
+  claim what they cannot play (the Samsung TV app and FLAC), before the
+  other layers; it can be turned off per device like them.
