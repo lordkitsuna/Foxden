@@ -81,3 +81,55 @@ fn unreadable_files_fail() {
     assert!(ImageFacts::read(&path).is_err());
     assert!(ImageFacts::read(&dir.path().join("missing.jpg")).is_err());
 }
+
+/// A PNG that only claims to be `width` by `height` RGB: a header and an
+/// empty data chunk.
+fn claimed_png(width: u32, height: u32) -> Vec<u8> {
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    let mut header = b"IHDR".to_vec();
+    header.extend_from_slice(&width.to_be_bytes());
+    header.extend_from_slice(&height.to_be_bytes());
+    header.extend_from_slice(&[8, 2, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend_from_slice(&13_u32.to_be_bytes());
+    png.extend_from_slice(&header);
+    png.extend_from_slice(&crc(&header).to_be_bytes());
+    // An empty zlib stream: the decoder reaches the pixels, then stops.
+    let mut data = b"IDAT".to_vec();
+    data.extend_from_slice(&[0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    png.extend_from_slice(&8_u32.to_be_bytes());
+    png.extend_from_slice(&data);
+    png.extend_from_slice(&crc(&data).to_be_bytes());
+    png.extend_from_slice(&0_u32.to_be_bytes());
+    png.extend_from_slice(b"IEND");
+    png.extend_from_slice(&crc(b"IEND").to_be_bytes());
+    png
+}
+
+/// Images claiming a huge size are refused before their pixels are
+/// allocated: too wide, or (10000 by 10000 RGB, 300 MB) too much memory.
+#[test]
+fn huge_images_are_refused_by_their_header() {
+    let folder = tempfile::tempdir().expect("a folder");
+    for (width, height) in [(17_000, 100), (10_000, 10_000)] {
+        let path = folder.path().join(format!("{width}x{height}.png"));
+        std::fs::write(&path, claimed_png(width, height)).expect("writes");
+        let error = ImageFacts::read(&path).expect_err("refused");
+        let foxden_images::ImageReadError::Image(image::ImageError::Limits(_)) = error else {
+            panic!("{width}x{height}: not a limit: {error:?}");
+        };
+    }
+}

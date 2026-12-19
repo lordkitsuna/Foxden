@@ -197,10 +197,30 @@ fn recompress_jpeg(path: &Path) -> Option<Vec<u8>> {
     encoder.recompress_jpeg(&bytes).ok()
 }
 
+/// The largest image side decoded, in pixels.
+const MAX_SIDE: u32 = 16_384;
+/// The most memory a decoder may take: a 64-megapixel image in RGBA.
+/// `image`'s default is 512 MiB, and the pixels are then copied for
+/// resizing: an image in a media folder could ask for gigabytes.
+const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Decodes the image at `path` (format from its content), turned as its
+/// orientation says, within [`MAX_SIDE`] and [`MAX_DECODE_BYTES`].
 pub(crate) fn decode(path: &Path) -> Result<DynamicImage, ImageReadError> {
-    let mut decoder = ImageReader::open(path)?
-        .with_guessed_format()?
-        .into_decoder()?;
+    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder()?;
+    // `max_alloc` bounds the decoders' own buffers, not the image's,
+    // which `from_decoder` allocates at the size the header claims.
+    if decoder.total_bytes() > MAX_DECODE_BYTES {
+        return Err(ImageReadError::Image(image::ImageError::Limits(
+            image::error::LimitError::from_kind(image::error::LimitErrorKind::InsufficientMemory),
+        )));
+    }
     let orientation = decoder.orientation()?;
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);

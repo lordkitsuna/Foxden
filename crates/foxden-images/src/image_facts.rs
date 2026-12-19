@@ -4,12 +4,11 @@
 use std::path::Path;
 
 use image::DynamicImage;
-use image::ImageDecoder;
-use image::ImageReader;
 use thiserror::Error;
 
 use crate::blurhash;
 use crate::blurhash::RgbPixels;
+use crate::image_processor;
 
 /// The largest side of the sample the hash is computed from (Jellyfin:
 /// "any larger than 128x128 is too slow and there's no visually
@@ -40,13 +39,7 @@ impl ImageFacts {
     /// # Errors
     /// The file cannot be read or decoded.
     pub fn read(path: &Path) -> Result<Self, ImageReadError> {
-        let mut decoder = ImageReader::open(path)?
-            .with_guessed_format()?
-            .into_decoder()?;
-        let orientation = decoder.orientation()?;
-        let mut image = DynamicImage::from_decoder(decoder)?;
-        image.apply_orientation(orientation);
-        Ok(Self::from_image(&image))
+        Ok(Self::from_image(&image_processor::decode(path)?))
     }
 
     /// The facts of a decoded image.
