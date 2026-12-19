@@ -34,6 +34,8 @@ const OGG: &str = "Ogg";
 const MAX_PAGE_SIZE: u64 = 65_307;
 /// Header packets read at most, to bound files that never start their data.
 const HEADER_PAGE_LIMIT: usize = 4096;
+/// Bad pages (CRC or version) one search skips before giving up.
+const MAX_BAD_PAGES: u32 = 16;
 
 /// One page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -389,12 +391,17 @@ fn read_last_granules<R: Read + Seek>(
 }
 
 /// The next valid page at or after `position` (resynchronising on "OggS"
-/// and skipping pages with a bad CRC or version).
+/// and skipping pages with a bad CRC or version). The search gives up past
+/// a page's length of bytes, as ffmpeg's does, and after
+/// [`MAX_BAD_PAGES`] bad ones: each costs a page's read and CRC, and a
+/// file of "OggS" at every byte would otherwise cost that per byte.
 fn read_page<R: Read + Seek>(
     reader: &mut R,
     mut position: u64,
     file_size: u64,
 ) -> Result<Option<Page>, ProbeError> {
+    let search_end = position.saturating_add(MAX_PAGE_SIZE);
+    let mut bad_pages = 0;
     loop {
         let window = byte_cursor::read_at(reader, position, MAX_PAGE_SIZE + 4)?;
         let Some(sync) = window.windows(4).position(|bytes| bytes == b"OggS") else {
@@ -422,7 +429,8 @@ fn read_page<R: Read + Seek>(
         let stored = u32::from_le_bytes([head[22], head[23], head[24], head[25]]);
         if crc32(&checked) != stored || head[4] != 0 {
             position = start + 1;
-            if position >= file_size {
+            bad_pages += 1;
+            if position >= file_size || position > search_end || bad_pages >= MAX_BAD_PAGES {
                 return Ok(None);
             }
             continue;
@@ -626,5 +634,42 @@ mod tests {
     fn crc_of_an_empty_page_header() {
         assert_eq!(crc32(b""), 0);
         assert_eq!(crc32(b"OggS"), 0x5FB0_A94F);
+    }
+
+    /// Counts the bytes read through it.
+    struct Counting<R> {
+        inner: R,
+        read: u64,
+    }
+
+    impl<R: Read> Read for Counting<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.inner.read(buffer)?;
+            self.read += count as u64;
+            Ok(count)
+        }
+    }
+
+    impl<R: Seek> Seek for Counting<R> {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(position)
+        }
+    }
+
+    #[test]
+    fn a_search_through_bad_pages_gives_up() {
+        // "OggS" every eight bytes, no page valid.
+        let file: Vec<u8> = b"OggS\0\0\0\0".repeat(1 << 17);
+        let size = file.len() as u64;
+        let mut reader = Counting {
+            inner: std::io::Cursor::new(file),
+            read: 0,
+        };
+        assert!(read_page(&mut reader, 0, size).expect("reads").is_none());
+        assert!(
+            reader.read < 4 * 1024 * 1024,
+            "{} bytes read for one search",
+            reader.read
+        );
     }
 }
