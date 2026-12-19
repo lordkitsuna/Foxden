@@ -102,3 +102,10 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
 - 2026-12-19: for segment-parallel groups the margin is applied per
   worker as `max(margin / workers, 1.25)`, at most the margin itself
   (ADR 0024). The default 2 then asks 1.25× of each of 2 or more workers.
+- 2026-12-19: x265's ladder leaves out faster. Under Jellyfin's x265
+  options (`subme=3`, `merange=25`, `me=star`, `rc-lookahead=10`, the CU
+  and TU sizes, ...) faster sets nothing veryfast does not, and the
+  output is byte-identical. This was seen on a test server's x265 4.4 and
+  on jellyfin-ffmpeg 7.1's. Fast (three reference frames) and medium
+  (rd 3, adaptive B-frames, intra blocks in B-frames) differ. The
+  playback steps stay x264-only and keep the whole ladder.

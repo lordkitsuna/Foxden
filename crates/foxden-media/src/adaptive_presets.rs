@@ -1,7 +1,8 @@
 //! `AdaptivePresets`: the starting x264/x265 preset of a software encode
 //! chosen from this host's learned speeds (ADR 0025). The ladder runs
-//! from Jellyfin's default for the request down to medium (slower presets
-//! gain nothing with Jellyfin's x264 options, docs/performance.md): the
+//! from Jellyfin's default for the request down to medium, since slower
+//! presets gain nothing with Jellyfin's x264 options (docs/performance.md);
+//! x265's leaves out faster, which is veryfast under Jellyfin's options. The
 //! slowest preset known to run at least `margin` times real time is
 //! taken, and one step further is tried when the last known one has
 //! enough headroom to spare. Only file sources are planned and learned
@@ -23,6 +24,16 @@ pub(crate) const LADDER: [EncoderPreset; 6] = [
     EncoderPreset::Superfast,
     EncoderPreset::Veryfast,
     EncoderPreset::Faster,
+    EncoderPreset::Fast,
+    EncoderPreset::Medium,
+];
+/// x265's ladder: with Jellyfin's x265 options (`subme`, `merange`, `me`,
+/// `rc-lookahead`, the CU and TU sizes, ...) faster sets nothing veryfast
+/// does not, and the output is the same byte for byte, so it is skipped.
+const X265_LADDER: [EncoderPreset; 5] = [
+    EncoderPreset::Ultrafast,
+    EncoderPreset::Superfast,
+    EncoderPreset::Veryfast,
     EncoderPreset::Fast,
     EncoderPreset::Medium,
 ];
@@ -133,6 +144,15 @@ pub fn plan(
     }
 }
 
+/// The presets `encoder` steps through, fastest to slowest.
+fn ladder(encoder: &str) -> &'static [EncoderPreset] {
+    if encoder == "libx265" {
+        &X265_LADDER
+    } else {
+        &LADDER
+    }
+}
+
 /// The rule.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AdaptivePresets {
@@ -169,7 +189,8 @@ impl AdaptivePresets {
             preset: default,
             reason,
         };
-        let Some(start) = LADDER.iter().position(|preset| *preset == default) else {
+        let ladder = ladder(&key.encoder);
+        let Some(start) = ladder.iter().position(|preset| *preset == default) else {
             return keep(format!("{} is outside the ladder", default.x26x_name()));
         };
         let Some(known) = speeds.speed(&key.with_preset(default)) else {
@@ -186,7 +207,7 @@ impl AdaptivePresets {
         let mut chosen = default;
         let mut speed = known.speed;
         let mut reason = format!("{} runs at {speed:.2}x", default.x26x_name());
-        for preset in LADDER.iter().copied().skip(start + 1) {
+        for preset in ladder.iter().copied().skip(start + 1) {
             match speeds.speed(&key.with_preset(preset)) {
                 Some(learned) if learned.speed >= self.margin => {
                     chosen = preset;
@@ -307,6 +328,27 @@ mod tests {
             EncoderPreset::Slow,
             "outside the ladder"
         );
+    }
+
+    #[test]
+    fn x265_steps_from_veryfast_to_fast() {
+        let rule = AdaptivePresets { margin: 2.0 };
+        let speeds = EncoderSpeeds::default();
+        let x265 = SpeedKey {
+            encoder: "libx265".to_owned(),
+            ..key(1080)
+        };
+        speeds.record(x265.clone(), 3.0);
+        let next = rule.choose(&speeds, &x265, EncoderPreset::Veryfast);
+        assert_eq!(next.preset, EncoderPreset::Fast, "{}", next.reason);
+        speeds.record(key(1080), 3.0);
+        let x264 = rule.choose(&speeds, &key(1080), EncoderPreset::Veryfast);
+        assert_eq!(x264.preset, EncoderPreset::Faster, "{}", x264.reason);
+        // Speeds learned at faster before are passed over.
+        speeds.record(x265.with_preset(EncoderPreset::Faster), 3.0);
+        speeds.record(x265.with_preset(EncoderPreset::Fast), 2.5);
+        let learned = rule.choose(&speeds, &x265, EncoderPreset::Veryfast);
+        assert_eq!(learned.preset, EncoderPreset::Medium, "{}", learned.reason);
     }
 
     #[test]
