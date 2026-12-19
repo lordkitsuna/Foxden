@@ -57,6 +57,31 @@ const SYSTEM_READS: &[&str] = &[
     "/run/opengl-driver",
 ];
 
+/// The devices a child may write to and send ioctls to: `/dev/null`,
+/// shared memory and the GPU's nodes (DRM, AMD's compute and DMA buffer
+/// nodes, NVIDIA's `/dev/nvidia*`), never disks or terminals.
+fn device_writes() -> Vec<PathBuf> {
+    let mut devices: Vec<PathBuf> = [
+        "/dev/null",
+        "/dev/shm",
+        "/dev/dri",
+        "/dev/kfd",
+        "/dev/dma_heap",
+        "/dev/udmabuf",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    if let Ok(entries) = std::fs::read_dir("/dev") {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("nvidia") {
+                devices.push(entry.path());
+            }
+        }
+    }
+    devices
+}
+
 impl Confinement {
     /// A child running `program`: it may read the system's files and
     /// the program's own folder, and nothing else yet; no TCP.
@@ -196,7 +221,9 @@ impl Confinement {
         use landlock::Scope;
 
         // The newest ABI checked here; older kernels get what they have.
-        let abi = ABI::V6;
+        // V9 keeps the child from connecting to Unix sockets outside its
+        // folders (the database's, a desktop session's), V10 from UDP.
+        let abi = ABI::V10;
         let mut ruleset = Ruleset::default()
             .handle_access(AccessFs::from_all(abi))?
             .scope(Scope::from_all(abi))?;
@@ -208,8 +235,10 @@ impl Confinement {
         ruleset
             .create()?
             .add_rules(landlock::path_beneath_rules(&self.reads, read))?
-            // Devices: the GPU's nodes (read, write and ioctl), /dev/null.
-            .add_rules(landlock::path_beneath_rules(["/dev"], all))?
+            // Devices are read (`/dev/urandom`); only the GPU's nodes and
+            // `/dev/null` are written to (and take ioctls).
+            .add_rules(landlock::path_beneath_rules(["/dev"], read))?
+            .add_rules(landlock::path_beneath_rules(device_writes(), all))?
             .add_rules(landlock::path_beneath_rules(&self.writes, all))?
             .restrict_self()
     }
@@ -325,6 +354,72 @@ mod tests {
         let closed = Confinement::for_program(bash, Priority::Normal);
         assert!(!run(&closed), "no TCP without the network");
         assert!(run(&closed.with_network()), "TCP with the network");
+    }
+
+    /// UDP and Unix sockets outside the child's folders are closed to it
+    /// (Landlock ABI 9 and 10; skipped on older kernels).
+    #[test]
+    fn udp_and_unix_sockets_are_closed() {
+        use landlock::RulesetAttr;
+
+        let folder = folder("sockets");
+        let socket = folder.join("server.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").expect("a UDP socket");
+        let port = udp.local_addr().expect("its address").port();
+        let confinement = Confinement::for_program(Path::new("/bin/sh"), Priority::Normal);
+        let connected = confinement
+            .on_own_thread(|| std::os::unix::net::UnixStream::connect(&socket).map(drop));
+        if kernel_handles(|ruleset| ruleset.handle_access(landlock::AccessFs::ResolveUnix)) {
+            assert!(
+                connected.is_err(),
+                "Unix socket outside the child's folders"
+            );
+        }
+        let sent = confinement.on_own_thread(|| {
+            let socket = std::net::UdpSocket::bind("127.0.0.1:0")?;
+            socket.send_to(b"x", ("127.0.0.1", port)).map(drop)
+        });
+        if kernel_handles(|ruleset| ruleset.handle_access(landlock::AccessNet::ConnectSendUdp)) {
+            assert!(sent.is_err(), "UDP without the network");
+        }
+        let allowed = confinement
+            .write(&folder)
+            .on_own_thread(|| std::os::unix::net::UnixStream::connect(&socket).map(drop));
+        assert!(allowed.is_ok(), "a socket in a folder it may write to");
+        drop(std::fs::remove_dir_all(&folder));
+    }
+
+    #[test]
+    fn devices_are_read_and_only_some_written() {
+        use landlock::RulesetAttr;
+
+        let confinement = Confinement::for_program(Path::new("/bin/sh"), Priority::Normal);
+        assert!(shell(&confinement, "echo x > /dev/null"), "/dev/null");
+        assert!(
+            shell(&confinement, "head -c 4 /dev/urandom > /dev/null"),
+            "/dev/urandom is read"
+        );
+        if kernel_handles(|ruleset| ruleset.handle_access(landlock::AccessFs::WriteFile)) {
+            assert!(
+                !shell(&confinement, "echo x > /dev/zero"),
+                "other devices are not written"
+            );
+        }
+    }
+
+    /// Whether the running kernel's Landlock can restrict what `handle`
+    /// adds to a ruleset.
+    fn kernel_handles(
+        handle: impl FnOnce(landlock::Ruleset) -> Result<landlock::Ruleset, landlock::RulesetError>,
+    ) -> bool {
+        use landlock::CompatLevel;
+        use landlock::Compatible;
+        use landlock::Ruleset;
+
+        handle(Ruleset::default().set_compatibility(CompatLevel::HardRequirement))
+            .and_then(Ruleset::create)
+            .is_ok()
     }
 
     #[test]

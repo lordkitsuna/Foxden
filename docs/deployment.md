@@ -39,8 +39,12 @@ Landlock sandbox (kernel 5.13 or later, unprivileged): it may read the
 system's files (`/usr`, `/lib*`, `/etc`, `/opt`, `/proc`, `/sys`, the
 font caches, `/nix/store`), its own folder, the folders of the files
 it takes in (the media, sidecar subtitles and audio, the server's
-cached subtitles and fonts), use `/dev` (the GPU), and write only its
-output folder; it opens no TCP connection unless its input is a URL.
+cached subtitles and fonts), read `/dev`, write to `/dev/null`,
+`/dev/shm` and the GPU's nodes (`/dev/dri`, `/dev/kfd`,
+`/dev/dma_heap`, `/dev/udmabuf`, `/dev/nvidia*`), and write only its
+output folder; it opens no TCP connection unless its input is a URL,
+and (kernel 7.2 or later) sends no UDP and connects to no Unix socket
+outside its folders.
 ffmpeg parses files no one vetted: an exploit in it then cannot read
 the rest of the disk, change the library or call out. ffmpeg for
 background work (intro detection, loudness, pictures) also runs at

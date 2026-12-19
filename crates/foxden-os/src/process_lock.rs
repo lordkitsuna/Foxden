@@ -101,6 +101,8 @@ impl ProcessLock {
         use landlock::RulesetStatus;
 
         // The newest ABI checked here; older kernels get what they have.
+        // Later ABIs add no write right: only V9's Unix socket resolving,
+        // which would cut the server off from a database socket.
         let abi = ABI::V6;
         let write = AccessFs::from_write(abi);
         let restricted = Ruleset::default()

@@ -2375,6 +2375,11 @@ confinement (`EncodingJob::confinement` for transcodes), or ffmpeg
 fails to open it (exit 243, "Permission denied" in its log): tests that
 give ffmpeg files elsewhere confine it the same way and catch that.
 `FOXDEN_SANDBOX=off` is the users' way out, not a fix.
+Devices are only read, except `/dev/null`, `/dev/shm` and the GPU's
+nodes (`confinement::device_writes`): a driver that needs another node
+written fails the same way; add it there. The server's own lock stays
+at ABI 6, as later ABIs add only Unix socket resolving to the write
+rights, which would keep the server from a database socket.
 
 ## Socket options on axum's TCP listener
 
