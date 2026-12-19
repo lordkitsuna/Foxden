@@ -240,7 +240,15 @@ async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let learned = f.encoder_speeds.speed(&tried).expect("veryfast learned");
+    let learned = f.encoder_speeds.speed(&tried).unwrap_or_else(|| {
+        let folder = f.data_path.parent().expect("data folder").join("log");
+        let mut logs = String::new();
+        for entry in std::fs::read_dir(folder).expect("log folder") {
+            let path = entry.expect("entry").path();
+            logs.push_str(&std::fs::read_to_string(path).unwrap_or_default());
+        }
+        panic!("veryfast not learned; the ffmpeg log:\n{logs}")
+    });
     assert!(learned.speed > 0.0, "{learned:?}");
 }
 

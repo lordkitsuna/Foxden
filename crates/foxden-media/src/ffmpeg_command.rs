@@ -151,17 +151,14 @@ async fn wait_exit(
         // the pipe must not hold the job up.
         let _ = tokio::time::timeout(READER_DRAIN, reader).await;
     }
-    let sample = job.lock().speed_sample;
-    if let (Some(learning), Some(speed)) = (job.learning.clone(), sample) {
-        tracing::debug!(?learning.key, speed, "learned an encode speed");
-        let _ =
-            tokio::task::spawn_blocking(move || learning.store.record(learning.key, speed)).await;
-    }
     let _ = exited.send(true);
 }
 
 /// Copies ffmpeg's stderr into the log, line by line (`\r` ends a line
-/// too, as `StreamReader.ReadLine` reads it), recording the progress.
+/// too, as `StreamReader.ReadLine` reads it), recording the progress; at
+/// its end, the encode's speed is learned. That is done here, not when
+/// ffmpeg exits: a fast encode reports its trusted speed only in its last
+/// lines, which a busy host may read after `READER_DRAIN` has passed.
 async fn read_log(
     job: Arc<TranscodingJob>,
     mut stderr: ChildStderr,
@@ -207,4 +204,10 @@ async fn read_log(
         }
     }
     let _ = log.flush().await;
+    let sample = job.lock().speed_sample;
+    if let (Some(learning), Some(speed)) = (job.learning.clone(), sample) {
+        tracing::debug!(?learning.key, speed, "learned an encode speed");
+        let _ =
+            tokio::task::spawn_blocking(move || learning.store.record(learning.key, speed)).await;
+    }
 }

@@ -833,7 +833,7 @@ SQL were never affected.
 
 ## ffmpeg jobs (foxden-media `TranscodeManager`, P12.2)
 
-- `AppState::transcodes` holds every ffmpeg job; `start` returns once the
+- `AppState::media.transcodes` holds every ffmpeg job; `start` returns once the
   output (or `wait_for`) exists, with one active request counted for the
   caller, who must call `end_request` when its response is done, or the
   kill timer never starts for that job.
@@ -2406,3 +2406,10 @@ starts another program, passes the tests and fails in production with
 and check it on a running release server. Landlock rights are fixed at
 `open`: descriptors opened before the lock (stdout, the journal) are
 not affected.
+
+- An exited ffmpeg's stderr can still be unread: the job waits only
+  `READER_DRAIN` (2 s) for its reader, and a fast encode prints the
+  progress worth trusting (past 10 s written) only in its last lines. The
+  encode speed (ADR 0025) is therefore learned by the reader at the end of
+  the log, not when ffmpeg exits; on a busy host the exit-time sample was
+  often still empty.
