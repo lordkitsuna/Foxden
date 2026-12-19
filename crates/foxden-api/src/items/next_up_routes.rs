@@ -19,6 +19,8 @@ use foxden_db::SortDirection;
 use foxden_db::SortSpec;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
+use foxden_library::series::next_up;
+use foxden_library::series::next_up::NextUpSettings;
 use foxden_model::JfDateTime;
 use foxden_model::JfGuid;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
@@ -33,8 +35,6 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::items::item_list;
 use crate::items::items_request;
-use crate::items::next_up;
-use crate::items::next_up::NextUpSettings;
 use crate::users::user_checks;
 
 /// The next up and upcoming routes.
@@ -84,7 +84,8 @@ async fn get_next_up(
         let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
         skip.saturating_add(usize::try_from(limit).unwrap_or(0))
     });
-    let episodes = next_up::next_up_episodes(&state, &user, &series, settings, wanted).await?;
+    let episodes =
+        next_up::next_up_episodes(&state.database, &user, &series, settings, wanted).await?;
     let total = if counted { episodes.len() } else { 0 };
     let page = page(episodes, start_index, limit);
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;

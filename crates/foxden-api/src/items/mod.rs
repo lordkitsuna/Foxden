@@ -3,7 +3,6 @@
 pub mod by_name_routes;
 pub mod channels_routes;
 pub mod collection_routes;
-pub mod episode_order;
 pub mod filters_routes;
 pub mod folders_view;
 pub mod instant_mix_routes;
@@ -20,7 +19,6 @@ pub mod lrclib_lyrics;
 pub mod lyrics_routes;
 pub mod media_segments_routes;
 pub mod movies_routes;
-pub mod next_up;
 pub mod next_up_routes;
 pub mod played_items_routes;
 pub mod playlist_item_routes;

@@ -11,13 +11,13 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::UserItemData;
 use foxden_db::ContentRestrictions;
+use foxden_db::Database;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
 
-use crate::ApiError;
-use crate::AppState;
-use crate::items::episode_order;
+use crate::LibraryError;
+use crate::series::episode_order;
 
 /// What the next-up list depends on.
 #[derive(Debug, Clone, Copy)]
@@ -50,36 +50,36 @@ struct Candidate<'a> {
 /// # Errors
 /// A query fails.
 pub async fn next_up_episodes(
-    state: &AppState,
+    database: &Database,
     user: &UserDetails,
     series: &[ItemId],
     settings: NextUpSettings,
     wanted: Option<usize>,
-) -> Result<Vec<Item>, ApiError> {
+) -> Result<Vec<Item>, LibraryError> {
     let wanted = wanted.filter(|_| !settings.include_rewatching);
     let mut batch = wanted.unwrap_or(series.len()).max(1);
     let mut chosen = Vec::new();
     let mut rest = series;
     while !rest.is_empty() {
         let (taken, left) = rest.split_at(batch.min(rest.len()));
-        chosen.extend(next_up_ids(state, user, taken, settings).await?);
+        chosen.extend(next_up_ids(database, user, taken, settings).await?);
         if wanted.is_some_and(|wanted| chosen.len() >= wanted) {
             break;
         }
         rest = left;
         batch = batch.saturating_mul(2);
     }
-    Ok(state.database.items().get_many(&chosen).await?)
+    Ok(database.items().get_many(&chosen).await?)
 }
 
 /// The ids of [`next_up_episodes`] among `series`, as the per-series
 /// queries of `GetNextUp` would choose them.
 async fn next_up_ids(
-    state: &AppState,
+    database: &Database,
     user: &UserDetails,
     series: &[ItemId],
     settings: NextUpSettings,
-) -> Result<Vec<ItemId>, ApiError> {
+) -> Result<Vec<ItemId>, LibraryError> {
     if series.is_empty() {
         return Ok(Vec::new());
     }
@@ -93,13 +93,13 @@ async fn next_up_ids(
     };
     // Outlines: the series' episodes run to tens of thousands, and only
     // one of each series is shown.
-    let episodes = state.database.items().outlines(&query).await?;
+    let episodes = database.items().outlines(&query).await?;
     let keys: Vec<String> = episodes
         .iter()
         .map(|episode| episode.user_data_key.clone())
         .collect();
     let mut data = HashMap::new();
-    for stored in state.database.user_data().get_many(user.id, &keys).await? {
+    for stored in database.user_data().get_many(user.id, &keys).await? {
         data.insert(stored.key.clone(), stored);
     }
     let mut by_series: HashMap<ItemId, Vec<&Item>> = HashMap::new();

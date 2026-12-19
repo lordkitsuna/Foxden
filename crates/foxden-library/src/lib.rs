@@ -8,6 +8,7 @@ mod io_permits;
 pub mod metadata;
 pub mod resolve;
 pub mod scan;
+pub mod series;
 pub mod trickplay_placement;
 pub mod walk;
 
