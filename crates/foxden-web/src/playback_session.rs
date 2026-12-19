@@ -10,9 +10,9 @@ use leptos::prelude::*;
 use crate::browser_api::Delivery;
 use crate::playback_info::PlayMethod;
 use crate::playback_info::PlaybackPlan;
+use crate::playback_report::PlaybackEvent;
 use crate::playback_report::PlaybackReport;
 use crate::player::PlaybackTarget;
-use crate::ticks;
 
 /// Seconds between progress reports while playing.
 const REPORT_INTERVAL: f64 = 10.0;
@@ -105,35 +105,7 @@ impl PlaybackSession {
         }
         let position = self.position();
         self.last_report.set_value(position);
-        let position_ticks = ticks::from_seconds(position);
-        let report = PlaybackReport {
-            item_id: target.item_id.clone(),
-            media_source_id: plan.media_source_id.clone(),
-            play_session_id: plan.play_session_id.clone(),
-            position_ticks,
-            is_paused: matches!(event, PlaybackEvent::Progress { paused: true }),
-            can_seek: true,
-            play_method: plan.play_method.as_str(),
-            audio_stream_index: plan.audio_stream_index,
-            subtitle_stream_index: plan.subtitle_stream_index,
-        };
-        let api = target.api.clone();
-        leptos::task::spawn_local(async move {
-            let (path, delivery) = match event {
-                PlaybackEvent::Start => ("Sessions/Playing", Delivery::Normal),
-                PlaybackEvent::Progress { .. } => ("Sessions/Playing/Progress", Delivery::Normal),
-                PlaybackEvent::Stop => ("Sessions/Playing/Stopped", Delivery::KeepAlive),
-            };
-            // A lost report is not worth an error: the next one carries on.
-            drop(api.post_and_forget(path, &report, delivery).await);
-        });
+        PlaybackReport::new(target.item_id.clone(), &plan, position, event)
+            .send(&target.api, event);
     }
-}
-
-/// A playback report.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlaybackEvent {
-    Start,
-    Progress { paused: bool },
-    Stop,
 }

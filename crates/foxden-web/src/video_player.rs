@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 
 use crate::equalizer_chain;
-use crate::playback_session::PlaybackEvent;
+use crate::playback_report::PlaybackEvent;
 use crate::player::PlaybackTarget;
 use crate::player::Player;
 use crate::player::PlayerState;

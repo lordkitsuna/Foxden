@@ -32,9 +32,9 @@ use crate::equalizer_chain::EqualizerChain;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupFollow;
-use crate::group_follow::GroupMedia;
 use crate::hls_loader;
 use crate::media_support::MediaSupport;
+use crate::native_group_media::NativeGroupMedia;
 use crate::native_player::NativeEvent;
 use crate::native_player::NativeMedia;
 use crate::native_player::NativePlayer;
@@ -45,7 +45,7 @@ use crate::playback_info::PlaybackPlan;
 use crate::playback_info::RequestProfile;
 use crate::playback_info::StreamAnswer;
 use crate::playback_info::StreamCaller;
-use crate::playback_session::PlaybackEvent;
+use crate::playback_report::PlaybackEvent;
 use crate::playback_session::PlaybackSession;
 use crate::player_keys;
 use crate::player_keys::KeyAction;
@@ -866,7 +866,7 @@ impl Player {
         sync_play_link::attach_player(PlayerHandle {
             media: Rc::new(move || {
                 if self.native.with_value(Option::is_some) {
-                    return Some(group_follow::media_state(&NativeVideo(self)));
+                    return Some(group_follow::media_state(&self.native_media()));
                 }
                 let element: HtmlMediaElement = self.video.get_untracked()?.into();
                 Some(group_follow::media_state(&element))
@@ -889,7 +889,7 @@ impl Player {
         };
         let element: HtmlMediaElement = element.into();
         let outcome = if self.native.with_value(Option::is_some) {
-            self.group.step(&NativeVideo(self), step)
+            self.group.step(&self.native_media(), step)
         } else {
             self.group.step(&element, step)
         };
@@ -1292,6 +1292,15 @@ fn select_audio_track(element: &HtmlMediaElement, position: usize) {
 /// controls, menus, skip segments and "Up next" stay ours; mpv plays and
 /// draws the picture under the page, which turns transparent over it.
 impl Player {
+    /// mpv as a group's steps drive it.
+    fn native_media(self) -> NativeGroupMedia {
+        NativeGroupMedia {
+            position: self.position,
+            paused: self.paused,
+            native: self.native,
+        }
+    }
+
     /// Runs `act` on mpv when it plays; whether it did.
     fn with_native(self, act: impl FnOnce(&NativePlayer)) -> bool {
         self.native
@@ -1342,7 +1351,7 @@ impl Player {
         if self.group.is_active() {
             self.position.set(start);
             self.paused.set(true);
-            self.group.expect_at(&NativeVideo(self), start);
+            self.group.expect_at(&self.native_media(), start);
         }
         PlayerState::Ready
     }
@@ -1354,7 +1363,7 @@ impl Player {
                 self.paused.set(false);
                 self.target.with_value(|target| self.session.played(target));
                 self.poke();
-                self.group.playing(&NativeVideo(self));
+                self.group.playing(&self.native_media());
             }
             NativeEvent::Paused => {
                 self.paused.set(true);
@@ -1362,16 +1371,16 @@ impl Player {
                 let paused = PlaybackEvent::Progress { paused: true };
                 self.target
                     .with_value(|target| self.session.report(target, paused));
-                self.group.reached(&NativeVideo(self));
+                self.group.reached(&self.native_media());
             }
             NativeEvent::Position(seconds) => {
                 self.position.set(seconds);
                 self.target.with_value(|target| self.session.tick(target));
                 self.watch();
-                self.group.reached(&NativeVideo(self));
-                self.group.keep_in_step(&NativeVideo(self));
+                self.group.reached(&self.native_media());
+                self.group.keep_in_step(&self.native_media());
             }
-            NativeEvent::Buffering => self.group.waiting(&NativeVideo(self)),
+            NativeEvent::Buffering => self.group.waiting(&self.native_media()),
             NativeEvent::Duration(seconds) if seconds > 0.0 => self.duration.set(seconds),
             NativeEvent::Duration(_) => {}
             NativeEvent::Finished => {
@@ -1402,46 +1411,6 @@ impl Player {
         }
         self.plan.set(None);
         self.paused.set(true);
-    }
-}
-
-/// mpv in a desktop app, as a group's steps drive it (P21.4): its state
-/// is the player's, kept from its signals.
-#[derive(Clone, Copy)]
-struct NativeVideo(Player);
-
-impl GroupMedia for NativeVideo {
-    fn position(&self) -> f64 {
-        self.0.position.get_untracked()
-    }
-
-    fn is_paused(&self) -> bool {
-        self.0.paused.get_untracked()
-    }
-
-    fn is_seeking(&self) -> bool {
-        false
-    }
-
-    fn play(&self) {
-        self.0.with_native(NativePlayer::play);
-    }
-
-    fn pause(&self) {
-        self.0.with_native(NativePlayer::pause);
-    }
-
-    fn seek(&self, seconds: f64) {
-        self.0.position.set(seconds);
-        self.0.with_native(|native| native.seek_to(seconds));
-    }
-
-    fn set_rate(&self, rate: f64) {
-        self.0.with_native(|native| native.set_rate(rate));
-    }
-
-    fn announces_seeks(&self) -> bool {
-        false
     }
 }
 

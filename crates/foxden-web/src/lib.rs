@@ -34,6 +34,7 @@ mod music_now_playing;
 mod music_playback;
 mod music_player;
 mod music_queue;
+mod native_group_media;
 mod native_player;
 mod playback_info;
 mod playback_report;
