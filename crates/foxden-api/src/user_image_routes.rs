@@ -277,12 +277,11 @@ async fn upload(
         return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
     };
     let bytes = image_upload::decode_base64(body)?;
-    let folder = state
-        .environment
-        .paths
-        .config_dir
-        .join("users")
-        .join(&user.username);
+    let folder = foxden_core::user_folder(
+        &state.environment.paths.config_dir.join("users"),
+        &user.username,
+        user.id,
+    );
     let path = folder.join(format!("profile{extension}"));
     image_upload::write_image(&folder, &path, bytes).await?;
     if let Some(old) = user

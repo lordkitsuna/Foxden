@@ -2014,7 +2014,12 @@ SQL were never affected.
   item's chapters folder here under their own names
   (`{DateModified ticks}_{start}.jpg`), their rows keeping Jellyfin's
   `ImageDateModified`; a picture missing on disk, or a row naming a file
-  outside Jellyfin's folders (never copied), is noted and taken again. Trickplay sets (`TrickplayInfos`) are imported,
+  outside Jellyfin's folders (never copied), is noted and taken again.
+  "Jellyfin's folders" means below its program data, configuration or
+  metadata folder with no `.` or `..` part (`SourceFolders::holds`), for
+  item, chapter and profile images alike; profile images go to
+  `foxden_core::user_folder`, which gives the user names `.` and `..`
+  (valid ones) their id instead. Trickplay sets (`TrickplayInfos`) are imported,
   and their sheets in Jellyfin's data folder
   (`data/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`) are copied under
   the item's id here (it changes when the media moved) in the trickplay

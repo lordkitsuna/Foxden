@@ -511,6 +511,14 @@ fn read_profile_images(
         let Some(file_name) = from.file_name() else {
             continue;
         };
+        if !source.folders().holds(&from) {
+            rows.notes.push(format!(
+                "{}'s profile image {} is outside Jellyfin's folders and is not copied",
+                user.username,
+                from.display()
+            ));
+            continue;
+        }
         if !from.is_file() {
             rows.notes.push(format!(
                 "{}'s profile image {} is missing",
@@ -519,9 +527,7 @@ fn read_profile_images(
             ));
             continue;
         }
-        let to = config_dir
-            .join("users")
-            .join(&user.username)
+        let to = foxden_core::user_folder(&config_dir.join("users"), &user.username, user_id)
             .join(file_name);
         images.insert(
             user_id,

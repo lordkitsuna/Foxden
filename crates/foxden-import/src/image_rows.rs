@@ -6,7 +6,6 @@
 //! not yet downloaded keep their URL, as an NFO's do.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use foxden_core::ImageSource;
 use foxden_core::ImageType;
@@ -113,9 +112,7 @@ impl ImageRows {
         } else {
             let from = source.paths().map(&image.path);
             let to = target.map(&image.path);
-            if is_within(&from, &source.folders().program_data)
-                || is_within(&from, &source.folders().metadata)
-            {
+            if source.folders().holds(&from) {
                 if !from.is_file() {
                     self.notes
                         .push(format!("the image {} is missing", from.display()));
@@ -148,8 +145,4 @@ impl ImageRows {
 fn is_url(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.starts_with("http://") || lower.starts_with("https://")
-}
-
-fn is_within(path: &Path, folder: &Path) -> bool {
-    path.starts_with(folder)
 }

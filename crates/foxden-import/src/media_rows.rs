@@ -291,8 +291,7 @@ impl ChapterPictures {
             return Ok(None);
         };
         let from = source.paths().map(stored_path);
-        let folders = source.folders();
-        let own = from.starts_with(&folders.program_data) || from.starts_with(&folders.metadata);
+        let own = source.folders().holds(&from);
         let name = match from.file_name() {
             Some(name) if own && from.is_file() => name.to_owned(),
             _ => {

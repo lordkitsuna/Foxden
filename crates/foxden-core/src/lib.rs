@@ -202,5 +202,6 @@ pub use user_item_data::UserRating;
 pub use username::default_username;
 pub use username::is_valid_username;
 pub use username::normalize_username;
+pub use username::user_folder;
 pub use video_3d_format::Video3DFormat;
 pub use video_type::VideoType;

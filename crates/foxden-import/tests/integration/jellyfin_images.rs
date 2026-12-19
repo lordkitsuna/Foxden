@@ -155,6 +155,48 @@ async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
     assert_eq!(logo.path, "https://image.example/heat-logo.png");
 }
 
+/// A stored path that climbs out of Jellyfin's folders with `..` is not
+/// one of its own files, and is never copied into ours.
+#[foxden_test_database::test]
+async fn paths_climbing_out_are_not_copied(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    std::fs::write(installation.path().join("secret.jpg"), "secret").expect("a file");
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute(
+            "INSERT INTO BaseItemImageInfos (Id, ItemId, Path, ImageType, DateModified, Width, Height)
+             VALUES ('0A000000-0000-0000-0000-000000000009', ?1,
+                     '/config/metadata/../../secret.jpg', 2, '2026-12-09 21:40:00', 1, 1)",
+            ["E1245117-2622-A2DD-E24D-629C942B1433"],
+        )
+        .expect("adds an image");
+    connection
+        .execute("UPDATE ImageInfos SET Path = '/config/../secret.jpg'", [])
+        .expect("points profile images out");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let mut pending = vec![folder.path().to_owned()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).expect("lists").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                assert_ne!(
+                    std::fs::read(&path).expect("reads"),
+                    b"secret",
+                    "{} was copied from outside",
+                    path.display()
+                );
+            }
+        }
+    }
+    drop(import);
+}
+
 #[foxden_test_database::test]
 async fn trickplay_sheets_follow_the_item(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");

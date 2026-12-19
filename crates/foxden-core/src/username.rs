@@ -1,8 +1,11 @@
 //! User names as Jellyfin checks and compares them (`UserManager`).
 
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use uuid::Uuid;
 
 /// .NET `string.ToUpperInvariant`: each character upper-cased on its own; a
 /// character whose upper case is several characters (e.g. `ß`) stays as is.
@@ -28,6 +31,18 @@ pub fn is_valid_username(name: &str) -> bool {
         Regex::new(r"^[\p{L}\p{Mn}\p{Nd}\p{Pc} \-'._@+]+$").expect("the pattern is valid")
     });
     PATTERN.is_match(name) && !name.starts_with(' ') && !name.ends_with(' ')
+}
+
+/// The folder below `users` (`<config>/users`) holding the files of the
+/// user `username` (Jellyfin's layout): their name, except for `.` and
+/// `..`, which are valid user names but would name `users` itself or the
+/// folder above it; those take their `id` instead.
+#[must_use]
+pub fn user_folder(users: &Path, username: &str, id: Uuid) -> PathBuf {
+    match username {
+        "." | ".." => users.join(id.simple().to_string()),
+        name => users.join(name),
+    }
 }
 
 /// `InitializeAsync`'s first user name: the account the server runs as
@@ -67,5 +82,18 @@ mod tests {
         assert_eq!(default_username(Some("jellyfin")), "jellyfin");
         assert_eq!(default_username(Some("bad name!")), "MyJellyfinUser");
         assert_eq!(default_username(None), "MyJellyfinUser");
+    }
+
+    #[test]
+    fn user_folders_stay_below_users() {
+        let users = Path::new("/config/users");
+        let id = Uuid::nil();
+        assert_eq!(super::user_folder(users, "erin", id), users.join("erin"));
+        assert_eq!(super::user_folder(users, "...", id), users.join("..."));
+        for name in [".", ".."] {
+            let folder = super::user_folder(users, name, id);
+            assert_eq!(folder.parent(), Some(users), "{name}");
+            assert_eq!(folder, users.join(id.simple().to_string()));
+        }
     }
 }

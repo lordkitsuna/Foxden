@@ -79,6 +79,27 @@ pub struct SourceFolders {
     pub metadata: PathBuf,
 }
 
+impl SourceFolders {
+    /// Whether `path` (a stored path, mapped) is a file of Jellyfin's
+    /// own: below its program data, configuration or metadata folder,
+    /// with no `.` or `..` part below it to climb out. Only those are
+    /// copied into this server's folders; the database names them, and
+    /// a crafted one could name any file the server can read.
+    #[must_use]
+    pub fn holds(&self, path: &Path) -> bool {
+        use std::path::Component;
+
+        [&self.program_data, &self.config, &self.metadata]
+            .iter()
+            .filter_map(|folder| path.strip_prefix(folder).ok())
+            .any(|inside| {
+                inside
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+            })
+    }
+}
+
 /// A Jellyfin 10.11 installation opened for import.
 #[derive(Debug)]
 pub struct JellyfinSource {
