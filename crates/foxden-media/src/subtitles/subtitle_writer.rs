@@ -195,7 +195,7 @@ fn ttml(track: &SubtitleTrack) -> String {
          </styling>\n</head>\n<body>\n<div>\n",
     );
     for event in &track.events {
-        let body = without_escaped_breaks(&event.text, "<br/>");
+        let body = without_escaped_breaks(&ttml_text(&event.text), "<br/>");
         let duration = event.end_ticks - event.start_ticks;
         let _ = writeln!(
             text,
@@ -205,6 +205,51 @@ fn ttml(track: &SubtitleTrack) -> String {
     }
     text.push_str("</div>\n</body>\n</tt>\n");
     text
+}
+
+/// Cue text as TTML character data. Jellyfin writes the text as it is,
+/// so markup in a subtitle file became markup of the answer, which a
+/// browser shows as an XML page of the server's origin (scripts in the
+/// XHTML namespace run there). Everything is escaped here, except `<i>`
+/// and `</i>`, which become spans of the header's `italic` style, kept
+/// balanced so the document stays well formed.
+fn ttml_text(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    let mut open_italics = 0_usize;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if rest
+            .get(..3)
+            .is_some_and(|tag| tag.eq_ignore_ascii_case("<i>"))
+        {
+            escaped.push_str("<span style=\"italic\">");
+            open_italics += 1;
+            rest = &rest[3..];
+            continue;
+        }
+        if rest
+            .get(..4)
+            .is_some_and(|tag| tag.eq_ignore_ascii_case("</i>"))
+        {
+            if open_italics > 0 {
+                escaped.push_str("</span>");
+                open_italics -= 1;
+            }
+            rest = &rest[4..];
+            continue;
+        }
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            other => escaped.push(other),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    for _ in 0..open_italics {
+        escaped.push_str("</span>");
+    }
+    escaped
 }
 
 /// `JsonWriter` (`Utf8JsonWriter` with the default encoder).
@@ -259,6 +304,7 @@ fn json_escaped(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::SubtitleWriter;
+    use super::ttml_text;
     use crate::subtitles::subtitle_track::SubtitleEvent;
     use crate::subtitles::subtitle_track::SubtitleTrack;
 
@@ -309,7 +355,7 @@ mod tests {
         );
         let ttml = written(SubtitleWriter::Ttml);
         assert!(
-            ttml.contains("<p begin=\"1374400000\" dur=\"29350000\">Senator, we're\nmaking <br/><i>it</i></p>\n"),
+            ttml.contains("<p begin=\"1374400000\" dur=\"29350000\">Senator, we're\nmaking <br/><span style=\"italic\">it</span></p>\n"),
             "{ttml}"
         );
         assert_eq!(
@@ -323,5 +369,21 @@ mod tests {
             Some(SubtitleWriter::Vtt)
         );
         assert_eq!(SubtitleWriter::from_format("pgssub"), None);
+    }
+
+    #[test]
+    fn ttml_cue_text_cannot_become_markup() {
+        assert_eq!(
+            ttml_text(
+                "<html:script xmlns:html=\"http://www.w3.org/1999/xhtml\">alert(1)</html:script> & <b>"
+            ),
+            "&lt;html:script xmlns:html=\"http://www.w3.org/1999/xhtml\"&gt;alert(1)\
+             &lt;/html:script&gt; &amp; &lt;b&gt;"
+        );
+        assert_eq!(
+            ttml_text("</I>a <I>b<i>c</i> é"),
+            "a <span style=\"italic\">b<span style=\"italic\">c</span> é</span>",
+            "italics stay balanced"
+        );
     }
 }

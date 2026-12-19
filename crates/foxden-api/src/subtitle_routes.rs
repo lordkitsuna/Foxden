@@ -192,7 +192,11 @@ async fn serve(
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?
         .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
-    file_response::content(converted, &content_type)
+    // The cues come from a media file: a browser opening the answer
+    // must not take it for a page of the server's origin.
+    let mut response = file_response::content(converted, &content_type)?;
+    file_response::make_inert(response.headers_mut());
+    Ok(response)
 }
 
 /// `GetReadableFile` for stream `index` of `source`: the bytes and their

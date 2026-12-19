@@ -315,6 +315,32 @@ async fn sidecar_files(pool: PgPool) {
     );
 }
 
+/// Cue text is never markup of a TTML answer, and no subtitle answer is
+/// a page a browser would run.
+#[foxden_test_database::test]
+async fn ttml_answers_escape_the_cues(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    clip_heat(&f).await;
+    let srt = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("subtitle_routes_script.srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:02,000\n\
+         <html:script xmlns:html=\"http://www.w3.org/1999/xhtml\">alert(1)</html:script> <i>x</i>\n",
+    )
+    .expect("write");
+    add_sidecars(&f, &[srt]).await;
+    let ttml = get(&f, &subtitles(&f, "0/Stream.ttml"), None).await;
+    assert_eq!(ttml.status, StatusCode::OK);
+    let text = ttml.text();
+    assert!(!text.contains("<html:script"), "{text}");
+    assert!(
+        text.contains("&lt;html:script") && text.contains("<span style=\"italic\">x</span>"),
+        "{text}"
+    );
+    assert_eq!(ttml.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(ttml.headers[header::CONTENT_SECURITY_POLICY], "sandbox");
+}
+
 #[foxden_test_database::test]
 async fn embedded_pgs_as_it_is(pool: PgPool) {
     let f = common::fixture(pool).await;

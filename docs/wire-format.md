@@ -2467,7 +2467,13 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   milliseconds and hundredths truncated. SRT and WebVTT replace a written
   `\n`/`\N` with a space, TTML with `<br/>`, and ASS/SSA write line
   breaks as `\n`; WebVTT moves an end that is not after its start to one
-  millisecond after it. TTML times are raw ticks.
+  millisecond after it. TTML times are raw ticks. Jellyfin's TTML writer
+  puts the cue text in as it is, so a subtitle file's markup became the
+  answer's (a browser runs XHTML scripts in it on the server's origin);
+  ours escapes the text and turns `<i>`/`</i>` into balanced
+  `<span style="italic">` spans. Converted subtitles, like attachments,
+  are sent with `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: sandbox`.
 - `FilterEvents` drops only the leading events that start or end before
   the start position (an earlier event further on stays, with a negative
   time after the shift) and stops at the first event starting after the

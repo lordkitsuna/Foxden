@@ -421,6 +421,20 @@ pub fn content(bytes: Vec<u8>, content_type: &str) -> Result<Response, ApiError>
     Ok(response)
 }
 
+/// Marks an answer whose bytes come from media files (subtitles,
+/// attachments) as never a page of the server's origin: no type
+/// sniffing, and a sandbox without scripts if a browser opens it.
+pub fn make_inert(headers: &mut HeaderMap) {
+    headers.insert(
+        axum::http::header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        axum::http::header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox"),
+    );
+}
+
 /// Sends `bytes` made on request as `PhysicalFileResult` sends a file
 /// with those bytes, modified at `modified`.
 ///

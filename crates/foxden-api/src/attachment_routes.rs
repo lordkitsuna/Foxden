@@ -98,14 +98,7 @@ async fn attachment(
     headers.insert(header::CONTENT_TYPE, value);
     // The media file names the type: never let a browser run it as a
     // page of the server's origin.
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("sandbox"),
-    );
+    file_response::make_inert(headers);
     Ok(response)
 }
 
