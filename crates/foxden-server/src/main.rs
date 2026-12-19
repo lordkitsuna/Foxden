@@ -1,5 +1,6 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
+mod driver_environment;
 mod import_options;
 mod logging;
 mod server_lock;
@@ -54,9 +55,12 @@ fn main() -> anyhow::Result<()> {
     let paths = server_paths(&options)?;
     // Before any thread starts: a lock binds the threads started after it.
     let lock = server_lock::lock(&options, &paths)?;
+    let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
+    // Before any thread starts too: it sets environment variables.
+    let anv_debug = driver_environment::apply(&config.transcoding());
     let restart = tokio::runtime::Runtime::new()
         .context("starting the async runtime")?
-        .block_on(run(options, paths, lock))?;
+        .block_on(run(options, paths, lock, config, anv_debug))?;
     if !restart {
         Ok(())
     } else if lock == LockOutcome::Locked && SystemdNotifier::from_environment().is_some() {
@@ -108,15 +112,19 @@ fn log_pruning(config: &ConfigStore) -> LogPruning {
 
 /// Runs the server until it stops; returns whether a restart was asked for
 /// (`/System/Restart`). Logs, listeners and the database are closed when it
-/// returns.
+/// returns. `anv_debug` is the `ANV_DEBUG` value `IntelVulkanVideo` set.
 async fn run(
     options: StartupOptions,
     paths: ServerPaths,
     lock: LockOutcome,
+    config: ConfigStore,
+    anv_debug: Option<String>,
 ) -> anyhow::Result<bool> {
-    let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
     let _log_guard = logging::init(&paths.log_dir, log_pruning(&config))?;
     tracing::info!(?paths, "starting");
+    if let Some(value) = anv_debug {
+        tracing::info!("IntelVulkanVideo is on: ANV_DEBUG={value}");
+    }
     server_lock::report(lock);
     trickplay_storage::report_unused_setting(&config, &paths);
     if config.network().enable_https {

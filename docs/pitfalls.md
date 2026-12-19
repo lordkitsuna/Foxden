@@ -1577,7 +1577,8 @@ SQL were never affected.
   decode-only even with the switch. H.265 decode also needs the HuC
   firmware loaded. Mesa's `video-codecs` build option defaults to the
   patent-free codecs (AV1, VP9): a Mesa built that way has no H.264 or
-  H.265 at all. `driver_switches` names the switch in the start-up log.
+  H.265 at all. `driver_switches` names the switch in the start-up log;
+  `IntelVulkanVideo` in `transcoding.toml` sets it (ADR 0074).
   RADV and NVIDIA offer video without a switch, so the GPU tests on
   RADV never see this.
 - A pointer put into a Vulkan create info must point into something that

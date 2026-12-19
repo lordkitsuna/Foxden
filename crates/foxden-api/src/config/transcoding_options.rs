@@ -60,6 +60,11 @@ pub struct TranscodingOptions {
     /// Seconds of segments per worker chunk (default 60, at least one
     /// segment).
     pub segment_parallel_chunk_seconds: u32,
+    /// Turns on Vulkan Video in Mesa's Intel driver (ANV), which keeps it
+    /// behind `ANV_DEBUG=video-decode,video-encode` because Mesa does not
+    /// count it as finished yet (docs/pitfalls.md); off by default. Read
+    /// at start-up: a change takes a restart.
+    pub intel_vulkan_video: bool,
 }
 
 impl Default for TranscodingOptions {
@@ -74,6 +79,7 @@ impl Default for TranscodingOptions {
             segment_parallel_cores_per_worker: DEFAULT_CORES_PER_WORKER,
             segment_parallel_max_workers: DEFAULT_MAX_WORKERS,
             segment_parallel_chunk_seconds: DEFAULT_CHUNK_SECONDS,
+            intel_vulkan_video: false,
         }
     }
 }

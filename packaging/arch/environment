@@ -11,7 +11,7 @@ JELLYFIN_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg
 
 # Intel GPUs: Mesa's ANV driver offers Vulkan Video only with this set
 # (it encodes on the Arc A-series and older only). AMD and NVIDIA need
-# nothing.
+# nothing. IntelVulkanVideo = true in transcoding.toml sets it too.
 #ANV_DEBUG=video-decode,video-encode
 
 # The TCP address. Jellyfin's port by default: stop Jellyfin first, or

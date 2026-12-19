@@ -32,7 +32,9 @@ beside it. Without one the server still starts and remuxes, logs a
 warning (kept for the dashboard), and PlaybackInfo reports sources that
 need a transcode as not transcodable. `transcoding.toml` holds
 `FallbackPolicy = "Ffmpeg"` (default) or `"Fail"` to refuse such jobs
-even with ffmpeg installed.
+even with ffmpeg installed. On Intel GPUs, `IntelVulkanVideo = true`
+there turns on Mesa's Vulkan Video, which the GPU path needs (ADR 0074);
+it takes a restart.
 
 On Linux every ffmpeg the server starts with a media file runs in a
 Landlock sandbox (kernel 5.13 or later, unprivileged): it may read the

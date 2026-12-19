@@ -3,6 +3,7 @@
 //! only the plain types are built and `probe` reports the pipeline
 //! missing (L1, ADR 0041).
 
+pub mod anv_debug;
 pub mod av1;
 #[cfg(feature = "vulkan")]
 mod av1_level;
