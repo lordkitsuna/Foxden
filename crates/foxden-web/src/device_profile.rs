@@ -140,7 +140,7 @@ impl DeviceProfile {
             max_static_bitrate: MAX_STATIC_BITRATE,
             music_streaming_transcoding_bitrate: MUSIC_TRANSCODING_BITRATE,
             direct_play_profiles: direct_play,
-            transcoding_profiles: transcoding_profiles(support, &video_codecs, limits),
+            transcoding_profiles: transcoding_profiles(support, limits),
             codec_profiles: codec_profiles(support, limits),
             subtitle_profiles: subtitle_profiles(support),
         }
@@ -166,7 +166,8 @@ fn subtitle_profiles(support: &MediaSupport) -> Vec<SubtitleProfile> {
         .collect()
 }
 
-/// The video codecs the browser plays in MP4, H.264 first.
+/// The video codecs the browser plays in MP4, H.264 first (direct play;
+/// transcodes order theirs as jellyfin-web does).
 fn video_codecs(support: &MediaSupport) -> String {
     joined(&[
         ("h264", support.h264),
@@ -227,11 +228,7 @@ fn audio_direct_play(support: &MediaSupport) -> Vec<DirectPlayProfile> {
 /// progressive audio.
 /// The user's channel limit is every profile's; their width limit, the
 /// video profile's.
-fn transcoding_profiles(
-    support: &MediaSupport,
-    video_codecs: &str,
-    limits: ProfileLimits,
-) -> Vec<TranscodingProfile> {
+fn transcoding_profiles(support: &MediaSupport, limits: ProfileLimits) -> Vec<TranscodingProfile> {
     let channels = limits.audio_channels.map_or_else(
         || AUDIO_CHANNELS.to_owned(),
         |channels| channels.to_string(),
@@ -273,12 +270,16 @@ fn transcoding_profiles(
             conditions: Vec::new(),
         });
     }
-    if hls && !video_codecs.is_empty() {
+    let transcode_codecs = preferred_first(
+        &transcode_video_codecs(support),
+        limits.preferred_video_codec,
+    );
+    if hls && !transcode_codecs.is_empty() {
         profiles.push(TranscodingProfile {
             container: "mp4",
             r#type: "Video",
-            video_codec: Some(video_codecs.to_owned()),
-            audio_codec: hls_audio,
+            video_codec: Some(transcode_codecs),
+            audio_codec: preferred_first(&hls_audio, limits.preferred_audio_codec),
             context: "Streaming",
             protocol: "hls",
             max_audio_channels: channels,
@@ -288,6 +289,34 @@ fn transcoding_profiles(
         });
     }
     profiles
+}
+
+/// The codecs a video transcode may make, best first as jellyfin-web
+/// orders them for HLS in fMP4 (AV1, HEVC, H.264, VP9): the server takes
+/// the first it may encode (`AllowHevcEncoding`, `AllowAv1Encoding`).
+fn transcode_video_codecs(support: &MediaSupport) -> String {
+    joined(&[
+        ("av1", support.hls_av1),
+        ("hevc", support.hevc),
+        ("h264", support.h264),
+        ("vp9", support.vp9),
+    ])
+}
+
+/// `codecs` (comma separated) with `preferred` moved first, when it is
+/// among them (jellyfin-web's `preferredTranscodeVideoCodec`).
+fn preferred_first(codecs: &str, preferred: Option<&str>) -> String {
+    let mut list: Vec<&str> = codecs
+        .split(',')
+        .filter(|codec| !codec.is_empty())
+        .collect();
+    if let Some(at) =
+        preferred.and_then(|preferred| list.iter().position(|codec| *codec == preferred))
+    {
+        let codec = list.remove(at);
+        list.insert(0, codec);
+    }
+    list.join(",")
 }
 
 /// `Width` at most `max_width`, if there is one.
@@ -384,6 +413,7 @@ mod tests {
         MediaSupport {
             h264: true,
             av1: true,
+            hls_av1: true,
             vp8: true,
             vp9: true,
             aac: true,
@@ -405,6 +435,7 @@ mod tests {
             audio_channels: Some(6),
             max_width: Some(1280),
             limit_direct_play: true,
+            ..ProfileLimits::default()
         };
         let profile = DeviceProfile::for_browser(&chrome(), limits);
         assert!(
@@ -464,6 +495,11 @@ mod tests {
             .find(|profile| profile.r#type == "Video")
             .expect("video transcodes");
         assert_eq!((video_hls.container, video_hls.protocol), ("mp4", "hls"));
+        assert_eq!(
+            video_hls.video_codec.as_deref(),
+            Some("av1,h264,vp9"),
+            "jellyfin-web's order"
+        );
         assert!(!video_hls.break_on_non_key_frames, "native HLS");
         let json = serde_json::to_value(&profile).expect("serializes");
         assert_eq!(json["SubtitleProfiles"][0]["Format"], "vtt");
@@ -538,5 +574,52 @@ mod tests {
             ..chrome()
         };
         assert!(!secondary(&safari));
+    }
+
+    #[test]
+    fn the_preferred_codecs_come_first() {
+        let limits = ProfileLimits {
+            preferred_video_codec: Some("h264"),
+            preferred_audio_codec: Some("opus"),
+            ..ProfileLimits::default()
+        };
+        let profile = DeviceProfile::for_browser(&chrome(), limits);
+        let video = profile
+            .transcoding_profiles
+            .iter()
+            .find(|profile| profile.r#type == "Video")
+            .expect("video transcodes");
+        assert_eq!(video.video_codec.as_deref(), Some("h264,av1,vp9"));
+        assert_eq!(video.audio_codec, "opus,aac,flac");
+        let hevc = ProfileLimits {
+            preferred_video_codec: Some("hevc"),
+            ..ProfileLimits::default()
+        };
+        let profile = DeviceProfile::for_browser(&chrome(), hevc);
+        let video = profile
+            .transcoding_profiles
+            .iter()
+            .find(|profile| profile.r#type == "Video")
+            .expect("video transcodes");
+        assert_eq!(
+            video.video_codec.as_deref(),
+            Some("av1,h264,vp9"),
+            "a codec the browser lacks changes nothing"
+        );
+        let phone = MediaSupport {
+            hls_av1: false,
+            ..chrome()
+        };
+        let profile = DeviceProfile::for_browser(&phone, ProfileLimits::default());
+        let video = profile
+            .transcoding_profiles
+            .iter()
+            .find(|profile| profile.r#type == "Video")
+            .expect("video transcodes");
+        assert_eq!(
+            video.video_codec.as_deref(),
+            Some("h264,vp9"),
+            "no AV1 on phones"
+        );
     }
 }

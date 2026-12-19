@@ -489,6 +489,7 @@
  "LabelSegmentKeepSecondsHelp": "سیکنڈ میں وقت جس کے لیےحصوں کو اوور رائٹ کرنے سے پہلے رکھا جانا چاہیے۔ \"تھروٹل آفٹر\" سے بڑا ہونا چاہیے۔یہ فیچر صرف اس صورت میں کام کرتا ہے جب سیگمنٹ کو حذف کرنا فعال ہو۔",
  "LabelSelectAudioChannels": "چینلز",
  "LabelSelectMono": "مونو",
+ "LabelSelectPreferredTranscodeVideoCodec": "پسندیدہ ٹرانس کوڈ ویڈیو کوڈیک",
  "LabelSelectStereo": "سٹیریو",
  "LabelServerName": "خدمت گار کا نام",
  "LabelServerNameHelp": "یہ نام سرور کی شناخت کے لیے استعمال کیا جائے گا اور سرور کے میزبان نام پر ڈیفالٹ ہوگا۔",

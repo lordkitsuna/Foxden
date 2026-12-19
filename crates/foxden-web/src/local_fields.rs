@@ -57,6 +57,7 @@ pub fn playback_fields(user_id: &str, text: Translations) -> impl IntoView + use
             {quality(MediaKind::Video, true, "LabelHomeNetworkQuality")}
             {quality(MediaKind::Video, false, "LabelInternetQuality")}
             {width_fields(text)}
+            {codec_fields(text)}
             <h2>{text.get("HeaderMusicQuality")}</h2>
             {quality(MediaKind::Audio, false, "LabelInternetQuality")}
         },
@@ -120,6 +121,44 @@ fn width_fields(text: Translations) -> impl IntoView + use<> {
             {text.get("LimitSupportedVideoResolution")}
         </label>
         <p class="settings-hint">{text.get("LimitSupportedVideoResolutionHelp")}</p>
+    }
+}
+
+/// The codecs the user would rather have transcodes made in ("Auto" by
+/// default; kept for the browser, as jellyfin-web keeps them).
+fn codec_fields(text: Translations) -> impl IntoView + use<> {
+    let select = |key: &'static str,
+                  choices: &'static [(&'static str, &'static str)],
+                  label: &'static str,
+                  help: &'static str| {
+        let options = choices
+            .iter()
+            .map(|(codec, name)| view! { <option value=*codec>{*name}</option> })
+            .collect_view();
+        view! {
+            <label class="settings-field">
+                {text.get(label)}
+                <select data-key=key>
+                    <option value="" selected=true>{text.get("Auto")}</option>
+                    {options}
+                </select>
+                <span class="settings-hint">{text.get(help)}</span>
+            </label>
+        }
+    };
+    view! {
+        {select(
+            profile_limits::VIDEO_CODEC_KEY,
+            &profile_limits::VIDEO_CODEC_CHOICES,
+            "LabelSelectPreferredTranscodeVideoCodec",
+            "SelectPreferredTranscodeVideoCodecHelp",
+        )}
+        {select(
+            profile_limits::AUDIO_CODEC_KEY,
+            &profile_limits::AUDIO_CODEC_CHOICES,
+            "LabelSelectPreferredTranscodeVideoAudioCodec",
+            "SelectPreferredTranscodeVideoAudioCodecHelp",
+        )}
     }
 }
 

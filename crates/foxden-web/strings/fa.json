@@ -492,6 +492,7 @@
  "LabelSelectAudioChannels": "کانالها",
  "LabelSelectAudioNormalization": "نرمال‌سازی صدا",
  "LabelSelectMono": "مونو",
+ "LabelSelectPreferredTranscodeVideoAudioCodec": "کدک (codec) صوتی رمزگردانی ترجیح داده شده در بازپخش ویدیو",
  "LabelSelectStereo": "استریو",
  "LabelServerName": "نام سرور",
  "LabelServerNameHelp": "این نام برای شناسایی سرور استفاده می شود و به عنوان نام میزبان سرور پیش فرض خواهد بود.",

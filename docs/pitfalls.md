@@ -1245,6 +1245,14 @@ SQL were never affected.
   Platform features"), so it only plays a file's first audio track:
   the device profile must keep `IsSecondaryAudio Equals false`, or the
   server direct-plays and the chosen track is never heard.
+- The server encodes a video transcode in the first codec of the
+  transcoding profile's `VideoCodec` that the encoding options allow
+  (`AllowHevcEncoding`, `AllowAv1Encoding`). jellyfin-web lists HLS in
+  fMP4 as AV1 (not on mobile browsers other than Safari), HEVC, H.264,
+  VP9, and moves the user's `preferredTranscodeVideoCodec` first. The
+  web client listed H.264 first until 2026-12-19, so allowing HEVC or AV1
+  encoding changed nothing for it. The direct play lists keep H.264
+  first.
 - A web channel event handler (wasm-bindgen `Closure`) must not
   disconnect and drop itself while it runs: mpv's `finished` and `error`
   handlers defer stopping to `spawn_local`.

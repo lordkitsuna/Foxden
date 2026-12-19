@@ -3,12 +3,33 @@
 //! channels the user allows (`{user id}-allowedAudioChannels`, "-1":
 //! "Auto"), the widest video the server may transcode to (`maxVideoWidth`,
 //! 0: "Auto", -1: the screen's width) and whether that width also limits
-//! what plays directly (`limitSupportedVideoResolution`).
+//! what plays directly (`limitSupportedVideoResolution`), and the codecs
+//! the user would rather have transcodes made in
+//! (`preferredTranscodeVideoCodec`, `preferredTranscodeVideoAudioCodec`,
+//! empty: "Auto").
 
 /// The keys (`allowedAudioChannels` after the user's id and a dash).
 pub const AUDIO_CHANNELS_KEY: &str = "allowedAudioChannels";
 pub const MAX_WIDTH_KEY: &str = "maxVideoWidth";
 pub const LIMIT_DIRECT_KEY: &str = "limitSupportedVideoResolution";
+pub const VIDEO_CODEC_KEY: &str = "preferredTranscodeVideoCodec";
+pub const AUDIO_CODEC_KEY: &str = "preferredTranscodeVideoAudioCodec";
+
+/// The video codecs a transcode may be preferred in, with their names
+/// (jellyfin-web's).
+pub const VIDEO_CODEC_CHOICES: [(&str, &str); 3] =
+    [("h264", "H264"), ("hevc", "HEVC"), ("av1", "AV1")];
+
+/// The audio codecs a video transcode's audio may be preferred in, with
+/// their names (jellyfin-web's).
+pub const AUDIO_CODEC_CHOICES: [(&str, &str); 6] = [
+    ("aac", "AAC"),
+    ("ac3", "AC3"),
+    ("alac", "ALAC"),
+    ("dts", "DTS"),
+    ("flac", "FLAC"),
+    ("opus", "Opus"),
+];
 
 /// The channel counts offered (jellyfin-web's mono, stereo, 5.1, 7.1).
 #[cfg(feature = "ssr")]
@@ -37,6 +58,12 @@ pub struct ProfileLimits {
     pub max_width: Option<u32>,
     /// Whether `max_width` also limits direct play.
     pub limit_direct_play: bool,
+    /// The video codec put first in the video transcode's list, when
+    /// the list has it.
+    pub preferred_video_codec: Option<&'static str>,
+    /// The audio codec put first in the video transcode's audio list,
+    /// when the list has it.
+    pub preferred_audio_codec: Option<&'static str>,
 }
 
 impl ProfileLimits {
@@ -54,10 +81,19 @@ impl ProfileLimits {
             Some(value) => value.parse::<u32>().ok().filter(|width| *width > 0),
             None => None,
         };
+        let choice = |key: &str, choices: &[(&'static str, &str)]| {
+            let stored = stored(key)?;
+            choices
+                .iter()
+                .map(|(codec, _)| *codec)
+                .find(|codec| *codec == stored.trim())
+        };
         Self {
             audio_channels,
             max_width,
             limit_direct_play: stored(LIMIT_DIRECT_KEY).as_deref() == Some("true"),
+            preferred_video_codec: choice(VIDEO_CODEC_KEY, &VIDEO_CODEC_CHOICES),
+            preferred_audio_codec: choice(AUDIO_CODEC_KEY, &AUDIO_CODEC_CHOICES),
         }
     }
 }
@@ -88,13 +124,22 @@ mod tests {
             limits(&[
                 (AUDIO_CHANNELS_KEY, "6"),
                 (MAX_WIDTH_KEY, "1280"),
-                (LIMIT_DIRECT_KEY, "true")
+                (LIMIT_DIRECT_KEY, "true"),
+                (VIDEO_CODEC_KEY, "hevc"),
+                (AUDIO_CODEC_KEY, "opus"),
             ]),
             ProfileLimits {
                 audio_channels: Some(6),
                 max_width: Some(1280),
                 limit_direct_play: true,
+                preferred_video_codec: Some("hevc"),
+                preferred_audio_codec: Some("opus"),
             }
+        );
+        assert_eq!(
+            limits(&[(VIDEO_CODEC_KEY, ""), (AUDIO_CODEC_KEY, "mp2")]),
+            ProfileLimits::default(),
+            "Auto, and a codec not offered"
         );
         assert_eq!(
             limits(&[(AUDIO_CHANNELS_KEY, "-1"), (MAX_WIDTH_KEY, SCREEN_WIDTH)]),
