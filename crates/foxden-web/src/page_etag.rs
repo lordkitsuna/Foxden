@@ -16,7 +16,8 @@ use axum::response::Response;
 
 use crate::asset;
 
-/// The largest page hashed (larger ones go out without an ETag).
+/// The largest page hashed (larger ones go out without an ETag, as they
+/// came).
 const MAX_PAGE_BYTES: usize = 8 * 1024 * 1024;
 
 /// The middleware.
@@ -33,8 +34,13 @@ pub async fn page_etag(request: Request, next: Next) -> Response {
         return response;
     }
     let (mut parts, body) = response.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, MAX_PAGE_BYTES).await else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    let bytes = match read_page(body).await {
+        Ok(Page::Whole(bytes)) => bytes,
+        Ok(Page::TooLarge(body)) => return Response::from_parts(parts, body),
+        Err(error) => {
+            tracing::warn!(%error, "a page's body failed");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
     };
     let tag = format!("W/\"{:016x}\"", asset::fnv1a(&bytes));
     let Ok(value) = HeaderValue::from_str(&tag) else {
@@ -53,4 +59,54 @@ pub async fn page_etag(request: Request, next: Next) -> Response {
         return unchanged;
     }
     Response::from_parts(parts, Body::from(bytes))
+}
+
+/// A page's body, read whole when it is small enough to hash.
+enum Page {
+    Whole(Vec<u8>),
+    /// Past [`MAX_PAGE_BYTES`]: what was read, then the rest.
+    TooLarge(Body),
+}
+
+async fn read_page(body: Body) -> Result<Page, axum::Error> {
+    use futures_util::StreamExt;
+
+    let mut stream = body.into_data_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk?);
+        if bytes.len() > MAX_PAGE_BYTES {
+            let read = futures_util::stream::once(async move {
+                Ok::<_, axum::Error>(axum::body::Bytes::from(bytes))
+            });
+            return Ok(Page::TooLarge(Body::from_stream(read.chain(stream))));
+        }
+    }
+    Ok(Page::Whole(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn pages_past_the_limit_go_out_whole() {
+        let large = "x".repeat(MAX_PAGE_BYTES + 10);
+        let chunks = futures_util::stream::iter(
+            large
+                .as_bytes()
+                .chunks(1 << 20)
+                .map(|chunk| Ok::<_, axum::Error>(axum::body::Bytes::copy_from_slice(chunk)))
+                .collect::<Vec<_>>(),
+        );
+        let Ok(Page::TooLarge(body)) = read_page(Body::from_stream(chunks)).await else {
+            panic!("too large to hash");
+        };
+        let sent = axum::body::to_bytes(body, usize::MAX).await.expect("reads");
+        assert_eq!(sent.len(), large.len(), "nothing lost");
+        let Ok(Page::Whole(small)) = read_page(Body::from("<p>page</p>")).await else {
+            panic!("hashed");
+        };
+        assert_eq!(small, b"<p>page</p>");
+    }
 }

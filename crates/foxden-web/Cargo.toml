@@ -137,3 +137,7 @@ wasm-bindgen-futures = { workspace = true }
 [dev-dependencies]
 # The unit tests read JSON without the `ssr` feature too.
 serde_json = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# Async unit tests of the server side (`ssr`).
+tokio = { workspace = true }
