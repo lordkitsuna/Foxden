@@ -30,8 +30,11 @@ the client's profile claimed, and the app reports no failure.
   recorded in the decision records, and an administrator can turn it off
   for one device (`DisabledLayers`, ADR 0019 item 8), for a TV that turns
   out to play FLAC.
-- Only audio files are covered; FLAC tracks in videos are left to the
-  profile until a test shows the app failing with them.
+- Only audio files are covered. For videos jellyfin-web already leaves
+  FLAC out of the audio codecs it claims on Tizen
+  (`canPlayAudioFormat('flac') && !browser.tizen`), so FLAC tracks in
+  videos are converted from the profile alone (seen on the same TV:
+  `AudioCodecNotSupported` for an MKV with FLAC).
 
 ## Consequences
 
