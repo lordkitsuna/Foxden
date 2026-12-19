@@ -178,15 +178,7 @@ async fn allowed_user(
     if !state.config.extensions().hidden_resume_items {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     }
-    let id = user_checks::route_guid("userId", raw)?;
-    let user = user_checks::find_user(state, id)
-        .await?
-        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
-    let info = &authorized.auth.info;
-    if user_checks::principal_user_id(info) != user.id && !user_checks::is_admin(info) {
-        return Err(ApiError::Status(StatusCode::FORBIDDEN));
-    }
-    Ok(user)
+    user_checks::self_or_admin(state, &authorized.auth.info, raw).await
 }
 
 /// The id to store for the route's item, which the user must see (404):

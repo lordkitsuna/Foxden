@@ -86,11 +86,7 @@ async fn create_collection(
 
 /// How item ids read paths, by `EnableCaseSensitiveItemIds`.
 pub fn path_case(state: &AppState) -> PathCase {
-    if state.config.server().enable_case_sensitive_item_ids {
-        PathCase::Sensitive
-    } else {
-        PathCase::Insensitive
-    }
+    PathCase::from_sensitive(state.config.server().enable_case_sensitive_item_ids)
 }
 
 /// Ids as `new Guid(text)` reads them; a malformed one is 400 (Jellyfin:

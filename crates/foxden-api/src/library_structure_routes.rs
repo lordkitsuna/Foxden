@@ -13,7 +13,6 @@ use foxden_core::Library;
 use foxden_core::LibraryOptions;
 use foxden_core::LibraryType;
 use foxden_core::MediaPathInfo;
-use foxden_core::PathCase;
 use foxden_db::RenameOutcome;
 use foxden_library::VirtualFolders;
 use foxden_library::scan::RefreshState;
@@ -30,6 +29,7 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::collection_routes;
 
 type Wizard = Authorized<FirstTimeSetupOrElevated>;
 
@@ -117,15 +117,10 @@ struct UpdateLibraryOptionsBody {
 }
 
 fn folders(state: &AppState) -> VirtualFolders<'_> {
-    let path_case = if state.config.server().enable_case_sensitive_item_ids {
-        PathCase::Sensitive
-    } else {
-        PathCase::Insensitive
-    };
     VirtualFolders::new(
         &state.database,
         &state.environment.paths.data_dir,
-        path_case,
+        collection_routes::path_case(state),
     )
 }
 

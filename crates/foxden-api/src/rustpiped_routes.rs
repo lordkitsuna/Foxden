@@ -228,7 +228,7 @@ async fn link_status(
     State(state): State<AppState>,
     Path(user_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let user = allowed_user(&state, &authorized, &user_id).await?;
+    let user = user_checks::self_or_admin(&state, &authorized.auth.info, &user_id).await?;
     let available = !rustpiped_settings(&state)?.address.is_empty();
     let account = state.database.rustpiped_accounts().get(user.id).await?;
     Ok(Json(status_dto(available, account.as_ref())).into_response())
@@ -244,7 +244,7 @@ async fn link(
     Path(user_id): Path<String>,
     body: Result<JsonBody<LinkBody>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
-    let user = allowed_user(&state, &authorized, &user_id).await?;
+    let user = user_checks::self_or_admin(&state, &authorized.auth.info, &user_id).await?;
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("link"))?;
     let key = body.api_key.as_deref().map(str::trim).unwrap_or_default();
     if key.is_empty() {
@@ -297,7 +297,7 @@ async fn unlink(
     State(state): State<AppState>,
     Path(user_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let user = allowed_user(&state, &authorized, &user_id).await?;
+    let user = user_checks::self_or_admin(&state, &authorized.auth.info, &user_id).await?;
     let Some(account) = state.database.rustpiped_accounts().unlink(user.id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
@@ -366,24 +366,6 @@ fn status_dto(available: bool, account: Option<&RustpipedAccount>) -> LinkStatus
             .and_then(|account| account.synced_at)
             .map(JfDateTime::from),
     }
-}
-
-/// The route's user, when the caller is that user or an administrator
-/// (403); 404 for an unknown user.
-async fn allowed_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    raw: &str,
-) -> Result<UserDetails, ApiError> {
-    let id = user_checks::route_guid("userId", raw)?;
-    let user = user_checks::find_user(state, id)
-        .await?
-        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
-    let info = &authorized.auth.info;
-    if user_checks::principal_user_id(info) != user.id && !user_checks::is_admin(info) {
-        return Err(ApiError::Status(StatusCode::FORBIDDEN));
-    }
-    Ok(user)
 }
 
 fn refused(field: &str, problem: &str) -> ApiError {

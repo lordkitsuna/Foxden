@@ -46,6 +46,27 @@ pub async fn find_user(state: &AppState, id: Uuid) -> Result<Option<UserDetails>
     Ok(state.database.users().details(&[id]).await?.pop())
 }
 
+/// The user named by the route's `raw` id, when the caller is that user
+/// or an administrator: a validation 400 for a bad id, 404 for an
+/// unknown user, 403 for anyone else.
+///
+/// # Errors
+/// As above, or the query fails.
+pub async fn self_or_admin(
+    state: &AppState,
+    principal: &AuthorizationInfo,
+    raw: &str,
+) -> Result<UserDetails, ApiError> {
+    let id = route_guid("userId", raw)?;
+    let user = find_user(state, id)
+        .await?
+        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
+    if principal_user_id(principal) != user.id && !is_admin(principal) {
+        return Err(ApiError::Status(StatusCode::FORBIDDEN));
+    }
+    Ok(user)
+}
+
 /// Every user, ordered by name (`OrderBy(u => u.Username)`).
 ///
 /// # Errors

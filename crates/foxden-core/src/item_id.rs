@@ -19,6 +19,18 @@ pub enum PathCase {
     Insensitive,
 }
 
+impl PathCase {
+    /// `Sensitive` when `sensitive`, else `Insensitive`.
+    #[must_use]
+    pub const fn from_sensitive(sensitive: bool) -> Self {
+        if sensitive {
+            Self::Sensitive
+        } else {
+            Self::Insensitive
+        }
+    }
+}
+
 /// A library item id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ItemId(Uuid);

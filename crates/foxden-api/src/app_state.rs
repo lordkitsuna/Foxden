@@ -506,13 +506,6 @@ fn scan_config_source(
     let providers = hooks.providers;
     Arc::new(move || {
         let server = config.server();
-        let case = |sensitive: bool| {
-            if sensitive {
-                PathCase::Sensitive
-            } else {
-                PathCase::Insensitive
-            }
-        };
         let fanout = usize::try_from(server.library_scan_fanout_concurrency).unwrap_or(0);
         let parallelism = if fanout > 0 {
             fanout
@@ -523,9 +516,9 @@ fn scan_config_source(
             data_dir: environment.paths.data_dir.clone(),
             cache_dir: environment.paths.cache_dir.clone(),
             trickplay: environment.paths.trickplay.clone(),
-            item_path_case: case(server.enable_case_sensitive_item_ids),
+            item_path_case: PathCase::from_sensitive(server.enable_case_sensitive_item_ids),
             // Normalized by-name ids ignore case.
-            person_path_case: case(!server.enable_normalized_item_by_name_ids),
+            person_path_case: PathCase::from_sensitive(!server.enable_normalized_item_by_name_ids),
             sort: SortSettings {
                 remove_words: server.sort_remove_words.clone(),
                 remove_characters: server.sort_remove_characters.clone(),

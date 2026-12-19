@@ -41,6 +41,7 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::collection_routes;
 use crate::item_list;
 use crate::items_request;
 use crate::playlist_items;
@@ -268,7 +269,7 @@ async fn new_playlist(
         .join(file_name)
         .to_string_lossy()
         .into_owned();
-    let case = path_case(state);
+    let case = collection_routes::path_case(state);
     let mut path = base;
     let id = loop {
         let id = new_id(state, ItemKind::Playlist, &path, case);
@@ -295,7 +296,7 @@ pub fn playlists_folder_id(state: &AppState) -> ItemId {
         state,
         ItemKind::PlaylistsFolder,
         &playlists_folder_path(state),
-        path_case(state),
+        collection_routes::path_case(state),
     )
 }
 
@@ -318,7 +319,7 @@ fn playlists_folder_path(state: &AppState) -> String {
 /// A query fails.
 pub async fn playlists_folder(state: &AppState) -> Result<Item, ApiError> {
     let data_dir = &state.environment.paths.data_dir;
-    let case = path_case(state);
+    let case = collection_routes::path_case(state);
     let path = playlists_folder_path(state);
     let id = playlists_folder_id(state);
     if let Some(folder) = item_list::item(state, id).await? {
@@ -332,14 +333,6 @@ pub async fn playlists_folder(state: &AppState) -> Result<Item, ApiError> {
     items.save(&folder).await?;
     items.set_ancestors(folder.id, &[root]).await?;
     Ok(folder)
-}
-
-pub fn path_case(state: &AppState) -> PathCase {
-    if state.config.server().enable_case_sensitive_item_ids {
-        PathCase::Sensitive
-    } else {
-        PathCase::Insensitive
-    }
 }
 
 /// `GetNewItemId` for a kind with a .NET type and a non-empty path.
