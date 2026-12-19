@@ -7,7 +7,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -241,12 +240,8 @@ fn webhook_row(webhook: Webhook, text: Translations) -> impl IntoView + use<> {
 pub async fn post(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let mut response = match form.text("test") {
         Some(id) => test(&state, &caller, &id).await?,
@@ -319,11 +314,7 @@ pub async fn act(
     State(state): State<WebState>,
     Path((id, action)): Path<(String, String)>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }

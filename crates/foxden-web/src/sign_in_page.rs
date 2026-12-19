@@ -10,7 +10,6 @@
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -340,11 +339,7 @@ pub async fn act(
     State(state): State<WebState>,
     Path((id, action)): Path<(String, String)>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
@@ -709,12 +704,8 @@ pub async fn post_provider(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -784,12 +775,8 @@ pub async fn post_new(
     State(state): State<WebState>,
     Path(kind): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if fields_of(&kind).is_none() {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }

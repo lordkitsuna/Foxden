@@ -8,7 +8,6 @@
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -360,12 +359,8 @@ pub async fn update_triggers(
     Path(id): Path<String>,
     Query(query): Query<RemoveQuery>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !is_task_id(&id) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -408,9 +403,8 @@ pub async fn start(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    run(&state, &caller, &headers, &id, true).await
+    run(&state, &caller, &id, true).await
 }
 
 /// `POST /web/dashboard/tasks/{id}/stop`.
@@ -418,21 +412,16 @@ pub async fn stop(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    run(&state, &caller, &headers, &id, false).await
+    run(&state, &caller, &id, false).await
 }
 
 async fn run(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     id: &str,
     starting: bool,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !is_task_id(id) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }

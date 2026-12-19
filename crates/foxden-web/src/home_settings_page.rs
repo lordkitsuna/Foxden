@@ -9,8 +9,6 @@
 //! with the arrow buttons.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -35,7 +33,6 @@ use crate::settings_store::SettingsStore;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// `GET /web/settings/home`.
@@ -194,12 +191,8 @@ fn library_rows(rows: Vec<LibraryChoice>, text: Translations) -> impl IntoView +
 pub async fn save(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let layout = layout_of_form(&body);
     let mut store = SettingsStore::load(&state.api, &caller).await?;
     for (key, value) in layout.to_prefs() {

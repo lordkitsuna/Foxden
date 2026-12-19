@@ -189,9 +189,10 @@ pub async fn approve(
     done(&caller, outcome)
 }
 
-/// Whether the form came from this server's own pages. Stricter than the
-/// other forms' cross-site check: approving an attacker's code would give
-/// their device a session, so a sibling site may not post here either.
+/// Whether the form came from this server's own pages. Stricter than
+/// `page_guard`, which also lets through `none` (a request the user
+/// started outside any page): approving an attacker's code would give
+/// their device a session, so only a post from the page itself counts.
 /// No `Sec-Fetch-Site` (an older browser) is let through, as elsewhere.
 fn is_same_origin(headers: &HeaderMap) -> bool {
     headers

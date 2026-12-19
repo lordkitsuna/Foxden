@@ -7,7 +7,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -108,11 +107,7 @@ pub async fn delete(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -169,12 +164,8 @@ pub async fn show_add(
 pub async fn add(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, &caller).await?;
     let form = PostedForm::parse(&body);
     let Some(name) = form.text("name") else {

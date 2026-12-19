@@ -10,7 +10,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -225,10 +224,9 @@ pub async fn move_entry(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) || !user_data_change::is_item_id(&id) {
+    if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
     let form = PostedForm::parse(&body);
@@ -248,10 +246,9 @@ pub async fn remove_entry(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) || !user_data_change::is_item_id(&id) {
+    if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
     let form = PostedForm::parse(&body);

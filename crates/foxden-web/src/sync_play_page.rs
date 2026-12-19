@@ -8,7 +8,6 @@
 use axum::extract::Path;
 use axum::extract::RawQuery;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -329,12 +328,8 @@ pub fn origin(caller: &Caller) -> String {
 pub async fn create_link(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let number = |name: &str| {
         form.value(name)
@@ -369,12 +364,8 @@ pub async fn revoke_link(
     State(state): State<WebState>,
     Path(code): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let back = back_to(&caller, &PostedForm::parse(&body));
     if code.len() != 32 || !code.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Ok(StatusCode::NOT_FOUND.into_response());
@@ -405,12 +396,8 @@ fn back_to(caller: &Caller, form: &PostedForm) -> String {
 pub async fn create(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let Some(name) = PostedForm::parse(&body).text("name") else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
@@ -424,10 +411,7 @@ pub async fn create(
 }
 
 /// `POST /web/syncplay/join` (`group`): the bar joins it.
-pub async fn join(caller: Caller, headers: HeaderMap, body: String) -> Response {
-    if user_data_change::is_cross_site(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
+pub async fn join(caller: Caller, body: String) -> Response {
     match PostedForm::parse(&body).text("group") {
         Some(group_id) if caller::is_group_id(&group_id) => {
             in_group(&caller, &group_id, "syncplay")
@@ -437,14 +421,7 @@ pub async fn join(caller: Caller, headers: HeaderMap, body: String) -> Response 
 }
 
 /// `POST /web/syncplay/leave`.
-pub async fn leave(
-    State(state): State<WebState>,
-    caller: Caller,
-    headers: HeaderMap,
-) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
+pub async fn leave(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     match state.api.post_empty(&caller, "/SyncPlay/Leave").await {
         Ok(()) | Err(ApiFailure::Status(StatusCode::FORBIDDEN)) => {}
         Err(failure) => return Err(failure.into()),
@@ -465,11 +442,7 @@ pub async fn watch_together(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -531,12 +504,8 @@ pub async fn watch_together(
 pub async fn queue_items(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let mode = match form.value("mode") {
         Some("next") => "QueueNext",

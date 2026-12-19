@@ -12,7 +12,6 @@
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -139,12 +138,8 @@ pub async fn save(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     editor_shell(&state, &caller, &id).await?;
     let mut item: Value = state.api.get(&caller, &format!("/Items/{id}")).await?;
     let options: Value = state

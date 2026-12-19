@@ -7,7 +7,6 @@
 
 use axum::extract::RawQuery;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -167,12 +166,8 @@ fn add_form(
 pub async fn save(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let Some(ids) = user_data_change::selected_ids(&form).filter(|ids| !ids.is_empty()) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());

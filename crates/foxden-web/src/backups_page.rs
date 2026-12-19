@@ -7,7 +7,6 @@
 
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -24,7 +23,6 @@ use crate::dashboard_page;
 use crate::page_error::PageError;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// What the page says after a restore was asked for.
@@ -137,12 +135,8 @@ fn backup_row(
 pub async fn create(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, &caller).await?;
     let form = PostedForm::parse(&body);
     let options = BackupOptionsDto {
@@ -162,12 +156,8 @@ pub async fn create(
 pub async fn restore(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let Some(path) = PostedForm::parse(&body).text("path") else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };

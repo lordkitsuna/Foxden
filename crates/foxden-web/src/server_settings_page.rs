@@ -12,7 +12,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -45,7 +44,6 @@ use crate::page_shell::Page;
 use crate::playback_settings;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// A settings page: where its configuration is read and written, and
@@ -379,10 +377,9 @@ pub async fn show_metadata(
 pub async fn save_metadata(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(&state, &caller, &headers, &body, SettingsKind::Metadata).await
+    save(&state, &caller, &body, SettingsKind::Metadata).await
 }
 
 /// `GET /web/dashboard/playback/{resume|streaming|transcoding}`.
@@ -402,13 +399,12 @@ pub async fn save_playback(
     State(state): State<WebState>,
     Path(page): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     let Some(kind) = playback_kind(&page) else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
-    save(&state, &caller, &headers, &body, kind).await
+    save(&state, &caller, &body, kind).await
 }
 
 /// The playback page named in the address.
@@ -482,10 +478,9 @@ async fn show(
 pub async fn save_general(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(&state, &caller, &headers, &body, SettingsKind::General).await
+    save(&state, &caller, &body, SettingsKind::General).await
 }
 
 /// `GET /web/dashboard/branding`.
@@ -500,10 +495,9 @@ pub async fn show_branding(
 pub async fn save_branding(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(&state, &caller, &headers, &body, SettingsKind::Branding).await
+    save(&state, &caller, &body, SettingsKind::Branding).await
 }
 
 /// `GET /web/dashboard/libraries/display`.
@@ -518,17 +512,9 @@ pub async fn show_library_display(
 pub async fn save_library_display(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(
-        &state,
-        &caller,
-        &headers,
-        &body,
-        SettingsKind::LibraryDisplay,
-    )
-    .await
+    save(&state, &caller, &body, SettingsKind::LibraryDisplay).await
 }
 
 /// `GET /web/dashboard/subscriptions`.
@@ -543,39 +529,26 @@ pub async fn show_subscriptions(
 pub async fn save_subscriptions(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(
-        &state,
-        &caller,
-        &headers,
-        &body,
-        SettingsKind::Subscriptions,
-    )
-    .await
+    save(&state, &caller, &body, SettingsKind::Subscriptions).await
 }
 
 /// `POST /web/dashboard/networking`.
 pub async fn save_networking(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save(&state, &caller, &headers, &body, SettingsKind::Networking).await
+    save(&state, &caller, &body, SettingsKind::Networking).await
 }
 
 async fn save(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     body: &str,
     kind: SettingsKind,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, caller).await?;
     let text = caller.translations();
     let (config, sections) = futures_util::join!(

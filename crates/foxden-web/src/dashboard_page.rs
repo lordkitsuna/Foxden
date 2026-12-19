@@ -6,7 +6,6 @@
 //! buttons are plain forms; restart and shut down ask first in a popover.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -37,7 +36,6 @@ use crate::session_card::SessionCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// jellyfin-web's limits: devices active within 16 minutes, 7 activity
@@ -344,14 +342,7 @@ fn bytes(size: i64) -> String {
 }
 
 /// `POST /web/dashboard/scan`: starts "Scan Media Library".
-pub async fn scan(
-    State(state): State<WebState>,
-    caller: Caller,
-    headers: HeaderMap,
-) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
+pub async fn scan(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     admin_shell(&state.api, &caller).await?;
     let tasks: Vec<TaskInfo> = state.api.get(&caller, "/ScheduledTasks").await?;
     let id = tasks
@@ -368,32 +359,23 @@ pub async fn scan(
 }
 
 /// `POST /web/dashboard/restart`.
-pub async fn restart(
-    State(state): State<WebState>,
-    caller: Caller,
-    headers: HeaderMap,
-) -> Result<Response, PageError> {
-    system_command(&state, &caller, &headers, "/System/Restart").await
+pub async fn restart(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
+    system_command(&state, &caller, "/System/Restart").await
 }
 
 /// `POST /web/dashboard/shutdown`.
 pub async fn shutdown(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    system_command(&state, &caller, &headers, "/System/Shutdown").await
+    system_command(&state, &caller, "/System/Shutdown").await
 }
 
 async fn system_command(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     path: &str,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     state.api.post_empty(caller, path).await?;
     Ok(Redirect::to(&caller.base().web("dashboard")).into_response())
 }

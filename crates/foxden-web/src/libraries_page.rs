@@ -7,7 +7,6 @@
 
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -198,12 +197,11 @@ pub async fn scan(
     State(state): State<WebState>,
     Query(query): Query<LibraryQuery>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
     let Some(id) = query.id.filter(|id| user_data_change::is_item_id(id)) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    act(&state, &caller, &headers, async {
+    act(&state, &caller, async {
         let path = format!(
             "/Items/{id}/Refresh?Recursive=true&ImageRefreshMode=Default&MetadataRefreshMode=Default&ReplaceAllImages=false&ReplaceAllMetadata=false"
         );
@@ -217,14 +215,13 @@ pub async fn rename(
     State(state): State<WebState>,
     Query(query): Query<LibraryQuery>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     let form = PostedForm::parse(&body);
     let (Some(name), Some(new_name)) = (query.name, form.text("new-name")) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    act(&state, &caller, &headers, async {
+    act(&state, &caller, async {
         let path = format!(
             "/Library/VirtualFolders/Name?name={}&newName={}&refreshLibrary=true",
             encoded(&name),
@@ -240,12 +237,11 @@ pub async fn remove(
     State(state): State<WebState>,
     Query(query): Query<LibraryQuery>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
     let Some(name) = query.name else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    act(&state, &caller, &headers, async {
+    act(&state, &caller, async {
         let path = format!(
             "/Library/VirtualFolders?name={}&refreshLibrary=true",
             encoded(&name)
@@ -259,12 +255,8 @@ pub async fn remove(
 async fn act(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     change: impl Future<Output = Result<(), ApiFailure>>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, caller).await?;
     change.await?;
     Ok(Redirect::to(&caller.base().web("dashboard/libraries")).into_response())
@@ -374,20 +366,13 @@ pub async fn show_add(
 pub async fn add(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     let form = PostedForm::parse(&body);
     if library_name(&form).is_none() {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
-    act(
-        &state,
-        &caller,
-        &headers,
-        create_library(&state.api, &caller, &form),
-    )
-    .await
+    act(&state, &caller, create_library(&state.api, &caller, &form)).await
 }
 
 /// The name of the library the add form posted: the one typed, else its

@@ -12,9 +12,7 @@ use axum::extract::Multipart;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use axum::response::Response;
 use leptos::prelude::*;
 use serde_json::Value;
@@ -252,12 +250,8 @@ pub async fn upload(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     editor_shell(&state, &caller, &id).await?;
     let upload = Upload::read(&mut multipart).await;
     let page = page_of(&id);
@@ -295,12 +289,8 @@ pub async fn delete(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     editor_shell(&state, &caller, &id).await?;
     let page = page_of(&id);
     let form = PostedForm::parse(&body);

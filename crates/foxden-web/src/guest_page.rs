@@ -7,7 +7,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -93,12 +92,8 @@ pub async fn come_in(
     State(state): State<WebState>,
     Path(code): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !is_code(&code) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -319,14 +314,7 @@ pub async fn item(
 }
 
 /// `POST /web/guest/leave`: leaves the group (the pass ends with it).
-pub async fn leave(
-    State(state): State<WebState>,
-    caller: Caller,
-    headers: HeaderMap,
-) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
+pub async fn leave(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     if caller.is_guest() {
         match state.api.post_empty(&caller, "/SyncPlay/Leave").await {
             Ok(()) | Err(ApiFailure::Unauthorized | ApiFailure::Status(StatusCode::FORBIDDEN)) => {}

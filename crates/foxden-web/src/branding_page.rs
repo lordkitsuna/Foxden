@@ -7,7 +7,6 @@
 
 use axum::extract::Multipart;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -21,7 +20,6 @@ use crate::dashboard_page;
 use crate::page_error::PageError;
 use crate::translations::Translations;
 use crate::uploaded_image::UploadedImage;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// Where the page is, below `/web/`.
@@ -62,12 +60,8 @@ pub fn splash_section(config: &Value, text: Translations) -> impl IntoView + use
 pub async fn upload_splashscreen(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, &caller).await?;
     if let Some(image) = UploadedImage::read(&mut multipart).await {
         let result = state
@@ -88,11 +82,7 @@ pub async fn upload_splashscreen(
 pub async fn delete_splashscreen(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, &caller).await?;
     let result = state.api.delete(&caller, "/Branding/Splashscreen").await;
     accept_refusal(result)?;

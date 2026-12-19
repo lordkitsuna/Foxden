@@ -9,7 +9,6 @@ use axum::Form;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -34,7 +33,6 @@ use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::sign_in_tab;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The page's address below the web root.
@@ -238,13 +236,9 @@ struct LinkRequest<'a> {
 pub async fn link(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Path(provider_id): Path<String>,
     Form(form): Form<LinkForm>,
 ) -> Response {
-    if user_data_change::is_cross_site(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
     if !sign_in_tab::is_provider_id(&provider_id) {
         return done(&caller, Outcome::Refused);
     }
@@ -264,12 +258,8 @@ pub async fn link(
 pub async fn unlink(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Path(provider_id): Path<String>,
 ) -> Response {
-    if user_data_change::is_cross_site(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
     if !sign_in_tab::is_provider_id(&provider_id) {
         return done(&caller, Outcome::Refused);
     }

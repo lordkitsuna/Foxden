@@ -9,7 +9,6 @@
 
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -43,7 +42,6 @@ use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::server_settings_page;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The library and, for the folder browser, a path.
@@ -314,14 +312,13 @@ pub async fn add_folder(
     State(state): State<WebState>,
     Query(query): Query<ManageQuery>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     let Some(path) = PostedForm::parse(&body).text("path") else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
     let request = serde_json::json!({ "Name": query.name, "PathInfo": { "Path": path } });
-    change(&state, &caller, &headers, &query.name, async {
+    change(&state, &caller, &query.name, async {
         state
             .api
             .post_ignoring_answer(
@@ -339,14 +336,13 @@ pub async fn remove_folder(
     State(state): State<WebState>,
     Query(query): Query<ManageQuery>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
     let path = format!(
         "/Library/VirtualFolders/Paths?name={}&path={}&refreshLibrary=true",
         libraries_page::encoded(&query.name),
         libraries_page::encoded(&query.path)
     );
-    change(&state, &caller, &headers, &query.name, async {
+    change(&state, &caller, &query.name, async {
         state.api.delete(&caller, &path).await
     })
     .await
@@ -357,10 +353,9 @@ pub async fn save_options(
     State(state): State<WebState>,
     Query(query): Query<ManageQuery>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    change(&state, &caller, &headers, &query.name, async {
+    change(&state, &caller, &query.name, async {
         let library = find(&state.api, &caller, &query.name).await?;
         let sections = option_sections(&state.api, &caller, library.collection_type).await?;
         let mut options = serde_json::to_value(&library.library_options).unwrap_or(Value::Null);
@@ -378,13 +373,9 @@ pub async fn save_options(
 async fn change(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     name: &str,
     change: impl Future<Output = Result<(), ApiFailure>>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, caller).await?;
     change.await?;
     let back = format!(

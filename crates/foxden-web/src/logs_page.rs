@@ -5,8 +5,6 @@
 
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -24,7 +22,6 @@ use crate::dashboard_page;
 use crate::libraries_page;
 use crate::page_error::PageError;
 use crate::posted_form::PostedForm;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// jellyfin-web's slow response settings.
@@ -104,12 +101,8 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
 pub async fn save(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, &caller).await?;
     let mut config: Value = state.api.get(&caller, "/System/Configuration").await?;
     config_form::apply(

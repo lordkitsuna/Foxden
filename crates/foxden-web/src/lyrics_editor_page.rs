@@ -12,9 +12,7 @@ use axum::extract::Multipart;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use axum::response::Response;
 use leptos::prelude::*;
 use serde::Deserialize;
@@ -32,7 +30,6 @@ use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The largest upload (lyrics are text).
@@ -299,12 +296,8 @@ pub async fn upload(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     metadata_editor_page::editor_shell(&state, &caller, &id).await?;
     let page = page_of(&id);
     let mut file = None;
@@ -341,11 +334,7 @@ pub async fn delete(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     metadata_editor_page::editor_shell(&state, &caller, &id).await?;
     let deleted = state
         .api
@@ -359,12 +348,8 @@ pub async fn download(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     metadata_editor_page::editor_shell(&state, &caller, &id).await?;
     let page = page_of(&id);
     let form = PostedForm::parse(&body);

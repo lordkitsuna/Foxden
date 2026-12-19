@@ -7,9 +7,6 @@
 //! forms on pages where jellyfin-web shows alerts.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use axum::response::Response;
 use foxden_model::generated::enums::ForgotPasswordAction;
 use foxden_model::generated::objects::ForgotPasswordDto;
@@ -29,7 +26,6 @@ use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The sign-in card with `heading` and what `content` builds.
@@ -87,12 +83,8 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Response {
 pub async fn submit(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let request = ForgotPasswordDto {
         entered_username: form.value("username").unwrap_or_default().to_owned(),
@@ -157,12 +149,8 @@ fn pin_form(state: &WebState, caller: &Caller, failed: bool) -> Response {
 pub async fn submit_pin(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let request = ForgotPasswordPinDto {
         pin: form.value("pin").unwrap_or_default().to_owned(),

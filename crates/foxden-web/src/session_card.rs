@@ -8,7 +8,6 @@
 use axum::extract::Form;
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -29,7 +28,6 @@ use crate::item_name::ParentInfo;
 use crate::page_error::PageError;
 use crate::track_list;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// How long a message stays on the screen (jellyfin-web's 5 seconds).
@@ -322,13 +320,9 @@ pub struct PlayStateForm {
 pub async fn play_state(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Path(session_id): Path<String>,
     Form(form): Form<PlayStateForm>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !matches!(form.command.as_str(), "PlayPause" | "Stop") || !is_session_id(&session_id) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
@@ -349,13 +343,9 @@ pub struct MessageForm {
 pub async fn message(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Path(session_id): Path<String>,
     Form(form): Form<MessageForm>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !is_session_id(&session_id) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }

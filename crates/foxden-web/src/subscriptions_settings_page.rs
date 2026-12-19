@@ -6,7 +6,6 @@
 use axum::Form;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -28,7 +27,6 @@ use crate::settings_nav::SettingsPage;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The page's address below the web root.
@@ -202,12 +200,8 @@ pub struct KeyForm {
 pub async fn link(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Form(form): Form<KeyForm>,
 ) -> Response {
-    if user_data_change::is_cross_site(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
     let key = form.key.trim();
     if key.is_empty() || key.len() > MAX_KEY {
         return done(&caller, Outcome::Refused);
@@ -231,10 +225,7 @@ pub async fn link(
 }
 
 /// `POST /web/settings/subscriptions/unlink`.
-pub async fn unlink(State(state): State<WebState>, caller: Caller, headers: HeaderMap) -> Response {
-    if user_data_change::is_cross_site(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
+pub async fn unlink(State(state): State<WebState>, caller: Caller) -> Response {
     let path = match link_path(&state, &caller).await {
         Ok(path) => path,
         Err(failure) => return PageError(failure).into_response(),

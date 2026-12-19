@@ -3,8 +3,6 @@
 //! discs of badly tagged albums.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -18,7 +16,6 @@ use crate::caller::Caller;
 use crate::page_error::PageError;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 const API_PATH: &str = "/foxden/Library/Settings";
@@ -61,12 +58,8 @@ impl LibraryScanSettings {
 pub async fn save(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let settings = LibraryScanSettings {
         disc_folders: form.value("disc-folders") == Some("true"),

@@ -6,8 +6,6 @@
 
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -24,7 +22,6 @@ use crate::libraries_page;
 use crate::page_error::PageError;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// `GET /web/dashboard/devices`.
@@ -130,11 +127,10 @@ pub async fn rename(
     State(state): State<WebState>,
     Query(query): Query<DeviceQuery>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     let name = PostedForm::parse(&body).text("name");
-    change(&state, &caller, &headers, async {
+    change(&state, &caller, async {
         let options = serde_json::json!({ "CustomName": name });
         let path = format!("/Devices/Options?id={}", libraries_page::encoded(&query.id));
         state
@@ -150,9 +146,8 @@ pub async fn delete(
     State(state): State<WebState>,
     Query(query): Query<DeviceQuery>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    change(&state, &caller, &headers, async {
+    change(&state, &caller, async {
         let path = format!("/Devices?id={}", libraries_page::encoded(&query.id));
         state.api.delete(&caller, &path).await
     })
@@ -163,9 +158,8 @@ pub async fn delete(
 pub async fn delete_all(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    change(&state, &caller, &headers, async {
+    change(&state, &caller, async {
         let devices: DeviceInfoDtoQueryResult = state.api.get(&caller, "/Devices").await?;
         for device in devices.items {
             let Some(id) = device.id.filter(|id| id != caller.device_id()) else {
@@ -183,12 +177,8 @@ pub async fn delete_all(
 async fn change(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     change: impl Future<Output = Result<(), ApiFailure>>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     dashboard_page::admin_shell(&state.api, caller).await?;
     change.await?;
     Ok(Redirect::to(&caller.base().web("dashboard/devices")).into_response())

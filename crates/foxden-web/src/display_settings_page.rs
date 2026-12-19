@@ -9,8 +9,6 @@
 //! screensaver's settings.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -36,7 +34,6 @@ use crate::spoiler_protection;
 use crate::theme_media;
 use crate::theme_media::ThemeChoice;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// `GET /web/settings/display`.
@@ -167,12 +164,8 @@ fn display_of_form(form: &PostedForm, current: DisplayChoices) -> DisplayChoices
 pub async fn save(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let mut store = SettingsStore::load(&state.api, &caller).await?;
     store.set_pref(

@@ -8,7 +8,6 @@
 
 use axum::extract::RawQuery;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -140,14 +139,10 @@ pub async fn show(
 pub async fn refresh(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     use futures_util::StreamExt;
 
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let Some(ids) = user_data_change::selected_ids(&form).filter(|ids| !ids.is_empty()) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());

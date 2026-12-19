@@ -11,7 +11,6 @@ use std::fmt::Write;
 use axum::extract::Multipart;
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -38,7 +37,6 @@ use crate::settings_nav::SettingsPage;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The page's address below the web root.
@@ -257,12 +255,8 @@ fn import_form(draft: ImportDraft, text: Translations) -> impl IntoView + use<> 
 pub async fn import(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let mut draft = ImportDraft::default();
     let mut file = String::new();
     while let Ok(Some(field)) = multipart.next_field().await {
@@ -304,12 +298,8 @@ pub async fn import(
 pub async fn delete(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let shell = ShellData::load(&state.api, &caller).await?;
     let path = format!("{}/{id}", profiles_path(&shell.user_id));
     match state.api.delete(&caller, &path).await {

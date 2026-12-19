@@ -9,7 +9,6 @@
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -40,7 +39,6 @@ use crate::rich_text::RichText;
 use crate::server_settings_page;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// A wizard step, in order.
@@ -406,12 +404,8 @@ pub async fn save(
     State(state): State<WebState>,
     Path(step): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let Some(step) = Step::from_path(&step) else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };

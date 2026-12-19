@@ -6,7 +6,6 @@
 use axum::extract::Multipart;
 use axum::extract::Query;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -31,7 +30,6 @@ use crate::shell_data::ShellData;
 use crate::sign_in_tab;
 use crate::translations::Translations;
 use crate::uploaded_image::UploadedImage;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// The page's address below the web root.
@@ -232,12 +230,8 @@ fn refused(result: Result<(), ApiFailure>, outcome: Outcome) -> Result<Option<Ou
 pub async fn save_password(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let new = form.value("new").unwrap_or_default();
     if new != form.value("confirm").unwrap_or_default() {
@@ -263,12 +257,8 @@ pub async fn save_password(
 pub async fn upload_image(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let Some(image) = UploadedImage::read(&mut multipart).await else {
         return Ok(back(&caller, Some(Outcome::ImageFailed)));
     };
@@ -285,11 +275,7 @@ pub async fn upload_image(
 pub async fn delete_image(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let id = own_id(&state, &caller).await?;
     let result = state
         .api

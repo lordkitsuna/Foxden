@@ -7,7 +7,6 @@
 use axum::Form;
 use axum::extract::Path;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -19,7 +18,6 @@ use foxden_model::generated::objects::UserDto;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::page_error::PageError;
-use crate::page_guard;
 use crate::posted_form::PostedForm;
 use crate::web_state::WebState;
 
@@ -59,10 +57,9 @@ pub async fn set_played(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
-    apply(&state, &caller, &headers, &id, Mark::Played, change).await
+    apply(&state, &caller, &id, Mark::Played, change).await
 }
 
 /// `POST /web/item/{id}/hidden`.
@@ -70,10 +67,9 @@ pub async fn set_hidden(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
-    apply(&state, &caller, &headers, &id, Mark::Hidden, change).await
+    apply(&state, &caller, &id, Mark::Hidden, change).await
 }
 
 /// `POST /web/item/{id}/favorite`.
@@ -81,10 +77,9 @@ pub async fn set_favorite(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-    headers: HeaderMap,
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
-    apply(&state, &caller, &headers, &id, Mark::Favorite, change).await
+    apply(&state, &caller, &id, Mark::Favorite, change).await
 }
 
 /// The most items one selection marks.
@@ -106,14 +101,10 @@ const SELECTION_CALLS_AT_ONCE: usize = 8;
 pub async fn set_played_many(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
     use futures_util::StreamExt;
 
-    if is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let played = match form.value("value") {
         Some("true") => true,
@@ -143,14 +134,10 @@ pub async fn set_played_many(
 async fn apply(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     id: &str,
     mark: Mark,
     change: UserDataChange,
 ) -> Result<Response, PageError> {
-    if is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     if !is_item_id(id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
@@ -169,13 +156,6 @@ async fn apply(
     let item_page = format!("/web/item/{id}");
     let next = change.next.as_deref().unwrap_or(&item_page);
     Ok(Redirect::to(&caller.base().return_to(Some(next))).into_response())
-}
-
-/// Whether the browser says the form came from anywhere but the
-/// client's own origin (`page_guard` refuses those already; handlers
-/// check again before asking the API).
-pub fn is_cross_site(headers: &HeaderMap) -> bool {
-    !page_guard::is_own_origin(headers)
 }
 
 /// An item id as pages link it (hex digits, maybe with dashes).

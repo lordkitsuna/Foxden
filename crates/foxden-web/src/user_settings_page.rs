@@ -9,8 +9,6 @@
 //! (`local_fields`).
 
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -35,7 +33,6 @@ use crate::settings_store::SettingsStore;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
-use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// jellyfin-web's subtitle modes and their labels, in its order.
@@ -242,12 +239,8 @@ fn skip_select(
 pub async fn save_playback(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let mut store = SettingsStore::load(&state.api, &caller).await?;
     apply_playback(&mut store, &form);
@@ -260,12 +253,8 @@ pub async fn save_playback(
 pub async fn save_subtitles(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(&headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let form = PostedForm::parse(&body);
     let mut store = SettingsStore::load(&state.api, &caller).await?;
     let configuration = &mut store.configuration;
@@ -282,10 +271,9 @@ pub async fn save_subtitles(
 pub async fn save_playback_libraries(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save_libraries(&state, &caller, &headers, &body, DefaultsPart::Audio).await
+    save_libraries(&state, &caller, &body, DefaultsPart::Audio).await
 }
 
 /// `POST /web/settings/subtitles/libraries`: the subtitle language and
@@ -293,22 +281,17 @@ pub async fn save_playback_libraries(
 pub async fn save_subtitle_libraries(
     State(state): State<WebState>,
     caller: Caller,
-    headers: HeaderMap,
     body: String,
 ) -> Result<Response, PageError> {
-    save_libraries(&state, &caller, &headers, &body, DefaultsPart::Subtitles).await
+    save_libraries(&state, &caller, &body, DefaultsPart::Subtitles).await
 }
 
 async fn save_libraries(
     state: &WebState,
     caller: &Caller,
-    headers: &HeaderMap,
     body: &str,
     part: DefaultsPart,
 ) -> Result<Response, PageError> {
-    if user_data_change::is_cross_site(headers) {
-        return Ok(StatusCode::FORBIDDEN.into_response());
-    }
     let shell = ShellData::load(&state.api, caller).await?;
     let defaults = LibraryDefaults::load(&state.api, caller, &shell.user_id, &shell.views).await?;
     if let Some(defaults) = defaults {
