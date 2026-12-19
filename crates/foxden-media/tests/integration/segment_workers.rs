@@ -1,6 +1,7 @@
 //! Segment-parallel worker groups (ADR 0024) with real jellyfin-ffmpeg
 //! (skipped when it is not installed): chunks that meet on the segment
-//! grid, one job's exit, and a stop that leaves no half-written segment.
+//! grid, one job's exit, a stop that leaves no half-written segment, and
+//! the speed a group learns.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -8,6 +9,10 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
+use foxden_media::encoder_preset::EncoderPreset;
+use foxden_media::encoder_speeds::EncoderSpeeds;
+use foxden_media::encoder_speeds::SpeedKey;
+use foxden_media::encoder_speeds::SpeedLearning;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
 use foxden_media::ffmpeg_command::FfmpegCommand;
 use foxden_media::job_pacing::JobPacing;
@@ -281,4 +286,41 @@ async fn a_stopped_group_leaves_only_whole_segments() {
         }
     }
     assert!(kept > 0, "the whole segments stay");
+}
+
+#[tokio::test]
+async fn a_group_learns_each_workers_speed() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("transcodes");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let source = source(&ffmpeg, temp.path(), 120);
+    let speeds = Arc::new(EncoderSpeeds::default());
+    let key = SpeedKey {
+        height_class: SpeedKey::height_class(360),
+        source_codec: "mpeg2video".to_owned(),
+        encoder: "libx264".to_owned(),
+        preset: EncoderPreset::Ultrafast,
+        others: 0,
+        workers: SpeedKey::workers(2),
+    };
+    let mut group = start(&folder, plan(&source, &folder, 60, 10));
+    group.learning = Some(SpeedLearning {
+        store: Arc::clone(&speeds),
+        key: key.clone(),
+    });
+    let job = manager()
+        .start(&ffmpeg, group)
+        .await
+        .expect("the group starts");
+    tokio::time::timeout(Duration::from_secs(120), job.wait_exit())
+        .await
+        .expect("the group finishes");
+    assert_eq!(job.exit_code(), Some(0));
+    let learned = speeds.speed(&key).expect("the group's speed is learned");
+    assert_eq!(learned.runs, 1);
+    assert!(
+        learned.speed > 1.0,
+        "a small picture at ultrafast outruns real time: {learned:?}"
+    );
 }

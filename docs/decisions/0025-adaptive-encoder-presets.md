@@ -93,3 +93,9 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
   speeds the first encodes run at Jellyfin's own presets. With changes
   during playback on, HLS x264 encodes pin `ref=1` (veryfast's own, so
   the first encode is still Jellyfin's exactly).
+- 2026-12-19: the learned speeds are also keyed by the number of
+  segment-parallel workers (ADR 0024; 1 for one ffmpeg, which lines
+  written before then are read as). A group's speed is each worker's,
+  so the margin (still 2 by default) means the same for both: the
+  segment the client waits for is written at that many times real time.
+  "Other encodes running" counts only jobs whose ffmpeg still runs.

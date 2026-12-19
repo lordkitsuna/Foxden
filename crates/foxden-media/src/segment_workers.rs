@@ -5,11 +5,16 @@
 //! `q` reach every worker; no chunk starts while the job is paused or
 //! stopping; the job's progress is the contiguous frontier (every segment
 //! before it complete). Further workers start once the first segment is
-//! complete, so the first one has the cores to itself. A worker that ends
+//! complete, so the first one has the cores to itself. The group's speed
+//! (ADR 0025) is each worker's: the segments completed while every
+//! worker runs, before the throttler first pauses the job, per worker.
+//! The segment at the client is written by one worker, so that is the
+//! speed playback depends on. A worker that ends
 //! before its chunk is done (stopped, killed, failed) leaves its last
 //! segment file half written: that file is deleted. A failing worker ends
 //! the job with its exit code.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -26,6 +31,7 @@ use tokio::sync::mpsc;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_command::FfmpegCommand;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
@@ -34,6 +40,10 @@ use crate::transcoding_job::WorkerInput;
 
 /// How often the coordinator looks at the files and the throttle.
 const POLL: Duration = Duration::from_millis(250);
+/// Segments each worker completes before the group's speed counts: a
+/// worker is part way through a segment at both ends of the count.
+const SAMPLE_SEGMENTS_PER_WORKER: i32 = 10;
+const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// The segments a worker encodes: `first` and the `count` after it (to
 /// the end of the stream when `None`).
@@ -139,6 +149,7 @@ pub(crate) async fn spawn(
     ffmpeg: &Path,
     identity: JobIdentity,
     plan: ParallelPlan,
+    learning: Option<SpeedLearning>,
 ) -> io::Result<Arc<TranscodingJob>> {
     let (exited_sender, exited) = watch::channel(false);
     let (kill, _) = watch::channel(false);
@@ -153,7 +164,7 @@ pub(crate) async fn spawn(
         stdin: tokio::sync::Mutex::new(Vec::new()),
         exited,
         kill,
-        learning: None,
+        learning,
         playback_steps: None,
         started: Instant::now(),
     });
@@ -167,6 +178,7 @@ pub(crate) async fn spawn(
         running: 1,
         failure: None,
         finished,
+        speed: GroupSpeed::default(),
     };
     tokio::spawn(coordinator.run(exits, exited_sender));
     Ok(job)
@@ -248,6 +260,36 @@ struct Coordinator {
     /// A worker failed (its exit code), or one could not start (`None`).
     failure: Option<Option<i32>>,
     finished: mpsc::UnboundedSender<WorkerExit>,
+    speed: GroupSpeed,
+}
+
+/// The measuring of a group's speed.
+#[derive(Debug, Default)]
+struct GroupSpeed {
+    /// Per chunk (by its first segment), the segments known complete.
+    complete: BTreeMap<i32, i32>,
+    /// When every worker was first running, and the segments complete then.
+    since: Option<(Instant, i32)>,
+    /// Fewer workers run now, or the throttler paused: the sample stands.
+    over: bool,
+}
+
+/// Times real time each of `workers` encoded: `segments` of
+/// `segment_ticks` in `elapsed`.
+fn worker_speed(segments: i32, segment_ticks: i64, elapsed: Duration, workers: usize) -> f32 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "segment lengths and worker counts are far below 2^52"
+    )]
+    let speed = f64::from(segments) * (segment_ticks as f64 / TICKS_PER_SECOND)
+        / elapsed.as_secs_f64()
+        / workers.max(1) as f64;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a speed, kept as f32 like ffmpeg's"
+    )]
+    let speed = speed as f32;
+    speed
 }
 
 impl Coordinator {
@@ -262,6 +304,7 @@ impl Coordinator {
             if !ending {
                 self.start_workers().await;
             }
+            self.measure_speed();
             let all_taken = self.next >= self.plan.end;
             if self.running == 0 && (all_taken || ending || self.failure.is_some()) {
                 break;
@@ -281,6 +324,12 @@ impl Coordinator {
         match code {
             Some(0) => tracing::info!("FFmpeg workers finished"),
             other => tracing::info!(code = ?other, "FFmpeg workers ended"),
+        }
+        let sample = self.job.lock().speed_sample;
+        if let (Some(learning), Some(speed)) = (self.job.learning.clone(), sample) {
+            tracing::info!(?learning.key, speed, "learned the speed of FFmpeg workers");
+            let _ = tokio::task::spawn_blocking(move || learning.store.record(learning.key, speed))
+                .await;
         }
         {
             let mut state = self.job.lock();
@@ -336,6 +385,64 @@ impl Coordinator {
                 }
             }
         }
+    }
+
+    /// Follows the group's speed while every worker runs and the throttler
+    /// has not paused it, keeping the longest count as the job's sample.
+    fn measure_speed(&mut self) {
+        if self.job.learning.is_none() || self.speed.over {
+            return;
+        }
+        let paused = self.job.lock().throttle.ever_paused;
+        let all_running = self.running >= self.plan.workers;
+        if paused || (!all_running && self.speed.since.is_some()) {
+            self.speed.over = true;
+            return;
+        }
+        if !all_running {
+            return;
+        }
+        let complete = self.complete_segments();
+        let Some((since, at_start)) = self.speed.since else {
+            self.speed.since = Some((Instant::now(), complete));
+            return;
+        };
+        let segments = complete - at_start;
+        let workers = self.plan.workers.max(1);
+        let needed = i32::try_from(workers)
+            .unwrap_or(i32::MAX)
+            .saturating_mul(SAMPLE_SEGMENTS_PER_WORKER);
+        if segments >= needed {
+            let speed = worker_speed(segments, self.plan.segment_ticks, since.elapsed(), workers);
+            self.job.lock().speed_sample = Some(speed);
+        }
+    }
+
+    /// The segments complete in every chunk taken: a running chunk's
+    /// segment is complete once the next one exists.
+    fn complete_segments(&mut self) -> i32 {
+        let chunks = self
+            .job
+            .lock()
+            .parallel
+            .as_ref()
+            .map(|parallel| parallel.chunks.clone())
+            .unwrap_or_default();
+        let mut total = 0;
+        for chunk in chunks {
+            let known = self.speed.complete.entry(chunk.first).or_insert(0);
+            if chunk.done {
+                *known = chunk.end - chunk.first;
+            } else {
+                while chunk.first + *known + 1 < chunk.end
+                    && (self.plan.segment_path)(chunk.first + *known + 1).exists()
+                {
+                    *known += 1;
+                }
+            }
+            total += *known;
+        }
+        total
     }
 
     /// A worker ended: its chunk is done, or interrupted (its half-written
@@ -416,6 +523,7 @@ mod tests {
     use std::path::Path;
     use std::path::PathBuf;
     use std::sync::Arc;
+    use std::time::Duration;
 
     use foxden_os::Confinement;
     use foxden_os::Priority;
@@ -423,6 +531,16 @@ mod tests {
     use super::Chunk;
     use super::ParallelPlan;
     use crate::ffmpeg_command::FfmpegCommand;
+
+    #[test]
+    fn a_groups_speed_is_each_workers() {
+        let three_seconds = 30_000_000;
+        let speed = super::worker_speed(20, three_seconds, Duration::from_secs(10), 3);
+        assert!(
+            (speed - 2.0).abs() < 1e-6,
+            "60 s in 10 s by 3 workers: {speed}"
+        );
+    }
 
     fn plan(end: i32) -> ParallelPlan {
         ParallelPlan {

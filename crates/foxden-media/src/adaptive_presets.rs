@@ -47,6 +47,8 @@ pub struct EncodeStart<'a> {
     pub configured: Option<EncoderPreset>,
     /// Other ffmpeg jobs running.
     pub others: usize,
+    /// The segment-parallel workers that will encode it (1: one ffmpeg).
+    pub workers: usize,
     /// The preset a change during playback chose (`PlaybackSteps`).
     pub forced: Option<EncoderPreset>,
 }
@@ -87,6 +89,7 @@ pub fn plan(
         encoder,
         preset: configured.unwrap_or(start.default),
         others: SpeedKey::others(start.others),
+        workers: SpeedKey::workers(start.workers),
     };
     let preset = match (configured, rule) {
         (Some(preset), _) => {
@@ -105,6 +108,7 @@ pub fn plan(
                 source = %key.source_codec,
                 encoder = %key.encoder,
                 others = key.others,
+                workers = key.workers,
                 reason = %choice.reason,
                 "adaptive encoder preset"
             );
@@ -211,6 +215,7 @@ mod tests {
             encoder: "libx264".to_owned(),
             preset: EncoderPreset::Veryfast,
             others: 0,
+            workers: 1,
         }
     }
 

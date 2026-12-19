@@ -203,7 +203,9 @@ impl TranscodeManager {
             .clone()
             .unwrap_or_else(|| start.identity.path.clone());
         let job = match start.parallel {
-            Some(plan) => segment_workers::spawn(&ffmpeg.ffmpeg, start.identity, plan).await?,
+            Some(plan) => {
+                segment_workers::spawn(&ffmpeg.ffmpeg, start.identity, plan, start.learning).await?
+            }
             None => {
                 ffmpeg_command::spawn(
                     &ffmpeg.ffmpeg,

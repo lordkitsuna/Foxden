@@ -435,6 +435,7 @@ async fn a_finished_encode_teaches_its_speed() {
         encoder: "libx264".to_owned(),
         preset: EncoderPreset::Ultrafast,
         others: 0,
+        workers: 1,
     };
     let command = format!(
         "-hide_banner -f lavfi -i testsrc=size=160x90:rate=10:duration=20 -c:v libx264 -preset ultrafast -f mpegts {}",
@@ -493,6 +494,7 @@ async fn a_running_encode_reports_its_recent_speed() {
             encoder: "libx264".to_owned(),
             preset: EncoderPreset::Ultrafast,
             others: 0,
+            workers: 1,
         },
     });
     start.playback_steps = Some(EncoderPreset::Ultrafast);

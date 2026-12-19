@@ -196,7 +196,7 @@ async fn start_job(
     let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
     let learning = if call.video {
-        state.plan_preset(job, EncoderPreset::Superfast, None, &mut settings)
+        state.plan_preset(job, EncoderPreset::Superfast, None, 1, &mut settings)
     } else {
         None
     };

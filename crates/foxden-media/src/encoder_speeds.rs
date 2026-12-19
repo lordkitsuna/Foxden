@@ -1,9 +1,10 @@
 //! `EncoderSpeeds`: how fast this host encodes, learned from its software
 //! x264/x265 encodes (ADR 0025): per output height class, source codec,
-//! encoder, preset and number of other encodes running, the speed in
-//! times real time (an average weighted towards recent runs). Kept in a
-//! small text file in the data folder whose first line names the host
-//! (CPU, cores, ffmpeg version); a different host starts empty.
+//! encoder, preset, number of other encodes running and number of
+//! segment-parallel workers (ADR 0024), the speed in times real time (an
+//! average weighted towards recent runs; for a group, each worker's). Kept
+//! in a small text file in the data folder whose first line names the
+//! host (CPU, cores, ffmpeg version); a different host starts empty.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -33,6 +34,8 @@ pub struct SpeedKey {
     pub preset: EncoderPreset,
     /// Other encodes running when it started, 3 meaning three or more.
     pub others: u8,
+    /// The segment-parallel workers encoding it (1: one ffmpeg).
+    pub workers: u8,
 }
 
 impl SpeedKey {
@@ -52,6 +55,12 @@ impl SpeedKey {
         u8::try_from(count.min(3)).unwrap_or(3)
     }
 
+    /// The bucket of `count` workers (1 for a single ffmpeg).
+    #[must_use]
+    pub fn workers(count: usize) -> u8 {
+        u8::try_from(count.max(1)).unwrap_or(u8::MAX)
+    }
+
     /// The same key for another preset.
     #[must_use]
     pub fn with_preset(&self, preset: EncoderPreset) -> Self {
@@ -63,18 +72,27 @@ impl SpeedKey {
 
     fn line(&self) -> String {
         format!(
-            "{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}",
             self.height_class,
             self.source_codec,
             self.encoder,
             self.preset.x26x_name(),
-            self.others
+            self.others,
+            self.workers
         )
     }
 
+    /// The key fields of a line: six, or five from before workers were
+    /// kept (one ffmpeg).
     fn from_fields(fields: &[&str]) -> Option<Self> {
-        let [height, source, encoder, preset, others] = fields else {
-            return None;
+        let (height, source, encoder, preset, others, workers) = match fields {
+            [height, source, encoder, preset, others] => {
+                (height, source, encoder, preset, others, &"1")
+            }
+            [height, source, encoder, preset, others, workers] => {
+                (height, source, encoder, preset, others, workers)
+            }
+            _ => return None,
         };
         Some(Self {
             height_class: height.parse().ok()?,
@@ -82,6 +100,7 @@ impl SpeedKey {
             encoder: (*encoder).to_owned(),
             preset: EncoderPreset::from_x26x_name(preset)?,
             others: others.parse().ok()?,
+            workers: workers.parse().ok()?,
         })
     }
 }
@@ -131,10 +150,14 @@ impl EncoderSpeeds {
         {
             for line in rest.lines() {
                 let fields: Vec<&str> = line.split('\t').collect();
-                let (Some(key), Some(speed), Some(runs)) = (
-                    fields.get(..5).and_then(SpeedKey::from_fields),
-                    fields.get(5).and_then(|value| value.parse::<f32>().ok()),
-                    fields.get(6).and_then(|value| value.parse::<u32>().ok()),
+                // The key, then the speed and the runs.
+                let Some((key_fields, [speed, runs])) = fields.split_last_chunk::<2>() else {
+                    continue;
+                };
+                let (Some(key), Ok(speed), Ok(runs)) = (
+                    SpeedKey::from_fields(key_fields),
+                    speed.parse::<f32>(),
+                    runs.parse::<u32>(),
                 ) else {
                     continue;
                 };
@@ -226,6 +249,7 @@ mod tests {
             encoder: "libx264".to_owned(),
             preset,
             others: SpeedKey::others(5),
+            workers: 1,
         }
     }
 
@@ -256,5 +280,30 @@ mod tests {
             None,
             "another host starts empty"
         );
+    }
+
+    #[test]
+    fn lines_from_before_workers_mean_one_ffmpeg() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("encoder-speeds.txt");
+        std::fs::write(
+            &path,
+            "# Foxden encoder speeds\thost A\n720\thevc\tlibx264\tmedium\t3\t2.5\t4\n",
+        )
+        .expect("old file");
+        let speeds = EncoderSpeeds::open(&path, "host A");
+        let learned = speeds.speed(&key(EncoderPreset::Medium)).expect("read");
+        assert!((learned.speed - 2.5).abs() < 1e-6);
+        assert_eq!(learned.runs, 4);
+
+        let group = SpeedKey {
+            workers: SpeedKey::workers(3),
+            ..key(EncoderPreset::Medium)
+        };
+        assert_eq!(speeds.speed(&group), None, "a group is not one ffmpeg");
+        speeds.record(group.clone(), 1.5);
+        let again = EncoderSpeeds::open(&path, "host A");
+        assert_eq!(again.speed(&group).map(|speed| speed.runs), Some(1));
+        assert_eq!(again.speed(&key(EncoderPreset::Medium)), Some(learned));
     }
 }

@@ -64,3 +64,16 @@ with the GPU pipeline do not use it.
   finished a few encodes divided its 3 workers by 2 to 4 and ran every
   later playback as one ffmpeg; the learned speeds (ADR 0025) and
   preset steps were keyed by the same inflated count.
+- 2026-12-19: groups learn their speed and start at a learned preset
+  (ADR 0025), at the user's request; they still do not change preset
+  during playback. The speed kept is each worker's, not the group's
+  total. The segment at the client is always written by one worker, so
+  at the start of playback and after a seek, the client waits on that
+  worker alone. A group of three at 2× in total would stall the first
+  chunk at 0.67× each, so the margin applies per worker. It is measured
+  from the segments completed while every worker runs, before the
+  throttler first pauses the job, once each worker has completed 10
+  (a count taken while each worker is part way through a segment is
+  off by up to one per worker). It is kept under its own key, with the
+  worker count (`SpeedKey::workers`, 1 for one ffmpeg), because each
+  worker has only its share of the cores.

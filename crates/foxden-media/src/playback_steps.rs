@@ -142,6 +142,7 @@ mod tests {
                 encoder: "libx264".to_owned(),
                 preset,
                 others: 0,
+                workers: 1,
             },
             default: EncoderPreset::Veryfast,
             running_for: Duration::from_secs(seconds),

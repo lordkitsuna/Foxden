@@ -43,6 +43,7 @@ use crate::HlsCall;
 use crate::config::encoding_settings::EncodingSettings;
 use crate::hls::hls_files::HlsFiles;
 use crate::hls::hls_parallel_plan;
+use crate::hls::hls_parallel_plan::Group;
 use crate::http::file_response;
 use crate::http::file_response::ServedFile;
 use crate::playback::stream_limit;
@@ -287,7 +288,8 @@ async fn start(
     let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
     let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
-    let encoder = plan_encoder(state, job, &at, &mut settings);
+    let group = Group::of(state, job, &at);
+    let encoder = plan_encoder(state, job, &at, group, &mut settings);
     let line = CommandLine {
         job,
         settings: &settings,
@@ -302,13 +304,9 @@ async fn start(
     let logs = WorkerLogs::of(state, job);
     let _ = tokio::fs::create_dir_all(&logs.folder).await;
     let log_file = logs.next_file();
-    let parallel =
-        hls_parallel_plan::parallel_plan(state, job, &at, &settings, ffmpeg, output, logs);
-    let (learning, playback_steps) = if parallel.is_some() {
-        (None, None)
-    } else {
-        (encoder.learning, encoder.playback_steps)
-    };
+    let parallel = group.map(|group| {
+        hls_parallel_plan::parallel_plan(group, job, &at, &settings, ffmpeg, output, logs)
+    });
     let start = JobStart {
         identity: JobIdentity {
             kind: TranscodingJobKind::Hls,
@@ -329,8 +327,8 @@ async fn start(
         wait_for: at.wait_for,
         settle: Duration::ZERO,
         pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
-        learning,
-        playback_steps,
+        learning: encoder.learning,
+        playback_steps: encoder.playback_steps,
         parallel,
     };
     state
@@ -352,13 +350,14 @@ struct EncoderPlan {
 
 /// The preset of a job starting `at` (set in `settings`, ADR 0025):
 /// Jellyfin's veryfast (superfast for event playlists), the learned one
-/// or the one a change chose; VOD x264 encodes may change it during
-/// playback when no preset is configured (x265's parameter sets differ
-/// between presets).
+/// (for `group`'s workers, or one ffmpeg) or the one a change chose; VOD
+/// x264 encodes of one ffmpeg may change it during playback when no
+/// preset is configured (x265's parameter sets differ between presets).
 fn plan_encoder(
     state: &AppState,
     job: &EncodingJob,
     at: &StartAt,
+    group: Option<Group>,
     settings: &mut TranscodeSettings,
 ) -> EncoderPlan {
     let default = if at.event_playlist {
@@ -370,12 +369,14 @@ fn plan_encoder(
         .video
         .encoder_preset
         .filter(|preset| *preset != EncoderPreset::Auto);
-    let learning = state.plan_preset(job, default, at.preset, settings);
+    let workers = group.map_or(1, |group| group.workers);
+    let learning = state.plan_preset(job, default, at.preset, workers, settings);
     let steps_allowed = state.config.transcoding().playback_steps().is_some();
     let x264 = learning
         .as_ref()
         .is_some_and(|learning| learning.key.encoder == "libx264");
-    let steppable = steps_allowed && !at.event_playlist && configured.is_none() && x264;
+    let steppable =
+        steps_allowed && group.is_none() && !at.event_playlist && configured.is_none() && x264;
     if steppable {
         settings.video.x264_reference_frames = Some(STEPPED_REFERENCE_FRAMES);
     }

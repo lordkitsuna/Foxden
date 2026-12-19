@@ -79,36 +79,65 @@ impl ChunkCommandParts {
     }
 }
 
-/// The segment-parallel plan for a job starting `at` (ADR 0024): HLS VOD
-/// video encodes with more than one chunk to go, when the host has room
-/// for several workers; their threads split the cores.
+/// How a job starting `at` is split (ADR 0024): its workers, chunks and
+/// segments.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Group {
+    pub workers: usize,
+    chunk_segments: i32,
+    /// One past the stream's last segment.
+    end: i32,
+}
+
+impl Group {
+    /// The group for a job starting `at`: HLS VOD video encodes with more
+    /// than one chunk to go, when the host has room for several workers.
+    pub(crate) fn of(state: &AppState, job: &EncodingJob, at: &StartAt) -> Option<Self> {
+        let encodes = job.is_video_request && job.video_stream.is_some() && !job.copies_video();
+        if at.event_playlist || !encodes {
+            return None;
+        }
+        let options = state.config.transcoding();
+        let others = state.media.transcodes.running_encodes();
+        let workers = options.segment_workers(cpu_cores::physical(), others);
+        let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
+        let length = at.segment_length.max(1);
+        let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
+        let end = i32::try_from((runtime + segment_ticks - 1) / segment_ticks).ok()?;
+        let chunk_seconds =
+            i32::try_from(options.segment_parallel_chunk_seconds).unwrap_or(i32::MAX);
+        let chunk_segments = (chunk_seconds / length).max(1);
+        if workers < 2 || end - at.start_number <= chunk_segments {
+            return None;
+        }
+        Some(Self {
+            workers,
+            chunk_segments,
+            end,
+        })
+    }
+}
+
+/// The segment-parallel plan of `group` for a job starting `at`; the
+/// workers' threads split the cores.
 pub(crate) fn parallel_plan(
-    state: &AppState,
+    group: Group,
     job: &EncodingJob,
     at: &StartAt,
     settings: &TranscodeSettings,
     ffmpeg: &FfmpegBinary,
     output: &HlsFiles,
     logs: WorkerLogs,
-) -> Option<ParallelPlan> {
-    let encodes = job.is_video_request && job.video_stream.is_some() && !job.copies_video();
-    if at.event_playlist || !encodes {
-        return None;
-    }
-    let options = state.config.transcoding();
+) -> ParallelPlan {
+    let Group {
+        workers,
+        chunk_segments,
+        end,
+    } = group;
     let cores = cpu_cores::logical();
-    let others = state.media.transcodes.running_encodes();
-    let workers = options.segment_workers(cpu_cores::physical(), others);
-    let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
     let length = at.segment_length.max(1);
     let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
-    let end = i32::try_from((runtime + segment_ticks - 1) / segment_ticks).ok()?;
-    let chunk_seconds = i32::try_from(options.segment_parallel_chunk_seconds).unwrap_or(i32::MAX);
-    let chunk_segments = (chunk_seconds / length).max(1);
     let first = at.start_number;
-    if workers < 2 || end - first <= chunk_segments {
-        return None;
-    }
     tracing::info!(
         workers,
         chunk_segments,
@@ -131,7 +160,7 @@ pub(crate) fn parallel_plan(
         logs,
     };
     let segments = output.clone();
-    Some(ParallelPlan {
+    ParallelPlan {
         workers,
         chunk_segments,
         first,
@@ -140,5 +169,5 @@ pub(crate) fn parallel_plan(
         segment_ticks,
         command: Arc::new(move |chunk| parts.command(chunk)),
         segment_path: Arc::new(move |index| segments.segment(index)),
-    })
+    }
 }

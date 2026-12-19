@@ -222,6 +222,7 @@ async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
         encoder: "libx264".to_owned(),
         preset: EncoderPreset::Superfast,
         others: 0,
+        workers: 1,
     };
     f.encoder_speeds.record(key.clone(), 9.0);
     let id = f.heat.id;
