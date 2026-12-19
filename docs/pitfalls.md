@@ -483,8 +483,9 @@ SQL were never affected.
   less its `media_time`), as ffmpeg moves packet timestamps. A B-frame
   stream's first keyframe then lands at 0.
   Only `sample_count` (`stsz`) samples are walked, whatever the `stts`
-  runs claim, and a count past 48 hours at 240 frames a second gives no
-  keyframes.
+  runs claim, and a count past `track::MAX_SAMPLES` (24 hours at 120
+  frames a second) gives no keyframes. The demuxer's sample list stops
+  there too, and at `sample_count` whatever the chunk table claims.
 - Checked against ffprobe's keyframe packets (`<name>.keyframes.txt`) for
   every video fixture, including irregular keyframes with B-frames and a
   Matroska file whose `Cues` were voided.

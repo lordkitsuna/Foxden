@@ -5,21 +5,18 @@
 
 use foxden_core::KeyframeData;
 
+use crate::mp4::track;
 use crate::mp4::track::Track;
 use crate::rational;
 
 /// Ticks (100 ns) per second.
 const TICKS_PER_SECOND: i128 = 10_000_000;
 
-/// More samples than a track has in 48 hours at 240 frames a second:
-/// a sample count past it is bogus, and its keyframes are not listed.
-const MAX_SAMPLES: u64 = 48 * 60 * 60 * 240;
-
 /// The keyframes of `track` in a file lasting `duration_ticks`: those of
 /// its `sample_count` samples (the time-to-sample runs may claim more).
 #[must_use]
 pub fn keyframes(track: &Track, movie_timescale: u32, duration_ticks: i64) -> Option<KeyframeData> {
-    if track.timescale == 0 || track.sample_count > MAX_SAMPLES {
+    if track.timescale == 0 || track.sample_count > track::MAX_SAMPLES {
         return None;
     }
     let mut left = track.sample_count;

@@ -2,6 +2,7 @@
 //! sample tables (ffmpeg's `mov_build_index`, single edit lists only).
 
 use crate::mp4::mp4_keyframes;
+use crate::mp4::track;
 use crate::mp4::track::Track;
 use crate::rational;
 
@@ -87,7 +88,7 @@ fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
         .locations
         .as_ref()
         .map_or(&[][..], |locations| &locations.sizes);
-    let total = usize::try_from(track.sample_count).unwrap_or(0);
+    let total = usize::try_from(track.sample_count.min(track::MAX_SAMPLES)).unwrap_or(0);
     let mut durations = track
         .deltas
         .iter()
@@ -98,7 +99,8 @@ fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
         .flat_map(|run| std::iter::repeat_n(run.offset, run.count as usize));
     let sync = track.sync_samples.as_deref();
     let mut next_sync = 0;
-    let mut list = Vec::with_capacity(total);
+    // Reserved as samples are found, not as the tables claim.
+    let mut list = Vec::with_capacity(total.min(1 << 16));
     let mut dts = shift;
     for (chunk_offset, count) in chunk_samples(track) {
         let mut position = chunk_offset;
@@ -138,10 +140,14 @@ fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
 fn chunk_packets(track: &Track, sample_size: u32, shift: i64) -> Vec<Mp4Sample> {
     let mut list = Vec::new();
     let mut dts = shift;
+    // The chunk table may claim more samples than the track has.
+    let mut unread = track.sample_count;
+    let most = usize::try_from(track::MAX_SAMPLES).unwrap_or(usize::MAX);
     for (chunk_offset, count) in chunk_samples(track) {
         let mut position = chunk_offset;
-        let mut left = count;
-        while left > 0 {
+        let mut left = u32::try_from(unread.min(u64::from(count))).unwrap_or(count);
+        unread -= u64::from(left);
+        while left > 0 && list.len() < most {
             let samples = left.min(CHUNK_PACKET_SAMPLES);
             let size = samples.saturating_mul(sample_size);
             list.push(Mp4Sample {
@@ -158,4 +164,41 @@ fn chunk_packets(track: &Track, sample_size: u32, shift: i64) -> Vec<Mp4Sample> 
         }
     }
     list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Mp4Sample;
+    use crate::mp4::track::DeltaRun;
+    use crate::mp4::track::SampleLocations;
+    use crate::mp4::track::Track;
+
+    /// A track of `sample_count` samples whose one chunk claims 2^32.
+    fn claiming_too_much(handler: &[u8; 4], sample_count: u64) -> Track {
+        Track {
+            handler: *handler,
+            timescale: 1000,
+            sample_count,
+            fixed_sample_size: Some(2),
+            deltas: vec![DeltaRun {
+                count: u32::MAX,
+                delta: 1,
+            }],
+            locations: Some(SampleLocations {
+                chunk_runs: vec![(1, u32::MAX)],
+                chunk_offsets: vec![0],
+                sizes: Vec::new(),
+            }),
+            ..Track::default()
+        }
+    }
+
+    #[test]
+    fn tables_claiming_more_samples_give_only_the_tracks() {
+        let video = Mp4Sample::list(&claiming_too_much(b"vide", 3), 1000);
+        assert_eq!(video.len(), 3);
+        let audio = Mp4Sample::list(&claiming_too_much(b"soun", 3000), 1000);
+        let samples: i64 = audio.iter().map(|packet| packet.duration).sum();
+        assert_eq!(samples, 3000, "read by chunk, but no more samples");
+    }
 }

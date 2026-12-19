@@ -9,6 +9,12 @@ use crate::mp4::language;
 use crate::mp4::sample_entry;
 use crate::mp4::sample_entry::SampleEntry;
 
+/// More samples (or audio packets) than a track has in 24 hours at 120
+/// frames a second. The sample tables can claim billions in a few bytes;
+/// past this the samples are cut and their keyframes not listed, so a
+/// crafted file cannot make the server reserve gigabytes.
+pub const MAX_SAMPLES: u64 = 24 * 60 * 60 * 120;
+
 /// Samples that share a decode delta (`stts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeltaRun {
