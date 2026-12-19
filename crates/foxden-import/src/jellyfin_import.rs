@@ -3,6 +3,7 @@
 //! one transaction (ADR 0059).
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::path::Path;
 
 use foxden_core::Item;
@@ -92,7 +93,13 @@ impl JellyfinImport {
         foxden_library::build::primary_from_children_of(&mut items.items, &items.ancestors);
         let mut user_data = UserDataRows::read(source, &items.items, &items.ids)?;
         let mut lists = ListRows::read(source, &paths, &items.items, &items.ids)?;
-        let mut trickplay = TrickplayFiles::read(source, target.trickplay_dir, &items.ids)?;
+        let media_paths: HashMap<ItemId, &str> = items
+            .items
+            .iter()
+            .filter_map(|item| item.path.as_deref().map(|path| (item.id, path)))
+            .collect();
+        let mut trickplay =
+            TrickplayFiles::read(source, target.trickplay_dir, &items.ids, &media_paths)?;
         let mut notes = users.notes;
         notes.append(&mut items.notes);
         notes.append(&mut images.notes);

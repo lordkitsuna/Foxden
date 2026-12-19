@@ -1,7 +1,9 @@
-//! `TrickplayFiles`: Jellyfin's trickplay tile sheets kept in its data
-//! folder, copied into ours under the items' ids here (sheets kept beside
-//! the media stay where they are).
+//! `TrickplayFiles`: Jellyfin's trickplay tile sheets, copied into our
+//! trickplay folder under the items' ids here (ADR 0071): from Jellyfin's
+//! data folder, or from beside the media (`SaveTrickplayWithMedia`), where
+//! they are only read: the media folders are not the server's (ADR 0070).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -30,8 +32,10 @@ struct StoredSet {
 }
 
 impl TrickplayFiles {
-    /// The sheets of the imported items' trickplay sets, from Jellyfin's
-    /// data folder into `trickplay` (ours, `TrickplayStore::root`).
+    /// The sheets of the imported items' trickplay sets into `trickplay`
+    /// (ours, `TrickplayStore::root`): from Jellyfin's data folder, else
+    /// from beside the item's media file (`media_paths`, by our id, the
+    /// paths here).
     ///
     /// # Errors
     /// The query fails, a value is not as Jellyfin stores it, or a folder
@@ -40,6 +44,7 @@ impl TrickplayFiles {
         source: &JellyfinSource,
         trickplay: &Path,
         imported: &ItemIds,
+        media_paths: &HashMap<ItemId, &str>,
     ) -> Result<Self, ImportError> {
         let stored = source_values::rows(
             source.connection(),
@@ -55,7 +60,7 @@ impl TrickplayFiles {
             },
         )?;
         let mut copies = Self::default();
-        let mut elsewhere = 0;
+        let mut missing = 0;
         for set in stored {
             let Some(ours) = imported.get_stored(&set.item_id)? else {
                 continue;
@@ -64,11 +69,19 @@ impl TrickplayFiles {
             let folder =
                 foxden_core::trickplay_folder_name(set.width, set.tile_width, set.tile_height);
             let jellyfin_root = TrickplayStore::default_root(&source.folders().data);
-            let from = foxden_core::trickplay_item_dir(&jellyfin_root, jellyfin_id).join(&folder);
-            if !from.is_dir() {
-                elsewhere += 1;
+            let in_data =
+                foxden_core::trickplay_item_dir(&jellyfin_root, jellyfin_id).join(&folder);
+            let beside_media = media_paths
+                .get(&ours)
+                .map(|media| Path::new(media).with_extension("trickplay").join(&folder));
+            let Some(from) = [Some(in_data), beside_media]
+                .into_iter()
+                .flatten()
+                .find(|candidate| candidate.is_dir())
+            else {
+                missing += 1;
                 continue;
-            }
+            };
             let to = foxden_core::trickplay_item_dir(trickplay, ours).join(&folder);
             let entries = fs::read_dir(&from).map_err(|error| ImportError::io(&from, error))?;
             for entry in entries {
@@ -82,10 +95,10 @@ impl TrickplayFiles {
                 }
             }
         }
-        if elsewhere > 0 {
+        if missing > 0 {
             copies.notes.push(format!(
-                "{elsewhere} trickplay sets have no sheets in Jellyfin's data folder \
-                 (kept beside the media, or missing)"
+                "{missing} trickplay sets have no sheets in Jellyfin's data folder \
+                 or beside the media"
             ));
         }
         Ok(copies)

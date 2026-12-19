@@ -2011,9 +2011,11 @@ SQL were never affected.
   outside Jellyfin's folders (never copied), is noted and taken again. Trickplay sets (`TrickplayInfos`) are imported,
   and their sheets in Jellyfin's data folder
   (`data/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`) are copied under
-  the item's id here (it changes when the media moved); sheets kept
-  beside the media (`SaveTrickplayWithMedia`) stay there, and a set with
-  sheets in neither is noted.
+  the item's id here (it changes when the media moved) in the trickplay
+  folder (ADR 0071); sheets kept beside the media
+  (`SaveTrickplayWithMedia`) are copied into it too and left where they
+  are (the media folders are only read, ADR 0070), and a set with sheets
+  in neither place is noted.
 - Jellyfin's `UserData` holds one row per key of an item (provider ids,
   the item id, the series/album composite); they collapse onto the one
   `user_data_key` the item has here. Like Jellyfin's

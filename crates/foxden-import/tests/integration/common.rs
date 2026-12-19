@@ -26,6 +26,14 @@ pub fn copy_program_data(folder: &Path) -> PathBuf {
     target
 }
 
+/// A copy of the fixture's media folder in `folder`, for tests that put
+/// files beside the media; its path.
+pub fn copy_media(folder: &Path) -> PathBuf {
+    let target = folder.join("media");
+    copy_tree(&fixture().join("media"), &target);
+    target
+}
+
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).expect("create a folder");
     for entry in fs::read_dir(from).expect("read a folder") {

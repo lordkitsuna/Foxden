@@ -25,12 +25,28 @@ const SERIES: Uuid = uuid!("6F3B840F-1351-6D47-A058-1815D69A855A");
 /// The installation at `program_data` imported into `database`, with
 /// `folder` as this server's program data folder.
 async fn import(database: &Database, program_data: &Path, folder: &Path) -> JellyfinImport {
+    import_with_media(
+        database,
+        program_data,
+        folder,
+        &common::fixture().join("media"),
+    )
+    .await
+}
+
+/// [`import`] with Jellyfin's `/media` found at `media`.
+async fn import_with_media(
+    database: &Database,
+    program_data: &Path,
+    folder: &Path,
+    media: &Path,
+) -> JellyfinImport {
     let source = JellyfinSource::open(&SourceOptions {
         program_data: program_data.to_owned(),
         config_dir: None,
         mappings: vec![PathMapping {
             from: "/media".to_owned(),
-            to: common::fixture().join("media"),
+            to: media.to_owned(),
         }],
     })
     .expect("the installation opens");
@@ -162,28 +178,38 @@ async fn trickplay_sheets_follow_the_item(pool: PgPool) {
     for name in ["0.jpg", "1.jpg"] {
         std::fs::write(sheets.join(name), name).expect("a sheet");
     }
+    // The 640 set beside the media (`SaveTrickplayWithMedia`).
+    let media = common::copy_media(installation.path());
+    let beside = media.join("movies/Heat (1995)/Heat (1995).trickplay/640 - 10x10");
+    std::fs::create_dir_all(&beside).expect("a folder beside the media");
+    std::fs::write(beside.join("0.jpg"), "beside").expect("a sheet");
     let folder = tempfile::tempdir().expect("a folder");
-    let import = import(&database, &program_data, folder.path()).await;
+    let import = import_with_media(&database, &program_data, folder.path(), &media).await;
     let heat = common::ours(&import, HEAT);
     assert_ne!(heat.as_uuid(), HEAT, "the media moved, so the id did");
-    let ours = foxden_core::trickplay_item_dir(&folder.path().join("data").join("trickplay"), heat)
-        .join("320 - 10x10");
+    let ours = foxden_core::trickplay_item_dir(&folder.path().join("data").join("trickplay"), heat);
     for name in ["0.jpg", "1.jpg"] {
         assert_eq!(
-            std::fs::read_to_string(ours.join(name)).expect("copied"),
+            std::fs::read_to_string(ours.join("320 - 10x10").join(name)).expect("copied"),
             name
         );
     }
+    assert_eq!(
+        std::fs::read_to_string(ours.join("640 - 10x10").join("0.jpg")).expect("copied"),
+        "beside",
+        "the set beside the media is copied into the server's folder"
+    );
+    assert!(beside.join("0.jpg").is_file(), "and left where it was");
     let sets = database.trickplay().of_items(&[heat]).await.expect("reads");
     let widths: Vec<i32> = sets.iter().map(|set| set.width).collect();
     assert_eq!(widths, [320, 640]);
     assert_eq!((sets[0].height, sets[0].bandwidth), (134, 13457));
     assert!(
-        import
+        !import
             .notes()
             .iter()
-            .any(|note| note.starts_with("1 trickplay sets have no sheets")),
-        "{:?}",
+            .any(|note| note.contains("trickplay sets have no sheets")),
+        "every set was found: {:?}",
         import.notes()
     );
 }
