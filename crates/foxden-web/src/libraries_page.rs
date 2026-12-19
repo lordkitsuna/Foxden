@@ -18,18 +18,13 @@ use serde::Deserialize;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::folder_browser::FolderBrowser;
 use crate::folder_browser::FolderListing;
 use crate::folder_browser::FolderTarget;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
 use crate::user_data_change;
@@ -96,35 +91,27 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         state.api.get(&caller, "/Library/VirtualFolders").await?;
     let text = caller.translations();
     let title = text.get("HeaderLibraries");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Libraries>
-                    <div class="dashboard-actions">
-                        <a class="button" href="web/dashboard/libraries/add?">{text.get("ButtonAddMediaLibrary")}</a>
-                        <form method="post" action="web/dashboard/scan" data-in-place="">
-                            <button class="button secondary" type="submit">{text.get("ButtonScanAllLibraries")}</button>
-                        </form>
-                    </div>
-                    <ul class="user-list">
-                        {libraries.into_iter().map(|library| view! { <LibraryRow library=library/> }).collect_view()}
-                    </ul>
-                </DashboardFrame>
-            </AppShell>
+            <div class="dashboard-actions">
+                <a class="button" href="web/dashboard/libraries/add?">{text.get("ButtonAddMediaLibrary")}</a>
+                <form method="post" action="web/dashboard/scan" data-in-place="">
+                    <button class="button secondary" type="submit">{text.get("ButtonScanAllLibraries")}</button>
+                </form>
+            </div>
+            <ul class="user-list">
+                {libraries.into_iter().map(|library| view! { <LibraryRow library=library/> }).collect_view()}
+            </ul>
         }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Libraries,
+        content,
+    ))
 }
 
 /// One library and its actions.
@@ -340,26 +327,18 @@ pub async fn show_add(
     let listing = FolderListing::load(&state.api, &caller, query.folder()).await?;
     let text = caller.translations();
     let title = text.get("ButtonAddMediaLibrary");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         let form = add_library_form(&query, listing, "web/dashboard/libraries/add", text);
-        view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Libraries>{form}</DashboardFrame>
-            </AppShell>
-        }
+        view! { {form} }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Libraries,
+        content,
+    ))
 }
 
 /// `POST /web/dashboard/libraries/add` (`name`, `type`, `path`).

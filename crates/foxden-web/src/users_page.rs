@@ -20,16 +20,11 @@ use serde_json::Value;
 
 use crate::access_list;
 use crate::access_list::AccessFieldset;
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::config_form::Choice;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
 use crate::user_data_change;
@@ -41,30 +36,22 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let users: Vec<UserDto> = state.api.get(&caller, "/Users").await?;
     let text = caller.translations();
     let title = text.get("HeaderUsers");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Users>
-                    <p><a class="button" href="web/dashboard/users/add">{text.get("ButtonAddUser")}</a></p>
-                    <ul class="user-list">
-                        {users.into_iter().map(|user| view! { <UserRow user=user/> }).collect_view()}
-                    </ul>
-                </DashboardFrame>
-            </AppShell>
+            <p><a class="button" href="web/dashboard/users/add">{text.get("ButtonAddUser")}</a></p>
+            <ul class="user-list">
+                {users.into_iter().map(|user| view! { <UserRow user=user/> }).collect_view()}
+            </ul>
         }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Users,
+        content,
+    ))
 }
 
 /// One user: name, marks, last activity, delete.
@@ -126,38 +113,30 @@ pub async fn show_add(
         state.api.get(&caller, "/Library/VirtualFolders").await?;
     let text = caller.translations();
     let title = text.get("HeaderAddUser");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Users>
-                    <form class="settings-form" method="post" action="web/dashboard/users/add">
-                        <label class="settings-field">
-                            {text.get("LabelName")}
-                            <input class="text-field" type="text" name="name" required="" autocomplete="off"/>
-                        </label>
-                        <label class="settings-field">
-                            {text.get("LabelPassword")}
-                            <input class="text-field" type="password" name="password" autocomplete="new-password"/>
-                        </label>
-                        <AccessFieldset list=access_list::libraries(library_choices(libraries)) policy=Value::Null/>
-                        <button class="button" type="submit">{text.get("Save")}</button>
-                    </form>
-                </DashboardFrame>
-            </AppShell>
+            <form class="settings-form" method="post" action="web/dashboard/users/add">
+                <label class="settings-field">
+                    {text.get("LabelName")}
+                    <input class="text-field" type="text" name="name" required="" autocomplete="off"/>
+                </label>
+                <label class="settings-field">
+                    {text.get("LabelPassword")}
+                    <input class="text-field" type="password" name="password" autocomplete="new-password"/>
+                </label>
+                <AccessFieldset list=access_list::libraries(library_choices(libraries)) policy=Value::Null/>
+                <button class="button" type="submit">{text.get("Save")}</button>
+            </form>
         }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Users,
+        content,
+    ))
 }
 
 /// `POST /web/dashboard/users/add`.

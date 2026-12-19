@@ -28,20 +28,15 @@ use crate::access_list::AccessFieldset;
 use crate::access_list::AccessList;
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::config_form;
 use crate::config_form::Choice;
 use crate::config_form::ConfigField;
 use crate::config_form::ConfigSection;
 use crate::config_form::FieldKind;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::profile_settings_page;
 use crate::sign_in_tab;
@@ -139,33 +134,24 @@ pub async fn show(
         view! { <p class="settings-hint" role="status">{text.get(saved_message(&kind))}</p> }
     });
     let title = title_of(&user);
-    let heading = title.clone();
     let tabs = user_tabs(&id, tab, text);
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         // Built here, inside the page's owner: components ask for context.
         let form = content.render(&action, text);
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{heading}</h1>
-                <DashboardFrame current=DashboardPage::Users>
-                    {tabs}
-                    {message}
-                    {form}
-                </DashboardFrame>
-            </AppShell>
+            {tabs}
+            {message}
+            {form}
         }
     };
-    let page = Page {
-        title: &title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
+        &title,
+        DashboardPage::Users,
+        content,
+    ))
 }
 
 /// What a tab shows, loaded before the page is drawn.

@@ -24,7 +24,6 @@ use serde_json::Value;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
-use crate::app_shell::AppShell;
 use crate::branding_page;
 use crate::caller::Caller;
 use crate::config_form;
@@ -32,15 +31,11 @@ use crate::config_form::Choice;
 use crate::config_form::ConfigField;
 use crate::config_form::ConfigSection;
 use crate::config_form::FieldKind;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::library_scan_settings::LibraryScanSettings;
 use crate::network_settings;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::playback_settings;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
@@ -445,33 +440,25 @@ async fn show(
         _ => None,
     };
     let title = text.get(kind.title());
-    let spoilers = shell.spoilers;
-    let display = shell.display;
     let config = match kind.scope() {
         Some(scope) => config[scope].clone(),
         None => config,
     };
-    let body = move || {
+    let content = move || {
         let splash =
             (kind == SettingsKind::Branding).then(|| branding_page::splash_section(&config, text));
         let scan = scan.map(|scan| scan.section(text));
         let form = config_form::render(sections, &config, kind.page_path(), text);
-        view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=kind.dashboard_page()>{form}{splash}{scan}</DashboardFrame>
-            </AppShell>
-        }
+        view! { {form}{splash}{scan} }
     };
-    let page = Page {
-        title,
+    Ok(dashboard_page::render_page(
+        state,
         caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        shell,
+        title,
+        kind.dashboard_page(),
+        content,
+    ))
 }
 
 /// `POST /web/dashboard/settings`.

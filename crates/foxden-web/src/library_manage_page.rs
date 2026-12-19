@@ -21,14 +21,12 @@ use serde_json::Value;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::config_form;
 use crate::config_form::Choice;
 use crate::config_form::ConfigField;
 use crate::config_form::ConfigSection;
 use crate::config_form::FieldKind;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::folder_browser::FolderBrowser;
@@ -36,9 +34,6 @@ use crate::folder_browser::FolderListing;
 use crate::folder_browser::FolderTarget;
 use crate::libraries_page;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::server_settings_page;
 use crate::translations::Translations;
@@ -241,9 +236,7 @@ pub async fn show(
     let text = caller.translations();
     let title = query.name.clone();
     let name = libraries_page::encoded(&query.name);
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         let folders = library
             .locations
             .clone()
@@ -258,37 +251,31 @@ pub async fn show(
             text,
         );
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{query.name.clone()}</h1>
-                <DashboardFrame current=DashboardPage::Libraries>
-                    <h2>{text.get("HeaderLibraryFolders")}</h2>
-                    <ul class="folder-list">{folders}</ul>
-                    <form class="settings-form config-form" method="get" action="web/dashboard/libraries/manage">
-                        <input type="hidden" name="name" value=query.name.clone()/>
-                        <label class="settings-field">
-                            {text.get("LabelFolder")}
-                            <input class="text-field" type="text" name="path" value=listing.path.clone()/>
-                        </label>
-                        <div class="dashboard-actions">
-                            <button class="button secondary" type="submit">{text.get("ButtonSelectDirectory")}</button>
-                            <button class="button" type="submit" formmethod="post" formaction=format!("web/dashboard/libraries/folder/add?name={name}")>{text.get("Add")}</button>
-                        </div>
-                    </form>
-                    <FolderBrowser listing=listing to=FolderTarget::Link(format!("web/dashboard/libraries/manage?name={name}"))/>
-                    {options_form}
-                </DashboardFrame>
-            </AppShell>
+            <h2>{text.get("HeaderLibraryFolders")}</h2>
+            <ul class="folder-list">{folders}</ul>
+            <form class="settings-form config-form" method="get" action="web/dashboard/libraries/manage">
+                <input type="hidden" name="name" value=query.name.clone()/>
+                <label class="settings-field">
+                    {text.get("LabelFolder")}
+                    <input class="text-field" type="text" name="path" value=listing.path.clone()/>
+                </label>
+                <div class="dashboard-actions">
+                    <button class="button secondary" type="submit">{text.get("ButtonSelectDirectory")}</button>
+                    <button class="button" type="submit" formmethod="post" formaction=format!("web/dashboard/libraries/folder/add?name={name}")>{text.get("Add")}</button>
+                </div>
+            </form>
+            <FolderBrowser listing=listing to=FolderTarget::Link(format!("web/dashboard/libraries/manage?name={name}"))/>
+            {options_form}
         }
     };
-    let page = Page {
-        title: &title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
+        &title,
+        DashboardPage::Libraries,
+        content,
+    ))
 }
 
 /// One folder of the library, with its remove button.

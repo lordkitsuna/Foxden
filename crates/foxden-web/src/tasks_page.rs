@@ -21,15 +21,10 @@ use foxden_model::generated::objects::TaskTriggerInfo;
 use leptos::prelude::*;
 use serde::Deserialize;
 
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
 use crate::ticks;
 use crate::translations::Translations;
@@ -61,9 +56,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     tasks.sort_by(|left, right| (&left.category, &left.name).cmp(&(&right.category, &right.name)));
     let text = caller.translations();
     let title = text.get("TabScheduledTasks");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         let mut groups: Vec<(String, Vec<TaskInfo>)> = Vec::new();
         for task in tasks {
             let category = task.category.clone().unwrap_or_default();
@@ -81,22 +74,16 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                 }
             })
             .collect_view();
-        view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Tasks>{groups}</DashboardFrame>
-            </AppShell>
-        }
+        view! { {groups} }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Tasks,
+        content,
+    ))
 }
 
 /// One task: its name, its last run or progress, Start or Stop.
@@ -185,10 +172,7 @@ pub async fn show_task(
         .await?;
     let text = caller.translations();
     let title = task.name.clone().unwrap_or_default();
-    let heading = title.clone();
-    let spoilers = shell.spoilers;
-    let display = shell.display;
-    let body = move || {
+    let content = move || {
         let triggers = task
             .triggers
             .clone()
@@ -208,26 +192,20 @@ pub async fn show_task(
             })
             .collect_view();
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{heading}</h1>
-                <DashboardFrame current=DashboardPage::Tasks>
-                    <p>{task.description.clone().unwrap_or_default()}</p>
-                    <h2>{text.get("HeaderTaskTriggers")}</h2>
-                    <ul class="folder-list">{triggers}</ul>
-                    {trigger_form(&id, text)}
-                </DashboardFrame>
-            </AppShell>
+            <p>{task.description.clone().unwrap_or_default()}</p>
+            <h2>{text.get("HeaderTaskTriggers")}</h2>
+            <ul class="folder-list">{triggers}</ul>
+            {trigger_form(&id, text)}
         }
     };
-    let page = Page {
-        title: &title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
+        &title,
+        DashboardPage::Tasks,
+        content,
+    ))
 }
 
 /// A trigger in words (jellyfin-web's `getTriggerFriendlyName`).

@@ -11,15 +11,10 @@ use foxden_model::generated::objects::ActivityLogEntryQueryResult;
 use leptos::prelude::*;
 use serde::Deserialize;
 
-use crate::app_shell::AppShell;
 use crate::caller::Caller;
-use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::page_error::PageError;
-use crate::page_shell;
-use crate::page_shell::Hydration;
-use crate::page_shell::Page;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
@@ -95,30 +90,22 @@ pub async fn show(
     let entries: ActivityLogEntryQueryResult = state.api.get(&caller, &path).await?;
     let text = caller.translations();
     let title = text.get("HeaderActivity");
-    let spoilers = shell.spoilers;
-    let display = shell.display;
     let start = query.start;
-    let body = move || {
+    let content = move || {
         view! {
-            <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Activity>
-                    {view_tabs(view, text)}
-                    {entry_table(entries.items, text)}
-                    {pager(view, start, entries.total_record_count, text)}
-                </DashboardFrame>
-            </AppShell>
+            {view_tabs(view, text)}
+            {entry_table(entries.items, text)}
+            {pager(view, start, entries.total_record_count, text)}
         }
     };
-    let page = Page {
+    Ok(dashboard_page::render_page(
+        &state,
+        &caller,
+        shell,
         title,
-        caller: &caller,
-        options: &state.options,
-        hydration: Hydration::None,
-        spoilers,
-        display,
-    };
-    Ok(page_shell::render(page, body))
+        DashboardPage::Activity,
+        content,
+    ))
 }
 
 fn view_tabs(current: ActivityView, text: Translations) -> impl IntoView + use<> {
