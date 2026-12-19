@@ -201,7 +201,7 @@ async fn preset_step(
     let running = manager.job_for_path(&output.playlist, TranscodingJobKind::Hls)?;
     let encode = running.running_encode()?;
     let at = output.current_index(manager).await?;
-    let others = manager.active_jobs().len().saturating_sub(1);
+    let others = manager.running_encodes().saturating_sub(1);
     let choice = rule.step(&state.media.encoder_speeds, &encode, others)?;
     let from = encode.key.preset;
     let slower = choice.preset < from;

@@ -97,7 +97,7 @@ pub(crate) fn parallel_plan(
     }
     let options = state.config.transcoding();
     let cores = cpu_cores::logical();
-    let others = state.media.transcodes.active_jobs().len();
+    let others = state.media.transcodes.running_encodes();
     let workers = options.segment_workers(cpu_cores::physical(), others);
     let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
     let length = at.segment_length.max(1);

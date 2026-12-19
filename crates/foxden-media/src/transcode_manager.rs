@@ -467,6 +467,14 @@ impl TranscodeManager {
     pub fn active_jobs(&self) -> Vec<Arc<TranscodingJob>> {
         self.jobs().clone()
     }
+
+    /// The encodes sharing the CPU: jobs whose ffmpeg still runs. A job
+    /// whose ffmpeg has ended stays listed until its client stops (its
+    /// files are still served, as in Jellyfin) but encodes no more.
+    #[must_use]
+    pub fn running_encodes(&self) -> usize {
+        self.jobs().iter().filter(|job| !job.has_exited()).count()
+    }
 }
 
 async fn stop_and_delete(job: &TranscodingJob, files: JobFiles, delay: Duration) {

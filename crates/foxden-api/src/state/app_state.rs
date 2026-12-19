@@ -243,7 +243,7 @@ impl AppState {
             job,
             default,
             configured: settings.video.encoder_preset,
-            others: self.media.transcodes.active_jobs().len(),
+            others: self.media.transcodes.running_encodes(),
             forced,
         };
         let rule = self.config.transcoding().adaptive_presets();

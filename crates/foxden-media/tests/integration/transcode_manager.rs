@@ -168,6 +168,42 @@ async fn an_hls_job_runs_until_stopped_and_leaves_no_files() {
     assert!(log.contains("frame="), "stderr lines");
 }
 
+/// A job whose ffmpeg has finished stays listed until its client stops,
+/// but no longer counts as an encode sharing the CPU (ADR 0024).
+#[tokio::test]
+async fn finished_encodes_are_not_counted_as_running() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let live_folder = temp.path().join("live");
+    let done_folder = temp.path().join("done");
+    let manager = Arc::new(TranscodeManager::new(Arc::new(PacingSettings::default)));
+    let live = manager
+        .start(&ffmpeg, hls_start(&live_folder, "session-1"))
+        .await
+        .expect("ffmpeg starts");
+    let mut short = hls_start(&done_folder, "session-2");
+    let command = format!(
+        "-hide_banner -f lavfi -i testsrc=size=160x90:rate=10:duration=1 -c:v libx264 -preset ultrafast -g 10 -f hls -hls_time 1 -hls_list_size 0 -hls_segment_filename {} {}",
+        done_folder.join("abc%d.ts").display(),
+        done_folder.join("abc.m3u8").display()
+    );
+    short.command.arguments = arguments(&command);
+    short.identity.device_id = Some("device-2".to_owned());
+    let done = manager.start(&ffmpeg, short).await.expect("ffmpeg starts");
+    wait_until("the short encode ends", || done.has_exited()).await;
+
+    assert_eq!(
+        manager.active_jobs().len(),
+        2,
+        "the finished job stays listed"
+    );
+    assert_eq!(manager.running_encodes(), 1);
+
+    manager.kill_jobs("device-1", None, JobFiles::Delete).await;
+    assert!(live.has_exited());
+    assert_eq!(manager.running_encodes(), 0);
+}
+
 #[tokio::test]
 async fn pings_keep_an_hls_job_alive() {
     let Some(ffmpeg) = ffmpeg() else { return };

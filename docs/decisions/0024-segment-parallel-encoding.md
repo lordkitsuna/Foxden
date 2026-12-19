@@ -56,3 +56,11 @@ with the GPU pipeline do not use it.
   physical cores (distinct package and core ids in `/proc/cpuinfo`,
   hyperthreads once; the logical count where that is unreadable), since
   encoders scale with those; `-threads` still divides the logical cores.
+- 2026-12-19: "encodes already running" counts only jobs whose ffmpeg
+  still runs (`TranscodeManager::running_encodes`). A job whose ffmpeg
+  has finished stays listed until its client says it stopped (its files
+  are still served, as in Jellyfin), and a client that never says so
+  leaves it there for good. Counting those, a 24-core host that had
+  finished a few encodes divided its 3 workers by 2 to 4 and ran every
+  later playback as one ffmpeg; the learned speeds (ADR 0025) and
+  preset steps were keyed by the same inflated count.
