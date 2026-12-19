@@ -1,8 +1,5 @@
 //! `TrickplayInfo`: one width's set of trickplay tile sheets (Jellyfin's
-//! `TrickplayInfo` entity), and where the sheets live.
-
-use std::path::Path;
-use std::path::PathBuf;
+//! `TrickplayInfo` entity); where they live is `TrickplayStore`.
 
 use crate::ItemId;
 
@@ -92,39 +89,11 @@ impl TrickplayLocation {
     }
 }
 
-/// Where an item's trickplay sets are kept (`PathManager.GetTrickplayDirectory`):
-/// beside the media as `<file name>.trickplay` when the library saves them
-/// with the media, else `<data>/trickplay/<first two characters of the
-/// id>/<id>` (ids in Jellyfin's `D` format), `data` Jellyfin's `DataPath`
-/// (`ServerPaths::internal_data_dir`).
-#[must_use]
-pub fn trickplay_dir(
-    data: &Path,
-    item_id: ItemId,
-    media_path: &Path,
-    location: TrickplayLocation,
-) -> PathBuf {
-    match location {
-        TrickplayLocation::WithMedia => media_path.with_extension("trickplay"),
-        TrickplayLocation::DataFolder => trickplay_data_dir(data, item_id),
-    }
-}
-
-/// The trickplay folder of `item_id` below a data folder (Jellyfin's
-/// `DataPath`, `ServerPaths::internal_data_dir` here):
-/// `trickplay/<first two characters of the id>/<id>`.
-#[must_use]
-pub fn trickplay_data_dir(data: &Path, item_id: ItemId) -> PathBuf {
-    let id = item_id.as_uuid().hyphenated().to_string();
-    data.join("trickplay").join(&id[..2]).join(id)
-}
-
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::ServerPaths;
 
     #[test]
     fn bandwidth_is_bits_per_interval_rounded_up() {
@@ -154,36 +123,5 @@ mod tests {
         assert_eq!(info(100).sheet_count(), 1);
         assert_eq!(info(101).sheet_count(), 2);
         assert_eq!(info(100).folder_name(), "320 - 10x10");
-    }
-
-    #[test]
-    fn folders_follow_jellyfin() {
-        let paths = ServerPaths::new(
-            Path::new("/srv/jf"),
-            None,
-            None,
-            None,
-            Path::new("/srv/web"),
-        );
-        let id =
-            ItemId::from_uuid(Uuid::parse_str("4c1e1b5c3f2d4a6b8e9f0a1b2c3d4e5f").expect("an id"));
-        assert_eq!(
-            trickplay_dir(
-                &paths.internal_data_dir(),
-                id,
-                Path::new("/m/Heat (1995).mkv"),
-                TrickplayLocation::DataFolder
-            ),
-            Path::new("/srv/jf/data/trickplay/4c/4c1e1b5c-3f2d-4a6b-8e9f-0a1b2c3d4e5f")
-        );
-        assert_eq!(
-            trickplay_dir(
-                &paths.internal_data_dir(),
-                id,
-                Path::new("/m/Heat (1995).mkv"),
-                TrickplayLocation::WithMedia
-            ),
-            Path::new("/m/Heat (1995).trickplay")
-        );
     }
 }

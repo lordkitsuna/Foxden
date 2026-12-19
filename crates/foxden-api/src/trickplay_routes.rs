@@ -133,12 +133,12 @@ async fn sheet_path(
             }),
         None => TrickplayLocation::DataFolder,
     };
-    let folder = foxden_core::trickplay_dir(
-        &state.environment.paths.internal_data_dir(),
-        item.id,
-        Path::new(media),
-        location,
-    );
+    let folder =
+        state
+            .environment
+            .paths
+            .trickplay
+            .found_folder(item.id, Path::new(media), location);
     Ok(Some(
         folder.join(info.folder_name()).join(format!("{index}.jpg")),
     ))

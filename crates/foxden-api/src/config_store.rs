@@ -1,8 +1,9 @@
 //! `ConfigStore`: the server, network and branding configuration, kept as
 //! TOML files in the config directory (`system.toml`, `network.toml`,
 //! `branding.toml`, replacing Jellyfin's `system.xml`, `network.xml` and
-//! `branding.xml`), our extension switches (`extensions.toml`) and our
-//! transcoding settings (`transcoding.toml`).
+//! `branding.xml`), our extension switches (`extensions.toml`), our
+//! transcoding settings (`transcoding.toml`) and storage settings
+//! (`storage.toml`).
 //!
 //! A file holds the API's `ServerConfiguration`/`NetworkConfiguration`; keys
 //! it lacks take Jellyfin's defaults, so a hand-edited file may list only
@@ -28,6 +29,7 @@ use toml::Value;
 
 use crate::BrandingOptions;
 use crate::ExtensionOptions;
+use crate::StorageOptions;
 use crate::TranscodingOptions;
 use crate::config_defaults;
 
@@ -36,6 +38,7 @@ const NETWORK_FILE: &str = "network.toml";
 const BRANDING_FILE: &str = "branding.toml";
 const EXTENSIONS_FILE: &str = "extensions.toml";
 const TRANSCODING_FILE: &str = "transcoding.toml";
+const STORAGE_FILE: &str = "storage.toml";
 /// The `encoding` named configuration; read on each use, written by
 /// `POST /System/Configuration/encoding` (`named`).
 const ENCODING_FILE: &str = "encoding.toml";
@@ -72,6 +75,7 @@ pub struct ConfigStore {
     branding: RwLock<Arc<BrandingOptions>>,
     extensions: Arc<ExtensionOptions>,
     transcoding: RwLock<Arc<TranscodingOptions>>,
+    storage: RwLock<Arc<StorageOptions>>,
 }
 
 impl ConfigStore {
@@ -99,6 +103,7 @@ impl ConfigStore {
             &config_dir.join(TRANSCODING_FILE),
             &TranscodingOptions::default(),
         )?;
+        let storage = load(&config_dir.join(STORAGE_FILE), &StorageOptions::default())?;
         Ok(Self {
             config_dir: config_dir.to_path_buf(),
             server: RwLock::new(Arc::new(server)),
@@ -106,6 +111,7 @@ impl ConfigStore {
             branding: RwLock::new(Arc::new(branding)),
             extensions: Arc::new(extensions),
             transcoding: RwLock::new(Arc::new(transcoding)),
+            storage: RwLock::new(Arc::new(storage)),
         })
     }
 
@@ -168,6 +174,14 @@ impl ConfigStore {
         )
     }
 
+    /// Our storage settings (`storage.toml`) as saved; the server uses
+    /// them from its next start (`ServerPaths::trickplay` has the folder in
+    /// use).
+    #[must_use]
+    pub fn storage(&self) -> Arc<StorageOptions> {
+        Arc::clone(&self.storage.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
     /// The named configuration `key` kept in `<key>.toml` (Jellyfin's
     /// `<key>.xml`), over `defaults`; the defaults are written when the
     /// file is missing. For the keys without a live copy here (encoding,
@@ -224,6 +238,16 @@ impl ConfigStore {
             .transcoding
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(options);
+        Ok(())
+    }
+
+    /// Saves new storage settings, used from the server's next start.
+    ///
+    /// # Errors
+    /// The file cannot be written; the saved settings are then unchanged.
+    pub fn save_storage(&self, options: StorageOptions) -> Result<(), ConfigError> {
+        save(&self.config_dir.join(STORAGE_FILE), &options)?;
+        *self.storage.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(options);
         Ok(())
     }
 

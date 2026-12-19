@@ -6,6 +6,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::ItemId;
+use crate::TrickplayStore;
 
 /// The server's directories (Jellyfin's `--datadir`, `--configdir`,
 /// `--cachedir`, `--logdir`, `--webdir`).
@@ -21,6 +22,9 @@ pub struct ServerPaths {
     pub log_dir: PathBuf,
     /// The web client files, served under `/web/`.
     pub web_dir: PathBuf,
+    /// Trickplay sets (ADR 0071): `<internal data>/trickplay` unless the
+    /// server is started with `TrickplayPath` set ([`Self::with_trickplay`]).
+    pub trickplay: TrickplayStore,
 }
 
 impl ServerPaths {
@@ -43,7 +47,17 @@ impl ServerPaths {
             cache_dir: below(cache_dir, "cache"),
             log_dir: below(log_dir, "log"),
             web_dir: web_dir.to_path_buf(),
+            trickplay: TrickplayStore::in_folder(&TrickplayStore::default_root(
+                &Self::internal_data_dir_of(data_dir),
+            )),
         }
+    }
+
+    /// These paths with trickplay sets kept in `trickplay`.
+    #[must_use]
+    pub fn with_trickplay(mut self, trickplay: TrickplayStore) -> Self {
+        self.trickplay = trickplay;
+        self
     }
 
     /// Jellyfin's `DataPath`: `<data_dir>/data` (holds `device.txt`).

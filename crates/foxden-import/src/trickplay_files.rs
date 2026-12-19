@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use foxden_core::ItemId;
+use foxden_core::TrickplayStore;
 
 use crate::file_copy::FileCopy;
 use crate::import_error::ImportError;
@@ -30,14 +31,14 @@ struct StoredSet {
 
 impl TrickplayFiles {
     /// The sheets of the imported items' trickplay sets, from Jellyfin's
-    /// data folder into `data` (ours, `ServerPaths::internal_data_dir`).
+    /// data folder into `trickplay` (ours, `TrickplayStore::root`).
     ///
     /// # Errors
     /// The query fails, a value is not as Jellyfin stores it, or a folder
     /// cannot be listed.
     pub(crate) fn read(
         source: &JellyfinSource,
-        data: &Path,
+        trickplay: &Path,
         imported: &ItemIds,
     ) -> Result<Self, ImportError> {
         let stored = source_values::rows(
@@ -62,13 +63,13 @@ impl TrickplayFiles {
             let jellyfin_id = ItemId::from_uuid(source_values::guid(&set.item_id)?);
             let folder =
                 foxden_core::trickplay_folder_name(set.width, set.tile_width, set.tile_height);
-            let from =
-                foxden_core::trickplay_data_dir(&source.folders().data, jellyfin_id).join(&folder);
+            let jellyfin_root = TrickplayStore::default_root(&source.folders().data);
+            let from = foxden_core::trickplay_item_dir(&jellyfin_root, jellyfin_id).join(&folder);
             if !from.is_dir() {
                 elsewhere += 1;
                 continue;
             }
-            let to = foxden_core::trickplay_data_dir(data, ours).join(&folder);
+            let to = foxden_core::trickplay_item_dir(trickplay, ours).join(&folder);
             let entries = fs::read_dir(&from).map_err(|error| ImportError::io(&from, error))?;
             for entry in entries {
                 let entry = entry.map_err(|error| ImportError::io(&from, error))?;

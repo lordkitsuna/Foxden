@@ -5,6 +5,7 @@
 
 pub mod background;
 mod confinement;
+pub mod folder_move;
 pub mod journal_stream;
 pub mod process_lock;
 pub mod readahead;

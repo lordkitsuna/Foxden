@@ -41,6 +41,8 @@ pub struct ImportTarget<'a> {
     pub data_dir: &'a Path,
     /// The configuration folder.
     pub config_dir: &'a Path,
+    /// The trickplay folder (`TrickplayStore::root`, ADR 0071).
+    pub trickplay_dir: &'a Path,
 }
 
 /// How many rows went into one table.
@@ -90,9 +92,7 @@ impl JellyfinImport {
         foxden_library::build::primary_from_children_of(&mut items.items, &items.ancestors);
         let mut user_data = UserDataRows::read(source, &items.items, &items.ids)?;
         let mut lists = ListRows::read(source, &paths, &items.items, &items.ids)?;
-        // Our `ServerPaths::internal_data_dir`, Jellyfin's `DataPath`.
-        let internal_data = target.data_dir.join("data");
-        let mut trickplay = TrickplayFiles::read(source, &internal_data, &items.ids)?;
+        let mut trickplay = TrickplayFiles::read(source, target.trickplay_dir, &items.ids)?;
         let mut notes = users.notes;
         notes.append(&mut items.notes);
         notes.append(&mut images.notes);
@@ -106,6 +106,7 @@ impl JellyfinImport {
         files.append(&mut media.files);
         // The server id (Jellyfin's `DeviceId`): clients know the server by
         // it, and their saved sign-ins with it.
+        let internal_data = ServerPaths::internal_data_dir_of(target.data_dir);
         let server_id = source.folders().data.join("device.txt");
         if server_id.is_file() {
             files.push(FileCopy {

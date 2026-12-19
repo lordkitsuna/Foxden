@@ -162,6 +162,40 @@ async fn add_activity(pool: &PgPool, name: &str) {
     .expect("entry");
 }
 
+/// A trickplay sheet in the server's trickplay folder; its archive name.
+fn trickplay_sheet(f: &common::Fixture) -> (std::path::PathBuf, String) {
+    let id = foxden_core::ItemId::from_uuid(uuid::Uuid::from_u128(0x4c1e_1b5c));
+    let root = f.data_path.join("trickplay");
+    let set = foxden_core::trickplay_item_dir(&root, id).join("320 - 10x10");
+    std::fs::create_dir_all(&set).expect("set folder");
+    let sheet = set.join("0.jpg");
+    std::fs::write(&sheet, "sheet").expect("sheet");
+    let relative = sheet.strip_prefix(&root).expect("below the root");
+    (sheet.clone(), format!("Trickplay/{}", relative.display()))
+}
+
+#[foxden_test_database::test]
+async fn trickplay_sets_are_backed_up_when_asked_for(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (_, archived) = trickplay_sheet(&f);
+    for (trickplay, expected) in [(false, false), (true, true)] {
+        let options = json!({"Trickplay": trickplay});
+        let (status, body) = common::post(&f, "admin-token", "/Backup/Create", &options).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let path = json_of(&body)["Path"].as_str().expect("path").to_owned();
+        let (names, _) = entries(&path, "manifest.json");
+        assert_eq!(
+            names.contains(&archived),
+            expected,
+            "Trickplay {trickplay}: {names:?}"
+        );
+        assert!(
+            !names.iter().any(|name| name.starts_with("Data/trickplay/")),
+            "never under Data: {names:?}"
+        );
+    }
+}
+
 #[foxden_test_database::test]
 async fn a_backup_restores_at_the_next_start(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
@@ -171,7 +205,8 @@ async fn a_backup_restores_at_the_next_start(pool: PgPool) {
     std::fs::write(paths.config_dir.join("marker.toml"), "kept = true").expect("writes");
     add_activity(&pool, "first").await;
     add_activity(&pool, "second").await;
-    let options = json!({"Database": true});
+    let (sheet, _) = trickplay_sheet(&f);
+    let options = json!({"Database": true, "Trickplay": true});
     let (status, body) = common::post(&f, "admin-token", "/Backup/Create", &options).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let name = std::path::Path::new(json_of(&body)["Path"].as_str().expect("path"))
@@ -189,6 +224,7 @@ async fn a_backup_restores_at_the_next_start(pool: PgPool) {
         .await
         .expect("empties");
     std::fs::remove_file(paths.config_dir.join("marker.toml")).expect("removes");
+    std::fs::remove_file(&sheet).expect("removes the sheet");
 
     let request = json!({"ArchiveFileName": name});
     let (status, body) = common::post(&f, "admin-token", "/Backup/Restore", &request).await;
@@ -227,6 +263,7 @@ async fn a_backup_restores_at_the_next_start(pool: PgPool) {
         "kept = true",
         "the configuration files are back"
     );
+    assert!(sheet.is_file(), "and the trickplay sets");
 }
 
 #[foxden_test_database::test]

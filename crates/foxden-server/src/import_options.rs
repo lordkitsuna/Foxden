@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
+use foxden_api::trickplay_storage;
 use foxden_core::ServerPaths;
 use foxden_db::Database;
 use foxden_db::PoolOptions;
@@ -81,6 +82,9 @@ impl ImportOptions {
             Path::new("web"),
         );
         paths.create_dirs().context("creating server folders")?;
+        let trickplay =
+            trickplay_storage::resolve(&paths).context("choosing the trickplay folder")?;
+        let paths = paths.with_trickplay(trickplay);
         tokio::runtime::Runtime::new()
             .context("starting the async runtime")?
             .block_on(async {

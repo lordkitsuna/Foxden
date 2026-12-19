@@ -107,7 +107,7 @@ async fn heat_sets(f: &Fixture) -> Vec<TrickplayInfo> {
 }
 
 fn heat_folder(f: &Fixture) -> PathBuf {
-    foxden_core::trickplay_data_dir(&f.data_path, f.heat.id)
+    foxden_core::trickplay_item_dir(&f.data_path.join("trickplay"), f.heat.id)
 }
 
 #[foxden_test_database::test]

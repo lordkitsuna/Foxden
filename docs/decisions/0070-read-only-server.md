@@ -20,11 +20,12 @@ paths in advance.
   ioctls) and executing. Reading is not handled, so it stays open:
   libraries added later need nothing.
 - Writes are allowed below the data, configuration, cache and log
-  folders, `TranscodingTempPath` and `MetadataPath` when set, the Unix
-  socket's folder, the temporary folder and `/dev` (the GPU). Programs
-  may start from the system's folders (`/usr`, `/bin`, `/lib*`, `/opt`,
-  `/nix/store`), ffmpeg's folder (`--ffmpeg`, `EncoderAppPath`,
-  `$PATH`) and the server's own.
+  folders, `TranscodingTempPath` and `MetadataPath` when set, the
+  trickplay folder (ADR 0071, and the previous one while sets move
+  out), the Unix socket's folder, the temporary folder and `/dev` (the
+  GPU). Programs may start from the system's folders (`/usr`, `/bin`,
+  `/lib*`, `/opt`, `/nix/store`), ffmpeg's folder (`--ffmpeg`,
+  `EncoderAppPath`, `$PATH`) and the server's own.
 - Deleting media from a client is refused softly, as for a user
   without deletion rights: `CanDelete` is false for every item but
   collections and playlists (kept in the data folder), for every user,

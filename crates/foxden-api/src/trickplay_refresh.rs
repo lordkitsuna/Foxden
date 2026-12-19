@@ -80,14 +80,15 @@ pub async fn refresh(
     };
     let media_path = Path::new(&video.path);
     let location = trickplay_placement::location(&library.options);
-    let directory = foxden_core::trickplay_dir(
-        &state.environment.paths.internal_data_dir(),
-        video.id,
-        media_path,
-        location,
-    );
     let repository = state.database.trickplay();
     let _one_at_a_time = state.pictures.lock().await;
+    // A set not yet moved to a new `TrickplayPath` is kept where it is
+    // until the move reaches it (it takes the same lock).
+    let directory = state
+        .environment
+        .paths
+        .trickplay
+        .found_folder(video.id, media_path, location);
     if !library.options.enable_trickplay_image_extraction || replace {
         remove_folder(&directory).await;
         repository.delete_item(video.id).await?;
@@ -407,10 +408,10 @@ pub async fn move_sets(
             Source::Leave,
         ),
     };
-    let data = state.environment.paths.internal_data_dir();
+    let store = &state.environment.paths.trickplay;
     let media = Path::new(&video.path);
-    let origin = foxden_core::trickplay_dir(&data, video.id, media, from);
-    let target = foxden_core::trickplay_dir(&data, video.id, media, to);
+    let origin = store.found_folder(video.id, media, from);
+    let target = store.found_folder(video.id, media, to);
     let mut moved_any = false;
     for set in sets {
         let folder = set.folder_name();

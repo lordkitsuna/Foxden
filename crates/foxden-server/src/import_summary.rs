@@ -87,6 +87,7 @@ pub async fn import_installation(
     let target = ImportTarget {
         data_dir: &paths.data_dir,
         config_dir: &paths.config_dir,
+        trickplay_dir: paths.trickplay.root(),
     };
     let import = JellyfinImport::read(source, &target).context("reading the installation")?;
     check_configuration(source, paths)?;

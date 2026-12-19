@@ -126,6 +126,7 @@ pub async fn restore(
         config: paths.config_dir.clone(),
         data: paths.internal_data_dir(),
         metadata: paths.metadata_dir(),
+        trickplay: paths.trickplay.root().to_path_buf(),
     };
     let archive = path.to_path_buf();
     let extracted = tokio::task::spawn_blocking(move || targets.extract(&archive))
@@ -173,11 +174,14 @@ struct Targets {
     config: PathBuf,
     data: PathBuf,
     metadata: PathBuf,
+    trickplay: PathBuf,
 }
 
 impl Targets {
     /// Writes each entry to its folder, overwriting; entries outside the
-    /// four folders, or with unsafe names, are skipped.
+    /// five folders, or with unsafe names, are skipped. Trickplay sets go
+    /// to the trickplay folder in use (ADR 0071), also those an older
+    /// backup holds under `Data/trickplay`.
     fn extract(&self, archive: &Path) -> Result<(), BackupError> {
         let mut zip = ZipArchive::new(BufReader::new(File::open(archive)?))?;
         for index in 0..zip.len() {
@@ -193,8 +197,13 @@ impl Targets {
             let root = match parts.next().and_then(|part| part.as_os_str().to_str()) {
                 Some("Database") => &self.staging,
                 Some("Config") => &self.config,
+                Some("Data") if parts.as_path().starts_with("trickplay") => {
+                    parts.next();
+                    &self.trickplay
+                }
                 Some("Data") => &self.data,
                 Some("Metadata") => &self.metadata,
+                Some("Trickplay") => &self.trickplay,
                 _ => continue,
             };
             let target = root.join(parts.as_path());

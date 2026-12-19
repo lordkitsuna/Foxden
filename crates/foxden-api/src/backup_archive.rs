@@ -282,6 +282,11 @@ impl Sources {
         if !options.subtitles {
             skipped_data.push(data.join("subtitles"));
         }
+        // Trickplay sets go under `Trickplay` when asked for, wherever
+        // they are kept (ADR 0071), never under `Data`.
+        let trickplay = &paths.trickplay;
+        skipped_data.push(trickplay.root().to_path_buf());
+        skipped_data.extend(trickplay.previous().map(Path::to_path_buf));
         let mut folders = vec![
             (staging.to_path_buf(), "Database", Vec::new()),
             (paths.config_dir.clone(), "Config", Vec::new()),
@@ -289,6 +294,12 @@ impl Sources {
         ];
         if options.metadata {
             folders.push((paths.metadata_dir(), "Metadata", Vec::new()));
+        }
+        if options.trickplay {
+            folders.push((trickplay.root().to_path_buf(), "Trickplay", Vec::new()));
+            if let Some(previous) = trickplay.previous() {
+                folders.push((previous.to_path_buf(), "Trickplay", Vec::new()));
+            }
         }
         Self { folders }
     }

@@ -38,6 +38,9 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
     let target = ImportTarget {
         data_dir: folder,
         config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder),
+        ),
     };
     let import = JellyfinImport::read(&source, &target).expect("reads");
     import.write(database).await.expect("writes");
@@ -163,8 +166,8 @@ async fn trickplay_sheets_follow_the_item(pool: PgPool) {
     let import = import(&database, &program_data, folder.path()).await;
     let heat = common::ours(&import, HEAT);
     assert_ne!(heat.as_uuid(), HEAT, "the media moved, so the id did");
-    let ours =
-        foxden_core::trickplay_data_dir(&folder.path().join("data"), heat).join("320 - 10x10");
+    let ours = foxden_core::trickplay_item_dir(&folder.path().join("data").join("trickplay"), heat)
+        .join("320 - 10x10");
     for name in ["0.jpg", "1.jpg"] {
         assert_eq!(
             std::fs::read_to_string(ours.join(name)).expect("copied"),

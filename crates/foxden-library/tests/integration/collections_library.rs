@@ -11,6 +11,7 @@ use foxden_core::Library;
 use foxden_core::LibraryOptions;
 use foxden_core::LibraryType;
 use foxden_core::PathCase;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_library::IoPermits;
 use foxden_library::RowLibrarySettings;
@@ -59,6 +60,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
     let scan = ScanSettings {
         data_dir: Path::new(DATA_DIR),
         cache_dir: Path::new("/nonexistent/cache"),
+        trickplay: &TrickplayStore::in_folder(Path::new("/nonexistent/trickplay")),
         item_path_case: PathCase::Sensitive,
         person_path_case: PathCase::Insensitive,
         sort: &sort,

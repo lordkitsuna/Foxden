@@ -24,6 +24,7 @@ use foxden_core::RefreshOptions;
 use foxden_core::ServerPaths;
 use foxden_core::TrickplayInfo;
 use foxden_core::TrickplayLocation;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_library::IoPermits;
 use foxden_library::build::ChapterSettings;
@@ -112,9 +113,11 @@ impl Fixture {
     async fn refresh(&self, seconds: i64, scope: Option<&RefreshScope>) -> ScanReport {
         let scope: Vec<RefreshScope> = scope.into_iter().copied().collect();
         let sort = SortSettings::default();
+        let trickplay = trickplay_store(&self.data_dir);
         let settings = ScanSettings {
             data_dir: &self.data_dir,
             cache_dir: &self.dir.path().join("cache"),
+            trickplay: &trickplay,
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,
@@ -379,6 +382,13 @@ async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool
     );
 }
 
+/// The server's trickplay folder below the program data folder `data_dir`.
+fn trickplay_store(data_dir: &Path) -> TrickplayStore {
+    TrickplayStore::in_folder(&TrickplayStore::default_root(
+        &ServerPaths::internal_data_dir_of(data_dir),
+    ))
+}
+
 /// An item's trickplay folders, in both places a library may keep them.
 struct TrickplayFolders {
     data_folder: PathBuf,
@@ -411,15 +421,10 @@ async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
         .await
         .expect("saved");
     let media = Path::new(item.path.as_deref().expect("a file"));
-    let data = ServerPaths::internal_data_dir_of(&fixture.data_dir);
+    let store = trickplay_store(&fixture.data_dir);
     let folders = TrickplayFolders {
-        data_folder: foxden_core::trickplay_dir(
-            &data,
-            item.id,
-            media,
-            TrickplayLocation::DataFolder,
-        ),
-        with_media: foxden_core::trickplay_dir(&data, item.id, media, TrickplayLocation::WithMedia),
+        data_folder: store.folder(item.id, media, TrickplayLocation::DataFolder),
+        with_media: store.folder(item.id, media, TrickplayLocation::WithMedia),
     };
     for folder in [&folders.data_folder, &folders.with_media] {
         let set = folder.join(info.folder_name());
@@ -555,6 +560,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
     let config = || ScanConfig {
         data_dir: PathBuf::from(DATA_DIR),
         cache_dir: PathBuf::from("/nonexistent/cache"),
+        trickplay: trickplay_store(Path::new(DATA_DIR)),
         item_path_case: PathCase::Sensitive,
         person_path_case: PathCase::Insensitive,
         sort: SortSettings::default(),
@@ -724,6 +730,7 @@ impl Background {
         let config = || ScanConfig {
             data_dir: PathBuf::from(DATA_DIR),
             cache_dir: PathBuf::from("/nonexistent/cache"),
+            trickplay: trickplay_store(Path::new(DATA_DIR)),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: SortSettings::default(),

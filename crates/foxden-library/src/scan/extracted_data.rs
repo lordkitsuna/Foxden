@@ -14,24 +14,26 @@ use std::path::Path;
 use foxden_core::ItemId;
 use foxden_core::ServerPaths;
 use foxden_core::TrickplayLocation;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 
 use crate::LibraryError;
 use crate::build::ScannedItem;
 
 /// Drops the trickplay sets and chapter pictures of the videos in `items`
-/// whose files changed; `data_dir` is the program data folder, `location`
-/// where the library keeps its sets (`trickplay_placement::location`).
+/// whose files changed; `data_dir` is the program data folder, `trickplay`
+/// the server's trickplay folder, `location` where the library keeps its
+/// sets (`trickplay_placement::location`).
 ///
 /// # Errors
 /// The database fails.
 pub async fn prune_changed(
     database: &Database,
     data_dir: &Path,
+    trickplay: &TrickplayStore,
     location: TrickplayLocation,
     items: &[ScannedItem],
 ) -> Result<(), LibraryError> {
-    let data = ServerPaths::internal_data_dir_of(data_dir);
     let metadata = ServerPaths::metadata_dir_of(data_dir);
     for scanned in items {
         if !scanned.file_changed {
@@ -42,18 +44,12 @@ pub async fn prune_changed(
             continue;
         };
         tracing::info!(path, "File changed, pruning extracted data");
-        let mut locations = vec![TrickplayLocation::DataFolder];
+        let mut folders = trickplay.item_dirs(item.id);
         if location == TrickplayLocation::WithMedia {
-            locations.push(TrickplayLocation::WithMedia);
+            folders.push(trickplay.folder(item.id, Path::new(path), location));
         }
-        for location in locations {
-            remove_folder(&foxden_core::trickplay_dir(
-                &data,
-                item.id,
-                Path::new(path),
-                location,
-            ))
-            .await;
+        for folder in folders {
+            remove_folder(&folder).await;
         }
         remove_folder(&ServerPaths::chapter_images_dir(&metadata, item.id)).await;
         database.trickplay().delete_item(item.id).await?;
@@ -62,13 +58,14 @@ pub async fn prune_changed(
     Ok(())
 }
 
-/// Removes the data folder's trickplay folders and the chapter pictures
-/// of the items `gone`.
-pub async fn remove_gone(data_dir: &Path, gone: &[ItemId]) {
-    let data = ServerPaths::internal_data_dir_of(data_dir);
+/// Removes the server's trickplay folders and the chapter pictures of the
+/// items `gone`.
+pub async fn remove_gone(data_dir: &Path, trickplay: &TrickplayStore, gone: &[ItemId]) {
     let metadata = ServerPaths::metadata_dir_of(data_dir);
     for id in gone {
-        remove_folder(&foxden_core::trickplay_data_dir(&data, *id)).await;
+        for folder in trickplay.item_dirs(*id) {
+            remove_folder(&folder).await;
+        }
         remove_folder(&ServerPaths::chapter_images_dir(&metadata, *id)).await;
     }
 }

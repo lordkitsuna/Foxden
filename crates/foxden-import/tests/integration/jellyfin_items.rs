@@ -56,6 +56,9 @@ async fn import(database: &Database, folder: &Path) -> JellyfinImport {
     let target = ImportTarget {
         data_dir: folder,
         config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder),
+        ),
     };
     let import = JellyfinImport::read(&source(), &target).expect("reads");
     assert!(import.notes().is_empty(), "{:?}", import.notes());
@@ -203,6 +206,9 @@ fn user_data_keys_are_jellyfins() {
     let target = ImportTarget {
         data_dir: Path::new("/srv/foxden"),
         config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(Path::new("/srv/foxden")),
+        ),
     };
     let import = JellyfinImport::read(&source, &target).expect("reads");
     assert!(by_item.len() >= 6, "the fixture has user data");
@@ -304,6 +310,9 @@ fn books_and_photos_are_left_out() {
     let target = ImportTarget {
         data_dir: folder.path(),
         config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder.path()),
+        ),
     };
     let import = JellyfinImport::read(&source_at(program_data), &target).expect("reads");
     let left_out = [ItemKind::Book, ItemKind::Photo, ItemKind::PhotoAlbum];

@@ -21,6 +21,7 @@ use foxden_core::LibraryOptions;
 use foxden_core::LibraryType;
 use foxden_core::MediaPathInfo;
 use foxden_core::PathCase;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_library::IoPermits;
 use foxden_library::build::ChapterSettings;
@@ -96,6 +97,7 @@ impl BenchLibrary {
         let settings = ScanSettings {
             data_dir: Path::new("/var/lib/jellyfin"),
             cache_dir: Path::new("/var/lib/jellyfin/cache"),
+            trickplay: &TrickplayStore::in_folder(Path::new("/nonexistent/trickplay")),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,

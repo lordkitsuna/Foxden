@@ -30,7 +30,12 @@ pub fn lock(options: &StartupOptions, paths: &ServerPaths) -> anyhow::Result<Loc
         .write(&paths.data_dir)
         .write(&paths.config_dir)
         .write(&paths.cache_dir)
-        .write(&paths.log_dir);
+        .write(&paths.log_dir)
+        .write(paths.trickplay.root());
+    if let Some(previous) = paths.trickplay.previous() {
+        // Until the sets have moved out (ADR 0071).
+        lock = lock.write(previous);
+    }
     let encoding = config.encoding().ok();
     if let Some(folder) = encoding
         .as_ref()

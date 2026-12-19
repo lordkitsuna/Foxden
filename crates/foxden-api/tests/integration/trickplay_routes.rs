@@ -29,7 +29,8 @@ async fn heat_set(f: &Fixture) -> TrickplayInfo {
         bandwidth: 13_457,
     };
     f.database.trickplay().save(&info).await.expect("saves");
-    let folder = foxden_core::trickplay_data_dir(&f.data_path, f.heat.id).join(info.folder_name());
+    let folder = foxden_core::trickplay_item_dir(&f.data_path.join("trickplay"), f.heat.id)
+        .join(info.folder_name());
     std::fs::create_dir_all(&folder).expect("a folder");
     std::fs::write(folder.join("0.jpg"), b"sheet zero").expect("a sheet");
     info
@@ -136,5 +137,63 @@ async fn the_trickplay_field(pool: PgPool) {
     assert!(
         listed["Items"][0].get("Trickplay").is_none(),
         "not asked for"
+    );
+}
+
+/// The sheet `0.jpg` of Heat's 320 set as `app` serves it.
+async fn sheet_zero(app: &axum::Router, f: &Fixture) -> (StatusCode, Vec<u8>) {
+    let heat = f.heat.id.as_uuid().simple();
+    let request = Request::builder()
+        .uri(format!("/Videos/{heat}/Trickplay/320/0.jpg"))
+        .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("infallible");
+    let status = response.status();
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, bytes.to_vec())
+}
+
+#[foxden_test_database::test]
+async fn sets_move_to_a_new_trickplay_folder(pool: PgPool) {
+    use std::sync::Arc;
+
+    use foxden_api::ServerEnvironment;
+    use foxden_api::trickplay_storage;
+    use foxden_core::TrickplayStore;
+    use tokio_util::sync::CancellationToken;
+
+    let f = common::fixture(pool).await;
+    let info = heat_set(&f).await;
+    let old = f.data_path.join("trickplay");
+    let new = f.data_path.join("elsewhere").join("trickplay");
+    let store = TrickplayStore::in_folder(&new).moving_from(&old);
+    let paths = f.state.environment.paths.clone().with_trickplay(store);
+    let mut state = f.state.clone();
+    state.environment = Arc::new(ServerEnvironment::new(paths, CancellationToken::new()));
+    let app = foxden_api::api_router(state.clone());
+
+    assert_eq!(
+        sheet_zero(&app, &f).await,
+        (StatusCode::OK, b"sheet zero".to_vec()),
+        "served from the old folder before the move"
+    );
+    trickplay_storage::move_sets(&state, &CancellationToken::new()).await;
+    let moved = foxden_core::trickplay_item_dir(&new, f.heat.id)
+        .join(info.folder_name())
+        .join("0.jpg");
+    assert!(moved.is_file(), "moved to the new folder");
+    assert!(!old.exists(), "the emptied old folder is gone");
+    assert_eq!(
+        std::fs::read_to_string(f.data_path.join("trickplay-root")).expect("recorded"),
+        format!("{}\n", new.display()),
+        "the new folder is recorded"
+    );
+    assert_eq!(
+        sheet_zero(&app, &f).await,
+        (StatusCode::OK, b"sheet zero".to_vec()),
+        "served from the new folder"
     );
 }

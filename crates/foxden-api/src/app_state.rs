@@ -522,6 +522,7 @@ fn scan_config_source(
         ScanConfig {
             data_dir: environment.paths.data_dir.clone(),
             cache_dir: environment.paths.cache_dir.clone(),
+            trickplay: environment.paths.trickplay.clone(),
             item_path_case: case(server.enable_case_sensitive_item_ids),
             // Normalized by-name ids ignore case.
             person_path_case: case(!server.enable_normalized_item_by_name_ids),

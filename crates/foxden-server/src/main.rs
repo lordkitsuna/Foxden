@@ -23,6 +23,7 @@ use std::sync::Arc;
 use foxden_api::AppState;
 use foxden_api::ConfigStore;
 use foxden_api::ServerEnvironment;
+use foxden_api::trickplay_storage;
 use foxden_core::ServerIdentity;
 use foxden_core::ServerPaths;
 use foxden_db::Database;
@@ -50,7 +51,7 @@ fn main() -> anyhow::Result<()> {
         return ImportOptions::parse_from(&arguments[1..]).run();
     }
     let options = StartupOptions::parse();
-    let paths = server_paths(&options);
+    let paths = server_paths(&options)?;
     // Before any thread starts: a lock binds the threads started after it.
     let lock = server_lock::lock(&options, &paths)?;
     let restart = tokio::runtime::Runtime::new()
@@ -66,15 +67,19 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// The server's folders from the startup options.
-fn server_paths(options: &StartupOptions) -> ServerPaths {
-    ServerPaths::new(
+/// The server's folders from the startup options, and the trickplay
+/// folder from the configuration (ADR 0071).
+fn server_paths(options: &StartupOptions) -> anyhow::Result<ServerPaths> {
+    let paths = ServerPaths::new(
         &options.data_dir(),
         options.config_dir.as_deref(),
         options.cache_dir.as_deref(),
         options.log_dir.as_deref(),
         &options.web_dir,
-    )
+    );
+    paths.create_dirs().context("creating server folders")?;
+    let trickplay = trickplay_storage::resolve(&paths).context("choosing the trickplay folder")?;
+    Ok(paths.with_trickplay(trickplay))
 }
 
 /// Restores the backup `POST /Backup/Restore` asked for, before anything
@@ -113,6 +118,7 @@ async fn run(
     let _log_guard = logging::init(&paths.log_dir, log_pruning(&config))?;
     tracing::info!(?paths, "starting");
     server_lock::report(lock);
+    trickplay_storage::report_unused_setting(&config, &paths);
     if config.network().enable_https {
         tracing::warn!(
             "EnableHttps is set but this server does not do TLS; put a reverse proxy in front (docs/deployment.md)"
@@ -149,6 +155,7 @@ async fn run(
         listen_port,
     )?;
     spawn_library_scans(&mut supervisor, &state);
+    spawn_trickplay_move(&mut supervisor, &state);
     spawn_server_notifications(&mut supervisor, &state);
 
     let environment = Arc::clone(&state.environment);
@@ -280,6 +287,23 @@ fn spawn_systemd_notifications(supervisor: &mut TaskSupervisor) {
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.
 /// Runs library scans on request (the "Scan Media Library" task asks on
 /// its schedule) and the real-time monitor that requests them.
+/// Moves the trickplay sets to a newly configured folder (ADR 0071), at
+/// background priority; nothing when no move is due.
+fn spawn_trickplay_move(supervisor: &mut TaskSupervisor, state: &AppState) {
+    if state.environment.paths.trickplay.previous().is_none() {
+        return;
+    }
+    let state = state.clone();
+    supervisor.spawn("trickplay-move", |token| async move {
+        foxden_os::background::spawn(async move {
+            trickplay_storage::move_sets(&state, &token).await;
+        })
+        .await
+        .context("the trickplay move stopped")?;
+        Ok(())
+    });
+}
+
 fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     let scans = Arc::clone(&state.scans);
     supervisor.spawn("library-scans", |token| async move {

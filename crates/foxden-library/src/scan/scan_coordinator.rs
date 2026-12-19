@@ -25,6 +25,7 @@ use chrono::Utc;
 use foxden_core::ItemId;
 use foxden_core::Library;
 use foxden_core::PathCase;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -53,6 +54,8 @@ pub struct ScanConfig {
     pub data_dir: PathBuf,
     /// The cache folder.
     pub cache_dir: PathBuf,
+    /// The server's trickplay folder (ADR 0071).
+    pub trickplay: TrickplayStore,
     /// `EnableCaseSensitiveItemIds`.
     pub item_path_case: PathCase,
     /// `EnableNormalizedItemByNameIds`.
@@ -88,6 +91,7 @@ impl ScanConfig {
         ScanSettings {
             data_dir: &self.data_dir,
             cache_dir: &self.cache_dir,
+            trickplay: &self.trickplay,
             item_path_case: self.item_path_case,
             person_path_case: self.person_path_case,
             sort: &self.sort,

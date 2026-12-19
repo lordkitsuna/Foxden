@@ -24,8 +24,10 @@ the content:
   while the server runs. No `pg_dump` is needed.
 - `Config/`: every file of the configuration folder. `Data/`: the
   internal data folder without `backups/` (and without the subtitle cache
-  unless `Subtitles`); `Metadata/` when `Metadata` is chosen; `Trickplay`
-  is accepted and has nothing to copy yet. `Database` false leaves out
+  unless `Subtitles`, and without trickplay sets); `Metadata/` when
+  `Metadata` is chosen; `Trickplay/` the trickplay folder when
+  `Trickplay` is chosen (ADR 0071; restored into the folder in use,
+  as are an older backup's `Data/trickplay` files). `Database` false leaves out
   the tables, as in Jellyfin.
 - Restore (`POST /Backup/Restore`) restarts the server, which restores
   before anything else runs: in one transaction every table is emptied

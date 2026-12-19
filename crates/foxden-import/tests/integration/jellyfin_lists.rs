@@ -45,6 +45,9 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
     let target = ImportTarget {
         data_dir: folder,
         config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder),
+        ),
     };
     let import = JellyfinImport::read(&source, &target).expect("reads");
     import.write(database).await.expect("writes");

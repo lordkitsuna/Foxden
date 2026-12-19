@@ -23,6 +23,7 @@ use foxden_core::ItemKind;
 use foxden_core::Library;
 use foxden_core::LibraryType;
 use foxden_core::PathCase;
+use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_db::ItemAncestors;
 use foxden_db::ItemKeyframes;
@@ -67,6 +68,8 @@ pub struct ScanSettings<'a> {
     pub data_dir: &'a std::path::Path,
     /// The cache folder (extracted cover art).
     pub cache_dir: &'a std::path::Path,
+    /// The server's trickplay folder (ADR 0071).
+    pub trickplay: &'a TrickplayStore,
     /// `EnableCaseSensitiveItemIds`.
     pub item_path_case: PathCase,
     /// `EnableNormalizedItemByNameIds` (people).
@@ -186,11 +189,18 @@ pub async fn scan_library(
     report.changes = changes(&stored, &items);
     report.rows_written = save(database, &items).await?;
     let location = trickplay_placement::location(&library.options);
-    extracted_data::prune_changed(database, settings.data_dir, location, &items).await?;
+    extracted_data::prune_changed(
+        database,
+        settings.data_dir,
+        settings.trickplay,
+        location,
+        &items,
+    )
+    .await?;
     if report.unreadable_folders.is_empty() {
         report.removed = remove_gone(database, &stored, &items, &mut report.changes).await?;
         let gone: Vec<ItemId> = report.changes.removed.iter().map(|item| item.id).collect();
-        extracted_data::remove_gone(settings.data_dir, &gone).await;
+        extracted_data::remove_gone(settings.data_dir, settings.trickplay, &gone).await;
     }
     progress(100.0);
     Ok(report)
