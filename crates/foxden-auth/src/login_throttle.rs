@@ -111,9 +111,12 @@ impl LoginThrottle {
         entry.last = now;
     }
 
-    /// A successful login from `address` clears its failures.
+    /// A successful login from `address` ends its check. The address's
+    /// failures stay until they are forgotten: clearing them would let
+    /// one account's logins reset guessing at another's (and end the
+    /// other checks running from it).
     pub fn record_success(&self, address: IpAddr) {
-        self.lock().remove(&key(address));
+        self.release(address);
     }
 
     /// A check begun from `address` ended without a verdict on the
@@ -216,14 +219,31 @@ mod tests {
     }
 
     #[test]
-    fn success_and_time_clear_failures() {
+    fn a_success_leaves_the_failures_and_time_clears_them() {
         let throttle = LoginThrottle::new();
         let start = Utc::now();
-        for _ in 0..5 {
+        // Guesses at one account, a login to another between them.
+        for _ in 0..2 {
+            assert_eq!(throttle.begin(address(), start), Ok(()));
             throttle.record_failure(address(), start);
         }
+        assert_eq!(throttle.begin(address(), start), Ok(()));
         throttle.record_success(address());
-        assert_eq!(throttle.check(address(), start), Ok(()));
+        assert_eq!(throttle.begin(address(), start), Ok(()));
+        throttle.record_failure(address(), start);
+        assert_eq!(
+            throttle.check(address(), start),
+            Err(RetryAfter { seconds: 1 }),
+            "the success did not reset the count"
+        );
+        let later = start + Duration::seconds(1);
+        assert_eq!(throttle.begin(address(), later), Ok(()));
+        throttle.record_success(address());
+        assert_eq!(
+            throttle.check(address(), later),
+            Err(RetryAfter { seconds: 1 }),
+            "still three failures"
+        );
         for _ in 0..5 {
             throttle.record_failure(address(), start);
         }

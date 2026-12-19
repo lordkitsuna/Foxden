@@ -553,7 +553,6 @@ async fn finish(
     }
     let authentication =
         client_fields::start_session(&state, &user, &client, Some(remote_ip)).await?;
-    state.login_throttle.record_success(remote_ip);
     let answer = FinishAnswer {
         authentication,
         return_to: signed_in.return_to,

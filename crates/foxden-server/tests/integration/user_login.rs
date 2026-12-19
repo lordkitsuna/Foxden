@@ -255,7 +255,8 @@ async fn failures_map_to_jellyfin_statuses(pool: PgPool) {
 }
 
 /// M1 review, C: three free failures per address, then a wait that refuses
-/// even the right password with 429 and `Retry-After`.
+/// even the right password with 429 and `Retry-After`; failures are
+/// forgotten only with time.
 #[foxden_test_database::test]
 async fn repeated_failures_are_throttled(pool: PgPool) {
     let fixture = fixture(pool).await;
@@ -288,7 +289,8 @@ async fn repeated_failures_are_throttled(pool: PgPool) {
     .await;
     assert_eq!(
         wrong.status(),
-        StatusCode::UNAUTHORIZED,
-        "the success cleared the address"
+        StatusCode::TOO_MANY_REQUESTS,
+        "a success does not clear the address: logging in to one account \
+         must not reset guessing at another"
     );
 }

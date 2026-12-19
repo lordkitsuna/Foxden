@@ -554,6 +554,9 @@ async fn passwords(pool: PgPool) {
         text(unchecked).await,
         "\"Invalid user or password entered.\""
     );
+    // Three wrong passwords from this address so far: the next check
+    // waits a second (a success in between does not reset the count).
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     assert_eq!(
         status(
             &fixture,

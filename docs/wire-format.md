@@ -427,8 +427,9 @@ Sources: `UserController.AuthenticateUserByName`,
   failure; an attempt inside the wait is refused before any password check
   with `429`, `Retry-After: <seconds>` and a text/plain message. Failures
   are wrong names or passwords (also the current-password check of a
-  password change); a success clears the address, 15 quiet minutes forget
-  it. A check in progress counts as a failure until it ends, so parallel
+  password change); only 15 quiet minutes forget them (a success does not
+  clear the address, or logging in to one account would reset guessing at
+  another's). A check in progress counts as a failure until it ends, so parallel
   attempts wait as if made one after another; IPv6 addresses count by
   their /64 (security review, 2026-12-13). Lockout (`LoginAttemptsBeforeLockout`) never disables an
   administrator; the count still rises and a warning is logged. An unknown
