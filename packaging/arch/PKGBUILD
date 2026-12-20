@@ -6,7 +6,7 @@
 # container (docs/postgresql.md).
 
 pkgname=foxden
-pkgver=0.3.0alpha
+pkgver=0.4.0alpha
 pkgrel=1
 pkgdesc="Jellyfin-compatible media server in Rust, with its web client"
 arch=('x86_64')
