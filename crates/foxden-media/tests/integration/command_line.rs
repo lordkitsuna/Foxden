@@ -614,3 +614,59 @@ fn progressive_runs() {
         );
     }
 }
+
+/// Every frame's presentation time in `file`'s first video stream, in
+/// order.
+fn video_times(tools: &Path, file: &Path) -> Vec<f64> {
+    let output = Command::new(tools.join("ffprobe"))
+        .args(["-v", "error", "-select_streams", "v:0"])
+        .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .expect("ffprobe runs");
+    let mut times: Vec<f64> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim_end_matches(',').parse::<f64>().ok())
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times
+}
+
+#[test]
+fn first_and_second_chunks_join() {
+    let Some(tools) = tools() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (path, streams, runtime) = source(&tools, temp.path());
+    let settings = TranscodeSettings::default();
+    let mut setup = setup_for(&path, streams, runtime, TranscodingJobKind::Hls);
+    setup.request.segment_container = Some("ts".to_owned());
+    let job = setup.job();
+    let playlist = temp.path().join("abc.m3u8");
+    let mut chunks = Vec::new();
+    for (number, start) in [(0, 0), (1, 60_000_000)] {
+        let chunk = ChunkOutput {
+            start_ticks: start,
+            end_ticks: Some(start + 60_000_000),
+            threads: 2,
+            files: ChunkFiles::Own,
+        };
+        run(
+            &tools,
+            &line(&job, &settings).hls_chunk(hls_output(&playlist, number), chunk),
+        );
+        chunks.push(video_times(
+            &tools,
+            &temp.path().join(format!("abc{number}.ts")),
+        ));
+    }
+    let (first, second) = (&chunks[0], &chunks[1]);
+    assert_eq!(first.len(), 150, "6 s at 25 fps");
+    let last = first.last().copied().unwrap_or_default();
+    let next = second.first().copied().unwrap_or_default();
+    // B-frames put the first chunk's decode times below zero; the TS
+    // muxer moved it 80 ms later, onto the second chunk's first frames.
+    assert!(
+        (next - last - 0.04).abs() < 0.001,
+        "one frame from the first chunk's last ({last} s) to the second's first ({next} s)"
+    );
+}

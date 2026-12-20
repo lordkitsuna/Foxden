@@ -464,6 +464,18 @@ impl CommandLine<'_> {
                     arguments.push(format!("{stem}-chunk{}.mp4", output.start_number));
                 }
                 _ if word == "-noaccurate_seek" => {}
+                // The HLS muxer does not pass `-avoid_negative_ts` on to
+                // the MPEG-TS segments, which then move the first chunk
+                // (decode times below zero from B-frames and audio
+                // priming) two frames later than the chunks after it,
+                // overlapping them. fMP4 segments keep the times.
+                Some("-hls_segment_type") if word == "mpegts" => {
+                    arguments.push(word.clone());
+                    arguments.extend([
+                        self.segment_options_flag().to_owned(),
+                        "avoid_negative_ts=disabled".to_owned(),
+                    ]);
+                }
                 _ if word == "-copyts" => {
                     if let Some(end) = chunk.end_ticks {
                         arguments.extend(["-to".to_owned(), time_parameter(end)]);
@@ -527,18 +539,25 @@ impl CommandLine<'_> {
         ]));
         if fmp4 && job.video_stream.is_some() && job.is_video_request {
             // Audio's initial delay goes into the fragments' decode times.
-            let option = if self.ffmpeg_version < FFMPEG_5.as_slice() {
-                "-hls_ts_options"
-            } else {
-                "-hls_segment_options"
-            };
-            arguments.extend([option.to_owned(), "movflags=+frag_discont".to_owned()]);
+            arguments.extend([
+                self.segment_options_flag().to_owned(),
+                "movflags=+frag_discont".to_owned(),
+            ]);
         }
         arguments.extend([
             "-y".to_owned(),
             output.playlist.to_string_lossy().into_owned(),
         ]);
         arguments
+    }
+
+    /// The HLS muxer's option for its segments' muxer options.
+    fn segment_options_flag(&self) -> &'static str {
+        if self.ffmpeg_version < FFMPEG_5.as_slice() {
+            "-hls_ts_options"
+        } else {
+            "-hls_segment_options"
+        }
     }
 
     /// `GetProgressiveVideoFullCommandLine` into `output`.

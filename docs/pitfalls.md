@@ -1117,7 +1117,13 @@ SQL were never affected.
   packets start at the keyframe before the boundary, so a chunk copying
   audio (E-AC-3 to a Roku) repeated up to a GOP of the previous chunk's
   sound, the picture frozen meanwhile. Chunks pass `-copypriorss 0`,
-  which drops copied packets before the start. Chunks other than the first write their own playlist
+  which drops copied packets before the start. The first chunk starts
+  with decode times below zero (B-frames, AAC priming); the HLS muxer
+  does not hand `-avoid_negative_ts disabled` to its MPEG-TS segments,
+  which then moved the whole first chunk 80 ms later, onto the second
+  chunk's first two frames. MPEG-TS chunks pass
+  `-hls_segment_options avoid_negative_ts=disabled`; fMP4 segments keep
+  the times anyway. Chunks other than the first write their own playlist
   (`<stem>.chunk<n>.m3u8`) and fMP4 header (`<stem>-1-chunk<n>.mp4`), but
   their segments keep the playlist's stem. A worker stopped with `q`
   finalizes a short last segment: the coordinator deletes the last file
