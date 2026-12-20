@@ -109,6 +109,23 @@ impl<'pool> ItemRepository<'pool> {
         })
     }
 
+    /// The ids of the page of `query`, without loading the items or
+    /// counting: for callers that only need to know which match.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn query_ids(&self, query: &ItemQuery) -> Result<Vec<ItemId>, Error> {
+        use sqlx::Row;
+
+        let query = known_libraries::fill(self.pool, query).await?;
+        let rows = query.page_sql().build().fetch_all(self.pool).await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in &rows {
+            ids.push(ItemId::from_uuid(row.try_get::<Uuid, _>("id")?));
+        }
+        Ok(ids)
+    }
+
     /// Inserts or updates `item` and its side-table rows (a side table
     /// whose data is `None` loses the item's row), in one transaction.
     /// Returns how many rows were written: 0 when nothing changed.

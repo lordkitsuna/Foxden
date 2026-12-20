@@ -187,6 +187,7 @@ async fn update_info(
     let visible = visible_ids(state, user, distinct(&candidates)).await?;
     let translate = |ids: &[ItemId], include_if_not_found: bool| {
         let mut shown = Vec::new();
+        let mut seen = HashSet::new();
         for id in distinct(ids) {
             let id = if Some(id) == roots.aggregate {
                 match roots.user_root {
@@ -198,9 +199,9 @@ async fn update_info(
             } else {
                 continue;
             };
-            let text = id.as_uuid().simple().to_string();
-            if !shown.contains(&text) {
-                shown.push(text);
+            // The aggregate root may stand for a user root also listed.
+            if seen.insert(id) {
+                shown.push(id.as_uuid().simple().to_string());
             }
         }
         shown
@@ -241,8 +242,8 @@ async fn visible_ids(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let items = state.database.items().query(&query).await?.items;
-    Ok(items.into_iter().map(|item| item.id).collect())
+    let ids = state.database.items().query_ids(&query).await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// The ids of the user's libraries (the user root's folders).

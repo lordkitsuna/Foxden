@@ -235,3 +235,31 @@ async fn libraries_saved_at_once_share_values_without_deadlocks(pool: PgPool) {
         right.expect("the second library saves");
     }
 }
+
+#[foxden_test_database::test]
+async fn query_ids_names_the_page_query_loads(pool: PgPool) {
+    let db = Database::from_pool(pool.clone()).await.expect("database");
+    let items = db.items();
+    let paths = ["/movies/Heat.mkv", "/movies/Ronin.mkv", "/movies/Alien.mkv"];
+    let movies: Vec<Item> = paths.iter().map(|path| movie(path)).collect();
+    items.save_many(&movies).await.unwrap();
+    let query = foxden_db::ItemQuery {
+        include_kinds: vec![ItemKind::Movie],
+        sort: vec![foxden_db::SortSpec {
+            field: foxden_db::ItemSortField::SortName,
+            direction: foxden_db::SortDirection::Ascending,
+        }],
+        limit: Some(2),
+        ..foxden_db::ItemQuery::default()
+    };
+    let loaded: Vec<ItemId> = items
+        .query(&query)
+        .await
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(items.query_ids(&query).await.unwrap(), loaded);
+}
