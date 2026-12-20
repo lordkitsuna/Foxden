@@ -130,3 +130,8 @@ vaapi = [
 [lints.rust.unexpected_cfgs]
 level = "warn"
 priority = 0
+
+# Foxden: cargo does not cap lints of path dependencies; newer compilers
+# flag elided lifetimes this 2021-edition code writes.
+[lints.rust]
+mismatched_lifetime_syntaxes = "allow"

@@ -20,4 +20,7 @@ Changed:
   stream never exceeds) is a parse error instead of an index out of
   bounds: chromeos/cros-codecs#100.
 
+- `Cargo.toml`: `mismatched_lifetime_syntaxes` allowed, since cargo does
+  not cap the lints of a path dependency (the build showed its warnings).
+
 Drop this copy when a release fixes both.
