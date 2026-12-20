@@ -37,17 +37,22 @@ impl FfmpegProgress {
         )]
         let start_ms = start_ticks.map_or(0.0, |ticks| ticks as f64 / TICKS_PER_MILLISECOND);
         let parts: Vec<&str> = line.split(' ').collect();
+        // ffmpeg pads values to a width (`speed=  56x`, `fps=  9`): a bare
+        // `name=` takes the next word, past the empty ones.
+        let value_after = |index: usize| {
+            parts[index + 1..]
+                .iter()
+                .copied()
+                .find(|part| !part.is_empty())
+        };
         for (index, part) in parts.iter().enumerate() {
             let lower = part.to_ascii_lowercase();
             if lower == "fps=" {
-                if let Some(rate) = parts
-                    .get(index + 1)
-                    .and_then(|next| next.parse::<f32>().ok())
-                {
+                if let Some(rate) = value_after(index).and_then(|next| next.parse::<f32>().ok()) {
                     progress.framerate = Some(rate);
                 }
             } else if lower == "speed=" {
-                progress.speed = parts.get(index + 1).and_then(|next| speed_value(next));
+                progress.speed = value_after(index).and_then(speed_value);
             } else if let Some(speed) = lower.strip_prefix("speed=") {
                 progress.speed = speed_value(speed);
             } else if let Some(rate) = lower.strip_prefix("fps=") {
@@ -168,6 +173,11 @@ mod tests {
         let padded = "frame=  100 fps= 50 q=-1.0 size=N/A time=00:00:04.00 bitrate=N/A speed= 2.5x";
         let progress = FfmpegProgress::parse(padded, Some(600_000_000), None).expect("progress");
         assert_eq!(progress.speed, Some(2.5), "the value after a bare speed=");
+        // Whole speeds and small rates are padded wider.
+        let wide = "frame=  200 fps=  9 q=-1.0 Lsize=     241KiB time=00:00:20.00 bitrate=  98.9kbits/s speed=  56x    ";
+        let progress = FfmpegProgress::parse(wide, Some(200_000_000), None).expect("progress");
+        assert_eq!(progress.speed, Some(56.0));
+        assert_eq!(progress.framerate, Some(9.0));
         let tight = FfmpegProgress::parse("fps=30 speed=12.3x", None, None).expect("progress");
         assert_eq!(tight.speed, Some(12.3));
         assert_eq!(
