@@ -12,6 +12,7 @@ use foxden_auth::DEFAULT_PASSWORD_RESET_PROVIDER;
 use foxden_auth::PasswordChangeError;
 use foxden_core::PermissionKind;
 use foxden_db::NewUser;
+use foxden_db::UserDeletion;
 use foxden_db::UserDetails;
 use foxden_model::generated::objects::CreateUserByName;
 use foxden_model::generated::objects::UserDto;
@@ -219,22 +220,15 @@ async fn delete_user(
     let Some(user) = user_checks::find_user(&state, user_id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    let users = state.database.users();
-    let counts = users.counts().await?;
-    // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
-    if counts.total == 1 {
-        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
-    }
-    if user.has_permission(PermissionKind::IsAdministrator) && counts.administrators == 1 {
-        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
-    }
-    let revoked = state
-        .database
-        .devices()
-        .revoke_user_tokens(user_id, None)
-        .await?;
-    user_checks::end_sessions(&state, &revoked);
-    users.delete(user_id).await?;
+    let device_ids = match state.database.users().delete(user_id).await? {
+        UserDeletion::Deleted { device_ids } => device_ids,
+        UserDeletion::Missing => return Err(ApiError::Status(StatusCode::NOT_FOUND)),
+        // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
+        UserDeletion::LastUser | UserDeletion::LastAdministrator => {
+            return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+        }
+    };
+    user_checks::end_sessions(&state, &device_ids);
     activity_log::log_user_change(&state, UserChange::Deleted, user_id, &user.username).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

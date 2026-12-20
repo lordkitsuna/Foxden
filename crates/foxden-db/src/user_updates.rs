@@ -17,6 +17,31 @@ pub struct UserCounts {
     pub enabled: i64,
 }
 
+/// What `UserRepository::delete` did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserDeletion {
+    /// Deleted, with the devices that were logged in.
+    Deleted {
+        device_ids: Vec<String>,
+    },
+    Missing,
+    /// Refused: the server keeps at least one user.
+    LastUser,
+    /// Refused: the server keeps at least one administrator.
+    LastAdministrator,
+}
+
+/// What `UserRepository::update_policy` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PolicyChange {
+    Updated,
+    Missing,
+    /// Refused: it would leave no administrator.
+    LastAdministrator,
+    /// Refused: it would leave no enabled user.
+    LastEnabled,
+}
+
 /// One preference kind's new values (Jellyfin `SetPreference`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreferenceValues {
@@ -97,22 +122,44 @@ impl UserRepository<'_> {
 
     /// Deletes a user with its devices, preferences, schedules and the
     /// libraries it owns, their items included (left behind, they would
-    /// show to everyone). Returns whether it existed.
+    /// show to everyone), unless it is the last user or the last
+    /// administrator (checked with the users locked).
     ///
     /// # Errors
     /// The query fails.
-    pub async fn delete(&self, id: Uuid) -> Result<bool, Error> {
-        let deleted = sqlx::query_scalar!(
-            r#"WITH owned_items AS (
-                   DELETE FROM items WHERE id IN (SELECT id FROM libraries WHERE owner_id = $1)
-               ),
-               deleted AS (DELETE FROM users WHERE id = $1 RETURNING 1)
-               SELECT EXISTS (SELECT 1 FROM deleted) AS "deleted!""#,
+    pub async fn delete(&self, id: Uuid) -> Result<UserDeletion, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let counts = locked_counts(&mut transaction).await?;
+        let Some(is_administrator) =
+            sqlx::query_scalar!("SELECT is_administrator FROM users WHERE id = $1", id)
+                .fetch_optional(&mut *transaction)
+                .await?
+        else {
+            return Ok(UserDeletion::Missing);
+        };
+        if counts.total == 1 {
+            return Ok(UserDeletion::LastUser);
+        }
+        if is_administrator && counts.administrators == 1 {
+            return Ok(UserDeletion::LastAdministrator);
+        }
+        let device_ids = sqlx::query_scalar!(
+            "DELETE FROM devices WHERE user_id = $1 RETURNING device_id",
+            id
+        )
+        .fetch_all(&mut *transaction)
+        .await?;
+        sqlx::query!(
+            "WITH owned_items AS (
+                 DELETE FROM items WHERE id IN (SELECT id FROM libraries WHERE owner_id = $1)
+             )
+             DELETE FROM users WHERE id = $1",
             id,
         )
-        .fetch_one(self.pool)
+        .execute(&mut *transaction)
         .await?;
-        Ok(deleted)
+        transaction.commit().await?;
+        Ok(UserDeletion::Deleted { device_ids })
     }
 
     /// The user counts, in one snapshot.
@@ -176,15 +223,38 @@ impl UserRepository<'_> {
         Ok(true)
     }
 
-    /// Stores a user's policy. Returns whether the user exists.
+    /// Stores a user's policy, unless it leaves no administrator or no
+    /// enabled user (checked with the users locked).
     ///
     /// # Errors
     /// The query fails.
-    pub async fn update_policy(&self, id: Uuid, update: &PolicyUpdate<'_>) -> Result<bool, Error> {
+    pub async fn update_policy(
+        &self,
+        id: Uuid,
+        update: &PolicyUpdate<'_>,
+    ) -> Result<PolicyChange, Error> {
         let mut transaction = self.pool.begin().await?;
-        if !update_policy_columns(&mut transaction, id, update).await? {
-            return Ok(false);
+        let counts = locked_counts(&mut transaction).await?;
+        let Some(current) = sqlx::query!(
+            "SELECT is_administrator, is_disabled FROM users WHERE id = $1",
+            id
+        )
+        .fetch_optional(&mut *transaction)
+        .await?
+        else {
+            return Ok(PolicyChange::Missing);
+        };
+        let grants = |kind| update.permissions.contains(&kind);
+        if current.is_administrator
+            && !grants(PermissionKind::IsAdministrator)
+            && counts.administrators == 1
+        {
+            return Ok(PolicyChange::LastAdministrator);
         }
+        if !current.is_disabled && grants(PermissionKind::IsDisabled) && counts.enabled == 1 {
+            return Ok(PolicyChange::LastEnabled);
+        }
+        update_policy_columns(&mut transaction, id, update).await?;
         update_permissions(&mut transaction, id, &update.permissions).await?;
         sqlx::query!("DELETE FROM access_schedules WHERE user_id = $1", id)
             .execute(&mut *transaction)
@@ -213,8 +283,26 @@ impl UserRepository<'_> {
         .await?;
         set_preferences(&mut transaction, id, &update.preferences).await?;
         transaction.commit().await?;
-        Ok(true)
+        Ok(PolicyChange::Updated)
     }
+}
+
+/// The user counts, with every user locked until the transaction ends:
+/// two administrators removing each other cannot both see the other one.
+async fn locked_counts(connection: &mut PgConnection) -> Result<UserCounts, Error> {
+    sqlx::query_scalar!("SELECT id FROM users FOR UPDATE")
+        .fetch_all(&mut *connection)
+        .await?;
+    let counts = sqlx::query_as!(
+        UserCounts,
+        r#"SELECT count(*) AS "total!",
+                  count(*) FILTER (WHERE is_administrator) AS "administrators!",
+                  count(*) FILTER (WHERE NOT is_disabled) AS "enabled!"
+           FROM users"#
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok(counts)
 }
 
 async fn update_policy_columns(

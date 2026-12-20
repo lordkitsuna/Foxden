@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH owned_items AS (\n                 DELETE FROM items WHERE id IN (SELECT id FROM libraries WHERE owner_id = $1)\n             )\n             DELETE FROM users WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "218b67503a8ce06ee7193d85c7e22100bbe310ee72cfd40fbb83b36e32b6cc2c"
+}

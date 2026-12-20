@@ -15,6 +15,7 @@ use foxden_auth::LoginContext;
 use foxden_auth::LoginError;
 use foxden_core::PermissionKind;
 use foxden_db::ConfigurationUpdate;
+use foxden_db::PolicyChange;
 use foxden_db::PreferenceValues;
 use foxden_db::UserDetails;
 use foxden_model::JfGuid;
@@ -476,20 +477,29 @@ async fn update_policy(
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     let forbidden = |text| user_checks::status_text(&negotiation, StatusCode::FORBIDDEN, text);
-    let users = state.database.users();
     let is_admin = user.has_permission(PermissionKind::IsAdministrator);
-    if !policy.is_administrator && is_admin && users.counts().await?.administrators == 1 {
-        return forbidden(
-            "There must be at least one user in the system with administrative access.",
-        );
-    }
     if policy.is_disabled && is_admin {
         return forbidden("Administrators cannot be disabled.");
     }
-    if policy.is_disabled && !user.has_permission(PermissionKind::IsDisabled) {
-        if users.counts().await?.enabled == 1 {
+    let update = user_policy_update::policy_update(&policy)?;
+    match state
+        .database
+        .users()
+        .update_policy(user_id, &update)
+        .await?
+    {
+        PolicyChange::Updated => {}
+        PolicyChange::Missing => return Err(ApiError::Exception(StatusCode::BAD_REQUEST)),
+        PolicyChange::LastAdministrator => {
+            return forbidden(
+                "There must be at least one user in the system with administrative access.",
+            );
+        }
+        PolicyChange::LastEnabled => {
             return forbidden("There must be at least one enabled user in the system.");
         }
+    }
+    if policy.is_disabled && !user.has_permission(PermissionKind::IsDisabled) {
         let token = auth
             .principal()
             .and_then(|principal| principal.token.clone());
@@ -499,10 +509,6 @@ async fn update_policy(
             .revoke_user_tokens(user_id, token.as_deref())
             .await?;
         user_checks::end_sessions(&state, &revoked);
-    }
-    let update = user_policy_update::policy_update(&policy)?;
-    if !users.update_policy(user_id, &update).await? {
-        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
     user_updated(&state, user_id, &user.username);
     Ok(no_content())
