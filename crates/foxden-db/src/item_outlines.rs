@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::Error;
 use crate::ItemQuery;
 use crate::ItemRepository;
+use crate::TotalCount;
 use crate::known_libraries;
 
 impl ItemRepository<'_> {
@@ -30,7 +31,7 @@ impl ItemRepository<'_> {
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?;
         let query = known_libraries::fill(&mut *snapshot, query).await?;
-        let mut page_sql = query.page_sql();
+        let mut page_sql = query.page_sql(TotalCount::Skip);
         let rows = page_sql.build().fetch_all(&mut *snapshot).await?;
         let mut ids = Vec::with_capacity(rows.len());
         for row in &rows {

@@ -419,6 +419,18 @@ On the Phase 24 database (121k items, 237k user data rows; a user with
 played, warm, `EXPLAIN ANALYZE`: resume 460 to 18 ms; favourites 460 to
 258 ms (the planner still hash-joins the 58k items for 2k favourites).
 
+## Uncounted pages (2026-12-20)
+
+The page query always selected `count(*) OVER ()`, which makes
+PostgreSQL read every match before the `LIMIT`, even where a sorted
+index could stop at the end of the page. It is now selected only when
+the total is asked for: not for `enableTotalRecordCount=false` (latest,
+resume, next up, suggestions and the other home-screen rows), nor for
+the id-only queries (`query_ids`, outlines). The 16 newest items of a
+kind, on the Phase 24 database, warm: episodes (48k) 244 to 1.5 ms,
+tracks (36k) 79 to 2.4 ms, movies (10k) 8.3 to 0.2 ms. The counted
+queries of the P8.x2 review are unchanged.
+
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 
 Source: 10 minutes of `testsrc2` at 1920x1080, 23.976 fps (x264

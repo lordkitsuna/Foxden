@@ -111,7 +111,8 @@ impl ItemRepository<'_> {
     /// The query fails.
     pub async fn explain(&self, query: &ItemQuery) -> Result<String, Error> {
         let query = known_libraries::fill(self.pool, query).await?;
-        self.plan(query.page_sql_after(EXPLAIN)).await
+        self.plan(query.page_sql_after(EXPLAIN, query.total_count))
+            .await
     }
 
     /// PostgreSQL's plan for [`Self::descendant_counts`], run.

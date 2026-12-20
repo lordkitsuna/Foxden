@@ -323,6 +323,12 @@ async fn paging_reports_the_total(pool: PgPool) {
             .total_record_count,
         None
     );
+    query.start_index = 1;
+    query.limit = Some(1);
+    let page = lib.db.items().query(&query).await.unwrap();
+    let ids: Vec<_> = page.items.iter().map(|item| item.id).collect();
+    assert_eq!(ids, [lib.alien.id], "the same page, uncounted");
+    assert_eq!(page.total_record_count, None);
 }
 
 #[foxden_test_database::test]

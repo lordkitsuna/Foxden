@@ -182,16 +182,20 @@ impl ItemQuery {
                 || self.is_resumable.is_some())
     }
 
-    /// `SELECT i.id, count(*) OVER () ...` for one page.
-    pub(crate) fn page_sql(&self) -> QueryBuilder<Postgres> {
-        self.page_sql_after("")
+    /// `SELECT i.id ...` for one page, with `count(*) OVER () AS total`
+    /// only when `total` asks for it: counting reads every match, where a
+    /// sorted index could stop at the end of the page.
+    pub(crate) fn page_sql(&self, total: TotalCount) -> QueryBuilder<Postgres> {
+        self.page_sql_after("", total)
     }
 
     /// [`Self::page_sql`] after `prefix` (`EXPLAIN ...`).
-    pub(crate) fn page_sql_after(&self, prefix: &str) -> QueryBuilder<Postgres> {
-        let mut sql = QueryBuilder::new(format!(
-            "{prefix}SELECT i.id, count(*) OVER () AS total FROM items i"
-        ));
+    pub(crate) fn page_sql_after(&self, prefix: &str, total: TotalCount) -> QueryBuilder<Postgres> {
+        let columns = match total {
+            TotalCount::Include => "i.id, count(*) OVER () AS total",
+            TotalCount::Skip => "i.id",
+        };
+        let mut sql = QueryBuilder::new(format!("{prefix}SELECT {columns} FROM items i"));
         self.push_from_and_filters(&mut sql);
         sort_spec::push_order(self, self.uses_user_data(), &mut sql);
         sql.push(" OFFSET ").push_bind(i64::from(self.start_index));

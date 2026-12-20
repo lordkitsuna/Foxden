@@ -79,13 +79,15 @@ impl<'pool> ItemRepository<'pool> {
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?;
         let query = known_libraries::fill(&mut *snapshot, query).await?;
-        let mut page_sql = query.page_sql();
+        let mut page_sql = query.page_sql(query.total_count);
         let rows = page_sql.build().fetch_all(&mut *snapshot).await?;
         let mut ids = Vec::with_capacity(rows.len());
         let mut total = None;
         for row in &rows {
             ids.push(ItemId::from_uuid(row.try_get::<Uuid, _>("id")?));
-            total = Some(row.try_get::<i64, _>("total")?);
+            if query.total_count == TotalCount::Include {
+                total = Some(row.try_get::<i64, _>("total")?);
+            }
         }
         let total_record_count = match (query.total_count, total) {
             (TotalCount::Skip, _) => None,
@@ -118,7 +120,11 @@ impl<'pool> ItemRepository<'pool> {
         use sqlx::Row;
 
         let query = known_libraries::fill(self.pool, query).await?;
-        let rows = query.page_sql().build().fetch_all(self.pool).await?;
+        let rows = query
+            .page_sql(TotalCount::Skip)
+            .build()
+            .fetch_all(self.pool)
+            .await?;
         let mut ids = Vec::with_capacity(rows.len());
         for row in &rows {
             ids.push(ItemId::from_uuid(row.try_get::<Uuid, _>("id")?));
