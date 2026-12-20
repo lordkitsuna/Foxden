@@ -102,7 +102,7 @@ async fn resume_items(
     if state.config.extensions().hidden_resume_items {
         query.hidden_by = Some(user.id);
     }
-    query.start_index = start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0));
+    query.start_index = items_request::page_start(start_index);
     if query.parent.is_none() {
         query.ancestor_ids = included_libraries(state, &user).await?;
     }
@@ -148,9 +148,7 @@ fn resume_query(params: &QueryParams, user: &UserDetails) -> Result<ItemQuery, A
             field: ItemSortField::DatePlayed,
             direction: SortDirection::Descending,
         }],
-        limit: params
-            .optional::<i32>("limit")?
-            .map(|limit| u32::try_from(limit).unwrap_or(0)),
+        limit: items_request::page_limit(params.optional("limit")?),
         total_count: match params.optional_bool("enableTotalRecordCount")? {
             Some(false) => TotalCount::Skip,
             _ => TotalCount::Include,

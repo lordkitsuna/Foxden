@@ -85,14 +85,10 @@ async fn get_items(
             Err(response) => return Ok(response),
         };
     let user = find_user(&state, user_id).await?;
-    let mut items = accessible_children(&state, playlist.item.id, user.as_ref()).await?;
+    let items = accessible_children(&state, playlist.item.id, user.as_ref()).await?;
     let total = items.len();
     let start = params.optional::<i32>("startIndex")?;
-    let skip = start.map_or(0, |start| usize::try_from(start).unwrap_or(0));
-    items.drain(..skip.min(items.len()));
-    if let Some(limit) = params.optional::<i32>("limit")? {
-        items.truncate(usize::try_from(limit).unwrap_or(0));
-    }
+    let items = items_request::page(items, start, params.optional("limit")?);
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let mut dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
     for (dto, item) in dtos.iter_mut().zip(&items) {

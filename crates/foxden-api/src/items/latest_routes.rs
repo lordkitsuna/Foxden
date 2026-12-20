@@ -177,6 +177,7 @@ fn group_items(
                 items: vec![item],
             }),
         }
+        // Checked after adding, as Jellyfin does: limit 0 still gives one.
         if groups.len() >= limit {
             break;
         }

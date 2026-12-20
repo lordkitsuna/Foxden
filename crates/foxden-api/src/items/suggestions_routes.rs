@@ -72,10 +72,8 @@ async fn get_suggestions(
             field: ItemSortField::Random,
             direction: SortDirection::Descending,
         }],
-        start_index: start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0)),
-        limit: params
-            .optional::<i32>("limit")?
-            .map(|limit| u32::try_from(limit).unwrap_or(0)),
+        start_index: items_request::page_start(start_index),
+        limit: items_request::page_limit(params.optional("limit")?),
         total_count: if params.optional_bool("enableTotalRecordCount")? == Some(true) {
             TotalCount::Include
         } else {

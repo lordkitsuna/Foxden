@@ -8,7 +8,6 @@ use axum::response::Response;
 use axum::routing;
 use chrono::Duration;
 use chrono::Utc;
-use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
@@ -81,7 +80,7 @@ async fn get_next_up(
     let episodes =
         next_up::next_up_episodes(&state.database, &user, &series, settings, wanted).await?;
     let total = if counted { episodes.len() } else { 0 };
-    let page = page(episodes, start_index, limit);
+    let page = items_request::page(episodes, start_index, limit);
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &page, &options, Some(&user)).await?;
     negotiation.json(&BaseItemDtoQueryResult {
@@ -189,10 +188,8 @@ async fn get_upcoming_episodes(
                 direction: SortDirection::Ascending,
             },
         ],
-        start_index: start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0)),
-        limit: params
-            .optional::<i32>("limit")?
-            .map(|limit| u32::try_from(limit).unwrap_or(0)),
+        start_index: items_request::page_start(start_index),
+        limit: items_request::page_limit(params.optional("limit")?),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
@@ -204,11 +201,4 @@ async fn get_upcoming_episodes(
         total_record_count: i32::try_from(items.len()).unwrap_or(i32::MAX),
         items,
     })
-}
-
-/// `Skip(startIndex)`, `Take(limit)`.
-fn page(items: Vec<Item>, start_index: Option<i32>, limit: Option<i32>) -> Vec<Item> {
-    let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
-    let take = limit.map_or(usize::MAX, |limit| usize::try_from(limit).unwrap_or(0));
-    items.into_iter().skip(skip).take(take).collect()
 }

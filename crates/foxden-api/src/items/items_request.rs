@@ -64,10 +64,8 @@ impl ItemsRequest {
             exclude_kinds: kinds(&params.comma_list("excludeItemTypes")),
             ids: guids(params, "ids"),
             exclude_ids: guids(params, "excludeItemIds"),
-            start_index: start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0)),
-            limit: params
-                .optional::<i32>("limit")?
-                .map(|limit| u32::try_from(limit).unwrap_or(0)),
+            start_index: page_start(start_index),
+            limit: page_limit(params.optional("limit")?),
             total_count: match params.optional_bool("enableTotalRecordCount")? {
                 Some(false) => TotalCount::Skip,
                 _ => TotalCount::Include,
@@ -348,6 +346,31 @@ pub(crate) fn guids(params: &QueryParams, name: &str) -> Vec<ItemId> {
         .collect()
 }
 
+/// `startIndex` as the item queries take it: a negative one is 0.
+#[must_use]
+pub fn page_start(start_index: Option<i32>) -> u32 {
+    start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0))
+}
+
+/// `limit` as the item queries take it: a negative one takes nothing,
+/// as 0 does.
+#[must_use]
+pub fn page_limit(limit: Option<i32>) -> Option<u32> {
+    limit.map(|limit| u32::try_from(limit).unwrap_or(0))
+}
+
+/// `Skip(startIndex).Take(limit)` on a list built in memory, with the
+/// rules of [`page_start`] and [`page_limit`].
+#[must_use]
+pub fn page<T>(mut items: Vec<T>, start_index: Option<i32>, limit: Option<i32>) -> Vec<T> {
+    let start = usize::try_from(page_start(start_index)).unwrap_or(usize::MAX);
+    items.drain(..start.min(items.len()));
+    if let Some(limit) = page_limit(limit) {
+        items.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    }
+    items
+}
+
 /// A `Guid?` parameter.
 pub(crate) fn optional_guid(params: &QueryParams, name: &str) -> Result<Option<Uuid>, ApiError> {
     Ok(params.optional::<JfGuid>(name)?.map(JfGuid::into_uuid))
@@ -356,6 +379,26 @@ pub(crate) fn optional_guid(params: &QueryParams, name: &str) -> Result<Option<U
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pages_skip_then_take() {
+        let numbers = || (0..10).collect::<Vec<i32>>();
+        assert_eq!(page(numbers(), Some(2), Some(3)), [2, 3, 4]);
+        assert_eq!(page(numbers(), None, None), numbers());
+        assert_eq!(page(numbers(), Some(8), Some(5)), [8, 9], "past the end");
+        assert_eq!(page(numbers(), Some(20), None), [0; 0]);
+        assert_eq!(
+            page(numbers(), Some(-4), Some(2)),
+            [0, 1],
+            "a negative start is 0"
+        );
+        assert_eq!(
+            page(numbers(), None, Some(-1)),
+            [0; 0],
+            "a negative limit takes none"
+        );
+        assert_eq!((page_start(Some(-1)), page_limit(Some(-1))), (0, Some(0)));
+    }
 
     fn request(query: &str) -> ItemsRequest {
         ItemsRequest::from_query(&QueryParams::from_query(query), "US").expect("valid")

@@ -76,8 +76,8 @@ async fn get_search_hints(
             field: ItemSortField::SortName,
             direction: SortDirection::Ascending,
         }],
-        start_index: start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0)),
-        limit: limit.map(|limit| u32::try_from(limit).unwrap_or(0)),
+        start_index: items_request::page_start(start_index),
+        limit: items_request::page_limit(limit),
         ..ItemQuery::default()
     };
     if kinds.include == [ItemKind::MusicArtist] {

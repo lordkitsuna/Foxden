@@ -118,9 +118,7 @@ async fn get_episodes(
     let start_index = params.optional::<i32>("startIndex")?;
     let limit = params.optional::<i32>("limit")?;
     let total = episodes.len();
-    let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
-    let take = limit.map_or(usize::MAX, |limit| usize::try_from(limit).unwrap_or(0));
-    let page: Vec<Item> = episodes.into_iter().skip(skip).take(take).collect();
+    let page = items_request::page(episodes, start_index, limit);
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &page, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {

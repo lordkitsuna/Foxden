@@ -31,6 +31,7 @@ use crate::DtoOptions;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::items::item_list;
+use crate::items::items_request;
 use crate::users::user_checks;
 
 /// The instant mix routes.
@@ -149,12 +150,10 @@ async fn respond(
     negotiation: &Negotiation,
     params: &QueryParams,
     user: Option<&UserDetails>,
-    mut songs: Vec<Item>,
+    songs: Vec<Item>,
 ) -> Result<Response, ApiError> {
     let total = songs.len();
-    if let Some(limit) = params.optional::<i32>("limit")? {
-        songs.truncate(usize::try_from(limit).unwrap_or(0));
-    }
+    let songs = items_request::page(songs, None, params.optional("limit")?);
     let options = DtoOptions::from_query(params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(state, &songs, &options, user).await?;
     negotiation.json(&BaseItemDtoQueryResult {

@@ -98,11 +98,7 @@ async fn get_years(
     }
     let total = years.len();
     let start_index = params.optional::<i32>("startIndex")?;
-    let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
-    let take = params
-        .optional::<i32>("limit")?
-        .map_or(usize::MAX, |limit| usize::try_from(limit).unwrap_or(0));
-    let page: Vec<i32> = years.into_iter().skip(skip).take(take).collect();
+    let page = items_request::page(years, start_index, params.optional("limit")?);
     let items = year_items(&state, &page).await?;
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;

@@ -99,9 +99,7 @@ async fn get_similar_items(
             field: ItemSortField::Random,
             direction: SortDirection::Ascending,
         }],
-        limit: params
-            .optional::<i32>("limit")?
-            .and_then(|limit| u32::try_from(limit).ok()),
+        limit: items_request::page_limit(params.optional("limit")?),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
