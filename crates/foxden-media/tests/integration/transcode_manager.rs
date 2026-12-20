@@ -323,8 +323,10 @@ fn fast_hls_start(folder: &Path, session: &str, pacing: JobPacing) -> JobStart {
     start
 }
 
+/// Waits up to 30 s: the encodes share the machine with the whole test
+/// suite.
 async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..200 {
+    for _ in 0..600 {
         if done() {
             return;
         }

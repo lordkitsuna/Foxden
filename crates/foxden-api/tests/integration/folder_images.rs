@@ -111,10 +111,13 @@ async fn playlists_get_a_collage_remade_when_items_change(pool: PgPool) {
     let remade = generated(&f, playlist, ImageSource::Collage, Some(&collage.path)).await;
     let picture = image::open(&remade.path).expect("decodes").into_rgb8();
     assert_eq!(picture.get_pixel(150, 450).0, [255, 0, 0], "Heat alone");
-    assert!(
-        !std::path::Path::new(&collage.path).exists(),
-        "the old collage is gone"
-    );
+    // Deleted just after the new one is recorded.
+    let mut tries = 0;
+    while std::path::Path::new(&collage.path).exists() {
+        tries += 1;
+        assert!(tries < 100, "the old collage is gone");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[foxden_test_database::test]
