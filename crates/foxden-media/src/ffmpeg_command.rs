@@ -61,21 +61,8 @@ pub(crate) async fn spawn(
     learning: Option<SpeedLearning>,
     playback_steps: Option<EncoderPreset>,
 ) -> io::Result<Arc<TranscodingJob>> {
-    let mut log = tokio::fs::File::create(&command.log_file).await?;
-    let line = format!("{} {}\n\n", ffmpeg.display(), command.arguments.join(" "));
-    log.write_all(line.as_bytes()).await?;
-    let mut process = Command::new(ffmpeg);
-    process
-        .args(&command.arguments)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    if let Some(directory) = &command.working_directory {
-        process.current_dir(directory);
-    }
     tracing::info!("{} {}", ffmpeg.display(), command.arguments.join(" "));
-    let mut child = command.confinement.spawn(&mut process)?;
+    let (mut child, log) = start_process(ffmpeg, &command).await?;
     let (exited_sender, exited) = watch::channel(false);
     let (kill, kill_requested) = watch::channel(false);
     let job = Arc::new(TranscodingJob {
@@ -113,6 +100,51 @@ pub(crate) async fn spawn(
     Ok(job)
 }
 
+/// Writes the command line at the top of `command`'s log and starts
+/// ffmpeg, its stdin and stderr piped, killed if the child is dropped.
+///
+/// # Errors
+/// The log file cannot be written or ffmpeg cannot start.
+pub(crate) async fn start_process(
+    ffmpeg: &Path,
+    command: &FfmpegCommand,
+) -> io::Result<(Child, tokio::fs::File)> {
+    let mut log = tokio::fs::File::create(&command.log_file).await?;
+    let line = format!("{} {}\n\n", ffmpeg.display(), command.arguments.join(" "));
+    log.write_all(line.as_bytes()).await?;
+    let mut process = Command::new(ffmpeg);
+    process
+        .args(&command.arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    if let Some(directory) = &command.working_directory {
+        process.current_dir(directory);
+    }
+    let child = command.confinement.spawn(&mut process)?;
+    Ok((child, log))
+}
+
+/// Waits for `child` to exit, killing it first once `kill_requested`
+/// says so (or its sender is gone: a dropped job kills ffmpeg too); its
+/// exit code.
+pub(crate) async fn wait_or_kill(
+    child: &mut Child,
+    kill_requested: &mut watch::Receiver<bool>,
+) -> Option<i32> {
+    let status = tokio::select! {
+        status = child.wait() => status,
+        () = async {
+            let _ = kill_requested.wait_for(|kill| *kill).await;
+        } => {
+            let _ = child.start_kill();
+            child.wait().await
+        }
+    };
+    status.ok().and_then(|status| status.code())
+}
+
 /// Waits for ffmpeg to exit (or kills it when asked), then records the
 /// exit as `OnFfMpegProcessExited` does. The speed is learned once
 /// `reader` has read the last of stderr: the final progress lines may
@@ -124,17 +156,7 @@ async fn wait_exit(
     exited: watch::Sender<bool>,
     mut kill_requested: watch::Receiver<bool>,
 ) {
-    let status = tokio::select! {
-        status = child.wait() => status,
-        () = async {
-            // A dropped job (no sender left) kills ffmpeg too.
-            let _ = kill_requested.wait_for(|kill| *kill).await;
-        } => {
-            let _ = child.start_kill();
-            child.wait().await
-        }
-    };
-    let code = status.ok().and_then(|status| status.code());
+    let code = wait_or_kill(&mut child, &mut kill_requested).await;
     match code {
         Some(0) => tracing::info!("FFmpeg exited with code 0"),
         other => tracing::error!(code = ?other, "FFmpeg exited with an error"),

@@ -19,20 +19,18 @@ use std::fmt;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
 use foxden_core::ticks;
-use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::encoder_speeds::SpeedLearning;
+use crate::ffmpeg_command;
 use crate::ffmpeg_command::FfmpegCommand;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
@@ -193,26 +191,13 @@ async fn start_worker(
     finished: &mpsc::UnboundedSender<WorkerExit>,
 ) -> io::Result<()> {
     let command = (plan.command)(chunk);
-    let mut log = tokio::fs::File::create(&command.log_file).await?;
-    let line = format!("{} {}\n\n", ffmpeg.display(), command.arguments.join(" "));
-    log.write_all(line.as_bytes()).await?;
     tracing::info!(
         chunk = chunk.first,
         "{} {}",
         ffmpeg.display(),
         command.arguments.join(" ")
     );
-    let mut process = Command::new(ffmpeg);
-    process
-        .args(&command.arguments)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    if let Some(directory) = &command.working_directory {
-        process.current_dir(directory);
-    }
-    let mut child = command.confinement.spawn(&mut process)?;
+    let (mut child, mut log) = ffmpeg_command::start_process(ffmpeg, &command).await?;
     if let Some(stdin) = child.stdin.take() {
         job.stdin.lock().await.push(WorkerInput {
             chunk_first: chunk.first,
@@ -234,16 +219,7 @@ async fn start_worker(
     let mut kill = job.kill.subscribe();
     let finished = finished.clone();
     tokio::spawn(async move {
-        let status = tokio::select! {
-            status = child.wait() => status,
-            () = async {
-                let _ = kill.wait_for(|kill| *kill).await;
-            } => {
-                let _ = child.start_kill();
-                child.wait().await
-            }
-        };
-        let code = status.ok().and_then(|status| status.code());
+        let code = ffmpeg_command::wait_or_kill(&mut child, &mut kill).await;
         let _ = finished.send((chunk.first, code));
     });
     Ok(())
