@@ -406,6 +406,19 @@ a much larger library shows the need, with a plan as evidence: a
 resume driven from the user's resumable `user_data` rows instead of a
 scan of items.
 
+## User data filters (2026-12-19)
+
+`IsResumable`, `IsFavorite`, `IsPlayed` and `IsFavoriteOrLiked` were
+written as `coalesce(...) = $n`, so PostgreSQL could not tell that only
+items with a user data row match: it scanned every item of the kinds
+asked and hash-joined all user data. Asking for true now writes the
+bare condition (`ud.playback_position_ticks > 0`), which lets it start
+from the user's rows in `user_data_resume` or `user_data_favorites`.
+On the Phase 24 database (121k items, 237k user data rows; a user with
+958 resumable and 2181 favourite rows), movies and episodes, 12 by date
+played, warm, `EXPLAIN ANALYZE`: resume 460 to 18 ms; favourites 460 to
+258 ms (the planner still hash-joins the 58k items for 2k favourites).
+
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 
 Source: 10 minutes of `testsrc2` at 1920x1080, 23.976 fps (x264

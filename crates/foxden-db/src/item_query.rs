@@ -542,25 +542,39 @@ impl ItemQuery {
         if !self.uses_user_data() {
             return;
         }
+        // (condition, its negation): a missing user data row is false.
+        // Asking for true writes the bare condition, so PostgreSQL may
+        // start from the user's few matching rows (`user_data_resume`,
+        // `user_data_favorites`) instead of joining every item: a bound
+        // `= $n` or a `coalesce` hides that only rows with data match.
         let filters = [
-            ("coalesce(ud.played, false)", self.is_played),
-            ("coalesce(ud.is_favorite, false)", self.is_favorite),
             (
-                "(coalesce(ud.is_favorite, false) OR coalesce(ud.rating >= 6.5, false))",
+                "ud.played",
+                "NOT coalesce(ud.played, false)",
+                self.is_played,
+            ),
+            (
+                "ud.is_favorite",
+                "NOT coalesce(ud.is_favorite, false)",
+                self.is_favorite,
+            ),
+            (
+                "(ud.is_favorite OR ud.rating >= 6.5)",
+                "NOT (coalesce(ud.is_favorite, false) OR coalesce(ud.rating >= 6.5, false))",
                 self.is_favorite_or_liked,
             ),
             (
-                "(coalesce(ud.playback_position_ticks, 0) > 0)",
+                "ud.playback_position_ticks > 0",
+                "NOT coalesce(ud.playback_position_ticks > 0, false)",
                 self.is_resumable,
             ),
         ];
-        for (expression, wanted) in filters {
-            if let Some(wanted) = wanted {
-                sql.push(" AND ")
-                    .push(expression)
-                    .push(" = ")
-                    .push_bind(wanted);
-            }
+        for (condition, negation, wanted) in filters {
+            match wanted {
+                Some(true) => sql.push(" AND ").push(condition),
+                Some(false) => sql.push(" AND ").push(negation),
+                None => continue,
+            };
         }
         // Unrated items are neither liked nor disliked.
         if let Some(liked) = self.is_liked {
