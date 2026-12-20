@@ -321,6 +321,9 @@ impl Reporter<'_> {
         let session = self.session().await?;
         let item = now_playing_item(state, &session, info.item_id).await?;
         let session_id = session.id.as_deref().unwrap_or_default();
+        // The old clock stops first: a tick while this report awaits
+        // would write its older position (and play state) over it.
+        state.automatic_progress.stop(session_id);
         info.item = session_playback::update_now_playing(
             state,
             session_id,
@@ -352,6 +355,9 @@ impl Reporter<'_> {
         let session = self.session().await?;
         let item = now_playing_item(state, &session, info.item_id).await?;
         let session_id = session.id.as_deref().unwrap_or_default();
+        // The old clock stops first: a tick while this report awaits
+        // would write its older position (and play state) over it.
+        state.automatic_progress.stop(session_id);
         info.item = session_playback::update_now_playing(
             state,
             session_id,
