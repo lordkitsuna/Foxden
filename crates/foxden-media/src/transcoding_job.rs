@@ -11,6 +11,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use foxden_core::ItemId;
+use foxden_core::ticks;
 use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
@@ -29,7 +30,6 @@ use crate::transcoding_throttler::ThrottleInputs;
 const RECENT_SPAN: Duration = Duration::from_secs(10);
 /// The least wall time a recent speed is measured over.
 const RECENT_SPAN_MINIMUM: Duration = Duration::from_secs(3);
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// How long `stop` waits after `q` before killing ffmpeg.
 const QUIT_GRACE: Duration = Duration::from_secs(5);
@@ -368,8 +368,7 @@ fn recent_speed(positions: &VecDeque<(Instant, i64)>) -> Option<f32> {
     if wall < RECENT_SPAN_MINIMUM {
         return None;
     }
-    #[expect(clippy::cast_precision_loss, reason = "ticks of a film fit an f64")]
-    let output = (last_ticks - first_ticks) as f64 / TICKS_PER_SECOND;
+    let output = ticks::to_seconds(last_ticks - first_ticks);
     #[expect(clippy::cast_possible_truncation, reason = "a speed is small")]
     let speed = (output / wall.as_secs_f64()) as f32;
     Some(speed)

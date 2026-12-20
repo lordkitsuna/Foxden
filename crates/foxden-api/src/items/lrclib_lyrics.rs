@@ -10,6 +10,7 @@
 use foxden_core::Item;
 use foxden_core::LibraryOptions;
 use foxden_core::Lyrics;
+use foxden_core::ticks;
 use foxden_model::generated::objects::LyricDto;
 use foxden_model::generated::objects::LyricMetadata;
 use foxden_model::generated::objects::RemoteLyricInfoDto;
@@ -21,9 +22,6 @@ use foxden_providers::LrcLibRecord;
 use crate::ApiError;
 use crate::AppState;
 use crate::items::lyrics_routes;
-
-/// Ticks in a second.
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// Which text of a record a result is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,9 +135,7 @@ fn remote_info(record: &LrcLibRecord, kind: Kind) -> Option<RemoteLyricInfoDto> 
         artist: record.artist_name.clone(),
         album: record.album_name.clone(),
         title: record.track_name.clone(),
-        length: record
-            .duration
-            .map(|seconds| (seconds * TICKS_PER_SECOND).round() as i64),
+        length: record.duration.map(ticks::from_seconds),
         is_synced: Some(kind == Kind::Synced),
         ..LyricMetadata::default()
     };
@@ -278,11 +274,7 @@ pub async fn download_exact(state: &AppState, track: &mut Item) -> Result<Lookup
     if track.names.name.is_empty() || artist.is_empty() || album.is_empty() {
         return Ok(Lookup::Unsearchable);
     }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a track's length in ticks is far below 2^52"
-    )]
-    let seconds = ticks as f64 / TICKS_PER_SECOND;
+    let seconds = ticks::to_seconds(ticks);
     let query = LrcLibQuery {
         track: &track.names.name,
         artist,

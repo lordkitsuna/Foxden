@@ -7,6 +7,7 @@ use std::path::Path;
 
 use foxden_ass::RasterFrame;
 use foxden_core::MediaStream;
+use foxden_core::ticks;
 use foxden_gpu::EncodeSettings;
 use foxden_gpu::EncodedFrame;
 use foxden_gpu::FilmGrain;
@@ -48,7 +49,6 @@ use crate::remux_error::RemuxError;
 use crate::remux_source;
 use crate::remux_source::RemuxSource;
 use crate::remux_track::RemuxTrack;
-use crate::remux_track::TICKS_PER_SECOND;
 use crate::segment_plan::SegmentPlan;
 use crate::segment_window;
 use crate::segment_window::SegmentWindow;
@@ -784,8 +784,8 @@ fn set_durations(samples: &mut [TimedSample], next_pts: Option<i64>, frame_durat
     }
 }
 
-/// Ticks (`TICKS_PER_SECOND`) per microsecond.
-const TICKS_PER_MICROSECOND: i64 = TICKS_PER_SECOND / MICROSECONDS_PER_SECOND;
+/// Ticks (`ticks::PER_SECOND`) per microsecond.
+const TICKS_PER_MICROSECOND: i64 = ticks::PER_SECOND / MICROSECONDS_PER_SECOND;
 
 /// Why `job` cannot burn `subtitle` into `video` on the GPU, if so: an
 /// embedded PGS or VobSub track with a known output size only.

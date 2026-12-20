@@ -6,14 +6,13 @@
 use foxden_core::Chapter;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
+use foxden_core::ticks;
 
 /// `TimeSpan.MaxValue.Days`.
 const MAX_DAYS: u32 = 10_675_199;
-/// .NET ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The longest run time dummy chapters are made for (longer files are
 /// likely broken): twelve hours.
-const DUMMY_RUN_TIME_LIMIT: i64 = 12 * 3600 * TICKS_PER_SECOND;
+const DUMMY_RUN_TIME_LIMIT: i64 = 12 * 3600 * ticks::PER_SECOND;
 
 /// The server settings chapters follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +66,7 @@ impl ChapterSettings {
     /// longer than one chapter or past twelve hours (Jellyfin fails that
     /// probe; here it is logged).
     fn dummy_chapters(&self, run_time: i64) -> Vec<Chapter> {
-        let duration = i64::from(self.dummy_duration_seconds) * TICKS_PER_SECOND;
+        let duration = i64::from(self.dummy_duration_seconds) * ticks::PER_SECOND;
         if !(0..=DUMMY_RUN_TIME_LIMIT).contains(&run_time) {
             tracing::warn!(run_time, "No dummy chapters: the run time is invalid");
             return Vec::new();
@@ -229,7 +228,7 @@ mod tests {
             dummy_duration_seconds: 300,
             ..ChapterSettings::default()
         };
-        let minute = 60 * TICKS_PER_SECOND;
+        let minute = 60 * ticks::PER_SECOND;
         let mut chapters = Vec::new();
         settings.complete(&mut chapters, &video(), Some(16 * minute));
         let starts: Vec<i64> = chapters

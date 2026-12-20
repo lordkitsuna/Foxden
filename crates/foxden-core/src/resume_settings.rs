@@ -4,11 +4,7 @@
 use crate::Item;
 use crate::ItemKind;
 use crate::UserItemData;
-
-/// Ticks in a second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
-/// Ticks in a minute.
-const TICKS_PER_MINUTE: i64 = 60 * TICKS_PER_SECOND;
+use crate::ticks;
 
 /// The server's resume thresholds (`ServerConfiguration`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,9 +34,9 @@ impl ResumeSettings {
             completed = true;
             position = 0;
         } else if position > 0 && item.kind == ItemKind::AudioBook {
-            if position < i64::from(self.min_audiobook_resume) * TICKS_PER_MINUTE {
+            if position < i64::from(self.min_audiobook_resume) * ticks::PER_MINUTE {
                 position = 0;
-            } else if runtime - position < i64::from(self.max_audiobook_resume) * TICKS_PER_MINUTE
+            } else if runtime - position < i64::from(self.max_audiobook_resume) * ticks::PER_MINUTE
                 || position >= runtime
             {
                 position = 0;
@@ -51,8 +47,8 @@ impl ResumeSettings {
             if percent_times_runtime < i128::from(self.min_resume_pct) * i128::from(runtime) {
                 position = 0;
             } else if percent_times_runtime > i128::from(self.max_resume_pct) * i128::from(runtime)
-                || position >= runtime - TICKS_PER_SECOND
-                || runtime < i64::from(self.min_resume_duration_seconds) * TICKS_PER_SECOND
+                || position >= runtime - ticks::PER_SECOND
+                || runtime < i64::from(self.min_resume_duration_seconds) * ticks::PER_SECOND
             {
                 position = 0;
                 completed = true;
@@ -89,7 +85,7 @@ mod tests {
     /// An item of `kind` running `minutes`.
     fn item(kind: ItemKind, minutes: i64) -> Item {
         let mut item = Item::new(ItemId::from_uuid(uuid::Uuid::nil()), kind, "x");
-        item.run_time_ticks = Some(minutes * TICKS_PER_MINUTE);
+        item.run_time_ticks = Some(minutes * ticks::PER_MINUTE);
         item
     }
 
@@ -117,13 +113,13 @@ mod tests {
             ..SETTINGS
         };
         let mut data = UserItemData::new("key".to_owned());
-        let runtime = 100 * TICKS_PER_MINUTE;
+        let runtime = 100 * ticks::PER_MINUTE;
         assert!(
-            all_the_way.update_play_state(&movie, &mut data, runtime - TICKS_PER_SECOND),
+            all_the_way.update_play_state(&movie, &mut data, runtime - ticks::PER_SECOND),
             "a second left"
         );
         assert!(
-            !all_the_way.update_play_state(&movie, &mut data, runtime - TICKS_PER_SECOND - 1),
+            !all_the_way.update_play_state(&movie, &mut data, runtime - ticks::PER_SECOND - 1),
             "just over a second left"
         );
         let short = item(ItemKind::Video, 4);
@@ -183,7 +179,7 @@ mod tests {
         };
         let mut data = UserItemData::new("key".to_owned());
         assert!(
-            no_margin.update_play_state(&book, &mut data, 600 * TICKS_PER_MINUTE),
+            no_margin.update_play_state(&book, &mut data, 600 * ticks::PER_MINUTE),
             "the end itself"
         );
         let short = item(ItemKind::AudioBook, 4);

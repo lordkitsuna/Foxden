@@ -25,6 +25,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
+use foxden_core::ticks;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -43,7 +44,6 @@ const POLL: Duration = Duration::from_millis(250);
 /// Segments each worker completes before the group's speed counts: a
 /// worker is part way through a segment at both ends of the count.
 const SAMPLE_SEGMENTS_PER_WORKER: i32 = 10;
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// The segments a worker encodes: `first` and the `count` after it (to
 /// the end of the stream when `None`).
@@ -281,7 +281,7 @@ fn worker_speed(segments: i32, segment_ticks: i64, elapsed: Duration, workers: u
         clippy::cast_precision_loss,
         reason = "segment lengths and worker counts are far below 2^52"
     )]
-    let speed = f64::from(segments) * (segment_ticks as f64 / TICKS_PER_SECOND)
+    let speed = f64::from(segments) * ticks::to_seconds(segment_ticks)
         / elapsed.as_secs_f64()
         / workers.max(1) as f64;
     #[expect(

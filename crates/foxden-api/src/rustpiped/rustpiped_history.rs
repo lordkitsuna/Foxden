@@ -22,6 +22,7 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::PathCase;
 use foxden_core::UserItemData;
+use foxden_core::ticks;
 use foxden_providers::HistoryEntry;
 use foxden_providers::RemoteService;
 use foxden_providers::RustpipedClient;
@@ -45,8 +46,7 @@ const PAGE: u32 = 200;
 /// The most pages one sync reads.
 const MAX_PAGES: usize = 5;
 /// Positions closer than this are the same (a pushed one coming back).
-const SAME_POSITION_TICKS: i64 = 5 * TICKS_PER_SECOND;
-const TICKS_PER_SECOND: i64 = 10_000_000;
+const SAME_POSITION_TICKS: i64 = 5 * ticks::PER_SECOND;
 
 /// When each user's videos were last pushed.
 #[derive(Debug, Default)]

@@ -7,7 +7,7 @@
 //! window is decoded alone, which is all a seek preview needs; only a
 //! window without one decodes from the keyframe before it.
 
-use crate::remux_track::TICKS_PER_SECOND;
+use foxden_core::ticks;
 
 /// The stretch of the video one thumbnail stands for, in ticks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,7 @@ pub struct SampledPoint {
 /// up), at least one for a video with a duration.
 #[must_use]
 pub fn windows(duration_ticks: i64, interval_ms: i32) -> Vec<SampleWindow> {
-    let interval = i64::from(interval_ms.max(1)) * (TICKS_PER_SECOND / 1000);
+    let interval = i64::from(interval_ms.max(1)) * (ticks::PER_SECOND / 1000);
     if duration_ticks <= 0 {
         return Vec::new();
     }
@@ -134,7 +134,7 @@ pub fn thumbnail_size(width: u32, display_width: u32, display_height: u32) -> Th
 mod tests {
     use super::*;
 
-    const SECOND: i64 = TICKS_PER_SECOND;
+    const SECOND: i64 = ticks::PER_SECOND;
 
     #[test]
     fn windows_round_like_ffmpegs_fps_filter() {

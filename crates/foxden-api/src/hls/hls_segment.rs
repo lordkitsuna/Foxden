@@ -14,6 +14,7 @@ use axum::response::Response;
 use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::mime_types;
+use foxden_core::ticks;
 use foxden_media::EncodingJob;
 use foxden_media::HlsVariant;
 use foxden_media::RemuxError;
@@ -51,7 +52,6 @@ use crate::playback::stream_routes;
 use crate::playback::transcode_summaries::ServedRequest;
 use crate::subtitles::burn_in_files;
 
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The init segment's number.
 const INIT_SEGMENT: i32 = -1;
 
@@ -91,7 +91,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         keyframes: keyframes.as_ref(),
         user_agent: call.user_agent(),
     };
-    let segment_ticks = i64::from(variant.segment_length_seconds()) * TICKS_PER_SECOND;
+    let segment_ticks = i64::from(variant.segment_length_seconds()) * ticks::PER_SECOND;
     state.media.transcode_summaries.record(&ServedRequest {
         job: &job,
         backend,

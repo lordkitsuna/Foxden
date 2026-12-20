@@ -17,6 +17,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 
+use foxden_core::ticks;
 use foxden_os::Confinement;
 use foxden_os::Priority;
 use foxden_probe::ProbeResult;
@@ -29,7 +30,6 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::remux_track::TICKS_PER_SECOND;
 use crate::sample_point::RgbFrame;
 use crate::sample_point::SamplePoint;
 use crate::sample_point::SampledPoint;
@@ -107,7 +107,7 @@ impl FfmpegFrameSampler {
         sizes: &[ThumbnailSize],
     ) -> Result<Option<Vec<RgbFrame>>, FrameSampleError> {
         #[expect(clippy::cast_precision_loss, reason = "ticks are far below 2^52")]
-        let seconds = (ticks - self.start_ticks).max(0) as f64 / TICKS_PER_SECOND as f64;
+        let seconds = (ticks - self.start_ticks).max(0) as f64 / ticks::PER_SECOND as f64;
         let mut command = self.command();
         command
             .args(["-ss", &format!("{seconds:.3}"), "-i"])
@@ -316,7 +316,7 @@ pub fn start_ticks(probe: &ProbeResult) -> i64 {
         clippy::cast_possible_truncation,
         reason = "a start time in ticks fits"
     )]
-    let ticks = (seconds * TICKS_PER_SECOND as f64).round() as i64;
+    let ticks = (seconds * ticks::PER_SECOND as f64).round() as i64;
     ticks
 }
 
@@ -381,7 +381,7 @@ fn shown_time(line: &str) -> Option<i64> {
         clippy::cast_possible_truncation,
         reason = "a video's time in ticks fits"
     )]
-    let ticks = (seconds * TICKS_PER_SECOND as f64).round() as i64;
+    let ticks = (seconds * ticks::PER_SECOND as f64).round() as i64;
     Some(ticks)
 }
 

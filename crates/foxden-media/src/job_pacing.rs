@@ -4,12 +4,12 @@
 
 use std::sync::Arc;
 
+use foxden_core::ticks;
+
 use crate::transcoding_job::TranscodingJobKind;
 
-/// Ten million ticks a second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// Shorter sources are neither throttled nor cleaned.
-const MIN_RUNTIME_TICKS: i64 = 5 * 60 * TICKS_PER_SECOND;
+const MIN_RUNTIME_TICKS: i64 = 5 * 60 * ticks::PER_SECOND;
 
 /// The settings, read when a timer ticks (Jellyfin's `GetOptions`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

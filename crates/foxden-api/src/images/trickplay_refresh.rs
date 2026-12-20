@@ -15,6 +15,7 @@ use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_core::TrickplayInfo;
 use foxden_core::TrickplayLocation;
+use foxden_core::ticks;
 use foxden_db::TrickplayVideo;
 use foxden_images::ImageFacts;
 use foxden_library::trickplay_placement;
@@ -31,9 +32,6 @@ use foxden_os::background;
 
 use crate::AppState;
 use crate::config::encoding_settings::EncodingSettings;
-
-/// Ticks in a millisecond.
-const TICKS_PER_MILLISECOND: i64 = 10_000;
 
 /// The smallest interval Jellyfin accepts, in milliseconds.
 const MIN_INTERVAL: i32 = 1000;
@@ -173,7 +171,7 @@ async fn eligible(
 ) -> Result<Option<Eligible>, TrickplayRefreshError> {
     let long_enough = video
         .run_time_ticks
-        .is_some_and(|ticks| ticks >= i64::from(interval) * TICKS_PER_MILLISECOND);
+        .is_some_and(|ticks| ticks >= i64::from(interval) * ticks::PER_MILLISECOND);
     let Some(library_id) = video.library_id.filter(|_| long_enough) else {
         return Ok(None);
     };

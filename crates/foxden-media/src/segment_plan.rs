@@ -3,11 +3,7 @@
 //! `ComputeEqualLengthSegments`).
 
 use foxden_core::KeyframeData;
-
-/// Ticks (100 ns) per millisecond.
-const TICKS_PER_MILLISECOND: i64 = 10_000;
-/// Ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
+use foxden_core::ticks;
 
 /// Each segment's length in ticks, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,7 +18,7 @@ impl SegmentPlan {
     /// end of the file.
     #[must_use]
     pub fn from_keyframes(keyframes: &KeyframeData, desired_segment_length_ms: i32) -> Self {
-        let desired = i64::from(desired_segment_length_ms) * TICKS_PER_MILLISECOND;
+        let desired = i64::from(desired_segment_length_ms) * ticks::PER_MILLISECOND;
         let mut lengths = Vec::new();
         let mut last_keyframe = 0;
         let mut desired_cut = desired;
@@ -41,7 +37,7 @@ impl SegmentPlan {
     /// the length or the duration is zero (Jellyfin throws).
     #[must_use]
     pub fn equal_lengths(desired_segment_length_ms: i32, total_runtime_ticks: i64) -> Option<Self> {
-        let desired = i64::from(desired_segment_length_ms) * TICKS_PER_MILLISECOND;
+        let desired = i64::from(desired_segment_length_ms) * ticks::PER_MILLISECOND;
         if desired <= 0 || total_runtime_ticks <= 0 {
             return None;
         }
@@ -78,7 +74,7 @@ pub fn ticks_to_seconds(ticks: i64) -> f64 {
         clippy::cast_precision_loss,
         reason = "TimeSpan.TotalSeconds does the same"
     )]
-    let seconds = ticks as f64 / TICKS_PER_SECOND as f64;
+    let seconds = ticks as f64 / ticks::PER_SECOND as f64;
     seconds
 }
 

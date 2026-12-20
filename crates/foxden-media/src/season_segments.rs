@@ -4,6 +4,8 @@
 
 use std::ops::Range;
 
+use foxden_core::ticks;
+
 use crate::fingerprint_match;
 use crate::fingerprint_match::MatchSettings;
 
@@ -13,7 +15,6 @@ const MAX_INTRO_SECONDS: f64 = 150.0;
 const MAX_CREDITS_SECONDS: f64 = 300.0;
 /// Boundaries move to a keyframe this close.
 const KEYFRAME_TOLERANCE_TICKS: i64 = 15_000_000;
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// An episode's fingerprints: its opening part and its closing part.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -106,9 +107,7 @@ fn best<'a>(
 fn point_ticks(points: usize) -> i64 {
     let seconds =
         f64::from(u32::try_from(points).unwrap_or(u32::MAX)) * fingerprint_match::SECONDS_PER_POINT;
-    #[expect(clippy::cast_possible_truncation, reason = "a few minutes of ticks")]
-    let ticks = (seconds * TICKS_PER_SECOND).round() as i64;
-    ticks
+    ticks::from_seconds(seconds)
 }
 
 /// `ticks` moved to the nearest of `keyframes` (sorted) within 1.5 s.

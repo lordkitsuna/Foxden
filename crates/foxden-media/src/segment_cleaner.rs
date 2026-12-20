@@ -7,11 +7,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use foxden_core::ticks;
+
 use crate::job_pacing::PacingSource;
 use crate::transcoding_job::TranscodingJob;
 
-/// Ten million ticks a second.
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// The fewest seconds kept behind the download position.
 const MIN_KEEP_SECONDS: i32 = 20;
 
@@ -61,9 +61,8 @@ impl SegmentCleaner {
 /// seconds behind the download position (`Convert.ToInt64` of its
 /// seconds rounds half to even).
 fn last_deletable(download_ticks: i64, keep_seconds: i64, segment_length: i64) -> Option<i64> {
-    #[expect(clippy::cast_precision_loss, reason = "TimeSpan.TotalSeconds")]
     #[expect(clippy::cast_possible_truncation, reason = "Convert.ToInt64")]
-    let download_seconds = (download_ticks as f64 / TICKS_PER_SECOND).round_ties_even() as i64;
+    let download_seconds = ticks::to_seconds(download_ticks).round_ties_even() as i64;
     if download_seconds <= 0 || download_seconds <= keep_seconds || segment_length <= 0 {
         return None;
     }

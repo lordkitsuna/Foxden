@@ -9,6 +9,7 @@ use foxden_core::PersonKind;
 use foxden_core::dotnet_date;
 use foxden_core::dotnet_text;
 use foxden_core::ordinal_ignore_case;
+use foxden_core::ticks;
 
 use crate::metadata::nfo_data::NfoData;
 use crate::metadata::nfo_data::NfoPerson;
@@ -16,8 +17,6 @@ use crate::metadata::nfo_images;
 use crate::metadata::people_list;
 use crate::metadata::xml_tree::XmlElement;
 
-/// Ticks in a minute.
-const TICKS_PER_MINUTE: i64 = 600_000_000;
 /// Kodi's YouTube add-on links, old and current, and the page they play.
 const YOUTUBE_PLUGIN_OLD: &str = "plugin://plugin.video.youtube/?action=play_video&videoid=";
 const YOUTUBE_PLUGIN: &str = "plugin://plugin.video.youtube/play/?video_id=";
@@ -112,7 +111,7 @@ fn apply_number_or_date(element: &XmlElement, data: &mut NfoData) -> bool {
             let value = element.text();
             let minutes = dotnet_text::parse_int(value.split(' ').next().unwrap_or_default());
             if let Some(ticks) =
-                minutes.and_then(|minutes| i64::from(minutes).checked_mul(TICKS_PER_MINUTE))
+                minutes.and_then(|minutes| i64::from(minutes).checked_mul(ticks::PER_MINUTE))
             {
                 data.run_time_ticks = Some(ticks);
             }
@@ -427,7 +426,7 @@ mod tests {
         assert_eq!(data.provider_ids.get("Tvdb"), Some("5"));
         assert_eq!(data.provider_ids.get("Imdb"), Some("tt1"));
         assert_eq!(data.trailer_urls, ["https://www.youtube.com/watch?v=abc"]);
-        assert_eq!(data.run_time_ticks, Some(90 * TICKS_PER_MINUTE));
+        assert_eq!(data.run_time_ticks, Some(90 * ticks::PER_MINUTE));
         assert_eq!(
             data.production_locations,
             Some(vec!["US".to_owned(), "UK".to_owned()])

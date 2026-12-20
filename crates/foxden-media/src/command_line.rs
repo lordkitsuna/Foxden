@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use foxden_core::MediaStream;
+use foxden_core::ticks;
 
 use crate::audio_arguments::AudioArguments;
 use crate::audio_arguments::AudioEncodingSettings;
@@ -25,8 +26,6 @@ use crate::transcoding_job::TranscodingJobKind;
 use crate::video_arguments::VideoArguments;
 use crate::video_encoding_settings::VideoEncodingSettings;
 
-/// Ten million ticks a second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// Containers whose MP4 output needs `-movflags` (`_mp4ContainerNames`).
 const MP4_CONTAINERS: [&str; 6] = ["mp4", "m4a", "m4p", "m4b", "m4r", "m4v"];
 /// The first ffmpeg with `-readrate` and `-hls_segment_options`.
@@ -199,13 +198,13 @@ impl CommandLine<'_> {
         }
         let hls = job.transcoding == TranscodingJobKind::Hls;
         let mut seek = if job.is_video_request && hls && job.copies_video() {
-            start.saturating_add(TICKS_PER_SECOND / 2)
+            start.saturating_add(ticks::PER_SECOND / 2)
         } else {
             start
         };
         let runtime = job.media_source.run_time_ticks.unwrap_or(0);
         if runtime > 0 {
-            seek = seek.clamp(0, (runtime - 5 * TICKS_PER_SECOND).max(0));
+            seek = seek.clamp(0, (runtime - 5 * ticks::PER_SECOND).max(0));
         }
         let mut arguments = vec!["-ss".to_owned(), time_parameter(seek)];
         let segments_ts =

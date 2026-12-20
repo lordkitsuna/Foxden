@@ -5,12 +5,10 @@
 use chrono::TimeDelta;
 use chrono::Weekday;
 use foxden_core::TaskTrigger;
+use foxden_core::ticks;
 use foxden_model::generated::enums::DayOfWeek;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
-
-/// 100 ns ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 
 /// `GetTrigger`: the trigger `info` describes; the message of Jellyfin's
 /// `ArgumentException` when a value it needs is missing.
@@ -65,7 +63,7 @@ fn weekday(day: DayOfWeek) -> Weekday {
 /// `TimeOfDayTicks` of a time, for default triggers.
 #[must_use]
 pub const fn time_of_day_ticks(hours: i64) -> i64 {
-    hours * 3600 * TICKS_PER_SECOND
+    hours * 3600 * ticks::PER_SECOND
 }
 
 #[cfg(test)]

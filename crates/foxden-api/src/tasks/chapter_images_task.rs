@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use foxden_core::ticks;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 
@@ -20,10 +21,8 @@ use crate::tasks::scheduled_task::TaskContext;
 use crate::tasks::scheduled_task::TaskFailure;
 use crate::tasks::scheduled_task::TaskRun;
 
-/// .NET ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// Four hours in ticks.
-const MAX_RUNTIME_TICKS: i64 = 4 * 3600 * TICKS_PER_SECOND;
+const MAX_RUNTIME_TICKS: i64 = 4 * 3600 * ticks::PER_SECOND;
 /// The failures file's name in the cache folder.
 const FAILURES_FILE: &str = "chapter-failures.txt";
 

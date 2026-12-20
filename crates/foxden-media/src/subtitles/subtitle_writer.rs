@@ -5,11 +5,12 @@
 
 use std::fmt::Write;
 
+use foxden_core::ticks;
+
 use crate::subtitles::subtitle_track::SubtitleEvent;
 use crate::subtitles::subtitle_track::SubtitleTrack;
 
 const BOM: &str = "\u{FEFF}";
-const TICKS_PER_MILLISECOND: i64 = 10_000;
 
 /// An output format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,7 +125,7 @@ fn vtt(track: &SubtitleTrack) -> String {
         // Start and end must differ and follow each other (compared in
         // whole milliseconds as `TotalMilliseconds`).
         let end = if event.end_ticks <= start {
-            start + TICKS_PER_MILLISECOND
+            start + ticks::PER_MILLISECOND
         } else {
             event.end_ticks
         };

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 #[cfg(feature = "gpu")]
 use std::sync::Arc;
 
+use foxden_core::ticks;
 use foxden_os::background;
 use foxden_probe::ProbeResult;
 use foxden_probe::StreamInfo;
@@ -14,9 +15,6 @@ use crate::sampling_error::SamplingError;
 #[cfg(feature = "gpu")]
 use crate::shared_gpu::SharedGpu;
 use crate::video_encoding_settings::ToneMapping;
-
-/// .NET ticks per second.
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// How pictures can be made.
 #[derive(Debug, Clone, Default)]
@@ -69,9 +67,7 @@ pub(crate) fn display_width(coded_width: u32, sample_aspect_ratio: Option<&str>)
 /// Seconds as ffprobe writes them, in ticks.
 pub(crate) fn seconds_ticks(text: Option<&str>) -> Option<i64> {
     let seconds: f64 = text?.parse().ok()?;
-    #[expect(clippy::cast_possible_truncation, reason = "a duration in ticks fits")]
-    let ticks = (seconds * TICKS_PER_SECOND).round() as i64;
-    Some(ticks)
+    Some(ticks::from_seconds(seconds))
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! `RemuxTrack`: one source stream packaged as an fMP4 track or a TS
 //! elementary stream.
 
+use foxden_core::ticks;
 use foxden_probe::Packet;
 use foxden_probe::ProbeResult;
 use foxden_probe::Rational;
@@ -13,9 +14,6 @@ use crate::source_demuxer::SourceDemuxer;
 use crate::track_timing::TrackTiming;
 use crate::video_sample_entry::DolbyVisionSignal;
 use crate::video_sample_entry::VideoSampleEntry;
-
-/// Ticks (100 ns) per second.
-pub const TICKS_PER_SECOND: i64 = 10_000_000;
 
 /// One packaged stream.
 #[derive(Debug, Clone)]
@@ -43,7 +41,7 @@ impl RemuxTrack {
     #[must_use]
     pub fn ticks(&self, time: i64) -> i64 {
         let scaled =
-            i128::from(time) * i128::from(self.time_base.num) * i128::from(TICKS_PER_SECOND)
+            i128::from(time) * i128::from(self.time_base.num) * i128::from(ticks::PER_SECOND)
                 / i128::from(self.time_base.den);
         i64::try_from(scaled).unwrap_or(i64::MAX)
     }
@@ -52,7 +50,7 @@ impl RemuxTrack {
     #[must_use]
     pub fn time_of_ticks(&self, ticks: i64) -> i64 {
         let scaled = i128::from(ticks) * i128::from(self.time_base.den)
-            / (i128::from(self.time_base.num) * i128::from(TICKS_PER_SECOND));
+            / (i128::from(self.time_base.num) * i128::from(ticks::PER_SECOND));
         i64::try_from(scaled).unwrap_or(i64::MAX)
     }
 }

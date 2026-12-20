@@ -6,11 +6,11 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 
+use foxden_core::ticks;
+
 use crate::job_pacing::PacingSource;
 use crate::transcoding_job::TranscodingJob;
 
-/// Ten million ticks a second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The smallest gap that pauses, whatever `ThrottleDelaySeconds` says.
 const MIN_THRESHOLD_SECONDS: i32 = 60;
 
@@ -71,7 +71,7 @@ impl ThrottleInputs {
         threshold_seconds: i32,
         output_size: impl FnOnce() -> Option<i64>,
     ) -> bool {
-        let gap_ticks = i64::from(threshold_seconds) * TICKS_PER_SECOND;
+        let gap_ticks = i64::from(threshold_seconds) * ticks::PER_SECOND;
         if self.download_position_ticks > 0 && self.transcoding_position_ticks > 0 {
             return self.transcoding_position_ticks - self.download_position_ticks >= gap_ticks;
         }

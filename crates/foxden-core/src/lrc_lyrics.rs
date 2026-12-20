@@ -24,6 +24,7 @@ use crate::lyrics::LyricCue;
 use crate::lyrics::LyricLine;
 use crate::lyrics::Lyrics;
 use crate::lyrics::split_lines;
+use crate::ticks;
 
 /// `TimeTagUtils`' line time tag.
 static LINE_TAG: LazyLock<Regex> =
@@ -32,9 +33,6 @@ static LINE_TAG: LazyLock<Regex> =
 /// `TimeTagUtils`' word time tag.
 static WORD_TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<(\d{1,}):(\d{2})\.(\d{2,3})>").expect("a valid pattern"));
-
-/// Ticks in a millisecond.
-const TICKS_PER_MILLISECOND: i64 = 10_000;
 
 /// LrcParser's `IndexState`: a tag before or after the character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -133,7 +131,7 @@ fn milliseconds(found: &Captures<'_>) -> Option<i32> {
 }
 
 fn ticks(milliseconds: i32) -> i64 {
-    i64::from(milliseconds) * TICKS_PER_MILLISECOND
+    i64::from(milliseconds) * ticks::PER_MILLISECOND
 }
 
 /// UTF-16 length, as .NET's `string.Length`.

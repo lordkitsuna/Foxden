@@ -16,6 +16,7 @@ use foxden_core::IMAGE_EXTENSIONS;
 use foxden_core::Item;
 use foxden_core::MediaStreamType;
 use foxden_core::ServerPaths;
+use foxden_core::ticks;
 use foxden_media::chapter_pictures;
 use foxden_media::chapter_pictures::ChapterPictureRequest;
 use foxden_media::file_position;
@@ -26,11 +27,9 @@ use crate::AppState;
 use crate::images::trickplay_refresh;
 use crate::rustpiped::remote_playback;
 
-/// .NET ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 /// Where the first chapter's picture is taken when it starts at zero (a
 /// black opening frame is likely there): fifteen seconds in.
-const FIRST_CHAPTER_TICKS: i64 = 15 * TICKS_PER_SECOND;
+const FIRST_CHAPTER_TICKS: i64 = 15 * ticks::PER_SECOND;
 /// The pictures' JPEG quality.
 const JPEG_QUALITY: u8 = 90;
 
@@ -102,7 +101,7 @@ pub async fn refresh(
         && !item.path.as_deref().is_some_and(is_shortcut)
         && stream.is_some();
     let average = average_gap(&media.chapters);
-    let extract = extraction == Extraction::Allowed && eligible && average >= TICKS_PER_SECOND;
+    let extract = extraction == Extraction::Allowed && eligible && average >= ticks::PER_SECOND;
     if extraction == Extraction::Allowed && eligible && !extract {
         tracing::info!(
             name = %item.names.name,
@@ -373,7 +372,7 @@ mod tests {
         let mut chapters = Vec::new();
         for &second in seconds {
             chapters.push(Chapter {
-                start_position_ticks: second * TICKS_PER_SECOND,
+                start_position_ticks: second * ticks::PER_SECOND,
                 ..Chapter::default()
             });
         }
@@ -384,7 +383,7 @@ mod tests {
     fn the_average_gap_divides_by_the_chapters() {
         assert_eq!(average_gap(&chapters(&[0])), 0, "one chapter");
         // Gaps of 2 s and 1 s over three chapters: 1 s.
-        assert_eq!(average_gap(&chapters(&[0, 2, 3])), TICKS_PER_SECOND);
+        assert_eq!(average_gap(&chapters(&[0, 2, 3])), ticks::PER_SECOND);
     }
 
     #[test]

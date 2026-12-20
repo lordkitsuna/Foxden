@@ -20,6 +20,7 @@ use axum::routing;
 use foxden_core::ItemId;
 use foxden_core::MediaStreamType;
 use foxden_core::mime_types;
+use foxden_core::ticks;
 use foxden_media::MediaSource;
 use foxden_media::file_position;
 use foxden_media::subtitles::SubtitleConversion;
@@ -64,9 +65,6 @@ pub const SUBTITLE_ROUTES: &[ApiRoute] = &[
         endpoint: |filter| routing::on(filter, subtitle_playlist),
     },
 ];
-
-/// Ticks per second.
-const TICKS_PER_SECOND: i64 = 10_000_000;
 
 /// A `GetSubtitle` request, the obsolete query values applied over the
 /// route's.
@@ -339,7 +337,7 @@ async fn subtitle_playlist(
     };
     let source = static_stream::source_of(&state, &item, choice).await?;
     let runtime = source.run_time_ticks.unwrap_or(-1);
-    let segment_ticks = i64::from(segment_length) * TICKS_PER_SECOND;
+    let segment_ticks = i64::from(segment_length) * ticks::PER_SECOND;
     if runtime <= 0 || segment_ticks <= 0 {
         // Jellyfin's `ArgumentException`s.
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
@@ -355,7 +353,7 @@ async fn subtitle_playlist(
 fn playlist(runtime: i64, segment_length: i32, token: &str) -> String {
     use std::fmt::Write;
 
-    let segment_ticks = i64::from(segment_length) * TICKS_PER_SECOND;
+    let segment_ticks = i64::from(segment_length) * ticks::PER_SECOND;
     let mut text = format!(
         "#EXTM3U\n#EXT-X-TARGETDURATION:{segment_length}\n#EXT-X-VERSION:3\n\
          #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
@@ -367,7 +365,7 @@ fn playlist(runtime: i64, segment_length: i32, token: &str) -> String {
             clippy::cast_precision_loss,
             reason = "TimeSpan.TotalSeconds divides as a double"
         )]
-        let seconds = length as f64 / TICKS_PER_SECOND as f64;
+        let seconds = length as f64 / ticks::PER_SECOND as f64;
         let end = runtime.min(position + segment_ticks);
         let _ = writeln!(
             text,

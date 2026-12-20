@@ -12,6 +12,7 @@ use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::ItemId;
 use foxden_core::SegmentKind;
+use foxden_core::ticks;
 use foxden_db::EpisodeFile;
 use foxden_db::StoredSegment;
 use foxden_media::audio_fingerprint;
@@ -34,7 +35,6 @@ pub const AUDIO_PROVIDER_NAME: &str = "Audio Fingerprint";
 /// The share of the run time fingerprinted at each end, and its cap.
 const PART_SHARE: f64 = 0.25;
 const MAX_PART_SECONDS: f64 = 600.0;
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// Analyses the seasons with new or changed episodes, reporting progress
 /// from 0 to 100.
@@ -154,11 +154,7 @@ async fn episode_audio(ffmpeg: &Path, episode: &EpisodeFile) -> EpisodeAudio {
     let Some(run_time) = episode.run_time_ticks.filter(|ticks| *ticks > 0) else {
         return EpisodeAudio::default();
     };
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "run times are far below 2^52 ticks"
-    )]
-    let seconds = run_time as f64 / TICKS_PER_SECOND;
+    let seconds = ticks::to_seconds(run_time);
     let part = (seconds * PART_SHARE).min(MAX_PART_SECONDS);
     let file = Path::new(&episode.path);
     let start =
@@ -166,11 +162,7 @@ async fn episode_audio(ffmpeg: &Path, episode: &EpisodeFile) -> EpisodeAudio {
     let end = audio_fingerprint::fingerprint(ffmpeg, file, AudioPart::End { seconds: part }).await;
     match (start, end) {
         (Ok(start), Ok(end)) => {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "at most 10 minutes of ticks"
-            )]
-            let part_ticks = (part * TICKS_PER_SECOND).round() as i64;
+            let part_ticks = ticks::from_seconds(part);
             EpisodeAudio {
                 start,
                 end,

@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use foxden_core::ticks;
 use foxden_probe::DemuxStream;
 use foxden_probe::Packet;
 use foxden_probe::ProbeResult;
@@ -22,7 +23,6 @@ use crate::media_segment::TrackFragment;
 use crate::remux_error::RemuxError;
 use crate::remux_track;
 use crate::remux_track::RemuxTrack;
-use crate::remux_track::TICKS_PER_SECOND;
 use crate::segment_plan::SegmentPlan;
 use crate::segment_window;
 use crate::segment_window::Collected;
@@ -38,7 +38,7 @@ use crate::video_sample_entry::DolbyVisionSignal;
 
 /// How far before a segment's start reading begins, so audio presenting
 /// just after the cut is not missed.
-const SEEK_MARGIN_TICKS: i64 = TICKS_PER_SECOND;
+const SEEK_MARGIN_TICKS: i64 = ticks::PER_SECOND;
 /// Packets read at most while measuring the tracks.
 const MEASURE_LIMIT: usize = 20_000;
 

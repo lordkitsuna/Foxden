@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use foxden_core::ticks;
 use foxden_gpu::DecodeError;
 use foxden_gpu::FilmGrain;
 use foxden_gpu::HdrMetadata;
@@ -33,7 +34,6 @@ use crate::gpu_transcode::GpuTranscode;
 use crate::gpu_transcode::SampleFraming;
 use crate::remux_error::RemuxError;
 use crate::remux_track;
-use crate::remux_track::TICKS_PER_SECOND;
 use crate::sample_point::RgbFrame;
 use crate::sample_point::SamplePoint;
 use crate::sample_point::SampledPoint;
@@ -289,7 +289,7 @@ impl GpuFrameSampler {
     /// keyframes are stored).
     fn ticks(&self, time: i64) -> i64 {
         let scaled =
-            i128::from(time) * i128::from(self.time_base.num) * i128::from(TICKS_PER_SECOND)
+            i128::from(time) * i128::from(self.time_base.num) * i128::from(ticks::PER_SECOND)
                 / i128::from(self.time_base.den.max(1));
         i64::try_from(scaled).unwrap_or(i64::MAX)
     }
@@ -297,7 +297,7 @@ impl GpuFrameSampler {
     /// Ticks in the stream's time base.
     fn time_of_ticks(&self, ticks: i64) -> i64 {
         let scaled = i128::from(ticks) * i128::from(self.time_base.den)
-            / (i128::from(self.time_base.num.max(1)) * i128::from(TICKS_PER_SECOND));
+            / (i128::from(self.time_base.num.max(1)) * i128::from(ticks::PER_SECOND));
         i64::try_from(scaled).unwrap_or(i64::MAX)
     }
 }

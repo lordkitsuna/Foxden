@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use foxden_core::ticks;
 use foxden_media::EncodingJob;
 use foxden_media::command_line::ChunkFiles;
 use foxden_media::command_line::ChunkOutput;
@@ -23,8 +24,6 @@ use crate::hls::hls_transcode;
 use crate::hls::hls_transcode::StartAt;
 use crate::playback::worker_logs::WorkerLogs;
 
-const TICKS_PER_SECOND: i64 = 10_000_000;
-
 /// What a chunk's command is made from.
 struct ChunkCommandParts {
     job: EncodingJob,
@@ -42,7 +41,7 @@ struct ChunkCommandParts {
 impl ChunkCommandParts {
     /// The worker's command for `chunk`.
     fn command(&self, chunk: Chunk) -> FfmpegCommand {
-        let segment_ticks = i64::from(self.segment_length) * TICKS_PER_SECOND;
+        let segment_ticks = i64::from(self.segment_length) * ticks::PER_SECOND;
         let line = CommandLine {
             job: &self.job,
             settings: &self.settings,
@@ -102,7 +101,7 @@ impl Group {
         let workers = options.segment_workers(cpu_cores::physical(), others);
         let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
         let length = at.segment_length.max(1);
-        let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
+        let segment_ticks = i64::from(length) * ticks::PER_SECOND;
         let end = i32::try_from((runtime + segment_ticks - 1) / segment_ticks).ok()?;
         let chunk_seconds =
             i32::try_from(options.segment_parallel_chunk_seconds).unwrap_or(i32::MAX);
@@ -136,7 +135,7 @@ pub(crate) fn parallel_plan(
     } = group;
     let cores = cpu_cores::logical();
     let length = at.segment_length.max(1);
-    let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
+    let segment_ticks = i64::from(length) * ticks::PER_SECOND;
     let first = at.start_number;
     tracing::info!(
         workers,
