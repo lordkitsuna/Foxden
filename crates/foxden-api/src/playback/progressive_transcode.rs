@@ -191,7 +191,7 @@ async fn start_job(
     ffmpeg: &FfmpegBinary,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = call.state;
-    stream_limit::check(state, &job.request)?;
+    let _reservation = stream_limit::check(state, &job.request)?;
     let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
     let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
@@ -278,6 +278,7 @@ async fn job_start(
             device_id: job.request.device_id.clone(),
             live_stream_id: job.request.live_stream_id.clone(),
             user_id: job.request.user_id,
+            item_id: job.request.item_id,
         },
         command: FfmpegCommand {
             arguments,

@@ -15,7 +15,7 @@ use foxden_media::RemuxSource;
 use foxden_media::SegmentPlan;
 use uuid::Uuid;
 
-use crate::playback::stream_limit;
+use crate::playback::stream_limit::StreamKey;
 #[cfg(feature = "gpu")]
 use foxden_media::gpu_transcode::GpuTranscode;
 
@@ -191,19 +191,20 @@ impl HlsJobs {
         })
     }
 
-    /// The open playbacks of `user_id`, by `stream_limit::stream_key`
+    /// The open playbacks of `user_id`, by `StreamKey`
     /// (idle ones dropped first).
     #[must_use]
-    pub fn streams_of(&self, user_id: Uuid) -> Vec<String> {
+    pub fn streams_of(&self, user_id: Uuid) -> Vec<StreamKey> {
         let mut entries = self.lock();
         let now = Instant::now();
         entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
         let mut streams = Vec::new();
         for entry in entries.iter() {
             if entry.key.user_id == Some(user_id) {
-                streams.push(stream_limit::stream_key(
+                streams.push(StreamKey::new(
                     entry.key.play_session_id.as_deref(),
                     entry.key.device_id.as_deref(),
+                    entry.key.item_id,
                 ));
             }
         }

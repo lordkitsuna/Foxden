@@ -14,6 +14,7 @@ use foxden_media::transcode_manager::TranscodeManager;
 use crate::HlsJobs;
 use crate::KeyGates;
 use crate::SubtitleExtractions;
+use crate::playback::stream_limit::StreamReservations;
 use crate::playback::transcode_summaries::TranscodeSummaries;
 
 /// Transcoding, streaming and their caches.
@@ -34,6 +35,8 @@ pub struct MediaState {
     pub encoder_speeds: Arc<EncoderSpeeds>,
     /// The open remux sources of HLS playbacks.
     pub hls_jobs: Arc<HlsJobs>,
+    /// Streams let through the user limit whose jobs are starting.
+    pub stream_reservations: Arc<StreamReservations>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
     /// One font extraction per attachment folder at a time.
@@ -55,6 +58,7 @@ impl MediaState {
             transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             hls_jobs: Arc::new(HlsJobs::new()),
+            stream_reservations: Arc::new(StreamReservations::default()),
             subtitle_extractions,
             attachment_extractions: Arc::new(KeyGates::default()),
         }

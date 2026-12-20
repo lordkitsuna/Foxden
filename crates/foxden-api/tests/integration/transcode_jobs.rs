@@ -62,6 +62,7 @@ async fn start(
             device_id: Some("admin-dev".to_owned()),
             live_stream_id: None,
             user_id: None,
+            item_id: foxden_core::ItemId::from_uuid(uuid::Uuid::nil()),
         },
         command: FfmpegCommand {
             arguments: command.split(' ').map(str::to_owned).collect(),

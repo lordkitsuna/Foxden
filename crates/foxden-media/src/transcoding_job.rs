@@ -10,6 +10,7 @@ use std::sync::MutexGuard;
 use std::time::Duration;
 use std::time::Instant;
 
+use foxden_core::ItemId;
 use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
@@ -52,6 +53,8 @@ pub struct JobIdentity {
     pub live_stream_id: Option<String>,
     /// The user the job streams for (`None` for API keys).
     pub user_id: Option<Uuid>,
+    /// The item it plays.
+    pub item_id: ItemId,
 }
 
 /// The kill timer (`_killTimer`): `created` from its first start until

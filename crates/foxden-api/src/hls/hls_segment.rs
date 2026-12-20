@@ -113,7 +113,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let extension = if fmp4 { ".mp4" } else { ".ts" };
     let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
-    stream_limit::check(state, &job.request)?;
+    let _reservation = stream_limit::check(state, &job.request)?;
     let slot = state.media.hls_jobs.slot(&key, Instant::now());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);

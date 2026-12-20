@@ -280,6 +280,12 @@ async fn streams_past_the_users_limit_are_refused(pool: PgPool) {
         StatusCode::TOO_MANY_REQUESTS,
         "a second stream"
     );
+    let reused = first.replace("DeviceId=admin-dev", "DeviceId=other-dev");
+    assert_eq!(
+        open(&f, Method::GET, &reused).await.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "the first play session again, for another device"
+    );
     let ask = json!({
         "EnableDirectPlay": false,
         "EnableDirectStream": false,
