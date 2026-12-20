@@ -6,6 +6,8 @@
 //! as Argon2id on the next login.
 
 use std::fmt;
+use std::num::NonZero;
+use std::sync::LazyLock;
 
 use argon2::Algorithm;
 use argon2::Argon2;
@@ -15,6 +17,7 @@ use pbkdf2::pbkdf2_hmac;
 use sha1::Sha1;
 use sha2::Sha512;
 use thiserror::Error;
+use tokio::sync::Semaphore;
 
 /// The hash method we write.
 pub const DEFAULT_METHOD: &str = "ARGON2ID";
@@ -32,6 +35,30 @@ const SALT_LENGTH: usize = 16;
 const SHA512_LENGTH: usize = 64;
 /// The legacy `PBKDF2` (SHA-1) output length.
 const SHA1_LENGTH: usize = 32;
+
+/// Password hashes running at once, twice the cores: each Argon2id holds
+/// 19 MiB and a core for a moment, and the login throttle, per address,
+/// does not bound a flood from many addresses.
+static HASHING: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(hashing_limit()));
+
+fn hashing_limit() -> usize {
+    let cores = std::thread::available_parallelism().map_or(4, NonZero::get);
+    cores.saturating_mul(2)
+}
+
+/// Runs `work`, which hashes passwords, off the async threads and at most
+/// `HASHING` at a time; others wait their turn.
+///
+/// # Errors
+/// The task could not run (the runtime is shutting down) or panicked.
+pub(crate) async fn off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let _permit = HASHING.acquire().await.map_err(|error| error.to_string())?;
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())
+}
 
 /// A stored password hash could not be read or checked.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

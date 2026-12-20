@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::PasswordHash;
 use crate::login;
+use crate::password_hash;
 
 /// Why a password change failed.
 #[derive(Debug, Error)]
@@ -34,9 +35,9 @@ pub enum PasswordChangeError {
 /// [`PasswordChangeError::Task`] when hashing cannot run.
 pub async fn hash_password(password: &str) -> Result<String, PasswordChangeError> {
     let password = password.to_owned();
-    tokio::task::spawn_blocking(move || PasswordHash::create(&password).to_string())
+    password_hash::off_thread(move || PasswordHash::create(&password).to_string())
         .await
-        .map_err(|error| PasswordChangeError::Task(error.to_string()))
+        .map_err(PasswordChangeError::Task)
 }
 
 /// Sets the user's password: empty removes it (`Password = null`), any

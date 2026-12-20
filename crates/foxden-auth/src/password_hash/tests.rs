@@ -160,3 +160,32 @@ fn matches_a_known_vector() {
         "867f70cf1ade02cff3752599a3a53dc4"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hashing_runs_a_bounded_number_at_once() {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::Ordering;
+
+    // Other tests may hash meanwhile: they only take permits away.
+    let limit = super::hashing_limit();
+    let running = Arc::new(AtomicUsize::new(0));
+    let most = Arc::new(AtomicUsize::new(0));
+    let mut tasks = Vec::new();
+    for _ in 0..limit * 3 {
+        let running = Arc::clone(&running);
+        let most = Arc::clone(&most);
+        tasks.push(tokio::spawn(super::off_thread(move || {
+            let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+            most.fetch_max(now, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            running.fetch_sub(1, Ordering::SeqCst);
+        })));
+    }
+    for task in tasks {
+        task.await.expect("joined").expect("ran");
+    }
+    let most = most.load(Ordering::SeqCst);
+    assert!(most <= limit, "{most} at once, {limit} allowed");
+    assert!(most > 1, "they do run side by side");
+}

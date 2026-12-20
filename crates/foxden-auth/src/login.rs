@@ -18,6 +18,7 @@ use crate::PasswordHash;
 use crate::PasswordHashError;
 use crate::external_sign_in;
 use crate::external_sign_in::Vouching;
+use crate::password_hash;
 
 /// Why a login failed, with the exception Jellyfin throws.
 #[derive(Debug, Error)]
@@ -188,9 +189,9 @@ pub(crate) async fn spend_a_password_check(password: &str) -> Result<(), LoginEr
     static DUMMY: LazyLock<PasswordHash> =
         LazyLock::new(|| PasswordHash::create("no user has this password"));
     let password = password.to_owned();
-    tokio::task::spawn_blocking(move || DUMMY.verify(&password))
+    password_hash::off_thread(move || DUMMY.verify(&password))
         .await
-        .map_err(|error| LoginError::Task(error.to_string()))??;
+        .map_err(LoginError::Task)??;
     Ok(())
 }
 
@@ -332,14 +333,14 @@ async fn check_password(
     };
     let hash = PasswordHash::parse(stored)?;
     let password = password.to_owned();
-    let (verified, rehash) = tokio::task::spawn_blocking(move || {
+    let (verified, rehash) = password_hash::off_thread(move || {
         let verified = hash.verify(&password)?;
         let rehash =
             (verified && hash.needs_rehash()).then(|| PasswordHash::create(&password).to_string());
         Ok::<_, PasswordHashError>((verified, rehash))
     })
     .await
-    .map_err(|error| LoginError::Task(error.to_string()))??;
+    .map_err(LoginError::Task)??;
     if let Some(rehash) = rehash {
         tracing::info!(user = %user.username, "migrating password hash to the latest default");
         database
