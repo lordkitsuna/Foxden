@@ -135,6 +135,11 @@ fn slices_and_cropping_decode_bit_exact() {
 }
 
 #[test]
+fn wavefronts_decode_bit_exact() {
+    check_decode("hevc_wavefronts");
+}
+
+#[test]
 fn main10_decodes_bit_exact_to_p010() {
     let frame = check_decode("hevc_main10");
     assert!(

@@ -1766,6 +1766,12 @@ SQL were never affected.
   pictures with RASL leading pictures unless `open-gop=0`; with few
   B-frames and short GOPs it may place no leading pictures at all (the
   HEVC fixtures pin settings that do).
+- cros-codecs' H.265 parser (0.0.6, upstream main too) panics on a slice
+  header with more than 32 entry points: wavefronts (x265's default) in
+  4K pictures with 64-pixel CTUs have 33. The workspace builds a patched
+  copy, `vendor/cros-codecs` (ADR 0075); check its FOXDEN.md before
+  updating the crate. The small fixtures have few CTU rows, so only
+  `hevc_wavefronts` (16-pixel CTUs) shows it.
 - cros-codecs' `h265::Sps::max_dpb_size` is the level's maximum (up to
   16), not the stream's need; `HevcStream` sizes its DPB from
   `sps_max_dec_pic_buffering_minus1`.

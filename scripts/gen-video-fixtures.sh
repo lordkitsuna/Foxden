@@ -79,6 +79,9 @@ make_hevc hevc_open_gop 96x64 yuv420p bframes=3:open-gop=1:keyint=10:min-keyint=
 make_hevc hevc_main10 96x64 yuv420p10le bframes=2:keyint=24
 # Several slices per picture, and a size that is cropped.
 make_hevc hevc_slices_cropped 200x140 yuv420p bframes=2:slices=3
+# Wavefronts (WPP) with 16-pixel CTUs: 36 CTU rows, so each slice header
+# carries 35 entry points, past cros-codecs 0.0.6's 32 (ADR 0075).
+make_hevc hevc_wavefronts 64x576 yuv420p ctu=16:wpp=1:bframes=2:keyint=24
 # Scaling lists on, the defaults (the SPS sends no lists).
 make_hevc hevc_scaling_lists 96x64 yuv420p bframes=2:keyint=24:scaling-list=default
 # Main 4:2:2 10 (range extensions): the GPU decoder declines it.

@@ -119,7 +119,9 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
     let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
         .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+        // A panic poisons the slot: drop the playback with it, so the
+        // next request opens it again rather than failing on the lock.
+        .unwrap_or_else(|error| Err(SegmentFailure::Broken(error.to_string())));
     let bytes = match made {
         Ok(bytes) => bytes,
         Err(SegmentFailure::Missing) => return Err(ApiError::Exception(StatusCode::NOT_FOUND)),

@@ -178,6 +178,13 @@ fn slice_segments_of_a_picture_are_gathered() {
 }
 
 #[test]
+fn wavefront_slices_with_many_entry_points_parse() {
+    // 36 CTU rows: 35 entry points in each slice header (ADR 0075).
+    let run = check_order("hevc_wavefronts");
+    assert!(run.decoded[0].pps().entropy_coding_sync_enabled_flag);
+}
+
+#[test]
 fn chroma_422_is_declined() {
     let error = run("hevc_422").err();
     assert_eq!(
