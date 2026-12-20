@@ -126,6 +126,13 @@ fn check(name: &str, streams: &[usize], desired_ms: i32, planning: Planning) {
     let probe = foxden_probe::probe_file(&clip).expect("probe");
     let plan = plan(&probe, desired_ms, planning);
     let open = || open_copy(&clip, &probe, streams);
+    // Tests run in parallel and several read the same clip: files of
+    // their own for each plan.
+    let planned = match planning {
+        Planning::Keyframes => "keyframes",
+        Planning::Equal => "equal",
+    };
+    let stem = format!("{name}.{planned}-{desired_ms}");
     let init = open().init_segment();
     let mut whole = init.clone();
     let mut start_ticks = 0;
@@ -136,7 +143,7 @@ fn check(name: &str, streams: &[usize], desired_ms: i32, planning: Planning) {
             let mut alone = init.clone();
             alone.extend_from_slice(&segment);
             let path =
-                PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.{index}.mp4"));
+                PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{stem}.{index}.mp4"));
             std::fs::write(&path, alone).expect("write");
             let (lines, _) = ffprobe(&tools, &path, "packet=stream_index,pts,flags");
             let first = lines
@@ -163,7 +170,7 @@ fn check(name: &str, streams: &[usize], desired_ms: i32, planning: Planning) {
         }
         start_ticks += length;
     }
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.segments.mp4"));
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{stem}.segments.mp4"));
     std::fs::write(&path, &whole).expect("write");
     let (mut lines, errors) = ffprobe(&tools, &path, "packet=stream_index,pts,size,data_hash");
     assert!(errors.is_empty(), "{name}: ffprobe reported\n{errors}");
