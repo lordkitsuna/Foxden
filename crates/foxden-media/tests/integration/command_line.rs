@@ -160,7 +160,10 @@ fn segment_parallel_chunk_lines() {
         "an exact seek, no -noaccurate_seek: {built}"
     );
     assert!(built.contains(" -threads 4 "), "{built}");
-    assert!(built.contains(" -to 00:02:00.000 -copyts "), "{built}");
+    assert!(
+        built.contains(" -to 00:02:00.000 -copypriorss 0 -copyts "),
+        "{built}"
+    );
     assert!(
         built.contains("-hls_fmp4_init_filename abc-1-chunk10.mp4 -start_number 10 "),
         "{built}"
@@ -457,6 +460,57 @@ fn hls_fmp4_runs() {
             "height=360",
             "width=640"
         ]
+    );
+}
+
+/// The first time of each `stream` packet in `file`, in seconds.
+fn first_packet(tools: &Path, file: &Path, stream: &str) -> f64 {
+    let output = Command::new(tools.join("ffprobe"))
+        .args(["-v", "error", "-select_streams", stream])
+        .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .expect("ffprobe runs");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim_end_matches(',').parse::<f64>().ok())
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn copied_audio_starts_with_its_chunk() {
+    let Some(tools) = tools() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    // One keyframe in the first 10 s: the chunk from 6 s seeks to 0.
+    let (path, streams, runtime) = source(&tools, temp.path());
+    let settings = TranscodeSettings::default();
+    let mut setup = setup_for(&path, streams, runtime, TranscodingJobKind::Hls);
+    setup.request.segment_container = Some("ts".to_owned());
+    setup.request.audio_codec = Some("ac3".to_owned());
+    setup.request.max_audio_channels = Some(6);
+    let job = setup.job();
+    let playlist = temp.path().join("abc.m3u8");
+    let chunk = ChunkOutput {
+        start_ticks: 60_000_000,
+        end_ticks: Some(120_000_000),
+        threads: 2,
+        files: ChunkFiles::Own,
+    };
+    let arguments = line(&job, &settings).hls_chunk(hls_output(&playlist, 1), chunk);
+    assert!(
+        arguments.join(" ").contains("-codec:a:0 copy"),
+        "the audio is copied: {arguments:?}"
+    );
+    run(&tools, &arguments);
+    let segment = temp.path().join("abc1.ts");
+    let video = first_packet(&tools, &segment, "v:0");
+    let audio = first_packet(&tools, &segment, "a:0");
+    // Copied packets from the keyframe before the seek would start 6 s
+    // early and repeat the previous chunk's sound; one AC-3 frame (32 ms)
+    // either side is a join.
+    assert!(
+        (audio - video).abs() < 0.04,
+        "the audio starts with the video: audio {audio} s, video {video} s"
     );
 }
 

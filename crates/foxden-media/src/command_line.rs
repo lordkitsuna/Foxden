@@ -468,6 +468,11 @@ impl CommandLine<'_> {
                     if let Some(end) = chunk.end_ticks {
                         arguments.extend(["-to".to_owned(), time_parameter(end)]);
                     }
+                    // A copied stream (audio) would otherwise start at the
+                    // keyframe before the seek, repeating the end of the
+                    // chunk before: the exact seek trims only what is
+                    // decoded.
+                    arguments.extend(["-copypriorss".to_owned(), "0".to_owned()]);
                     arguments.push(word.clone());
                 }
                 _ => arguments.push(word.clone()),

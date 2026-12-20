@@ -1113,7 +1113,11 @@ SQL were never affected.
   commands (`CommandLine::hls_chunk`) seek exactly and end with `-to`
   in the source's time (`-t` with `-copyts` stops far too early). Video
   then joins frame for frame; AAC overlaps about 30 ms at each join, as
-  at any restart. Chunks other than the first write their own playlist
+  at any restart. A copied stream is not trimmed by the exact seek: its
+  packets start at the keyframe before the boundary, so a chunk copying
+  audio (E-AC-3 to a Roku) repeated up to a GOP of the previous chunk's
+  sound, the picture frozen meanwhile. Chunks pass `-copypriorss 0`,
+  which drops copied packets before the start. Chunks other than the first write their own playlist
   (`<stem>.chunk<n>.m3u8`) and fMP4 header (`<stem>-1-chunk<n>.mp4`), but
   their segments keep the playlist's stem. A worker stopped with `q`
   finalizes a short last segment: the coordinator deletes the last file
