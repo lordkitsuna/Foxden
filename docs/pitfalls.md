@@ -1589,6 +1589,13 @@ SQL were never affected.
   `IntelVulkanVideo` in `transcoding.toml` sets it (ADR 0074).
   RADV and NVIDIA offer video without a switch, so the GPU tests on
   RADV never see this.
+- ANV offers CBR and VBR rate control only with the HuC firmware on
+  Gen12 and newer, and in Mesa 26.3.1 only for H.264 and H.265: its AV1
+  encode profile lists just `DISABLED` (a fixed quantiser; later Mesa
+  adds AV1). The GPU pipeline encodes with VBR, so the capability probe
+  leaves out encode profiles without it and their jobs go to ffmpeg
+  (`capability_query::offered`); the encoder's own check would only fail
+  the segment ("not supported by the GPU: rate control VBR").
 - A pointer put into a Vulkan create info must point into something that
   outlives the call. `for extension in CONST_ARRAY` copies each element
   into the loop variable, so `extension.name.as_ptr()` dangles (every

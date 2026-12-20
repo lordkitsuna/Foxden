@@ -38,6 +38,19 @@ pub(crate) fn operation(
     })
 }
 
+/// The rate control the GPU pipeline encodes with (foxden-media's
+/// `gpu_encode_settings`).
+const RATE_CONTROL: vk::VideoEncodeRateControlModeFlagsKHR =
+    vk::VideoEncodeRateControlModeFlagsKHR::VBR;
+
+/// Whether a profile answering `modes` is offered in `direction`: an
+/// encode profile without `RATE_CONTROL` is not (Mesa 26.3's ANV encodes
+/// AV1 only at a fixed quantiser), so its jobs go to ffmpeg rather than
+/// failing when the encoder opens.
+fn offered(direction: CodecDirection, modes: vk::VideoEncodeRateControlModeFlagsKHR) -> bool {
+    direction == CodecDirection::Decode || modes.contains(RATE_CONTROL)
+}
+
 /// What `physical` can do with `profile` in `direction`; `None` when it
 /// does not support it.
 pub(crate) fn capability(
@@ -212,10 +225,11 @@ impl CapabilityQuery<'_> {
             )
         };
         match result {
-            Ok(()) => Ok(Some(QueryLimits {
-                video: *limits,
-                encode,
-            })),
+            Ok(()) => {
+                let video = *limits;
+                Ok(offered(self.direction, encode.rate_control_modes)
+                    .then_some(QueryLimits { video, encode }))
+            }
             Err(code) if is_unsupported(code) => Ok(None),
             Err(code) => Err(GpuError::Vulkan {
                 call: "vkGetPhysicalDeviceVideoCapabilitiesKHR",
@@ -270,4 +284,24 @@ fn is_unsupported(code: vk::ErrorCode) -> bool {
         vk::ErrorCode::FORMAT_NOT_SUPPORTED,
     ]
     .contains(&code)
+}
+
+#[cfg(test)]
+mod tests {
+    use vulkanalia::vk;
+
+    use super::offered;
+    use crate::codec_profile::CodecDirection;
+
+    #[test]
+    fn encode_profiles_need_variable_bitrate() {
+        type Modes = vk::VideoEncodeRateControlModeFlagsKHR;
+        let fixed = Modes::DEFAULT | Modes::DISABLED;
+        assert!(!offered(CodecDirection::Encode, fixed));
+        assert!(offered(
+            CodecDirection::Encode,
+            fixed | Modes::CBR | Modes::VBR
+        ));
+        assert!(offered(CodecDirection::Decode, Modes::empty()));
+    }
 }
