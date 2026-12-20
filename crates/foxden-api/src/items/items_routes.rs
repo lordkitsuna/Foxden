@@ -1,6 +1,9 @@
 //! `ItemsController` (`Jellyfin.Api/Controllers/ItemsController.cs`):
 //! listing items, `GET /Items` and `GET /Users/{userId}/Items`.
 
+use std::collections::HashMap;
+use std::collections::HashSet;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -424,21 +427,40 @@ async fn collapsed_page(
     let collections = repository.query(&collections).await?.items;
     let ids: Vec<ItemId> = collections.iter().map(|collection| collection.id).collect();
     let links = state.database.linked_children().links(&ids).await?;
-    let mut seen = std::collections::HashSet::new();
+    // Each item's collections, in link order, looked up once per item
+    // (a whole library against every link otherwise).
+    let by_id: HashMap<ItemId, &Item> = collections
+        .iter()
+        .map(|collection| (collection.id, collection))
+        .collect();
+    let mut collections_of: HashMap<ItemId, Vec<&Item>> = HashMap::new();
+    for link in &links {
+        if let Some(&collection) = by_id.get(&link.parent) {
+            collections_of
+                .entry(link.child)
+                .or_default()
+                .push(collection);
+        }
+    }
+    let mut seen = HashSet::new();
     let mut items = Vec::with_capacity(page.items.len());
     for item in page.items {
-        let mut in_collection = false;
-        if kinds.contains(&item.kind) {
-            for link in links.iter().filter(|link| link.child == item.id) {
-                in_collection = true;
-                let collection = collections.iter().find(|found| found.id == link.parent);
-                if let Some(collection) = collection.filter(|found| seen.insert(found.id)) {
-                    items.push(collection.clone());
+        let containing = collections_of
+            .get(&item.id)
+            .filter(|_| kinds.contains(&item.kind));
+        match containing {
+            Some(containing) => {
+                for &collection in containing {
+                    if seen.insert(collection.id) {
+                        items.push(collection.clone());
+                    }
                 }
             }
-        }
-        if !in_collection && seen.insert(item.id) {
-            items.push(item);
+            None => {
+                if seen.insert(item.id) {
+                    items.push(item);
+                }
+            }
         }
     }
     // `SortAndPage` after collapsing: by sort name when that is the sort
