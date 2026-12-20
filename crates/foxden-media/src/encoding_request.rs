@@ -267,6 +267,15 @@ impl EncodingRequest {
     }
 }
 
+/// The codec list `value` with `codec` moved to the front.
+#[must_use]
+pub fn with_first(value: &str, codec: &str) -> String {
+    let mut codecs = split_list(value);
+    codecs.retain(|entry| !entry.eq_ignore_ascii_case(codec));
+    codecs.insert(0, codec.to_owned());
+    codecs.join(",")
+}
+
 /// A `|`- or `,`-separated list without empty entries.
 #[must_use]
 pub fn split_list(value: &str) -> Vec<String> {

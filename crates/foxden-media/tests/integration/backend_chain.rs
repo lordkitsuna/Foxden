@@ -230,6 +230,73 @@ fn the_gpu_declines_what_it_cannot_do() {
     );
 }
 
+/// A 1280-wide transcode of the H.264 test source for a client asking
+/// for `codecs` in that order, the server allowed what `encoders` allows.
+fn asking(codecs: &str, encoders: EncoderOptions) -> EncodingJob {
+    let mut request = job("aac", "aac").request;
+    request.video_codec = Some(codecs.to_owned());
+    request.max_width = Some(1280);
+    request.video_bit_rate = Some(4_000_000);
+    EncodingJob::new(
+        request,
+        job("aac", "aac").media_source,
+        true,
+        TranscodingJobKind::Hls,
+        "m3u8",
+        TranscodePermissions {
+            video: true,
+            audio: true,
+        },
+        encoders,
+    )
+}
+
+fn all_codecs() -> EncoderOptions {
+    EncoderOptions {
+        allow_hevc_encoding: true,
+        allow_av1_encoding: true,
+        ..EncoderOptions::default()
+    }
+}
+
+/// `prefer_gpu` on a client asking for `codecs`: the codec chosen.
+fn preferred(chain: &BackendChain, codecs: &str, encoders: EncoderOptions) -> String {
+    let rebuild = |codec: &str| {
+        let first = foxden_media::encoding_request::with_first(codecs, codec);
+        asking(&first, encoders)
+    };
+    chain
+        .prefer_gpu(asking(codecs, encoders), encoders, rebuild)
+        .output_video_codec
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_codec_the_gpu_encodes_comes_first() {
+    // The test GPU encodes H.264 only.
+    let gpu = BackendChain::new(FallbackPolicy::Ffmpeg, test_gpu(4096, Some(2)), None);
+    assert_eq!(preferred(&gpu, "av1,hevc,h264", all_codecs()), "h264");
+    assert_eq!(preferred(&gpu, "h264,hevc", all_codecs()), "h264");
+    let hevc_only = EncoderOptions {
+        allow_av1_encoding: false,
+        ..all_codecs()
+    };
+    assert_eq!(preferred(&gpu, "hevc,av1,h264", hevc_only), "h264");
+    // No GPU codec in the list, or no encoding GPU: the client's order,
+    // among the codecs the server may encode.
+    assert_eq!(preferred(&gpu, "av1,hevc", all_codecs()), "av1");
+    let decode_only = BackendChain::new(FallbackPolicy::Ffmpeg, test_gpu(4096, None), None);
+    assert_eq!(
+        preferred(&decode_only, "av1,hevc,h264", all_codecs()),
+        "av1"
+    );
+    assert_eq!(
+        preferred(&decode_only, "av1,hevc,h264", EncoderOptions::default()),
+        "h264",
+        "AV1 and HEVC not allowed"
+    );
+}
+
 fn no_gpu() -> GpuAvailability {
     GpuAvailability::Missing("no Vulkan loader".to_owned())
 }

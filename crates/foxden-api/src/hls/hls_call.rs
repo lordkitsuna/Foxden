@@ -14,7 +14,9 @@ use foxden_auth::AuthorizationInfo;
 use foxden_core::ItemId;
 use foxden_core::PermissionKind;
 use foxden_media::EncodingJob;
+use foxden_media::EncodingRequest;
 use foxden_media::encoding_job::TranscodePermissions;
+use foxden_media::encoding_request;
 
 use crate::ApiError;
 use crate::AppState;
@@ -136,15 +138,27 @@ impl HlsCall {
         };
         let mut source = static_stream::source_of(&self.state, &item, choice).await?;
         static_stream::for_transcoder(&self.state, &item, &mut source, &request).await?;
-        Ok(EncodingJob::new(
-            request,
-            source,
-            kind == RequestKind::Video,
-            TranscodingJobKind::Hls,
-            "m3u8",
-            permissions(info),
-            self.state.encoder_options(),
-        ))
+        let encoders = self.state.encoder_options();
+        let build = |request: EncodingRequest| {
+            EncodingJob::new(
+                request,
+                source.clone(),
+                kind == RequestKind::Video,
+                TranscodingJobKind::Hls,
+                "m3u8",
+                permissions(info),
+                encoders,
+            )
+        };
+        let job = build(request.clone());
+        Ok(self.state.backends().prefer_gpu(job, encoders, |codec| {
+            let mut request = request.clone();
+            request.video_codec = request
+                .video_codec
+                .as_deref()
+                .map(|codecs| encoding_request::with_first(codecs, codec));
+            build(request)
+        }))
     }
 }
 

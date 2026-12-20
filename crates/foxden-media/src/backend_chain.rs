@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::str::FromStr;
 
+use crate::encoding_job::EncoderOptions;
 use crate::encoding_job::EncodingJob;
 use crate::gpu_backend::GpuAvailability;
 use crate::gpu_backend::GpuBackend;
@@ -14,6 +15,7 @@ use crate::media_backend::BackendVerdict;
 use crate::media_backend::FfmpegBackend;
 use crate::media_backend::MediaBackend;
 use crate::media_backend::NativeRemux;
+use crate::transcoding_job::TranscodingJobKind;
 
 /// What happens to a job no native backend takes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -110,5 +112,44 @@ impl BackendChain {
             chosen: None,
             declines,
         }
+    }
+
+    /// `job`, or the same playback in a later video codec of the client's
+    /// that the GPU pipeline takes when it does not take the first: the
+    /// client's order among the codecs the GPU encodes for this source,
+    /// then among those only ffmpeg does (user decision 2026-12-19).
+    /// Only codecs `encoders` allows are tried; `with_first(codec)`
+    /// builds the job again with `codec` asked for first. Every request
+    /// of a playback (master playlist, segments) builds its job this way,
+    /// so they agree on the codec.
+    #[must_use]
+    pub fn prefer_gpu(
+        &self,
+        job: EncodingJob,
+        encoders: EncoderOptions,
+        with_first: impl Fn(&str) -> EncodingJob,
+    ) -> EncodingJob {
+        let transcodes_video = job.is_video_request
+            && job.transcoding == TranscodingJobKind::Hls
+            && job.video_stream.is_some()
+            && !job.copies_video();
+        if !transcodes_video || self.select(&job).chosen == Some(BackendKind::Gpu) {
+            return job;
+        }
+        let first = job.output_video_codec.clone().unwrap_or_default();
+        for codec in &job.supported_video_codecs {
+            if codec.eq_ignore_ascii_case(&first) || !encoders.allows_video(codec) {
+                continue;
+            }
+            let other = with_first(codec);
+            let in_codec = other
+                .output_video_codec
+                .as_deref()
+                .is_some_and(|output| output.eq_ignore_ascii_case(codec));
+            if in_codec && self.select(&other).chosen == Some(BackendKind::Gpu) {
+                return other;
+            }
+        }
+        job
     }
 }

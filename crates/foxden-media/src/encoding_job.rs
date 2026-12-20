@@ -56,6 +56,22 @@ pub struct EncoderOptions {
     pub tonemapx: bool,
 }
 
+impl EncoderOptions {
+    /// Whether the server may encode video to `codec`: HEVC and AV1 only
+    /// when the administrator allows them.
+    #[must_use]
+    pub fn allows_video(&self, codec: &str) -> bool {
+        let is = |names: &[&str]| names.iter().any(|name| name.eq_ignore_ascii_case(codec));
+        if is(&["hevc", "h265"]) {
+            return self.allow_hevc_encoding;
+        }
+        if is(&["av1"]) {
+            return self.allow_av1_encoding;
+        }
+        true
+    }
+}
+
 /// A text subtitle being burnt in, as the caller found it before ffmpeg
 /// starts (`GetSubtitleFilePath`, `GetSubtitleFileCharacterSet`,
 /// `GetAttachmentFolderPath`).
@@ -593,22 +609,21 @@ fn shift_audio_codecs(codecs: &mut Vec<String>, stream: Option<&MediaStream>) {
 
 /// `ShiftVideoCodecsIfNeeded`: codecs the server may not encode go last.
 fn shift_video_codecs(codecs: &mut Vec<String>, encoders: EncoderOptions) {
-    let mut shifted = Vec::new();
-    if !encoders.allow_hevc_encoding {
-        shifted.extend(["hevc", "h265"]);
-    }
-    if !encoders.allow_av1_encoding {
-        shifted.push("av1");
-    }
-    shift_codecs(codecs, &shifted);
+    shift_codecs_where(codecs, |codec| !encoders.allows_video(codec));
 }
 
 fn shift_codecs(codecs: &mut Vec<String>, shifted: &[&str]) {
-    let is_shifted = |codec: &String| {
+    shift_codecs_where(codecs, |codec| {
         shifted
             .iter()
             .any(|known| known.eq_ignore_ascii_case(codec))
-    };
+    });
+}
+
+/// Moves the codecs at the front that `is_shifted` to the end, unless
+/// every codec is one.
+fn shift_codecs_where(codecs: &mut Vec<String>, is_shifted: impl Fn(&str) -> bool) {
+    let is_shifted = |codec: &String| is_shifted(codec);
     if codecs.len() < 2 || codecs.iter().all(is_shifted) {
         return;
     }
