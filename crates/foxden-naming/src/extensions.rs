@@ -1,5 +1,7 @@
 //! File kinds by extension. Lists from Jellyfin's `NamingOptions.cs`
-//! (video, audio, subtitle) and `BaseItem.SupportedImageExtensions`.
+//! (video, audio, subtitle) and `BaseItem.SupportedImageExtensions`. The
+//! audio list leaves out Jellyfin's playlist formats `pls` and `xsp`,
+//! which made broken tracks in music libraries.
 //!
 //! Some extensions are both audio and video (`ogg`, `3gp`, `nsv`, `rm`,
 //! `strm`); the library type decides.
@@ -20,9 +22,8 @@ const AUDIO: &[&str] = &[
     "aiff", "alac", "amr", "ape", "ast", "au", "awb", "cda", "cue", "dmf", "dsf", "dsm", "dsp",
     "dts", "dvf", "eac3", "ec3", "far", "flac", "gdm", "gsm", "gym", "hps", "imf", "it", "m15",
     "m4a", "m4b", "mac", "med", "mka", "mmf", "mod", "mogg", "mp2", "mp3", "mpa", "mpc", "mpp",
-    "mp+", "msv", "nmf", "nsf", "nsv", "oga", "ogg", "okt", "opus", "pls", "ra", "rf64", "rm",
-    "s3m", "sfx", "shn", "sid", "stm", "strm", "ult", "uni", "vox", "wav", "wma", "wv", "xm",
-    "xsp", "ymf",
+    "mp+", "msv", "nmf", "nsf", "nsv", "oga", "ogg", "okt", "opus", "ra", "rf64", "rm", "s3m",
+    "sfx", "shn", "sid", "stm", "strm", "ult", "uni", "vox", "wav", "wma", "wv", "xm", "ymf",
 ];
 
 const SUBTITLE: &[&str] = &[
@@ -100,6 +101,10 @@ mod tests {
         assert!(is_video("Ant-Man and the Wasp (2018).MKV"));
         assert!(is_video("x.dvr-ms"));
         assert!(is_audio("01 - Track.flac"));
+        assert!(
+            !is_audio("Road Trip.pls") && !is_audio("Recent.xsp"),
+            "playlists"
+        );
         assert!(is_subtitle("S01E01 Title.en.forced.srt"));
         assert!(is_image("poster.JPG"));
         assert!(is_nfo("tvshow.nfo"));

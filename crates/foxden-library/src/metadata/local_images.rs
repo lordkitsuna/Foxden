@@ -88,7 +88,7 @@ pub fn local_images(
     {
         season_images_from_series(&season, &mut images);
     }
-    let stem = file_stem(owner.path);
+    let stem = owner_stem(owner);
     let prefix = format!("{stem}-");
     let finder = Finder {
         files: &files,
@@ -158,9 +158,9 @@ pub fn episode_images(
     images
 }
 
-/// Image files (and, when asked, folders) in extension order; files with
-/// an extension of another case sort first, as `Array.IndexOf` misses
-/// them.
+/// Image files (and, when asked, folders) in extension order, whatever
+/// the extension's case (Jellyfin's `Array.IndexOf` misses `.JPG`, which
+/// then sorts before `.png`).
 fn image_entries(entries: &[FolderEntry], with_directories: bool) -> Vec<&FolderEntry> {
     let mut files: Vec<&FolderEntry> = entries
         .iter()
@@ -168,17 +168,7 @@ fn image_entries(entries: &[FolderEntry], with_directories: bool) -> Vec<&Folder
             (with_directories && entry.is_directory) || extension_index(&entry.path).is_some()
         })
         .collect();
-    files.sort_by_key(|entry| {
-        let extension = entry
-            .path
-            .extension()
-            .map(|extension| format!(".{}", extension.to_string_lossy()));
-        extension.and_then(|extension| {
-            IMAGE_EXTENSIONS
-                .iter()
-                .position(|known| *known == extension)
-        })
-    });
+    files.sort_by_key(|entry| extension_index(&entry.path));
     files
 }
 
@@ -191,12 +181,26 @@ fn extension_index(path: &Path) -> Option<usize> {
         .position(|known| ordinal_ignore_case::eq(known, &extension))
 }
 
-/// `Path.GetFileNameWithoutExtension` (a folder named "Mr. Robot" gives
-/// "Mr", as in Jellyfin).
+/// `Path.GetFileNameWithoutExtension`.
 fn file_stem(path: &Path) -> String {
     path.file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// The name `<name>.jpg` and `<name>-poster.jpg` start with: a video's
+/// file name without its extension, a folder's whole name. Jellyfin
+/// takes the extension off folder names too, so a folder "Mr. Robot"
+/// looked for `Mr.jpg`.
+fn owner_stem(owner: &ImageOwner<'_>) -> String {
+    match owner.kind {
+        ImageOwnerKind::Movie | ImageOwnerKind::Video => file_stem(owner.path),
+        _ => owner
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    }
 }
 
 /// Looks up `<prefix><name>` files.

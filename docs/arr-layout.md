@@ -4,6 +4,12 @@ What Sonarr/Radarr write next to the media, and the user's naming formats.
 Sources: Sonarr/Radarr `develop` (`src/NzbDrone.Core/Extras/...`), checked
 2026-11-18; the user's settings and file listings.
 
+This page records what the *arr apps write. What Foxden reads of it is
+decided by `foxden_library::metadata::local_images` (artwork, Jellyfin's
+names), `foxden_naming::external_path_parser` (subtitles, Jellyfin's
+rules) and the resolvers in `foxden_library::resolve`; where the two
+differ, the tables below say so.
+
 ## Metadata files (Kodi/XBMC consumer)
 
 | File | Writer | Source |
@@ -17,8 +23,8 @@ Sources: Sonarr/Radarr `develop` (`src/NzbDrone.Core/Extras/...`), checked
 
 | File | Writer | Source |
 |---|---|---|
-| `<type>.<ext>` in the series/movie folder: Sonarr `poster`, `banner`, `fanart` (+ any other cover type lowercased, e.g. `clearlogo`); Radarr `poster`, `banner`, `fanart`, `clearart`, `discart`, `keyart`, `landscape`, `logo`, `backdrop`, `clearlogo` | both | Sonarr `XbmcMetadata.cs:45,483-491`; Radarr `XbmcMetadata.cs:52,463-471` |
-| `seasonNN-<type>.jpg`, `season-specials-<type>.jpg` (season 0), `season-all-<type>.jpg` (read only) | Sonarr | `XbmcMetadata.cs:46,494-506` |
+| `<type>.<ext>` in the series/movie folder: Sonarr `poster`, `banner`, `fanart` (+ any other cover type lowercased, e.g. `clearlogo`); Radarr `poster`, `banner`, `fanart`, `clearart`, `discart`, `keyart`, `landscape`, `logo`, `backdrop`, `clearlogo`. Foxden reads all but `keyart` | both | Sonarr `XbmcMetadata.cs:45,483-491`; Radarr `XbmcMetadata.cs:52,463-471` |
+| `seasonNN-<type>.jpg`, `season-specials-<type>.jpg` (season 0), `season-all-<type>.jpg` (Sonarr reads it, never writes it; Foxden does not read it) | Sonarr | `XbmcMetadata.cs:46,494-506` |
 | `<episode file stem>-thumb.jpg` | Sonarr | `XbmcMetadata.cs:47,514-517` |
 | `<movie file stem>-<type>.<ext>` (`thumb`, `poster`, ... as above) | Radarr detects these | Radarr `XbmcMetadata.cs:53` |
 
@@ -28,6 +34,9 @@ Sources: Sonarr/Radarr `develop` (`src/NzbDrone.Core/Extras/...`), checked
 tags from `forced`, `foreign`, `default`, `cc`, `psdh`, `sdh` joined with `.`
 (Sonarr `Extras/Subtitles/SubtitleService.cs:241-275`; the reader regexes in
 `Parser/LanguageParser.cs:34-38` also accept 3-letter codes and `-_ ` separators).
+Foxden reads them with Jellyfin's rules: `default`, `forced`/`foreign`
+and `cc`/`hi`/`sdh` are flags, but `psdh` is not one and becomes part of
+the title.
 
 ## Extras (convention, not written by *arr)
 

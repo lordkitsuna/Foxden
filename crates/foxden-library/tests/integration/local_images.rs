@@ -212,3 +212,41 @@ fn numbering_extension_order_and_mixed_folders() {
         .collect();
     assert_eq!(banners, [("A-banner.jpg".to_owned(), ImageType::Banner)]);
 }
+
+#[test]
+fn a_folder_with_a_dot_in_its_name_finds_its_named_image() {
+    // Jellyfin took "Mr. Robot" for a file named "Mr" with an extension.
+    let folder = "/shows/Dr. Odd (2001)";
+    let listing = entries(folder, &["Mr.jpg", "Dr. Odd (2001).jpg"]);
+    let owner = ImageOwner {
+        kind: ImageOwnerKind::Series,
+        path: Path::new(folder),
+        in_mixed_folder: false,
+        season: None,
+    };
+    let images = metadata::local_images(&owner, &listing, &[]);
+    assert_eq!(
+        found(&images),
+        [("Dr. Odd (2001).jpg".to_owned(), ImageType::Primary)]
+    );
+}
+
+#[test]
+fn upper_case_extensions_keep_the_extension_order() {
+    // Jellyfin missed `.JPG` in its list and so put it before `.png`.
+    let listing = entries(
+        "/movies/A (2001)",
+        &["A (2001).mkv", "poster.JPG", "poster.png"],
+    );
+    let owner = ImageOwner {
+        kind: ImageOwnerKind::Movie,
+        path: Path::new("/movies/A (2001)/A (2001).mkv"),
+        in_mixed_folder: false,
+        season: None,
+    };
+    let images = metadata::local_images(&owner, &listing, &[]);
+    assert_eq!(
+        found(&images),
+        [("poster.png".to_owned(), ImageType::Primary)]
+    );
+}

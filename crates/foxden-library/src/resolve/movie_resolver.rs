@@ -3,8 +3,9 @@
 //! no disc rips, multi-part stacks or alternate versions).
 //!
 //! A folder below the media folder whose only video is one file and whose
-//! subfolders are all extras folders is that movie's own folder. Any other
-//! folder holds a movie per video file ("mixed"), and its subfolders are
+//! subfolders are all extras (or ignored) folders is that movie's own
+//! folder. Any other folder, one with a `Subs` folder too, holds a movie
+//! per video file ("mixed", named after the file), and its subfolders are
 //! searched the same way; so are the files at the media folder's top.
 //!
 //! `resolve_music_videos` finds a music videos library's videos the same

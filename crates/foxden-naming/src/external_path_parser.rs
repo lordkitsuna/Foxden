@@ -1,10 +1,9 @@
 //! `ExternalPathParser` and `MediaInfoResolver.GetExternalFiles`
 //! (Jellyfin 10.11): which files next to a video are its external
-//! subtitle (or audio) files, and next to a track its lyrics files, and what their names say: language, title
-//! and the default, forced and hearing-impaired flags.
-//!
-//! Unlike `SubtitleSidecar` (the *arr naming, docs/arr-layout.md), this is
-//! the server's own reading, which decides the external streams' fields.
+//! subtitle (or audio) files, and next to a track its lyrics files, and
+//! what their names say: language, title and the default, forced and
+//! hearing-impaired flags. Sonarr's own names (docs/arr-layout.md) read
+//! the same way, except its `psdh` tag, which Jellyfin keeps as title.
 
 use foxden_core::localization;
 use foxden_core::ordinal_ignore_case;
