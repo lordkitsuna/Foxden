@@ -79,14 +79,9 @@ async fn get_user_views(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let id = user_checks::request_user_id(&authorized.auth.info, target.user_id)?;
     // `?? throw new ResourceNotFoundException()`: 404 from the exception
     // path.
-    let user = if id.is_nil() {
-        None
-    } else {
-        user_checks::find_user(&state, id).await?
-    };
+    let user = user_checks::requested_user(&state, &authorized.auth.info, target.user_id).await?;
     let Some(user) = user else {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     };

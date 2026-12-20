@@ -16,7 +16,6 @@ use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::ParentFilter;
 use foxden_db::TotalCount;
-use foxden_db::UserDetails;
 use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::enums::SortOrder;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
@@ -57,7 +56,7 @@ async fn get_years(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
     let mut query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
@@ -133,7 +132,7 @@ async fn get_year(
     if year <= 0 {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let items = year_items(&state, &[year]).await?;
     let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
     let mut dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
@@ -170,19 +169,4 @@ async fn year_items(state: &AppState, years: &[i32]) -> Result<Vec<Item>, ApiErr
         items.push(item);
     }
     Ok(items)
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }

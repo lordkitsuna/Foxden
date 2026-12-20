@@ -55,12 +55,7 @@ async fn get_suggestions(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let id = user_checks::request_user_id(&authorized.auth.info, target.user_id)?;
-    let user = if id.is_nil() {
-        None
-    } else {
-        user_checks::find_user(&state, id).await?
-    };
+    let user = user_checks::requested_user(&state, &authorized.auth.info, target.user_id).await?;
     let kinds: Vec<BaseItemKind> = params.comma_list("type");
     let start_index = params.optional::<i32>("startIndex")?;
     let query = ItemQuery {

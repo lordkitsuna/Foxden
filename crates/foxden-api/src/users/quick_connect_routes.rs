@@ -149,14 +149,7 @@ async fn authorize(
     let principal = auth
         .principal()
         .ok_or(ApiError::Bare(StatusCode::UNAUTHORIZED))?;
-    let caller = user_checks::principal_user_id(principal);
-    let user_id = match named.filter(|id| !id.is_nil()) {
-        Some(id) if id != caller && !user_checks::is_admin(principal) => {
-            return Err(ApiError::Exception(StatusCode::FORBIDDEN));
-        }
-        Some(id) => id,
-        None => caller,
-    };
+    let user_id = user_checks::request_user_id(principal, named)?;
     if !enabled_flag(&state) {
         return disabled(&negotiation);
     }

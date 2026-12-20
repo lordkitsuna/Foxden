@@ -65,7 +65,7 @@ async fn get_query_filters_legacy(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
     let mut result = QueryFiltersLegacy {
         genres: Some(Vec::new()),
@@ -116,7 +116,7 @@ async fn get_query_filters(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
     let single = (include.len() == 1).then(|| include[0]);
     let parent = match items_request::optional_guid(&params, "parentId")? {
@@ -189,21 +189,6 @@ fn sorted_distinct(mut values: Vec<String>, key: impl Fn(&str) -> String) -> Vec
     let mut seen = std::collections::HashSet::new();
     values.retain(|value| seen.insert(key(value)));
     values
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }
 
 #[cfg(test)]

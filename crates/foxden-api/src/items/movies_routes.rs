@@ -80,7 +80,7 @@ async fn get_movie_recommendations(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let parent = items_request::optional_guid(&params, "parentId")?
         .filter(|id| !id.is_nil())
@@ -298,19 +298,4 @@ fn kind_rank(kind: RecommendationType) -> usize {
         .iter()
         .position(|candidate| *candidate == kind)
         .unwrap_or(usize::MAX)
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }

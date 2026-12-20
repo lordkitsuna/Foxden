@@ -17,12 +17,14 @@ use crate::ApiError;
 use crate::AppState;
 use crate::Negotiation;
 use crate::QueryError;
+use crate::QueryParams;
 use crate::events::activity_entries;
 use crate::events::activity_log;
 use crate::events::server_event::AuthenticationEvent;
 use crate::events::server_event::ServerEvent;
 use crate::events::server_event::UserEvent;
 use crate::events::server_events;
+use crate::items::items_request;
 use crate::sessions::session_events;
 
 /// A `Guid` route value; MVC's binding error when it does not parse.
@@ -137,6 +139,37 @@ pub fn request_user_id(
         Some(id) if id == own || is_admin(principal) => Ok(id),
         Some(_) => Err(ApiError::Exception(StatusCode::FORBIDDEN)),
     }
+}
+
+/// `RequestHelpers.GetUserId` and the lookup: the user `requested` names
+/// (or the caller); `None` for an API key naming none, or an unknown user.
+///
+/// # Errors
+/// Another user named by a caller who is not an administrator (403).
+pub async fn requested_user(
+    state: &AppState,
+    principal: &AuthorizationInfo,
+    requested: Option<Uuid>,
+) -> Result<Option<UserDetails>, ApiError> {
+    let id = request_user_id(principal, requested)?;
+    if id.is_nil() {
+        return Ok(None);
+    }
+    find_user(state, id).await
+}
+
+/// [`requested_user`] for the `userId` query parameter.
+///
+/// # Errors
+/// `userId` is not a GUID (400), or names another user for a caller who
+/// is not an administrator (403).
+pub async fn query_user(
+    state: &AppState,
+    principal: &AuthorizationInfo,
+    params: &QueryParams,
+) -> Result<Option<UserDetails>, ApiError> {
+    let requested = items_request::optional_guid(params, "userId")?;
+    requested_user(state, principal, requested).await
 }
 
 /// `ClaimsPrincipal.GetUserId()`: the user, or `Guid.Empty` for API keys.

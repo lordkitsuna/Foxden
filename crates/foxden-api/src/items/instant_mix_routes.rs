@@ -31,7 +31,6 @@ use crate::DtoOptions;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::items::item_list;
-use crate::items::items_request;
 use crate::users::user_checks;
 
 /// The instant mix routes.
@@ -111,7 +110,7 @@ async fn mix_from_genre_name(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let songs = mix_from_genres(&state, user.as_ref(), vec![name]).await?;
     respond(
         &state,
@@ -131,7 +130,7 @@ async fn respond_for_item(
     params: &QueryParams,
     id: ItemId,
 ) -> Result<Response, ApiError> {
-    let user = request_user(state, authorized, params).await?;
+    let user = user_checks::query_user(state, &authorized.auth.info, params).await?;
     let item = match &user {
         Some(user) => item_list::visible_item(state, user, id).await?,
         None => item_list::item(state, id).await?,
@@ -235,19 +234,4 @@ fn songs_query(user: Option<&UserDetails>) -> ItemQuery {
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     }
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }

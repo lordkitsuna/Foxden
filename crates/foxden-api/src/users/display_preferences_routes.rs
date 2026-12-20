@@ -35,7 +35,6 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
-use crate::items::items_request;
 use crate::users::user_checks;
 
 /// The display preferences routes.
@@ -75,7 +74,9 @@ async fn get_preferences(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let client = params.required("client")?;
-    let user_id = request_user(&state, &authorized, &params).await?;
+    let user_id = user_checks::query_user(&state, &authorized.auth.info, &params)
+        .await?
+        .map(|user| user.id);
     let item_id = preferences_id(&raw_id);
     let stored = match user_id {
         Some(user_id) => {
@@ -103,7 +104,9 @@ async fn update_preferences(
 ) -> Result<Response, ApiError> {
     let JsonBody(dto) = body.map_err(|rejection| rejection.for_parameter("displayPreferences"))?;
     let client = params.required("client")?;
-    let user_id = request_user(&state, &authorized, &params).await?;
+    let user_id = user_checks::query_user(&state, &authorized.auth.info, &params)
+        .await?
+        .map(|user| user.id);
     let preferences = from_dto(dto)?;
     if let Some(user_id) = user_id {
         let key = DisplayPreferencesKey {
@@ -118,23 +121,6 @@ async fn update_preferences(
             .await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// The user whose preferences these are (`GetUserId`), when that user
-/// exists. Jellyfin also keeps preferences for the empty id (an API key)
-/// and unknown ids; ours read as defaults and are not stored.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<Uuid>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    let user = user_checks::find_user(state, id).await?;
-    Ok(user.map(|user| user.id))
 }
 
 /// The id as a GUID, or the MD5 of the text (`usersettings`, ...).

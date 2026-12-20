@@ -17,7 +17,6 @@ use foxden_db::ItemSortField;
 use foxden_db::SortDirection;
 use foxden_db::SortSpec;
 use foxden_db::TotalCount;
-use foxden_db::UserDetails;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
 use foxden_model::generated::objects::ItemCounts;
 use uuid::Uuid;
@@ -32,7 +31,6 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::items::item_list;
-use crate::items::items_request;
 use crate::users::user_checks;
 
 /// The `/Library` and `/Items` routes of this module.
@@ -82,7 +80,7 @@ async fn item_counts(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let is_favorite = params.optional::<bool>("isFavorite")?;
     let count = async |kind: ItemKind| -> Result<i32, ApiError> {
         let query = ItemQuery {
@@ -122,7 +120,7 @@ async fn ancestors(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let item = item_list::item_or_root(&state, user.as_ref(), item_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
@@ -204,18 +202,4 @@ async fn media_folders(
         total_record_count: i32::try_from(items.len()).unwrap_or(i32::MAX),
         items,
     })
-}
-
-/// The user `userId` names (or the caller), `None` for an API key.
-async fn request_user<P>(
-    state: &AppState,
-    authorized: &Authorized<P>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let user_id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if user_id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, user_id).await
 }

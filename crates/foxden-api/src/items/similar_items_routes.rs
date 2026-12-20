@@ -64,13 +64,7 @@ async fn get_similar_items(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let requested = items_request::optional_guid(&params, "userId")?;
-    let user_id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    let user = if user_id.is_nil() {
-        None
-    } else {
-        user_checks::find_user(&state, user_id).await?
-    };
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let item = item_list::item_or_root(&state, user.as_ref(), item_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;

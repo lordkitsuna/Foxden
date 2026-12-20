@@ -16,7 +16,6 @@ use foxden_db::ParentFilter;
 use foxden_db::SortDirection;
 use foxden_db::SortSpec;
 use foxden_db::UsedBy;
-use foxden_db::UserDetails;
 use foxden_model::JfDateTime;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::BaseItemKind;
@@ -63,7 +62,7 @@ async fn get_search_hints(
     if term.is_empty() {
         return Err(ApiError::Exception(axum::http::StatusCode::BAD_REQUEST));
     }
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let kinds = search_kinds(&params)?;
     let parent = items_request::optional_guid(&params, "parentId")?.map(ItemId::from_uuid);
     let parent = item_list::ancestor_id(&state, user.as_ref(), parent).await?;
@@ -225,19 +224,4 @@ fn search_hint(item: &Item, related: &RelatedItems) -> SearchHint {
         _ => {}
     }
     hint
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }

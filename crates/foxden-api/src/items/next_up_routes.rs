@@ -60,13 +60,7 @@ async fn get_next_up(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let requested = items_request::optional_guid(&params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    let user = if id.is_nil() {
-        None
-    } else {
-        user_checks::find_user(&state, id).await?
-    };
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let Some(user) = user else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
@@ -171,13 +165,7 @@ async fn get_upcoming_episodes(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let requested = items_request::optional_guid(&params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    let user = if id.is_nil() {
-        None
-    } else {
-        user_checks::find_user(&state, id).await?
-    };
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let today = Utc::now()
         .date_naive()
         .and_hms_opt(0, 0, 0)

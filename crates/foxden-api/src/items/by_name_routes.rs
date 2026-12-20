@@ -162,7 +162,7 @@ async fn get_artist_by_name(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let named = state
         .database
         .items()
@@ -224,7 +224,7 @@ async fn by_name_list(
     params: &QueryParams,
     list: ListKind,
 ) -> Result<BaseItemDtoQueryResult, ApiError> {
-    let user = request_user(state, authorized, params).await?;
+    let user = user_checks::query_user(state, &authorized.auth.info, params).await?;
     let mut options = DtoOptions::from_query(params, authorized.auth.info.client.as_deref())?;
     // Only the artist lists honour `enableUserData`.
     if !list.is_artists() {
@@ -433,7 +433,7 @@ async fn get_persons(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let filters: Vec<ItemFilter> = params.comma_list("filters");
     let favorite = params
@@ -528,7 +528,7 @@ async fn by_name_item(
     kind: ItemKind,
     name: &str,
 ) -> Result<BaseItemDto, ApiError> {
-    let user = request_user(state, authorized, params).await?;
+    let user = user_checks::query_user(state, &authorized.auth.info, params).await?;
     let item = find_by_name(state, kind, name).await?;
     let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
     let mut dtos = item_list::item_dtos(state, &[item], &options, user.as_ref()).await?;
@@ -607,19 +607,4 @@ fn by_name_settings(state: &AppState) -> ByNameIds {
             PathCase::Sensitive
         },
     }
-}
-
-/// The requested user (or the caller); none for an API key or an
-/// unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }

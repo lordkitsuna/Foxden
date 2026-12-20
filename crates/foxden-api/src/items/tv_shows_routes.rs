@@ -60,7 +60,7 @@ async fn get_seasons(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let series_id = user_checks::route_guid("seriesId", &series_id)?;
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let series = match &user {
         Some(user) => item_list::visible_item(&state, user, ItemId::from_uuid(series_id)).await?,
         None => item_list::item(&state, ItemId::from_uuid(series_id)).await?,
@@ -99,7 +99,7 @@ async fn get_episodes(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let series_id = ItemId::from_uuid(user_checks::route_guid("seriesId", &series_id)?);
-    let user = request_user(&state, &authorized, &params).await?;
+    let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
     let include_missing = authorized.auth.info.is_api_key
         || user
             .as_ref()
@@ -330,21 +330,6 @@ pub fn shuffle(items: &mut [Item]) {
         let pick = usize::try_from(u64::from_le_bytes(bytes) % bound).unwrap_or(0);
         items.swap(index, pick);
     }
-}
-
-/// The user the lists are for: the requested one (or the caller), none
-/// for an API key or an unknown user.
-async fn request_user(
-    state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    params: &QueryParams,
-) -> Result<Option<UserDetails>, ApiError> {
-    let requested = items_request::optional_guid(params, "userId")?;
-    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
-    if id.is_nil() {
-        return Ok(None);
-    }
-    user_checks::find_user(state, id).await
 }
 
 #[cfg(test)]

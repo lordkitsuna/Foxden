@@ -334,11 +334,7 @@ pub(crate) async fn target_user(
     authorized: &Authorized<DefaultPolicy>,
     target: UserItemTarget,
 ) -> Result<UserDetails, ApiError> {
-    let id = user_checks::request_user_id(&authorized.auth.info, target.user_id)?;
-    if id.is_nil() {
-        return Err(ApiError::Status(StatusCode::NOT_FOUND));
-    }
-    user_checks::find_user(state, id)
+    user_checks::requested_user(state, &authorized.auth.info, target.user_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))
 }
