@@ -169,6 +169,26 @@ async fn next_of_type(socket: &mut Socket, message_type: &str) -> Value {
     }
 }
 
+/// The ids of the items the sessions of the next `Sessions` lists play,
+/// until `wanted` holds of them: a periodic list sent before a report
+/// was applied may come first. At most five lists.
+async fn sessions_until(socket: &mut Socket, wanted: impl Fn(&[&str]) -> bool) -> Value {
+    let mut last = Value::Null;
+    for _ in 0..5 {
+        last = next_of_type(socket, "Sessions").await;
+        let playing: Vec<&str> = last["Data"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .filter_map(|session| session["NowPlayingItem"]["Id"].as_str())
+            .collect();
+        if wanted(&playing) {
+            return last;
+        }
+    }
+    panic!("no such session list: {last}");
+}
+
 /// An administrator's request; the status and the JSON answer (null for
 /// none).
 async fn call(f: &Fixture, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -630,24 +650,11 @@ async fn playback_reports_reach_session_lists(pool: PgPool) {
     let start = serde_json::json!({ "ItemId": movie });
     let started = call(&f, "POST", "/Sessions/Playing", Some(start)).await;
     assert_eq!(started.0, StatusCode::NO_CONTENT, "start reported");
-    let list = next_of_type(&mut socket, "Sessions").await;
-    let playing: Vec<&str> = list["Data"]
-        .as_array()
-        .expect("sessions")
-        .iter()
-        .filter_map(|session| session["NowPlayingItem"]["Id"].as_str())
-        .collect();
-    assert_eq!(playing, [movie.as_str()], "{list}");
+    sessions_until(&mut socket, |playing: &[&str]| playing == [movie.as_str()]).await;
     let stop = serde_json::json!({ "ItemId": movie });
     let stopped = call(&f, "POST", "/Sessions/Playing/Stopped", Some(stop)).await;
     assert_eq!(stopped.0, StatusCode::NO_CONTENT, "stop reported");
-    let list = next_of_type(&mut socket, "Sessions").await;
-    let still_playing = list["Data"]
-        .as_array()
-        .expect("sessions")
-        .iter()
-        .any(|session| session.get("NowPlayingItem").is_some());
-    assert!(!still_playing, "{list}");
+    sessions_until(&mut socket, |playing: &[&str]| playing.is_empty()).await;
 }
 
 #[foxden_test_database::test]
