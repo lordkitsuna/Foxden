@@ -109,9 +109,15 @@ pub async fn item_or_root(
         return root(state, kind).await;
     }
     let id = ItemId::from_uuid(id);
-    if let Some(user) = user {
-        return visible_item(state, user, id).await;
+    match user {
+        Some(user) => visible_item(state, user, id).await,
+        None => public_item(state, id).await,
     }
+}
+
+/// The item, unless it is in a library a user owns: what a caller
+/// without a user may see (`ContentRestrictions::for_viewer(None)`).
+async fn public_item(state: &AppState, id: ItemId) -> Result<Option<Item>, ApiError> {
     let query = ItemQuery {
         ids: vec![id],
         restrictions: Some(ContentRestrictions::for_viewer(None)),
@@ -119,6 +125,27 @@ pub async fn item_or_root(
         ..ItemQuery::default()
     };
     Ok(state.database.items().query(&query).await?.items.pop())
+}
+
+/// Who asks, for the routes anyone may call.
+enum Viewer {
+    User(Box<UserDetails>),
+    /// An API key: the server's administrator.
+    ApiKey,
+    /// No credentials, or a token whose user is gone.
+    Anonymous,
+}
+
+async fn viewer(state: &AppState, auth: &RequestAuth) -> Result<Viewer, ApiError> {
+    let Some(principal) = auth.principal() else {
+        return Ok(Viewer::Anonymous);
+    };
+    let Some(user_id) = principal.user_id else {
+        return Ok(Viewer::ApiKey);
+    };
+    Ok(user_checks::find_user(state, user_id)
+        .await?
+        .map_or(Viewer::Anonymous, |user| Viewer::User(Box::new(user))))
 }
 
 /// `visible_item`, or `user`'s playlists view or the Folders view, which
@@ -151,14 +178,10 @@ pub async fn visible_to_request_or_view(
     auth: &RequestAuth,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
-    let user_id = auth.principal().and_then(|principal| principal.user_id);
-    let user = match user_id {
-        Some(user_id) => user_checks::find_user(state, user_id).await?,
-        None => None,
-    };
-    match user {
-        Some(user) => visible_item_or_view(state, &user, id).await,
-        None => item(state, id).await,
+    match viewer(state, auth).await? {
+        Viewer::User(user) => visible_item_or_view(state, &user, id).await,
+        Viewer::ApiKey => item(state, id).await,
+        Viewer::Anonymous => public_item(state, id).await,
     }
 }
 
@@ -202,8 +225,9 @@ pub async fn ancestor_id(
     ))
 }
 
-/// The item, if it exists and the caller (when authenticated) may see
-/// it: for anonymous routes, which look items up without a user.
+/// The item, if it exists and the caller may see it: for anonymous
+/// routes. Without credentials, items of libraries a user owns are
+/// hidden, as everywhere else; an API key sees everything.
 ///
 /// # Errors
 /// A query fails.
@@ -212,14 +236,10 @@ pub async fn visible_to_request(
     auth: &RequestAuth,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
-    let user_id = auth.principal().and_then(|principal| principal.user_id);
-    let user = match user_id {
-        Some(user_id) => user_checks::find_user(state, user_id).await?,
-        None => None,
-    };
-    match user {
-        Some(user) => visible_item(state, &user, id).await,
-        None => item(state, id).await,
+    match viewer(state, auth).await? {
+        Viewer::User(user) => visible_item(state, &user, id).await,
+        Viewer::ApiKey => item(state, id).await,
+        Viewer::Anonymous => public_item(state, id).await,
     }
 }
 

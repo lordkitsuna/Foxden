@@ -453,3 +453,29 @@ async fn hls_subtitle_playlist(pool: PgPool) {
         "segmentLength is required"
     );
 }
+
+/// The anonymous stream route hides the items of a library a user owns,
+/// as every lookup without a user does; its owner still gets them.
+#[foxden_test_database::test]
+async fn owned_libraries_stay_hidden_from_anonymous_callers(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    clip_heat(&f).await;
+    let owner = f.users[1];
+    sqlx::query("UPDATE libraries SET owner_id = $1 WHERE id = $2")
+        .bind(owner)
+        .bind(f.movies.id.as_uuid())
+        .execute(f.database.pool())
+        .await
+        .expect("owned");
+    let uri = subtitles(&f, "2/Stream.srt");
+    assert_eq!(
+        get(&f, &uri, None).await.status,
+        StatusCode::BAD_REQUEST,
+        "as an unknown item"
+    );
+    assert_eq!(
+        get(&f, &uri, Some("erin-token")).await.status,
+        StatusCode::OK,
+        "its owner"
+    );
+}
