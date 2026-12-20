@@ -243,9 +243,14 @@ pub async fn visible_to_request(
     }
 }
 
-/// Orders `items` as `ids` lists them (`SortItemsByRequest`).
+/// Orders `items` as `ids` lists them (`SortItemsByRequest`); items not
+/// listed go last.
 pub fn sort_by_request(items: &mut [Item], ids: &[ItemId]) {
-    items.sort_by_key(|item| ids.iter().position(|id| *id == item.id));
+    let mut positions = HashMap::with_capacity(ids.len());
+    for (position, id) in ids.iter().enumerate() {
+        positions.entry(*id).or_insert(position);
+    }
+    items.sort_by_key(|item| positions.get(&item.id).copied().unwrap_or(usize::MAX));
 }
 
 /// Each library's collection type (mixed libraries have none).

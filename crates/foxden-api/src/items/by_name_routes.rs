@@ -459,8 +459,7 @@ async fn get_persons(
     };
     let people = state.database.items().people_names(&query).await?;
     let ids: Vec<ItemId> = people.iter().map(|person| person.id).collect();
-    let mut people = state.database.items().get_many(&ids).await?;
-    item_list::sort_by_request(&mut people, &ids);
+    let people = state.database.items().get_many(&ids).await?;
     let items = item_list::item_dtos(&state, &people, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: 0,
