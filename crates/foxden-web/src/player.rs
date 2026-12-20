@@ -1016,7 +1016,8 @@ impl Player {
         self.menu.set(None);
     }
 
-    /// Fills the window with the player, or returns it to the page. mpv
+    /// Fills the window with the player, or returns it to the page (out
+    /// of fullscreen too). mpv
     /// draws over the whole window, so leaving the theatre view stops it.
     /// In a SyncPlay room the player stays in the page, beside the group
     /// (fullscreen still fills the screen).
@@ -1030,6 +1031,13 @@ impl Player {
             }
         }
         if !on {
+            // The ← in fullscreen: the theatre view was left behind the
+            // fullscreen frame, so nothing seemed to happen.
+            if let Some(document) = web_sys::window().and_then(|window| window.document())
+                && document.fullscreen_element().is_some()
+            {
+                document.exit_fullscreen();
+            }
             self.stop_native();
         }
     }

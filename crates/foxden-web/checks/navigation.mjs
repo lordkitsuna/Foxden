@@ -6,8 +6,8 @@
 // another page (adding a user), and pauses while a video plays (and the
 // video while music plays); closing it stops the music for good. A
 // transcode that keeps failing stops too: when its page is left before
-// a frame showed, and with an error after a few tries. Real playback in
-// the browser (no app shell).
+// a frame showed, and with an error after a few tries. The player's ←
+// leaves fullscreen. Real playback in the browser (no app shell).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { playAlbum, playVideo, signIn } from "./setup.mjs";
@@ -146,6 +146,23 @@ export default async function check({ browser, url, server }) {
   phone.expectNoErrors();
 
   await failingStreamStops(browser, url, server);
+  await backLeavesFullscreen(browser, url, server);
+}
+
+// The player's ← in fullscreen leaves fullscreen and the theatre view
+// (it used to leave only the theatre view, hidden behind fullscreen).
+async function backLeavesFullscreen(browser, url, server) {
+  const page = await browser.newPage();
+  await signIn(page, url);
+  await page.goto(`${url}/web/item/${server.movie.Id}`);
+  await playVideo(page, () => document.querySelector("main video.player")?.currentTime > 1);
+  await page.click(".osd-fullscreen");
+  await page.waitFor("the player in fullscreen", () =>
+    document.fullscreenElement?.classList.contains("player-frame"));
+  await page.click(".osd-top [data-player-back]");
+  await page.waitFor("fullscreen and the theatre view left", () =>
+    !document.fullscreenElement && !document.querySelector(".player-frame.theatre"));
+  page.expectNoErrors();
 }
 
 // A transcode whose init segment the server keeps failing (as a 4K HEVC
