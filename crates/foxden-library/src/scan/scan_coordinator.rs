@@ -77,7 +77,7 @@ pub struct ScanConfig {
     pub change_hook: Option<ChangeHook>,
     /// Told how each library scan is getting on.
     pub progress_hook: Option<ProgressHook>,
-    /// The local metadata providers (`NfoProvider` alone by default).
+    /// The local metadata providers (the NFO readers by default).
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
     /// Folders whose content type was set (`ContentTypes`).
     pub content_types: Vec<ContentTypeOverride>,

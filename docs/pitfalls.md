@@ -105,9 +105,18 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - NFO provider-id elements (`<tvdbid>`, `<imdb_id>`...): Jellyfin accepts
   those of the providers registered for the item kind; we accept every
   built-in provider for every kind (values only, ADR 0012).
-- Seasons read `tvshow.nfo` too in Jellyfin (`SeriesNfoSeasonParser`):
-  only `<namedseason number="N">` matters for them; it is kept in
-  `SeriesNfo::named_seasons` for the merge step.
+- Seasons read `tvshow.nfo` too in Jellyfin (`SeriesNfoSeasonProvider`,
+  also named `Nfo`, after the `season.nfo` reader): only
+  `<namedseason number="N">` matters for them, and it names the season
+  only when the season has no `season.nfo`. The file counts as
+  metadata even without an entry for the season (the season is marked
+  refreshed). `build::SeriesNfoSeasonProvider` does the same.
+- NFO `<trailer>`: only Kodi YouTube add-on links are kept, as YouTube
+  watch URLs, in the item's `data` under `RemoteTrailers` (Jellyfin's
+  shape, `[{"Url": …}]`), which the `RemoteTrailers` field returns.
+- Jellyfin's audio extensions (`NamingOptions`) include the playlist
+  formats `.pls` and `.xsp`, so it lists such files as tracks that
+  cannot play; ours leave them out.
 - Local metadata merge (`metadata::apply_local_metadata`): Jellyfin
   seeds the scan's temporary item with the path's season number, so the
   path beats `<season>` in an episode NFO. We let the NFO win (docs/architecture.md

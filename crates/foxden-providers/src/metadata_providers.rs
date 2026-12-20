@@ -10,6 +10,7 @@ use foxden_core::ItemKind;
 
 use foxden_library::build::LocalMetadataProvider;
 use foxden_library::build::NfoProvider;
+use foxden_library::build::SeriesNfoSeasonProvider;
 
 /// The registered providers.
 #[derive(Debug, Clone)]
@@ -136,11 +137,12 @@ const EXTERNAL_IDS: &[ExternalId] = &[
 ];
 
 impl MetadataProviders {
-    /// The providers this server ships: `NfoProvider`.
+    /// The providers this server ships: `NfoProvider` and
+    /// `SeriesNfoSeasonProvider`.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            local: vec![Arc::new(NfoProvider)],
+            local: vec![Arc::new(NfoProvider), Arc::new(SeriesNfoSeasonProvider)],
         }
     }
 
@@ -159,13 +161,18 @@ impl MetadataProviders {
             .filter(move |external| external.kinds.contains(&kind))
     }
 
-    /// The local providers' names (`LibraryOptionsResultDto.MetadataReaders`).
+    /// The local providers' names (`LibraryOptionsResultDto.MetadataReaders`),
+    /// each once whatever its case (`DistinctBy`): both NFO readers are `Nfo`.
     #[must_use]
     pub fn local_names(&self) -> Vec<String> {
-        self.local
-            .iter()
-            .map(|provider| provider.name().to_owned())
-            .collect()
+        let mut names: Vec<String> = Vec::new();
+        for provider in &self.local {
+            let name = provider.name();
+            if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+                names.push(name.to_owned());
+            }
+        }
+        names
     }
 }
 
@@ -180,7 +187,7 @@ mod tests {
     use super::MetadataProviders;
 
     #[test]
-    fn only_the_nfo_reader_is_registered() {
+    fn the_nfo_readers_are_listed_once() {
         assert_eq!(MetadataProviders::new().local_names(), ["Nfo"]);
     }
 

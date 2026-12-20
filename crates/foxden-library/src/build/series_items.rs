@@ -110,6 +110,7 @@ fn season_item(
     };
     let mut season_item = ScannedItem::new(item, parent.child_ancestors());
     season_item.nfo.clone_from(&season.nfo);
+    season_item.series_nfo.clone_from(&series.nfo);
     season_item
 }
 

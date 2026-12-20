@@ -15,6 +15,8 @@ pub struct ScannedItem {
     pub item: Item,
     /// The item's NFO file, if it has one.
     pub nfo: Option<PathBuf>,
+    /// A season's series NFO (`tvshow.nfo`), for its `<namedseason>`.
+    pub series_nfo: Option<PathBuf>,
     /// Parent first, up to the root folder.
     pub ancestors: Vec<ItemId>,
     /// The streams, chapters and attachments of a file probed in this
@@ -35,6 +37,7 @@ impl ScannedItem {
         Self {
             item,
             nfo: None,
+            series_nfo: None,
             ancestors,
             media: None,
             keyframes: None,

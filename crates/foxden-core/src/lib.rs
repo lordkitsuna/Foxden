@@ -110,6 +110,7 @@ pub use item::ItemNames;
 pub use item::ItemRatings;
 pub use item::ItemValues;
 pub use item::MetadataSettings;
+pub use item::RemoteTrailer;
 pub use item::SeriesData;
 pub use item_id::ItemId;
 pub use item_id::PathCase;

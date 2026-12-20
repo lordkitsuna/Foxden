@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use foxden_core::Item;
 use foxden_core::ItemKind;
 
 use crate::build::LocalMetadata;
@@ -29,8 +30,8 @@ impl LocalMetadataProvider for NfoProvider {
         item.nfo.clone()
     }
 
-    fn read(&self, kind: ItemKind, document: &str) -> Option<LocalMetadata> {
-        Some(parse(kind, document))
+    fn read(&self, item: &Item, document: &str) -> Option<LocalMetadata> {
+        Some(parse(item.kind, document))
     }
 }
 

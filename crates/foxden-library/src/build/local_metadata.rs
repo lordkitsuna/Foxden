@@ -104,7 +104,7 @@ pub async fn apply_local_metadata(
         let replacing = previous.is_some() && options.refresh.replaces_metadata(scanned.item.id);
         let local = documents.get(&index).and_then(|found| {
             found.iter().find_map(|document| {
-                options.providers[document.provider].read(scanned.item.kind, &document.text)
+                options.providers[document.provider].read(&scanned.item, &document.text)
             })
         });
         if replacing {

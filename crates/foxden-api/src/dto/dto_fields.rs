@@ -20,6 +20,7 @@ use foxden_model::generated::enums::MetadataField;
 use foxden_model::generated::enums::VideoType;
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemPerson;
+use foxden_model::generated::objects::MediaUrl;
 use foxden_model::generated::objects::NameGuidPair;
 use foxden_model::generated::objects::PathSubstitution;
 use uuid::Uuid;
@@ -94,6 +95,16 @@ fn add_text_fields(
     }
     if wants(ItemFields::CustomRating) {
         dto.custom_rating.clone_from(&item.ratings.custom_rating);
+    }
+    if wants(ItemFields::RemoteTrailers) {
+        let mut trailers = Vec::new();
+        for trailer in item.remote_trailers() {
+            trailers.push(MediaUrl {
+                name: trailer.name,
+                url: Some(trailer.url),
+            });
+        }
+        dto.remote_trailers = Some(trailers);
     }
     if wants(ItemFields::Taglines) {
         dto.taglines = Some(
@@ -461,6 +472,27 @@ mod tests {
         for absent in ["Genres", "GenreItems", "Studios", "Tags", "People"] {
             assert!(plain.get(absent).is_none(), "{absent} not asked for");
         }
+    }
+
+    #[test]
+    fn remote_trailers_when_asked_for() {
+        let mut movie = item(ItemKind::Movie, "/media/movies/A.mkv", "A");
+        assert_eq!(
+            fields_json(&movie, "RemoteTrailers", &[])["RemoteTrailers"],
+            json!([]),
+            "an empty list when there are none"
+        );
+        movie.set_remote_trailer_urls(&["https://www.youtube.com/watch?v=abc123".to_owned()]);
+        assert_eq!(
+            fields_json(&movie, "RemoteTrailers", &[])["RemoteTrailers"],
+            json!([{ "Url": "https://www.youtube.com/watch?v=abc123" }])
+        );
+        assert!(
+            fields_json(&movie, "Taglines", &[])
+                .get("RemoteTrailers")
+                .is_none(),
+            "only when asked for"
+        );
     }
 
     #[test]

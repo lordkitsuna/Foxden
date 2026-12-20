@@ -1,8 +1,7 @@
 //! `item_metadata` and `set_item_metadata`: an `Item`'s mergeable fields
 //! as `ItemMetadata`, and back.
 //!
-//! Not kept yet (no item field): trailer URLs, the collection name, the
-//! 3D format and people's image URLs.
+//! Not kept (no item field): the 3D format.
 
 use std::path::Path;
 
@@ -64,7 +63,11 @@ pub fn item_metadata(item: &Item) -> ItemMetadata {
             studios: item.values.studios.clone(),
             tags: item.values.tags.clone(),
             production_locations: item.production_locations.clone(),
-            trailer_urls: Vec::new(),
+            trailer_urls: item
+                .remote_trailers()
+                .into_iter()
+                .map(|trailer| trailer.url)
+                .collect(),
             artists: item.values.artists.clone(),
             album_artists: item.values.album_artists.clone(),
         },
@@ -142,6 +145,7 @@ pub fn set_item_metadata(item: &mut Item, metadata: &ItemMetadata, ids: &PersonI
     item.parent_index_number = metadata.numbers.parent_index;
     item.run_time_ticks = metadata.run_time_ticks;
     set_lists(item, metadata, ids);
+    item.set_remote_trailer_urls(&metadata.lists.trailer_urls);
     set_kind_fields(item, metadata);
     let settings = &metadata.settings;
     item.is_locked = settings.is_locked;

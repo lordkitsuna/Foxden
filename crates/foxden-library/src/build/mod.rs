@@ -28,6 +28,7 @@ mod refresh_scope;
 mod root_items;
 mod scanned_item;
 mod series_items;
+mod series_nfo_season_provider;
 mod sidecar_streams;
 mod video_images;
 
@@ -62,3 +63,4 @@ pub use probing::probe_media;
 pub use refresh_scope::RefreshScope;
 pub use refresh_scope::RefreshTargets;
 pub use scanned_item::ScannedItem;
+pub use series_nfo_season_provider::SeriesNfoSeasonProvider;

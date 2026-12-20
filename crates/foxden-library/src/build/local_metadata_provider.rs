@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use foxden_core::ItemKind;
+use foxden_core::Item;
 
 use crate::build::ScannedItem;
 use crate::metadata::ItemMetadata;
@@ -37,9 +37,9 @@ pub trait LocalMetadataProvider: Send + Sync {
     /// for the item.
     fn source(&self, item: &ScannedItem) -> Option<PathBuf>;
 
-    /// The metadata in `document`, the source's text, for an item of
-    /// `kind`; none when it holds none (`HasMetadata` false).
-    fn read(&self, kind: ItemKind, document: &str) -> Option<LocalMetadata>;
+    /// The metadata in `document`, the source's text, for `item`; none
+    /// when it holds none (`HasMetadata` false).
+    fn read(&self, item: &Item, document: &str) -> Option<LocalMetadata>;
 }
 
 impl std::fmt::Debug for dyn LocalMetadataProvider + '_ {
@@ -74,7 +74,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use foxden_core::ItemKind;
+    use foxden_core::Item;
 
     use super::LocalMetadata;
     use super::LocalMetadataProvider;
@@ -98,7 +98,7 @@ mod tests {
             None
         }
 
-        fn read(&self, _kind: ItemKind, _document: &str) -> Option<LocalMetadata> {
+        fn read(&self, _item: &Item, _document: &str) -> Option<LocalMetadata> {
             None
         }
     }

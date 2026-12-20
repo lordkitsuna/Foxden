@@ -29,6 +29,7 @@ use foxden_library::build::NfoProvider;
 use foxden_library::build::RefreshScope;
 use foxden_library::build::RefreshTargets;
 use foxden_library::build::ScannedItem;
+use foxden_library::build::SeriesNfoSeasonProvider;
 use foxden_library::build::SortSettings;
 use foxden_library::metadata::PersonIds;
 use foxden_library::walk::WalkOptions;
@@ -50,7 +51,7 @@ struct Scan {
     _dir: TempDir,
     root: PathBuf,
     library: Library,
-    /// The local providers in registration order (`NfoProvider` alone).
+    /// The local providers in registration order (the NFO readers).
     providers: Vec<Arc<dyn LocalMetadataProvider>>,
 }
 
@@ -73,7 +74,7 @@ impl Scan {
             _dir: dir,
             root,
             library,
-            providers: vec![Arc::new(NfoProvider)],
+            providers: vec![Arc::new(NfoProvider), Arc::new(SeriesNfoSeasonProvider)],
         }
     }
 
@@ -183,6 +184,27 @@ async fn a_new_movie_takes_its_nfo() {
 }
 
 #[tokio::test]
+async fn an_nfo_trailer_is_kept_as_a_remote_trailer() {
+    let nfo = "<movie><title>Paper Moons</title>\
+        <trailer>plugin://plugin.video.youtube/play/?video_id=abc123</trailer></movie>";
+    let scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Paper Moons (2021)/Paper Moons (2021).mkv", "x"),
+            ("Paper Moons (2021)/movie.nfo", nfo),
+        ],
+    );
+    let items = scan.run(&HashMap::new(), 100).await;
+    let movie = find(&items, ItemKind::Movie);
+    let urls: Vec<String> = movie
+        .remote_trailers()
+        .into_iter()
+        .map(|trailer| trailer.url)
+        .collect();
+    assert_eq!(urls, ["https://www.youtube.com/watch?v=abc123"]);
+}
+
+#[tokio::test]
 async fn an_unchanged_nfo_is_not_read_again() {
     let scan = Scan::new(
         LibraryType::Movies,
@@ -279,6 +301,44 @@ async fn episode_nfo_numbers_win() {
     assert_eq!(
         episode.names.sort_name, "002 - 0030 - Absolute 30",
         "keys after the merge"
+    );
+}
+
+#[tokio::test]
+async fn seasons_take_their_names_from_the_series_nfo() {
+    let scan = Scan::new(
+        LibraryType::TvShows,
+        &[
+            (
+                "Show/tvshow.nfo",
+                "<tvshow><title>Show</title><namedseason number=\"1\">Spring</namedseason>\
+                 <namedseason number=\"2\">Summer</namedseason></tvshow>",
+            ),
+            ("Show/Season 01/S01E01 One.mkv", "x"),
+            ("Show/Season 02/S02E01 One.mkv", "x"),
+            (
+                "Show/Season 02/season.nfo",
+                "<season><title>Own Title</title></season>",
+            ),
+            ("Show/Season 03/S03E01 One.mkv", "x"),
+        ],
+    );
+    let items = scan.run(&HashMap::new(), 100).await;
+    let mut names = Vec::new();
+    for scanned in &items {
+        if scanned.item.kind == ItemKind::Season {
+            names.push((scanned.item.index_number, scanned.item.names.name.clone()));
+        }
+    }
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            (Some(1), "Spring".to_owned()),
+            (Some(2), "Own Title".to_owned()),
+            (Some(3), "Season 3".to_owned()),
+        ],
+        "season.nfo wins; no entry keeps the folder's name"
     );
 }
 
@@ -443,7 +503,7 @@ impl LocalMetadataProvider for TextProvider {
         (item.item.kind == ItemKind::Movie).then(|| PathBuf::from(format!("{path}.txt")))
     }
 
-    fn read(&self, _kind: ItemKind, document: &str) -> Option<LocalMetadata> {
+    fn read(&self, _item: &Item, document: &str) -> Option<LocalMetadata> {
         let overview = document.trim();
         (!overview.is_empty()).then(|| {
             let mut local = LocalMetadata::default();

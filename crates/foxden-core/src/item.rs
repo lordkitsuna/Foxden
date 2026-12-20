@@ -18,6 +18,16 @@ use crate::TransportStreamTimestamp;
 
 /// `data`'s key for a movie's collection name.
 const COLLECTION_NAME: &str = "TmdbCollectionName";
+/// `data`'s key for trailers on the web (Jellyfin's `RemoteTrailers`, a
+/// list of `{"Url": …, "Name": …}`).
+const REMOTE_TRAILERS: &str = "RemoteTrailers";
+
+/// A trailer on the web (`MediaUrl`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteTrailer {
+    pub url: String,
+    pub name: Option<String>,
+}
 
 /// Links from an item to other items.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -214,16 +224,70 @@ impl Item {
     /// Sets or clears the collection name in `data` (`data` becomes none
     /// when nothing else is in it).
     pub fn set_collection_name(&mut self, name: Option<&str>) {
+        self.set_data_field(
+            COLLECTION_NAME,
+            name.filter(|name| !name.is_empty()).map(Value::from),
+        );
+    }
+
+    /// The item's trailers on the web (NFO `<trailer>`, or imported from
+    /// Jellyfin), kept in `data` as Jellyfin keeps them.
+    #[must_use]
+    pub fn remote_trailers(&self) -> Vec<RemoteTrailer> {
+        let Some(list) = self
+            .data
+            .as_ref()
+            .and_then(|data| data.get(REMOTE_TRAILERS))
+            .and_then(Value::as_array)
+        else {
+            return Vec::new();
+        };
+        let mut trailers = Vec::new();
+        for entry in list {
+            if let Some(url) = entry.get("Url").and_then(Value::as_str) {
+                trailers.push(RemoteTrailer {
+                    url: url.to_owned(),
+                    name: entry.get("Name").and_then(Value::as_str).map(str::to_owned),
+                });
+            }
+        }
+        trailers
+    }
+
+    /// Sets the trailers on the web to `urls`. A list with the same
+    /// addresses is left as it is, names included.
+    pub fn set_remote_trailer_urls(&mut self, urls: &[String]) {
+        let current: Vec<String> = self
+            .remote_trailers()
+            .into_iter()
+            .map(|trailer| trailer.url)
+            .collect();
+        if current == urls {
+            return;
+        }
+        let list: Vec<Value> = urls
+            .iter()
+            .map(|url| serde_json::json!({ "Url": url }))
+            .collect();
+        self.set_data_field(
+            REMOTE_TRAILERS,
+            (!list.is_empty()).then_some(Value::Array(list)),
+        );
+    }
+
+    /// Sets or removes one field of `data` (`data` becomes none when
+    /// nothing else is in it).
+    fn set_data_field(&mut self, key: &str, value: Option<Value>) {
         let mut data = match self.data.take() {
             Some(Value::Object(fields)) => fields,
             _ => serde_json::Map::new(),
         };
-        match name.filter(|name| !name.is_empty()) {
-            Some(name) => {
-                data.insert(COLLECTION_NAME.to_owned(), Value::from(name));
+        match value {
+            Some(value) => {
+                data.insert(key.to_owned(), value);
             }
             None => {
-                data.remove(COLLECTION_NAME);
+                data.remove(key);
             }
         }
         self.data = (!data.is_empty()).then_some(Value::Object(data));
@@ -353,5 +417,34 @@ mod tests {
         item.data = None;
         item.set_collection_name(Some(""));
         assert_eq!(item.data, None, "nothing stored for an empty name");
+    }
+
+    #[test]
+    fn remote_trailers_live_beside_other_data() {
+        let mut item = Item::new(ItemId::from_uuid(uuid::Uuid::nil()), ItemKind::Movie, "A");
+        item.data = Some(json!({
+            "RemoteTrailers": [{ "Url": "https://a.example/1", "Name": "Teaser" }],
+            "TmdbCollectionName": "Saga",
+        }));
+        let urls = ["https://a.example/1".to_owned()];
+        item.set_remote_trailer_urls(&urls);
+        assert_eq!(
+            item.remote_trailers(),
+            [RemoteTrailer {
+                url: urls[0].clone(),
+                name: Some("Teaser".to_owned()),
+            }],
+            "the same addresses keep their names"
+        );
+        item.set_remote_trailer_urls(&["https://a.example/2".to_owned()]);
+        assert_eq!(
+            item.data,
+            Some(json!({
+                "RemoteTrailers": [{ "Url": "https://a.example/2" }],
+                "TmdbCollectionName": "Saga",
+            }))
+        );
+        item.set_remote_trailer_urls(&[]);
+        assert_eq!(item.data, Some(json!({ "TmdbCollectionName": "Saga" })));
     }
 }
