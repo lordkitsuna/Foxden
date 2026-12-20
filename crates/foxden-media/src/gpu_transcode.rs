@@ -99,6 +99,30 @@ impl GpuTranscode {
         let Some(video) = &job.video_stream else {
             return Err("there is no video to transcode".to_owned());
         };
+        Self::check_source(video)?;
+        if job.copies_video() {
+            return Err("the video is copied".to_owned());
+        }
+        gpu_encode_settings::output_codec(job)?;
+        if let Some(subtitle) = job.burnt_text_subtitle() {
+            burnt_subtitles::check_text(subtitle)?;
+        }
+        if let Some(subtitle) = job.burnt_picture_subtitle() {
+            check_burn_in(job, video, subtitle)?;
+        }
+        // The rest as the remuxer packages: container and codecs, the
+        // audio copied or encoded natively.
+        RemuxSource::check_packaging(job)
+    }
+
+    /// Whether the GPU decodes `video` into the pictures it shows: H.264
+    /// (8-bit), HEVC, AV1 or VP9 (8- or 10-bit 4:2:0), progressive, and
+    /// Dolby Vision only through a compatible base layer. Thumbnails
+    /// (`GpuFrameSampler`) ask the same.
+    ///
+    /// # Errors
+    /// Why it does not.
+    pub fn check_source(video: &MediaStream) -> Result<(), String> {
         let codec = video
             .codec
             .as_deref()
@@ -109,10 +133,6 @@ impl GpuTranscode {
             "hevc" | "av1" | "vp9" => &["yuv420p", "yuvj420p", "yuv420p10le"],
             _ => return Err(format!("{codec} video is not decoded on the GPU yet")),
         };
-        if job.copies_video() {
-            return Err("the video is copied".to_owned());
-        }
-        gpu_encode_settings::output_codec(job)?;
         let pixel_format = video.video.pixel_format.as_deref().unwrap_or_default();
         if !pixel_formats.contains(&pixel_format) {
             return Err(format!(
@@ -133,18 +153,10 @@ impl GpuTranscode {
                     .to_owned(),
             );
         }
-        if let Some(subtitle) = job.burnt_text_subtitle() {
-            burnt_subtitles::check_text(subtitle)?;
-        }
-        if let Some(subtitle) = job.burnt_picture_subtitle() {
-            check_burn_in(job, video, subtitle)?;
-        }
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
         }
-        // The rest as the remuxer packages: container and codecs, the
-        // audio copied or encoded natively.
-        RemuxSource::check_packaging(job)
+        Ok(())
     }
 
     /// Opens the source of `job` (`check` it first) with the encode its

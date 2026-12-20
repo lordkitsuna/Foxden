@@ -230,6 +230,30 @@ mod gpu {
             );
         }
     }
+
+    /// Sources the GPU transcode leaves to ffmpeg go to ffmpeg for
+    /// thumbnails too, before any device is used.
+    #[test]
+    fn sources_the_gpu_does_not_decode_are_refused() {
+        let open = |name: &str| {
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../testdata/media")
+                .join(name);
+            let probe = foxden_probe::probe_file(&path).expect("probes");
+            GpuFrameSampler::open(&path, &probe, 0, ToneMapAlgorithm::default()).map(|_| ())
+        };
+        for name in [
+            "hevc_dovi_p5.mp4",
+            "h264_interlaced.mp4",
+            "h264_422.mkv",
+            "hevc_444.mkv",
+            "vp9_444_12bit.webm",
+        ] {
+            assert!(open(name).is_err(), "{name}");
+        }
+        open("gpu_hevc_dovi_p8_aac.mp4").expect("profile 8 through its base layer");
+        open("gpu_hevc_hdr10_aac.mp4").expect("HDR10");
+    }
 }
 
 /// Generates `gpu_h264_aac.mp4`'s sets (320x240; 1 s apart, 2x2 sheets,

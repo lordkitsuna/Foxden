@@ -23,11 +23,13 @@ use foxden_gpu::VisibleRect;
 use foxden_gpu::h264::DpbSlot;
 use foxden_probe::Packet;
 use foxden_probe::ProbeResult;
+use foxden_probe::ProbedItem;
 use foxden_probe::Rational;
 
 use crate::colour_codes::ColourCodes;
 use crate::gpu_encode_settings;
 use crate::gpu_transcode;
+use crate::gpu_transcode::GpuTranscode;
 use crate::gpu_transcode::SampleFraming;
 use crate::remux_error::RemuxError;
 use crate::remux_track;
@@ -75,8 +77,8 @@ impl GpuFrameSampler {
     /// describes; HDR is tone mapped with `tone_mapping`.
     ///
     /// # Errors
-    /// The file cannot be demuxed natively, or the stream is not video of
-    /// a codec decoded on the GPU.
+    /// The file cannot be demuxed natively, or the GPU does not decode
+    /// the stream (`GpuTranscode::check_source`).
     pub fn open(
         path: &Path,
         probe: &ProbeResult,
@@ -88,9 +90,9 @@ impl GpuFrameSampler {
             .get(stream)
             .ok_or_else(|| RemuxError::read(format!("stream {stream}")))?;
         let codec = info.codec_name.clone().unwrap_or_default();
-        if !matches!(codec.as_str(), "h264" | "hevc" | "av1" | "vp9") {
-            return Err(RemuxError::UnsupportedCodec(codec));
-        }
+        let video = foxden_probe::media_stream(info, &probe.format, ProbedItem::Video)
+            .ok_or_else(|| RemuxError::UnsupportedCodec(codec.clone()))?;
+        GpuTranscode::check_source(&video).map_err(RemuxError::Gpu)?;
         let mut demuxer = SourceDemuxer::open(path)?;
         let demuxed = demuxer
             .streams()
