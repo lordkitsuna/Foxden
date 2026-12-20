@@ -87,9 +87,11 @@ impl Loudness {
         // the pipe and stall ffmpeg.
         let errors = child.stderr.take().map(|mut stderr| {
             std::thread::spawn(move || {
-                let mut text = String::new();
-                stderr.read_to_string(&mut text).ok();
-                text
+                // Bytes, not text: one byte of another encoding (a path,
+                // a tag) would otherwise lose the whole message.
+                let mut bytes = Vec::new();
+                stderr.read_to_end(&mut bytes).ok();
+                String::from_utf8_lossy(&bytes).into_owned()
             })
         });
         let fed = match child.stdout.take() {

@@ -198,12 +198,13 @@ fn runtime_key_supported(path: &str, version: &[u32], description: &str) -> bool
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(b"?q");
     }
-    let mut output = String::new();
+    // Bytes, not text: one byte of another encoding would leave nothing.
+    let mut output = Vec::new();
     if let Some(mut stderr) = child.stderr.take() {
-        let _ = stderr.read_to_string(&mut output);
+        let _ = stderr.read_to_end(&mut output);
     }
     let _ = child.wait();
-    output.contains(description)
+    String::from_utf8_lossy(&output).contains(description)
 }
 
 /// `ValidateVersionInternal`: the version, or why it is not accepted.
