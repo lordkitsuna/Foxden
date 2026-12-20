@@ -24,6 +24,7 @@ pub use cache_budget::CacheBudget;
 pub use image_facts::ImageFacts;
 pub use image_facts::ImageReadError;
 pub use image_processor::ImageProcessor;
+pub use image_processor::Lookup;
 pub use image_processor::OriginalImage;
 pub use image_processor::ProcessError;
 pub use image_processor::ProcessedImage;

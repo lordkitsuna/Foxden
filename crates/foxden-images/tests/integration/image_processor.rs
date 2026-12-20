@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use foxden_images::ImageProcessor;
 use foxden_images::ImageSize;
+use foxden_images::Lookup;
 use foxden_images::OriginalImage;
 use foxden_images::OutputFormat;
 use foxden_images::Overlays;
@@ -324,4 +325,37 @@ fn the_cache_keeps_within_its_limit() {
     let used = cache_bytes(&folder);
     assert!(used <= limit, "{used} bytes kept, limit {limit}");
     assert!(last.expect("processed").exists(), "the newest file stays");
+}
+
+#[test]
+fn lookup_finds_what_process_would_send_without_encoding() {
+    let setup = Setup::new();
+    let jpg = setup.file("poster.jpg");
+    poster(&jpg);
+    let wanted = options(Some(300), 90, &[OutputFormat::Webp]);
+    let original = OriginalImage {
+        path: &jpg,
+        date_ticks: 1,
+        size: None,
+    };
+    let Lookup::Missing { path, format } = setup.processor.lookup(original, &wanted) else {
+        panic!("nothing cached yet");
+    };
+    assert!(!path.exists(), "nothing encoded");
+    assert_eq!(format, OutputFormat::Webp);
+    assert_eq!(
+        encoded(setup.process(&jpg, &wanted)).0,
+        path,
+        "where process writes"
+    );
+    assert_eq!(
+        setup.processor.lookup(original, &wanted),
+        Lookup::Found(ProcessedImage::Encoded { path, format })
+    );
+    let as_is = options(None, 100, &[OutputFormat::Jpeg]);
+    assert_eq!(
+        setup.processor.lookup(original, &as_is),
+        Lookup::Found(ProcessedImage::Original),
+        "the original fits"
+    );
 }

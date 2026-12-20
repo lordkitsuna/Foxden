@@ -50,6 +50,15 @@ pub enum ProcessedImage {
     Encoded { path: PathBuf, format: OutputFormat },
 }
 
+/// `ImageProcessor::lookup`'s answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lookup {
+    /// What to send, with no work.
+    Found(ProcessedImage),
+    /// The cache file an encode to `format` would write.
+    Missing { path: PathBuf, format: OutputFormat },
+}
+
 /// The original image of a request.
 #[derive(Debug, Clone, Copy)]
 pub struct OriginalImage<'a> {
@@ -104,27 +113,40 @@ impl ImageProcessor {
         }
     }
 
-    /// The file to send for `original` with `options`.
+    /// What `process` would send without encoding anything: the
+    /// original, or the cached file; else the cache file an encode would
+    /// write.
     #[must_use]
-    pub fn process(
-        &self,
-        original: OriginalImage<'_>,
-        options: &ProcessingOptions,
-    ) -> ProcessedImage {
+    pub fn lookup(&self, original: OriginalImage<'_>, options: &ProcessingOptions) -> Lookup {
         let is_gif = original
             .path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("gif"));
         if is_gif || options.keeps_original(original.path, original.size) {
-            return ProcessedImage::Original;
+            return Lookup::Found(ProcessedImage::Original);
         }
         let format = OutputFormat::choose(&options.formats, original.path);
         let name = options.cache_name(original.path, original.date_ticks, format);
         let path = self.cache_path(&name, format);
         if path.exists() {
             CacheBudget::read(&path);
-            return ProcessedImage::Encoded { path, format };
+            return Lookup::Found(ProcessedImage::Encoded { path, format });
         }
+        Lookup::Missing { path, format }
+    }
+
+    /// The file to send for `original` with `options`, encoded into the
+    /// cache when it is not there.
+    #[must_use]
+    pub fn process(
+        &self,
+        original: OriginalImage<'_>,
+        options: &ProcessingOptions,
+    ) -> ProcessedImage {
+        let (path, format) = match self.lookup(original, options) {
+            Lookup::Found(processed) => return processed,
+            Lookup::Missing { path, format } => (path, format),
+        };
         match encode(original.path, options, format) {
             Ok(None) => ProcessedImage::Original,
             Ok(Some(bytes)) => match write(&path, &bytes) {
