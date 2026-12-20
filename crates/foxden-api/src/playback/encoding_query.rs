@@ -11,6 +11,7 @@ use foxden_core::ItemId;
 use foxden_media::EncodingRequest;
 use foxden_media::device_profile::EncodingContext;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
+use foxden_media::encoding_request;
 
 use crate::ApiError;
 use crate::QueryParams;
@@ -167,7 +168,9 @@ impl EncodingQuery<'_> {
         request.max_audio_channels = self.number("maxAudioChannels");
         request.framerate = self.number("framerate");
         request.max_framerate = self.number("maxFramerate");
-        request.start_time_ticks = self.number("startTimeTicks");
+        request.start_time_ticks = self
+            .number("startTimeTicks")
+            .map(encoding_request::query_ticks);
         request.width = self.number("width");
         request.height = self.number("height");
         request.video_bit_rate = self.number("videoBitRate");
@@ -203,9 +206,11 @@ impl EncodingQuery<'_> {
                 }
             }
             HlsAction::Segment => {
-                request.current_runtime_ticks = self.number("runtimeTicks").unwrap_or(0);
-                request.actual_segment_length_ticks =
-                    self.number("actualSegmentLengthTicks").unwrap_or(0);
+                request.current_runtime_ticks =
+                    encoding_request::query_ticks(self.number("runtimeTicks").unwrap_or(0));
+                request.actual_segment_length_ticks = encoding_request::query_ticks(
+                    self.number("actualSegmentLengthTicks").unwrap_or(0),
+                );
             }
             HlsAction::Progressive => {
                 request.container = self.checked("container", stream_request::check_container);
@@ -293,6 +298,23 @@ mod tests {
     ) -> Result<EncodingRequest, ApiError> {
         let id = ItemId::from_uuid(Uuid::from_u128(7));
         super::read(id, &QueryParams::from_query(query), kind, action)
+    }
+
+    #[test]
+    fn times_stay_within_a_century() {
+        let request = read_as(
+            RequestKind::Video,
+            HlsAction::Segment,
+            "startTimeTicks=9223372036854775807&runtimeTicks=-5&actualSegmentLengthTicks=60000000",
+        )
+        .expect("read");
+        assert_eq!(
+            request.start_time_ticks,
+            Some(100 * 365 * 24 * 3600 * 10_000_000),
+            "no sum with it overflows"
+        );
+        assert_eq!(request.current_runtime_ticks, 0, "below zero is the start");
+        assert_eq!(request.actual_segment_length_ticks, 60_000_000);
     }
 
     fn read(query: &str) -> Result<EncodingRequest, ApiError> {

@@ -250,8 +250,10 @@ async fn change_preset(
     // Segments before the last are all of the regular length, and `at`
     // is not before the requested one.
     let mut restarted = job.clone();
-    let start_ticks = job.request.current_runtime_ticks
-        + i64::from(step.at - request.segment_id) * job.request.actual_segment_length_ticks;
+    let start_ticks = job.request.current_runtime_ticks.saturating_add(
+        i64::from(step.at.saturating_sub(request.segment_id))
+            .saturating_mul(job.request.actual_segment_length_ticks),
+    );
     restarted.request.start_time_ticks = Some(start_ticks);
     restarted.request.current_runtime_ticks = start_ticks;
     let at = StartAt {
@@ -459,7 +461,9 @@ async fn serve(
         manager: Arc::clone(&call.state.media.transcodes),
         job: running,
         end_ticks: Some(
-            job.request.current_runtime_ticks + job.request.actual_segment_length_ticks,
+            job.request
+                .current_runtime_ticks
+                .saturating_add(job.request.actual_segment_length_ticks),
         ),
     });
     if let Some(running) = &running {

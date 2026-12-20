@@ -199,7 +199,7 @@ impl CommandLine<'_> {
         }
         let hls = job.transcoding == TranscodingJobKind::Hls;
         let mut seek = if job.is_video_request && hls && job.copies_video() {
-            start + TICKS_PER_SECOND / 2
+            start.saturating_add(TICKS_PER_SECOND / 2)
         } else {
             start
         };

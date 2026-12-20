@@ -6,6 +6,7 @@ use core::str::FromStr;
 use axum::http::StatusCode;
 use foxden_media::EncodingRequest;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
+use foxden_media::encoding_request;
 
 use crate::ApiError;
 
@@ -83,7 +84,7 @@ fn apply_early(
         11 if is_video => request.max_framerate = Some(number(value)?),
         12 if is_video => request.max_width = Some(number(value)?),
         13 if is_video => request.max_height = Some(number(value)?),
-        14 => request.start_time_ticks = Some(number(value)?),
+        14 => request.start_time_ticks = Some(encoding_request::query_ticks(number(value)?)),
         _ => {}
     }
     Ok(())

@@ -261,6 +261,17 @@ impl EncodingRequest {
     }
 }
 
+/// The most ticks a query's time may name: 100 years, far past any
+/// media, so sums of a few never overflow.
+const MAX_QUERY_TICKS: i64 = 100 * 365 * 24 * 3600 * 10_000_000;
+
+/// A time in ticks from a client's query, within 0 and 100 years: below
+/// zero means the start, as Jellyfin reads it.
+#[must_use]
+pub fn query_ticks(value: i64) -> i64 {
+    value.clamp(0, MAX_QUERY_TICKS)
+}
+
 /// The codec list `value` with `codec` moved to the front.
 #[must_use]
 pub fn with_first(value: &str, codec: &str) -> String {
