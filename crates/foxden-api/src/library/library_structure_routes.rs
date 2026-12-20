@@ -29,7 +29,6 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
-use crate::items::collection_routes;
 
 type Wizard = Authorized<FirstTimeSetupOrElevated>;
 
@@ -120,7 +119,7 @@ fn folders(state: &AppState) -> VirtualFolders<'_> {
     VirtualFolders::new(
         &state.database,
         &state.environment.paths.data_dir,
-        collection_routes::path_case(state),
+        state.config.item_path_case(),
     )
 }
 

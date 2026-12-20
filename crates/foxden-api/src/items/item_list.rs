@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
-use foxden_core::PathCase;
 use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
@@ -319,11 +318,7 @@ pub async fn item_dtos(
         None
     };
     let server = state.config.server();
-    let by_name_case = if server.enable_normalized_item_by_name_ids {
-        PathCase::Insensitive
-    } else {
-        PathCase::Sensitive
-    };
+    let by_name_case = state.config.by_name_path_case();
     let context = DtoContext {
         options,
         server_id: &state.identity.id,

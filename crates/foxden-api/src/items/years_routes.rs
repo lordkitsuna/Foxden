@@ -11,7 +11,6 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
-use foxden_core::PathCase;
 use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::ParentFilter;
@@ -139,11 +138,7 @@ async fn get_year(
 /// `GetYear` would create (unsaved).
 async fn year_items(state: &AppState, years: &[i32]) -> Result<Vec<Item>, ApiError> {
     let data_dir = state.environment.paths.data_dir.clone();
-    let case = if state.config.server().enable_normalized_item_by_name_ids {
-        PathCase::Insensitive
-    } else {
-        PathCase::Sensitive
-    };
+    let case = state.config.by_name_path_case();
     let ids: Vec<ItemId> = years
         .iter()
         .map(|year| foxden_core::year_id(*year, &data_dir, case))

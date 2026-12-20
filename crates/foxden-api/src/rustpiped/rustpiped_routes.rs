@@ -338,7 +338,7 @@ async fn library_for(state: &AppState, user: &UserDetails) -> Result<ItemId, Api
     let sort = collection_routes::sort_settings(state);
     let settings = RowLibrarySettings {
         data_dir: &state.environment.paths.data_dir,
-        path_case: collection_routes::path_case(state),
+        path_case: state.config.item_path_case(),
         sort: &sort,
         now: Utc::now(),
     };

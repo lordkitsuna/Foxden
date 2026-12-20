@@ -11,7 +11,6 @@ use foxden_core::ItemKind;
 
 use crate::ApiError;
 use crate::AppState;
-use crate::items::collection_routes;
 use crate::items::item_list;
 use crate::items::playlist_routes;
 
@@ -38,7 +37,7 @@ fn name(state: &AppState) -> String {
 pub fn view_id(state: &AppState) -> ItemId {
     let key = format!("{}_namedview_{}", path(state), name(state));
     let program_data = state.environment.paths.data_dir.to_string_lossy();
-    let case = collection_routes::path_case(state);
+    let case = state.config.item_path_case();
     ItemId::from_key(ItemKind::UserView, &key, &program_data, case)
         .expect("UserView has a .NET type")
 }

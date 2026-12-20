@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
-use crate::items::collection_routes;
 use crate::items::item_list;
 use crate::items::playlist_routes;
 
@@ -26,7 +25,7 @@ pub fn view_id(state: &AppState, user: Uuid, folder: &Item) -> ItemId {
         user.simple(),
         folder.id.as_uuid().simple()
     );
-    let case = collection_routes::path_case(state);
+    let case = state.config.item_path_case();
     ItemId::from_key(ItemKind::UserView, &key, "", case).expect("UserView has a .NET type")
 }
 

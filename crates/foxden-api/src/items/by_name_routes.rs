@@ -596,13 +596,8 @@ impl ByNameIds {
 }
 
 fn by_name_settings(state: &AppState) -> ByNameIds {
-    let normalized = state.config.server().enable_normalized_item_by_name_ids;
     ByNameIds {
         data_dir: state.environment.paths.data_dir.clone(),
-        case: if normalized {
-            PathCase::Insensitive
-        } else {
-            PathCase::Sensitive
-        },
+        case: state.config.by_name_path_case(),
     }
 }

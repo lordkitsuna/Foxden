@@ -41,7 +41,6 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
-use crate::items::collection_routes;
 use crate::items::item_list;
 use crate::items::items_request;
 use crate::items::playlist_items;
@@ -269,7 +268,7 @@ async fn new_playlist(
         .join(file_name)
         .to_string_lossy()
         .into_owned();
-    let case = collection_routes::path_case(state);
+    let case = state.config.item_path_case();
     let mut path = base;
     let id = loop {
         let id = new_id(state, ItemKind::Playlist, &path, case);
@@ -296,7 +295,7 @@ pub fn playlists_folder_id(state: &AppState) -> ItemId {
         state,
         ItemKind::PlaylistsFolder,
         &playlists_folder_path(state),
-        collection_routes::path_case(state),
+        state.config.item_path_case(),
     )
 }
 
@@ -319,7 +318,7 @@ fn playlists_folder_path(state: &AppState) -> String {
 /// A query fails.
 pub async fn playlists_folder(state: &AppState) -> Result<Item, ApiError> {
     let data_dir = &state.environment.paths.data_dir;
-    let case = collection_routes::path_case(state);
+    let case = state.config.item_path_case();
     let path = playlists_folder_path(state);
     let id = playlists_folder_id(state);
     if let Some(folder) = item_list::item(state, id).await? {

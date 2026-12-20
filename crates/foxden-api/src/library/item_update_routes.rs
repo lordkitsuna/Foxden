@@ -17,7 +17,6 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MetadataRefreshMode;
-use foxden_core::PathCase;
 use foxden_core::RefreshOptions;
 use foxden_core::SortOptions;
 use foxden_db::ItemQuery;
@@ -138,11 +137,7 @@ async fn update_item(
     let server = state.config.server();
     let context = EditContext {
         data_dir: &state.environment.paths.data_dir,
-        person_case: if server.enable_normalized_item_by_name_ids {
-            PathCase::Insensitive
-        } else {
-            PathCase::Sensitive
-        },
+        person_case: state.config.by_name_path_case(),
         sort: SortOptions {
             remove_words: &server.sort_remove_words,
             remove_characters: &server.sort_remove_characters,

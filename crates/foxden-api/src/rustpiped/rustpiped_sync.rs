@@ -188,7 +188,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
     let sort = collection_routes::sort_settings(state);
     let context = BuildContext {
         data_dir: &state.environment.paths.data_dir,
-        path_case: collection_routes::path_case(state),
+        path_case: state.config.item_path_case(),
         sort: &sort,
         library: &library,
         now: Utc::now(),

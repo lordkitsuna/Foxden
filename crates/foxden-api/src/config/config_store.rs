@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 use std::sync::RwLock;
 
+use foxden_core::PathCase;
 use foxden_model::generated::objects::EncodingOptions;
 use foxden_model::generated::objects::NetworkConfiguration;
 use foxden_model::generated::objects::ServerConfiguration;
@@ -137,6 +138,19 @@ impl ConfigStore {
             Err(source) => return Err(ConfigError::Io { path, source }),
         };
         toml::from_str(&text).map_err(|source| ConfigError::Parse { path, source })
+    }
+
+    /// How item ids read paths (`EnableCaseSensitiveItemIds`).
+    #[must_use]
+    pub fn item_path_case(&self) -> PathCase {
+        PathCase::from_sensitive(self.server().enable_case_sensitive_item_ids)
+    }
+
+    /// How by-name ids (people, genres, years, ...) read names: normalized
+    /// ones ignore case (`EnableNormalizedItemByNameIds`).
+    #[must_use]
+    pub fn by_name_path_case(&self) -> PathCase {
+        PathCase::from_sensitive(!self.server().enable_normalized_item_by_name_ids)
     }
 
     /// The current server configuration.

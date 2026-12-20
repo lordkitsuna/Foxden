@@ -12,7 +12,6 @@ use chrono::Utc;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
-use foxden_core::PathCase;
 use foxden_library::RowLibrarySettings;
 use foxden_library::build::SortSettings;
 use foxden_model::JfGuid;
@@ -71,7 +70,7 @@ async fn create_collection(
     let sort = sort_settings(&state);
     let settings = RowLibrarySettings {
         data_dir: &state.environment.paths.data_dir,
-        path_case: path_case(&state),
+        path_case: state.config.item_path_case(),
         sort: &sort,
         now: Utc::now(),
     };
@@ -82,11 +81,6 @@ async fn create_collection(
     negotiation.json(&CollectionCreationResult {
         id: JfGuid::from(collection.id.as_uuid()),
     })
-}
-
-/// How item ids read paths, by `EnableCaseSensitiveItemIds`.
-pub fn path_case(state: &AppState) -> PathCase {
-    PathCase::from_sensitive(state.config.server().enable_case_sensitive_item_ids)
 }
 
 /// Ids as `new Guid(text)` reads them; a malformed one is 400 (Jellyfin:
