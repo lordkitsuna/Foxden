@@ -73,3 +73,10 @@ and how, is checked per client at M3.
 - ADR 0073: a `KnownClient` layer tightens the profiles of apps known to
   claim what they cannot play (the Samsung TV app and FLAC), before the
   other layers; it can be turned off per device like them.
+- 2026-12-19 (user decision): layer 4 stands down when it changes
+  nothing. Over the limit only by its peaks, a file became an HLS
+  transcode whose video bit rate still fit the source's average, so
+  `CanStreamCopyVideo` copied the video, peaks and all: a remux showing
+  `ContainerBitrateExceedsLimit`. Such a decision is replaced by the
+  average's (direct play, as Jellyfin), and the layer is not recorded.
+  The peak counts only where the transcode lowers the video's bit rate.

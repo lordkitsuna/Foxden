@@ -231,13 +231,25 @@ pub fn set_device_specific_data(
     let effect = apply_override(state, user, caller, &mut options);
     let builder = StreamBuilder::new(&AssumedEncoders);
     let mut applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
-    let decision = if is_audio {
-        builder.optimal_audio_stream(&options)
-    } else {
-        builder.optimal_video_stream(&options)
+    let decide = |options| {
+        if is_audio {
+            builder.optimal_audio_stream(options)
+        } else {
+            builder.optimal_video_stream(options)
+        }
+        // Jellyfin throws an `ArgumentException`: a 400.
+        .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))
+    };
+    let mut decision = decide(&options)?;
+    let average;
+    if peak_changes_nothing(decision.as_ref(), &applied, is_audio) {
+        average = MediaOptions {
+            use_peak_bitrate: false,
+            ..options.clone()
+        };
+        decision = decide(&average)?;
+        applied.names.retain(|name| name != PEAK_BITRATE_LAYER);
     }
-    // Jellyfin throws an `ArgumentException`: a 400.
-    .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
     let mut outcome = None;
     if let Some(mut info) = decision {
         info.play_session_id = Some(play_session_id.to_owned());
@@ -451,6 +463,24 @@ fn keep_video_copy(
             .bolder
             .push(safe_retry::bolder_key(layer, &copy.characteristic));
     }
+}
+
+/// Whether the peak bitrate layer made a video a transcode that copies
+/// the video at its bit rate anyway: the same peaks reach the client
+/// over HLS, so the average's decision stands (ADR 0019, user decision
+/// 2026-12-19).
+fn peak_changes_nothing(
+    decision: Option<&StreamInfo<'_>>,
+    applied: &AppliedLayers,
+    is_audio: bool,
+) -> bool {
+    let peak_applied = applied.names.iter().any(|name| name == PEAK_BITRATE_LAYER);
+    peak_applied
+        && !is_audio
+        && decision.is_some_and(|info| {
+            info.play_method == PlayMethod::Transcode
+                && foxden_media::stream_builder::keeps_video_bitrate(info)
+        })
 }
 
 /// The peak bitrate layer's name in decision records (ADR 0019).

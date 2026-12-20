@@ -339,6 +339,22 @@ pub fn peak_tightens(source: &MediaSource, options: &MediaOptions, is_audio: boo
     !is_bitrate_limit_exceeded(source, max, false) && is_bitrate_limit_exceeded(source, max, true)
 }
 
+/// Whether a transcode decision leaves the video's bit rate as it is:
+/// `CanStreamCopyVideo`'s bit rate rule passes at the decision's video
+/// bit rate, so the copy carries the source's peaks unchanged.
+#[must_use]
+pub fn keeps_video_bitrate(info: &StreamInfo<'_>) -> bool {
+    let source = info
+        .media_source
+        .video_stream()
+        .and_then(|video| video.bit_rate);
+    match (info.video_bitrate, source) {
+        (None, _) => true,
+        (Some(limit), Some(rate)) => rate <= limit,
+        (Some(_), None) => false,
+    }
+}
+
 /// The bitrate a limit is checked against: the average (40 Mbps when
 /// unknown, as Jellyfin assumes), or with `use_peak` the higher of it and
 /// the measured peak (ADR 0019: only ever stricter).
