@@ -197,3 +197,24 @@ async fn delete_reports_whether_the_item_existed(pool: PgPool) {
     assert!(!items.delete(movie.id).await.unwrap());
     assert_eq!(items.get(movie.id).await.unwrap(), None);
 }
+
+/// Two creations of one id at once: one saves, the other finds it taken;
+/// a refused creation changes nothing.
+#[foxden_test_database::test]
+async fn creating_one_id_twice_at_once_saves_one(pool: PgPool) {
+    let db = database(pool).await;
+    let first = item(ItemKind::Playlist, "/p/Night", "Night");
+    let mut second = first.clone();
+    second.names.name = "Day".to_owned();
+    let items = db.items();
+    let (one, other) = tokio::join!(items.create(&first), items.create(&second));
+    let mut created = [one.expect("creates"), other.expect("creates")];
+    created.sort_unstable();
+    assert_eq!(created, [false, true]);
+    let stored = items.get(first.id).await.expect("reads").expect("stored");
+    let mut later = first.clone();
+    later.names.name = "Later".to_owned();
+    assert!(!items.create(&later).await.expect("query"), "taken now");
+    let kept = items.get(first.id).await.expect("reads").expect("stored");
+    assert_eq!(kept.names.name, stored.names.name, "left as it was");
+}

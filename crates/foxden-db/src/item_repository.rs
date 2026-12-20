@@ -161,6 +161,37 @@ impl<'pool> ItemRepository<'pool> {
         Ok(written)
     }
 
+    /// Saves `item` as a new item unless its id is taken, then returns
+    /// false and writes nothing. Of two creations of one id at once, one
+    /// wins: the check and the write hold a lock on the id.
+    ///
+    /// # Errors
+    /// A query fails (e.g. a link points at a missing item).
+    pub async fn create(&self, item: &Item) -> Result<bool, Error> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))",
+            item.id.as_uuid(),
+        )
+        .execute(&mut *transaction)
+        .await?;
+        let taken = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM items WHERE id = $1) AS "taken!""#,
+            item.id.as_uuid(),
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        if taken {
+            return Ok(false);
+        }
+        let items = std::slice::from_ref(item);
+        item_columns::save_item_rows(&mut transaction, items).await?;
+        item_side_rows::save_side_rows(&mut transaction, items).await?;
+        item_lists::save_item_lists(&mut transaction, items).await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
+
     /// Makes the item's stored images match `item.images` (and nothing
     /// else of the item); returns how many rows were written.
     ///

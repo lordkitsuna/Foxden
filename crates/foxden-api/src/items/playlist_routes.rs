@@ -269,21 +269,22 @@ async fn new_playlist(
         .to_string_lossy()
         .into_owned();
     let case = state.config.item_path_case();
+    let items = state.database.items();
     let mut path = base;
-    let id = loop {
+    // Created only where the id is free, so two playlists of one name
+    // made at once get two paths.
+    let playlist = loop {
         let id = new_id(state, ItemKind::Playlist, &path, case);
-        if item_list::item(state, id).await?.is_none() {
-            break id;
+        let mut playlist = folder_item(state, id, ItemKind::Playlist, &path, name);
+        playlist.media_type = Some(media_type);
+        playlist.links.parent_id = Some(folder.id);
+        if items.create(&playlist).await? {
+            break playlist;
         }
         path.push('1');
     };
-    let mut playlist = folder_item(state, id, ItemKind::Playlist, &path, name);
-    playlist.media_type = Some(media_type);
-    playlist.links.parent_id = Some(folder.id);
-    let items = state.database.items();
     let mut ancestors = items.ancestors(folder.id).await?;
     ancestors.insert(0, folder.id);
-    items.save(&playlist).await?;
     items.set_ancestors(playlist.id, &ancestors).await?;
     Ok(playlist)
 }
