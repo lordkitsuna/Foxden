@@ -90,3 +90,14 @@ mpv-based players) were never affected and see no change.
   some, and a missed block would be a missing line, so their files are
   walked. On real episodes: 7-9 MB read instead of about 1.3 GB, the
   same packets as the walk; old mkvmerge (2010) did not cue subtitles.
+- 2026-12-20: a walk read each block's header with a separate small read
+  (`EbmlReader::read_at` seeked absolutely, which empties a `BufReader`),
+  so a hard disk saw thousands of scattered requests per gigabyte: a
+  tester's drive showed high load and about 1 MB/s while a film was
+  first played. `read_at` now seeks relatively, keeping the buffer, and
+  the walk reads through a 4 MiB buffer: one sequential pass. On a
+  565 MB test file, 25,901 reads became 281; it now reads the whole file
+  from disk instead of about a tenth of it, which costs a local SSD about
+  twice the time (1 s against 2 s there) and saves a hard disk or a
+  network share far more. The cue path and MP4 keep small reads, since
+  they jump from block to block.

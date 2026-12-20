@@ -511,6 +511,11 @@ SQL were never affected.
 - `SegmentLayout` must follow the SeekHead to `Cues`: ffmpeg and mkvmerge
   write them after the clusters. Until P11.2a it did not, and keyframes
   came from the block walk for every file.
+- `BufReader::seek` with `SeekFrom::Start` (or `Current`) always empties
+  the buffer, even when the target is inside it; only `seek_relative`
+  keeps it. `EbmlReader::read_at` once seeked absolutely for every
+  element header, so a block walk made one small read per block,
+  scattered over the disk (ADR 0021 notes).
 
 ## MP4 demuxer (foxden-probe `Mp4Demuxer`)
 

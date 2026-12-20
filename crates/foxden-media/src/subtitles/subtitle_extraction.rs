@@ -36,6 +36,9 @@ const SUP_TIME_BASE: Rational = Rational {
     den: sup_muxer::TIME_BASE_DENOMINATOR,
 };
 
+/// The read buffer of a walk through a Matroska file's clusters.
+const WALK_BUFFER: usize = 4 * 1024 * 1024;
+
 /// A track to extract.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtractionRequest {
@@ -109,7 +112,14 @@ pub fn extract(
     }
     let selected: Vec<usize> = tracks.iter().map(|track| track.stream_index).collect();
     demuxer.select_streams(&selected);
-    demuxer.read_through_index()?;
+    if !demuxer.read_through_index()? && demuxer.is_matroska() {
+        // Walking the clusters reads the file nearly in full: in large
+        // pieces it is one sequential pass, where a read per block
+        // made a hard disk seek all the way (MP4 reads only the
+        // selected samples, through its sample table).
+        demuxer = SourceDemuxer::open_buffered(path, WALK_BUFFER)?;
+        demuxer.select_streams(&selected);
+    }
     while let Some(packet) = demuxer.next_packet()? {
         if let Some(track) = tracks
             .iter_mut()

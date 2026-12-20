@@ -15,6 +15,9 @@ use foxden_probe::Packet;
 
 use crate::remux_error::RemuxError;
 
+/// `BufReader`'s own default, for reads that jump about.
+const DEFAULT_BUFFER: usize = 8 * 1024;
+
 /// A source file's demuxer.
 #[derive(Debug)]
 pub enum SourceDemuxer {
@@ -28,13 +31,23 @@ impl SourceDemuxer {
     /// # Errors
     /// The file cannot be read, or its container is not demuxed natively.
     pub fn open(path: &Path) -> Result<Self, RemuxError> {
+        Self::open_buffered(path, DEFAULT_BUFFER)
+    }
+
+    /// `open` reading through a buffer of `capacity` bytes: a pass over
+    /// most of the file reads it in pieces that large, where the default
+    /// suits reads that jump from place to place.
+    ///
+    /// # Errors
+    /// The file cannot be read, or its container is not demuxed natively.
+    pub fn open_buffered(path: &Path, capacity: usize) -> Result<Self, RemuxError> {
         let mut file = File::open(path).map_err(RemuxError::read)?;
         let size = file.metadata().map_err(RemuxError::read)?.len();
         let mut head =
             vec![0_u8; usize::try_from(size.min(foxden_probe::SNIFF_LENGTH as u64)).unwrap_or(0)];
         file.read_exact(&mut head).map_err(RemuxError::read)?;
         file.seek(SeekFrom::Start(0)).map_err(RemuxError::read)?;
-        let reader = BufReader::new(file);
+        let reader = BufReader::with_capacity(capacity, file);
         match foxden_probe::sniff(&head) {
             Container::Matroska => Ok(Self::Matroska(
                 MatroskaDemuxer::open(reader, size).map_err(RemuxError::read)?,

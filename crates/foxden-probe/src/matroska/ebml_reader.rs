@@ -100,7 +100,16 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
     pub fn read_at(&mut self, position: u64, length: u64) -> Result<Vec<u8>, ProbeError> {
         let length = length.min(self.file_size.saturating_sub(position));
         let mut buffer = vec![0_u8; usize::try_from(length).unwrap_or(0)];
-        self.reader.seek(SeekFrom::Start(position))?;
+        // A relative seek keeps a BufReader's buffer when `position` lies
+        // in it; an absolute one always empties it, so walking a cluster's
+        // blocks made one small read per block.
+        let current = self.reader.stream_position()?;
+        match i64::try_from(i128::from(position) - i128::from(current)) {
+            Ok(offset) => self.reader.seek_relative(offset)?,
+            Err(_) => {
+                self.reader.seek(SeekFrom::Start(position))?;
+            }
+        }
         self.reader.read_exact(&mut buffer)?;
         Ok(buffer)
     }
@@ -122,5 +131,63 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
             }
         }
         Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::BufReader;
+    use std::io::Cursor;
+    use std::io::Read;
+    use std::io::Seek;
+    use std::io::SeekFrom;
+
+    use super::EbmlReader;
+
+    /// A file that counts the reads that reach it.
+    struct CountedFile {
+        inner: Cursor<Vec<u8>>,
+        reads: usize,
+    }
+
+    impl Read for CountedFile {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.reads += 1;
+            self.inner.read(buffer)
+        }
+    }
+
+    impl Seek for CountedFile {
+        fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(position)
+        }
+    }
+
+    #[test]
+    fn reads_inside_the_buffer_do_not_reach_the_file() {
+        // Void elements (id 0xEC) of 10 data bytes each, one after another.
+        let mut bytes = Vec::new();
+        for _ in 0..100 {
+            bytes.extend_from_slice(&[0xEC, 0x8A]);
+            bytes.extend_from_slice(&[0; 10]);
+        }
+        let size = bytes.len() as u64;
+        let mut reader = BufReader::with_capacity(
+            4096,
+            CountedFile {
+                inner: Cursor::new(bytes),
+                reads: 0,
+            },
+        );
+        let mut ebml = EbmlReader::new(&mut reader, size);
+        let mut position = 0;
+        let mut count = 0;
+        while let Some(header) = ebml.header_at(position, size).expect("header") {
+            assert_eq!(header.id, 0xEC);
+            position = header.end(size);
+            count += 1;
+        }
+        assert_eq!(count, 100);
+        assert_eq!(reader.get_ref().reads, 1, "one read fills the buffer");
     }
 }
