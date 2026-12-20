@@ -25,6 +25,7 @@ pub mod compatible_audio;
 pub mod condition_processor;
 pub mod conformance_case;
 pub mod container_helper;
+pub mod container_validation;
 pub mod cpu_cores;
 pub mod decode_times;
 pub mod device_profile;

@@ -7,6 +7,7 @@
 //! `GetProgressiveAudioFullCommandLine`). Arguments are kept as separate
 //! words, never one quoted string.
 
+use crate::container_validation;
 use crate::down_mix_algorithm::DownMixAlgorithm;
 use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
@@ -51,11 +52,11 @@ impl Default for AudioEncodingSettings {
 /// `libfdk_aac`): codec names outside `[a-zA-Z0-9-._,|]{0,40}` mean AAC.
 #[must_use]
 pub fn audio_encoder(codec: &str) -> String {
-    let valid = codec.len() <= 40
-        && codec
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-._,|".contains(&byte));
-    let codec = if valid { codec } else { "aac" };
+    let codec = if container_validation::is_valid(codec) {
+        codec
+    } else {
+        "aac"
+    };
     match codec.to_ascii_lowercase().as_str() {
         "mp3" => "libmp3lame".to_owned(),
         "vorbis" => "libvorbis".to_owned(),

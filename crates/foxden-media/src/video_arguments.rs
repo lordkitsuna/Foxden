@@ -11,6 +11,7 @@
 
 use foxden_core::MediaStream;
 
+use crate::container_validation;
 use crate::device_profile::VideoRangeType;
 use crate::encoder_preset::EncoderPreset;
 use crate::encoding_job::COPY;
@@ -62,17 +63,9 @@ pub fn video_encoder(codec: Option<&str>) -> String {
         "h265" | "hevc" => "libx265".to_owned(),
         "av1" => "libsvtav1".to_owned(),
         "mjpeg" => "mjpeg".to_owned(),
-        lower if is_safe_name(lower) => lower.to_owned(),
+        lower if container_validation::is_valid(lower) => lower.to_owned(),
         _ => COPY.to_owned(),
     }
-}
-
-/// `ContainerValidationRegex`: `[a-zA-Z0-9-._,|]{0,40}`.
-fn is_safe_name(name: &str) -> bool {
-    name.len() <= 40
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-._,|".contains(&byte))
 }
 
 fn words(list: &[&str]) -> Vec<String> {

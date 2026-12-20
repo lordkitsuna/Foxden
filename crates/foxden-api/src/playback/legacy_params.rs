@@ -5,6 +5,7 @@ use core::str::FromStr;
 
 use axum::http::StatusCode;
 use foxden_media::EncodingRequest;
+use foxden_media::container_validation;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
 use foxden_media::encoding_request;
 
@@ -16,14 +17,6 @@ use crate::ApiError;
 pub enum RequestKind {
     Video,
     Audio,
-}
-
-/// `EncodingHelper.ContainerValidationRegex`, which codec names must match.
-fn is_valid_codec_name(value: &str) -> bool {
-    value.chars().count() <= 40
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ',' | '|'))
 }
 
 /// `int.Parse`/`long.Parse`/`float.Parse`: a value that does not parse
@@ -74,8 +67,8 @@ fn apply_early(
         1 => request.device_id = owned(),
         2 => request.media_source_id = owned(),
         3 => request.is_static = is_true(value),
-        4 if is_video && is_valid_codec_name(value) => request.video_codec = owned(),
-        5 if is_valid_codec_name(value) => request.audio_codec = owned(),
+        4 if is_video && container_validation::is_valid(value) => request.video_codec = owned(),
+        5 if container_validation::is_valid(value) => request.audio_codec = owned(),
         6 if is_video => request.audio_stream_index = Some(number(value)?),
         7 if is_video => request.subtitle_stream_index = Some(number(value)?),
         8 if is_video => request.video_bit_rate = Some(number(value)?),
@@ -106,7 +99,7 @@ fn apply_late(
         }
         16 if is_video => request.max_ref_frames = Some(number(value)?),
         17 if is_video => request.max_video_bit_depth = Some(number(value)?),
-        18 if is_video && is_valid_codec_name(value) => request.profile = owned(),
+        18 if is_video && container_validation::is_valid(value) => request.profile = owned(),
         20 => request.play_session_id = owned(),
         22 => request.live_stream_id = owned(),
         24 if is_video => request.copy_timestamps = is_true(value),
@@ -119,7 +112,7 @@ fn apply_late(
         27 if is_video => request.enable_subtitles_in_manifest = is_true(value),
         28 => request.tag = owned(),
         29 if is_video => request.require_avc = is_true(value),
-        30 if is_valid_codec_name(value) => request.subtitle_codec = owned(),
+        30 if container_validation::is_valid(value) => request.subtitle_codec = owned(),
         31 if is_video => request.require_non_anamorphic = is_true(value),
         32 if is_video => request.deinterlace = is_true(value),
         33 => request.transcode_reasons = owned(),

@@ -3,6 +3,7 @@
 //! parameters are read when Phase 12 transcodes.
 
 use foxden_core::ItemId;
+use foxden_media::container_validation;
 
 use crate::ApiError;
 use crate::QueryParams;
@@ -81,13 +82,7 @@ impl StreamRequest {
 /// # Errors
 /// The value does not match (ASP.NET's validation problem, 400).
 pub(crate) fn check_container(name: &str, value: Option<&str>) -> Result<(), ApiError> {
-    let is_valid = |value: &str| {
-        value.chars().count() <= 40
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ',' | '|'))
-    };
-    if value.is_none_or(is_valid) {
+    if value.is_none_or(container_validation::is_valid) {
         return Ok(());
     }
     let message = format!(
