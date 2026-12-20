@@ -89,7 +89,7 @@ pub struct GpuTranscode {
 impl GpuTranscode {
     /// Whether the GPU path takes `job`: H.264 (8-bit), HEVC, AV1 or VP9
     /// (8- or 10-bit 4:2:0; SDR, or PQ and HLG tone mapped, Dolby Vision
-    /// through its base layer) video transcoded to H.264 or HEVC in a
+    /// through its base layer) video transcoded to H.264, HEVC or AV1 in a
     /// container demuxed natively, its audio copied or absent, an
     /// embedded PGS or VobSub subtitle or a text subtitle burnt in.
     ///

@@ -359,7 +359,7 @@ pub fn keeps_video_bitrate(info: &StreamInfo<'_>) -> bool {
 /// unknown, as Jellyfin assumes), or with `use_peak` the higher of it and
 /// the measured peak (ADR 0019: only ever stricter).
 #[must_use]
-pub fn checked_bitrate(source: &MediaSource, use_peak: bool) -> i32 {
+fn checked_bitrate(source: &MediaSource, use_peak: bool) -> i32 {
     let average = source.bitrate.unwrap_or(40_000_000);
     match source.peak_bitrate.filter(|_| use_peak) {
         Some(peak) => average.max(peak),

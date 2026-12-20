@@ -190,12 +190,6 @@ impl EncodingRequest {
         self.requested_list(self.video_range_type.as_deref(), codec, "rangetype")
     }
 
-    /// `GetRequestedCodecTags`.
-    #[must_use]
-    pub fn requested_codec_tags(&self, codec: &str) -> Vec<String> {
-        self.requested_list(self.codec_tag.as_deref(), codec, "codectag")
-    }
-
     /// `GetRequestedLevel`.
     #[must_use]
     pub fn requested_level(&self, codec: &str) -> Option<String> {

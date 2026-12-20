@@ -46,19 +46,6 @@ impl<K: Eq + Hash + Clone> KeyGates<K> {
         }
     }
 
-    /// Waits for `key`'s turn on a blocking thread.
-    ///
-    /// # Panics
-    /// When called inside an async context (tokio's rule).
-    pub fn blocking_turn(&self, key: K) -> Turn<'_, K> {
-        let guard = self.gate(&key).blocking_lock_owned();
-        Turn {
-            gates: self,
-            key,
-            guard: Some(guard),
-        }
-    }
-
     fn gates(&self) -> MutexGuard<'_, HashMap<K, Gate>> {
         self.gates
             .lock()

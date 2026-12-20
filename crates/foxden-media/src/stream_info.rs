@@ -250,13 +250,6 @@ impl<'source> StreamInfo<'source> {
             .and_then(dotnet_text::parse_int)
     }
 
-    /// `GetTargetAudioBitDepth`.
-    #[must_use]
-    pub fn target_audio_bit_depth(&self, codec: Option<&str>) -> Option<i32> {
-        self.option(codec, "audiobitdepth")
-            .and_then(dotnet_text::parse_int)
-    }
-
     /// `GetTargetVideoLevel`.
     #[must_use]
     pub fn target_video_level(&self, codec: Option<&str>) -> Option<f64> {

@@ -79,15 +79,6 @@ impl TaskManager {
             .cloned()
     }
 
-    /// The task of this key.
-    #[must_use]
-    pub fn by_key(&self, key: &str) -> Option<Arc<TaskWorker>> {
-        self.workers
-            .iter()
-            .find(|worker| worker.task().key() == key)
-            .cloned()
-    }
-
     /// `Execute`: runs the task now unless it runs already.
     pub fn execute(&self, state: &AppState, worker: &Arc<TaskWorker>, options: RunOptions) {
         let Some(cancel) = worker.begin() else {

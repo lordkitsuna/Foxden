@@ -4,7 +4,6 @@
 //!
 use crate::container_helper;
 use crate::device_profile::CodecProfile;
-use crate::device_profile::CodecType;
 use crate::device_profile::ContainerProfile;
 use crate::device_profile::DeviceProfile;
 use crate::device_profile::DirectPlayProfile;
@@ -112,12 +111,6 @@ pub fn codec_profile_applies_to_any(
         && codecs
             .iter()
             .any(|codec| container_helper::contains_listed(profile.codec.as_deref(), codec))
-}
-
-/// Whether the codec profile is of `kind`.
-#[must_use]
-pub fn is_codec_type(profile: &CodecProfile, kind: CodecType) -> bool {
-    profile.kind == kind
 }
 
 /// `ContainerProfile.ContainsContainer`.

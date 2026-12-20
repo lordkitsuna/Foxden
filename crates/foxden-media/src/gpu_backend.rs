@@ -77,8 +77,8 @@ fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String
         .ok_or_else(|| "there is no video to transcode".to_owned())?;
     let profile = decode_profile(job)?;
     let dimension = |value: Option<i32>| u32::try_from(value.unwrap_or(0)).unwrap_or(0);
-    // Whole macroblocks (or HEVC's largest coding blocks), as the stream
-    // codes them.
+    // In 16-pixel blocks, as the device's limits are checked: H.264's
+    // macroblocks, and the smallest of HEVC's and AV1's largest blocks.
     let source = Extent::new(
         dimension(video.video.width).next_multiple_of(16),
         dimension(video.video.height).next_multiple_of(16),
