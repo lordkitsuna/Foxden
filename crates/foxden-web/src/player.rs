@@ -33,6 +33,7 @@ use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupFollow;
 use crate::hls_loader;
+use crate::hls_loader::LoaderError;
 use crate::media_support::MediaSupport;
 use crate::native_group_media::NativeGroupMedia;
 use crate::native_player::NativeEvent;
@@ -500,8 +501,14 @@ impl Player {
             let media = element.clone();
             let current = move || self.generation.try_get_value() == Some(generation);
             leptos::task::spawn_local(async move {
-                if let Err(error) = hls_loader::play(media, url, current).await {
-                    leptos::logging::warn!("HLS loader stopped: {error:?}");
+                match hls_loader::play(media, url, current).await {
+                    Ok(()) | Err(LoaderError::Stopped) => {}
+                    Err(error) => {
+                        leptos::logging::warn!("HLS loader stopped: {error:?}");
+                        if current() {
+                            self.fail();
+                        }
+                    }
                 }
             });
         } else {
@@ -541,7 +548,7 @@ impl Player {
             return;
         };
         if plan.play_method == PlayMethod::Transcode || self.direct_failed.get_value() {
-            self.state.set(PlayerState::Failed);
+            self.fail();
             return;
         }
         leptos::logging::warn!(
@@ -954,6 +961,23 @@ impl Player {
         }
         self.target.with_value(|target| self.session.stop(target));
         self.set_theatre(false);
+    }
+
+    /// The page goes (navigation.js): playback stops, and so does our
+    /// HLS loader, which would otherwise go on fetching for a player no
+    /// page shows (the island is not dropped with its page).
+    pub fn leave(self) {
+        self.stop();
+        self.generation
+            .update_value(|generation| *generation = generation.wrapping_add(1));
+    }
+
+    /// The stream cannot be played: the error shows, and the playback
+    /// is reported as stopped, as jellyfin-web stops on a fatal error,
+    /// rather than left playing on the dashboard.
+    fn fail(self) {
+        self.target.with_value(|target| self.session.stop(target));
+        self.state.set(PlayerState::Failed);
     }
 
     pub fn seek_by(self, seconds: f64) {

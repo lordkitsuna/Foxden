@@ -43,16 +43,16 @@
   // of its own page (a played or favourite mark sent in place) it waits
   // in the shell's hidden slot, to take the new page's player's place:
   // a media element taken out of the page pauses. Any other page stops
-  // it: the player pauses, reports where it stopped (the resume point)
-  // and goes with the page.
+  // it: the player pauses, reports where it stopped (the resume point),
+  // stops fetching and goes with the page. So does a player that has
+  // not shown a frame yet (still loading, or failing to), which would
+  // otherwise stay "playing" on the dashboard.
   function holdOrStop(main, next) {
     const island = activePlayer(main);
-    if (!island) return;
-    const href = island.querySelector("video").dataset.href;
     const slot = document.getElementById("player-hold");
-    if (slot && islandOf(next, href)) {
+    if (island && slot && islandOf(next, island.querySelector("video").dataset.href)) {
       move(slot, island);
-    } else {
+    } else if (main.querySelector("leptos-island video[data-href]")) {
       window.dispatchEvent(new Event("foxden-leave"));
     }
   }

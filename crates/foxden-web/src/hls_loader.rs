@@ -4,7 +4,8 @@
 //! then the segments around the playing position to one `SourceBuffer`
 //! (waiting for each append), keeps a bounded buffer, follows seeks,
 //! retries failed fetches with a growing pause (so a dropped network
-//! resumes by itself) and ends the stream after the last segment.
+//! resumes by itself, while a server that keeps answering with an error
+//! fails the playback) and ends the stream after the last segment.
 //! Compiled on the server too (islands are), where it never runs.
 
 use wasm_bindgen_futures::JsFuture;
@@ -35,6 +36,11 @@ const BEHIND: f64 = 20.0;
 const IDLE_MS: i32 = 500;
 /// The longest pause between retries of a failed fetch.
 const MAX_RETRY_MS: i32 = 8_000;
+/// Error answers to one segment before the playback fails: the server
+/// opens a failed transcode again on the next request, but one that
+/// fails each time would otherwise be asked for as long as the page
+/// lives.
+const MAX_ERROR_ANSWERS: u32 = 5;
 
 /// Why the loader stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +49,25 @@ pub enum LoaderError {
     Stream(String),
     /// The browser refused the media.
     Media(String),
+    /// The player moved on before the stream ended.
+    Stopped,
+}
+
+/// Why a fetch failed.
+enum FetchFailure {
+    /// No answer: the network, or the request was refused.
+    Network(String),
+    /// An answer other than success.
+    Status(u16),
+}
+
+impl FetchFailure {
+    fn describe(&self) -> String {
+        match self {
+            Self::Network(error) => error.clone(),
+            Self::Status(status) => format!("status {status}"),
+        }
+    }
 }
 
 /// Plays `master_url` in `video` while `current()` holds (the player has
@@ -188,7 +213,9 @@ async fn append(buffer: &SourceBuffer, data: &ArrayBuffer) -> Result<(), LoaderE
 
 /// The body at `url` as text (playlists: tried once).
 async fn fetch_text(url: &str) -> Result<String, LoaderError> {
-    let response = fetch(url).await.map_err(LoaderError::Stream)?;
+    let response = fetch(url)
+        .await
+        .map_err(|failure| LoaderError::Stream(failure.describe()))?;
     let text = JsFuture::from(response.text().map_err(media)?)
         .await
         .map_err(media)?;
@@ -196,20 +223,31 @@ async fn fetch_text(url: &str) -> Result<String, LoaderError> {
 }
 
 /// The body at `url`, retried with a growing pause until it arrives or
-/// the player stops (a segment the server is still writing, a network
-/// drop).
+/// the player stops: through a network drop for as long as it lasts, an
+/// error answer `MAX_ERROR_ANSWERS` times.
 async fn fetch_bytes(url: &str, current: impl Fn() -> bool) -> Result<ArrayBuffer, LoaderError> {
     let mut pause = 250;
+    let mut error_answers = 0;
     loop {
         if !current() {
-            return Err(LoaderError::Stream("stopped".to_owned()));
+            return Err(LoaderError::Stopped);
         }
-        if let Ok(response) = fetch(url).await
-            && let Ok(promise) = response.array_buffer()
-            && let Ok(body) = JsFuture::from(promise).await
-            && let Ok(bytes) = body.dyn_into::<ArrayBuffer>()
-        {
-            return Ok(bytes);
+        match fetch(url).await {
+            Ok(response) => {
+                if let Ok(promise) = response.array_buffer()
+                    && let Ok(body) = JsFuture::from(promise).await
+                    && let Ok(bytes) = body.dyn_into::<ArrayBuffer>()
+                {
+                    return Ok(bytes);
+                }
+            }
+            Err(FetchFailure::Status(status)) => {
+                error_answers += 1;
+                if error_answers >= MAX_ERROR_ANSWERS {
+                    return Err(LoaderError::Stream(format!("{url}: status {status}")));
+                }
+            }
+            Err(FetchFailure::Network(_)) => {}
         }
         browser_time::sleep(pause).await;
         pause = (pause * 2).min(MAX_RETRY_MS);
@@ -217,16 +255,17 @@ async fn fetch_bytes(url: &str, current: impl Fn() -> bool) -> Result<ArrayBuffe
 }
 
 /// A successful response for `url`.
-async fn fetch(url: &str) -> Result<Response, String> {
-    let window = web_sys::window().ok_or_else(|| "no window".to_owned())?;
+async fn fetch(url: &str) -> Result<Response, FetchFailure> {
+    let network = |error: JsValue| FetchFailure::Network(format!("{error:?}"));
+    let window = web_sys::window().ok_or_else(|| FetchFailure::Network("no window".to_owned()))?;
     let answer = JsFuture::from(window.fetch_with_str(url))
         .await
-        .map_err(|error| format!("{error:?}"))?;
-    let response: Response = answer.dyn_into().map_err(|error| format!("{error:?}"))?;
+        .map_err(network)?;
+    let response: Response = answer.dyn_into().map_err(network)?;
     if response.ok() {
         Ok(response)
     } else {
-        Err(format!("status {}", response.status()))
+        Err(FetchFailure::Status(response.status()))
     }
 }
 

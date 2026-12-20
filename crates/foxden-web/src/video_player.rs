@@ -30,8 +30,9 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
             .with_value(|target| player.session.stop(target));
     });
     // navigation.js leaves the page for another: the video stops where it
-    // is, reported as stopped (its resume point), and goes with the page.
-    let leave_page = window_event_listener_untyped("foxden-leave", move |_| player.stop());
+    // is, reported as stopped (its resume point), and goes with the page;
+    // so does its HLS loader.
+    let leave_page = window_event_listener_untyped("foxden-leave", move |_| player.leave());
     let keys = window_event_listener(ev::keydown, move |event| player.key(&event));
     // navigation.js is about to swap the page: mpv, which no page shows,
     // stops.

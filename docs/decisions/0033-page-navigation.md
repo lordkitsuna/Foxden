@@ -75,6 +75,9 @@ video wherever it plays: the player pauses, reports playback stopped
 with its position (the resume point; a transcode ends) and goes with the
 page (`foxden-leave`). Only a refresh of the same page (a played or
 favourite mark sent in place) keeps it playing, through the hidden slot.
+Since 2026-12-19 this holds for a player that has not shown a frame
+too (still loading, or failing to): it had been left out, so a transcode
+that never started stayed playing on the dashboard.
 
 Revised 2026-12-19: POST forms are sent by the script too. Adding a user
 reloaded the page and stopped the music bar, and so did every settings

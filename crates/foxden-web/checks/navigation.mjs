@@ -4,7 +4,10 @@
 // with its place, on a computer and a touch device (emulated) alike.
 // The music bar keeps playing across pages and through a form sent to
 // another page (adding a user), and pauses while a video plays (and the
-// video while music plays); closing it stops the music for good. Real playback in the browser (no app shell).
+// video while music plays); closing it stops the music for good. A
+// transcode that keeps failing stops too: when its page is left before
+// a frame showed, and with an error after a few tries. Real playback in
+// the browser (no app shell).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { playAlbum, playVideo, signIn } from "./setup.mjs";
@@ -141,6 +144,73 @@ export default async function check({ browser, url, server }) {
   });
   await leavesAndStops(phone, server);
   phone.expectNoErrors();
+
+  await failingStreamStops(browser, url, server);
+}
+
+// A transcode whose init segment the server keeps failing (as a 4K HEVC
+// source did on the GPU path): leaving the page before a frame showed
+// reports the playback stopped and stops the fetching, and staying
+// shows the error after a few tries, also reported as stopped.
+async function failingStreamStops(browser, url, server) {
+  const page = await browser.newPage();
+  await signIn(page, url);
+  // Narrower than the movie, for direct play too: the server transcodes.
+  await page.evaluate(() => {
+    localStorage.setItem("maxVideoWidth", "640");
+    localStorage.setItem("limitSupportedVideoResolution", "true");
+  });
+  const watch = () => page.evaluate(() => {
+    window.initRequests = 0;
+    window.startReports = 0;
+    window.stopReports = [];
+    const original = window.fetch;
+    window.fetch = (resource, options) => {
+      const address = String(resource instanceof Request ? resource.url : resource);
+      if (address.includes("/-1.mp4")) {
+        window.initRequests++;
+        return Promise.resolve(new Response("", { status: 500 }));
+      }
+      if (address.endsWith("Sessions/Playing")) window.startReports++;
+      if (address.endsWith("Sessions/Playing/Stopped")) window.stopReports.push(JSON.parse(options.body));
+      return original(resource, options);
+    };
+  });
+  const start = async () => {
+    await page.waitFor("the movie's page", () => document.querySelector("main .player-start"));
+    await playVideo(page, () => window.initRequests > 0 && window.startReports > 0);
+  };
+
+  // `mse=1`: our loader even where the browser plays HLS itself.
+  await page.goto(`${url}/web/item/${server.movie.Id}?mse=1`);
+  await watch();
+  await start();
+  await page.click("header a.brand");
+  await page.waitFor("the home page, the playback reported stopped", () =>
+    !location.pathname.includes("/item/") &&
+    window.stopReports.length > 0);
+  const asked = await page.evaluate(() => window.initRequests);
+  await sleep(4000);
+  const later = await page.evaluate(() => window.initRequests);
+  expect(later === asked, `no fetching after leaving (${asked} requests, then ${later})`);
+  for (let attempt = 0; ; attempt++) {
+    const sessions = await server.api.get("/Sessions");
+    if (!sessions.some((session) => session.NowPlayingItem?.Id === server.movie.Id)) break;
+    expect(attempt < 50, "the server shows the movie playing no more");
+    await sleep(100);
+  }
+
+  await page.goto(`${url}/web/item/${server.movie.Id}?mse=1`);
+  await watch();
+  await start();
+  await page.waitFor("the error shown", () => document.querySelector("main .player-message[role=alert]"));
+  const tries = await page.evaluate(() => window.initRequests);
+  expect(tries === 5, `the init segment tried 5 times (${tries})`);
+  expect(await page.evaluate(() => window.stopReports.length === 1), "the failed playback reported stopped");
+  await page.evaluate(() => {
+    localStorage.removeItem("maxVideoWidth");
+    localStorage.removeItem("limitSupportedVideoResolution");
+  });
 }
 
 // Leaves the playing video's page for the home page: the video pauses

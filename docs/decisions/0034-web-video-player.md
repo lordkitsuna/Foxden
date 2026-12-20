@@ -77,6 +77,14 @@ the WASM package, so its size is measured with each sub-step.
   begins a few seconds early and the seek position is reached one
   segment later. Small holes between ranges are jumped. Failed fetches
   retry with a pause growing to 8 s. WASM: 261 KB (119 KB gzip).
+  Revised 2026-12-19: a network failure is still retried for as long as
+  it lasts, but a segment the server answers with an error five times
+  fails the playback: the error shows and the playback is reported
+  stopped, as jellyfin-web stops on a fatal error. A tester's transcode
+  failing on the server had the loader asking for its init segment
+  every 8 s for as long as the island lived, and the dashboard showing
+  it playing. Leaving the page (`foxden-leave`) also ends the loader:
+  islands outlive their page, so `current()` held after it.
 - P15.9c: the started player fills the window (a `theatre` class on its
   frame, set from Rust and removed by `navigation.js` when it docks, so
   the dock needs no message from the island) under our own OSD
