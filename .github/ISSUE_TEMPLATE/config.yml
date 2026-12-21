@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Installation and settings help
+    url: https://github.com/lordkitsuna/Foxden/wiki
+    about: Installing, the reverse proxy, every setting and environment variable, and how to lay out your media.
+  - name: Media layout and NFO files
+    url: https://github.com/lordkitsuna/Foxden/wiki/Media-and-Metadata
+    about: Wrong titles, seasons or artwork are usually the folder layout or the NFO files. Check here first.

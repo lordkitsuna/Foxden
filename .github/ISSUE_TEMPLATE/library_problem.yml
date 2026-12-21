@@ -1,0 +1,81 @@
+name: Library or metadata problem
+description: Items missing or doubled, wrong titles, seasons or episode numbers, missing artwork, or music grouped wrongly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Foxden reads what Sonarr, Radarr and Lidarr write: folder and file names, NFO files, artwork and music tags. It looks nothing up online. Most surprises come from the layout, so please check [Media and Metadata](https://github.com/lordkitsuna/Foxden/wiki/Media-and-Metadata) first, especially its checklist at the end.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What Foxden shows, and what you expected.
+    validations:
+      required: true
+  - type: dropdown
+    id: library-type
+    attributes:
+      label: Library type
+      options:
+        - Movies
+        - Shows
+        - Music
+        - Music Videos
+        - Videos
+        - Mixed Movies and Shows
+    validations:
+      required: true
+  - type: textarea
+    id: layout
+    attributes:
+      label: Folder layout
+      description: |
+        The folders and files involved, for example from `tree -a "<folder>"` or `ls -laR "<folder>"`. You may rename titles; keep the shape of the names (years, `S01E02`, extensions, `-poster`, …) as they are.
+      render: text
+      placeholder: |
+        Shows/
+        └── Some Show (2020)/
+            ├── tvshow.nfo
+            ├── poster.jpg
+            └── Season 01/
+                ├── Some Show (2020) - S01E01 - Pilot.mkv
+                └── Some Show (2020) - S01E01 - Pilot.nfo
+    validations:
+      required: true
+  - type: textarea
+    id: nfo
+    attributes:
+      label: NFO files or tags
+      description: The NFO file(s) involved, or for music the tags of one affected track (`ffprobe -hide_banner <file>` shows them).
+      render: xml
+  - type: input
+    id: written-by
+    attributes:
+      label: What wrote the files
+      placeholder: Sonarr 4.0 with Kodi metadata / Radarr / Lidarr / by hand
+  - type: input
+    id: version
+    attributes:
+      label: Foxden version
+      description: Dashboard → About, or `foxden --version`.
+      placeholder: 0.4.0-alpha
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: Lines from the scan, if any warn about these files (Dashboard → Logs, or `journalctl -u foxden`).
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I checked the layout against the Media and Metadata page.
+          required: true
+        - label: I ran a library scan after the files last changed.
+          required: true
+        - label: I searched the open and closed issues for this problem.
+          required: true

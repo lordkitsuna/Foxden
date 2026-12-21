@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in the server or the web client doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For trouble playing a video or song, use **Playback problem**. For wrong titles, seasons, artwork or missing items, use **Library or metadata problem**.
+
+        Foxden is alpha software. Things that Foxden leaves out on purpose are not bugs: Live TV, books, photos, online metadata, several versions of one movie, and HTTPS inside the server. See [the README](https://github.com/lordkitsuna/Foxden#what-is-different-from-jellyfin).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Foxden version
+      description: Dashboard → About, or `foxden --version`.
+      placeholder: 0.4.0-alpha
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Foxden is installed
+      options:
+        - Arch package from a release
+        - Release tarball
+        - Built from source
+        - Other (say below)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and PostgreSQL version
+      placeholder: Debian 13, PostgreSQL 19.0 in a container
+  - type: dropdown
+    id: client
+    attributes:
+      label: Where it happens
+      multiple: true
+      options:
+        - Foxden web client
+        - Dashboard (administration)
+        - A Jellyfin app (say which below)
+        - The server itself (scans, tasks, start-up)
+        - foxden import
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App, browser and device
+      description: For problems in an app or browser.
+      placeholder: Firefox 147 on Windows / Jellyfin for Android TV 0.19 on a Shield
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: |
+        The lines from around the time it happened: Dashboard → Logs, `journalctl -u foxden`, or the log folder. More detail with `RUST_LOG=debug` in the environment file. For a web client problem, the browser console (F12) helps too.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues for this problem.
+          required: true
+        - label: I removed passwords, access tokens and API keys (`api_key=…`, `Token=…`) and anything else private from what I pasted.
+          required: true

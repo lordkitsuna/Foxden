@@ -1,0 +1,93 @@
+name: Playback problem
+description: A video or song won't play, stutters, looks or sounds wrong, transcodes when it shouldn't, or subtitles misbehave.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Playback depends on the file, the app and the server's hardware. The more of those you describe, the faster it can be fixed.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw or heard, when it starts (at once, after a while, after seeking), and whether it happens every time.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of problem
+      multiple: true
+      options:
+        - Won't start or shows an error
+        - Long wait before it starts
+        - Stutters, buffers or stops
+        - Picture looks wrong (colours, HDR, artefacts, aspect)
+        - Sound wrong or missing
+        - Subtitles missing, wrong or out of sync
+        - Transcodes when it should play directly
+        - Seeking or resuming fails
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Foxden version
+      description: Dashboard → About, or `foxden --version`.
+      placeholder: 0.4.0-alpha
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App and device
+      description: The app (Foxden web client, Jellyfin for Android TV, Findroid, Swiftfin, Infuse, Kodi …) with its version, and the device or browser.
+      placeholder: Foxden web client in Chrome 140 on a laptop
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Server GPU
+      description: The start-up log says whether Foxden found a GPU with Vulkan Video, and what it can decode and encode.
+      options:
+        - AMD
+        - Intel (with IntelVulkanVideo or ANV_DEBUG on)
+        - Intel (without)
+        - NVIDIA
+        - None found / no GPU
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Network
+      description: Same home network or over the internet, through which reverse proxy, and any bitrate limits set.
+      placeholder: Over the internet through nginx, no limits
+  - type: textarea
+    id: media
+    attributes:
+      label: The file
+      description: |
+        The container, the video and audio codecs, resolution, HDR, and the subtitle formats. `ffprobe -hide_banner <file>` or `mediainfo <file>` output is ideal. You may replace the title.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: |
+        The lines from starting playback to the problem: Dashboard → Logs, or `journalctl -u foxden`. `RUST_LOG=info,foxden_api::playback=debug,foxden_media=debug` in the environment file logs why each path was taken and what the transcode did.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues for this problem.
+          required: true
+        - label: I removed passwords, access tokens and API keys (`api_key=…`, `Token=…`) and anything else private from what I pasted.
+          required: true

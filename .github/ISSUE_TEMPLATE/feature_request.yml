@@ -1,0 +1,49 @@
+name: Feature request
+description: Suggest something new or a change to how something works.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some things are left out on purpose and won't be added: Live TV and DVR, books and photos, online metadata providers, several versions or multi-part files of one title, Jellyfin's .NET plugins, and HTTPS inside the server. The reasons are in [docs/decisions](https://github.com/lordkitsuna/Foxden/tree/main/docs/decisions). Foxden's own plugins are separate programs; [docs/plugins.md](https://github.com/lordkitsuna/Foxden/blob/main/docs/plugins.md) explains how to write one, which may be the quickest way to get what you need.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The problem or the situation, more than the solution. "When I …, I want to …, because …".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Your idea of a solution, if you have one. How Jellyfin or another server does it is useful too.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Web client
+        - Playback and transcoding
+        - Libraries and metadata
+        - Music
+        - Users, sign-in and permissions
+        - Dashboard and settings
+        - Compatibility with a Jellyfin app
+        - Installation and packaging
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now
+      description: Any workaround you use today.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues for this request.
+          required: true
