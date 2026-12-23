@@ -41,44 +41,68 @@ pub fn MultiSelect() -> impl IntoView {
     Effect::new(move |_| attach(press));
 }
 
-/// Finds the container and the bar and listens on them.
+/// Finds the container and listens on it and its bar. The listeners
+/// find the elements from their event rather than holding them: islands
+/// outlive their page (navigation.js), and a listener holding its
+/// container would keep the whole grid of every library page visited.
 fn attach(press: StoredValue<Press, LocalStorage>) {
-    use web_sys::wasm_bindgen::JsCast;
-
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
-    let Some(container) = document
+    let Some(parts) = document
         .query_selector("[data-multi-select]")
         .ok()
         .flatten()
+        .and_then(|container| parts_of(&container))
     else {
         return;
-    };
-    let bar = container
-        .query_selector(".selection-bar")
-        .ok()
-        .flatten()
-        .and_then(|bar| bar.dyn_into::<web_sys::HtmlElement>().ok());
-    let count = container.query_selector(".selection-count").ok().flatten();
-    let (Some(bar), Some(count)) = (bar, count) else {
-        return;
-    };
-    let parts = Parts {
-        container,
-        bar,
-        count,
     };
     listen_for_presses(&parts, press);
     listen_for_clicks(&parts, press);
     listen_on_bar(&parts);
+    listen_for_escape(&document);
+}
+
+/// The selection's elements around `element` (the container or an
+/// element inside it).
+fn parts_of(element: &web_sys::Element) -> Option<Parts> {
+    use web_sys::wasm_bindgen::JsCast;
+
+    let container = element.closest("[data-multi-select]").ok().flatten()?;
+    let bar = container
+        .query_selector(".selection-bar")
+        .ok()
+        .flatten()?
+        .dyn_into::<web_sys::HtmlElement>()
+        .ok()?;
+    let count = container
+        .query_selector(".selection-count")
+        .ok()
+        .flatten()?;
+    Some(Parts {
+        container,
+        bar,
+        count,
+    })
+}
+
+/// The selection's elements around the element listening for `event`.
+fn parts_from(event: &web_sys::Event) -> Option<Parts> {
+    use web_sys::wasm_bindgen::JsCast;
+
+    let element = event
+        .current_target()?
+        .dyn_into::<web_sys::Element>()
+        .ok()?;
+    parts_of(&element)
 }
 
 /// Long presses on cards start the selection.
 fn listen_for_presses(parts: &Parts, press: StoredValue<Press, LocalStorage>) {
-    let down = {
-        let parts = parts.clone();
-        move |event: web_sys::Event| press_started(&parts, press, &event)
+    let down = move |event: web_sys::Event| {
+        if let Some(parts) = parts_from(&event) {
+            press_started(&parts, press, &event);
+        }
     };
     let moved = move |event: web_sys::Event| {
         use web_sys::wasm_bindgen::JsCast;
@@ -145,8 +169,10 @@ fn press_started(parts: &Parts, press: StoredValue<Press, LocalStorage>, event: 
 /// While selecting, a click on a card selects it instead of opening it
 /// (seen before the page script's link handling).
 fn listen_for_clicks(parts: &Parts, press: StoredValue<Press, LocalStorage>) {
-    let parts_for_click = parts.clone();
     let click = move |event: web_sys::Event| {
+        let Some(parts) = parts_from(&event) else {
+            return;
+        };
         let fired = press.with_value(|press| press.fired);
         if fired {
             press.update_value(|press| press.fired = false);
@@ -154,80 +180,100 @@ fn listen_for_clicks(parts: &Parts, press: StoredValue<Press, LocalStorage>) {
             event.stop_propagation();
             return;
         }
-        if !is_selecting(&parts_for_click) {
+        if !is_selecting(&parts) {
             return;
         }
         if let Some(card) = card_of(&event) {
             event.prevent_default();
             event.stop_propagation();
-            toggle(&parts_for_click, &card);
+            toggle(&parts, &card);
         }
     };
     add_listener(&parts.container, "click", click, true);
-    let parts_for_keys = parts.clone();
-    let keys = move |event: web_sys::Event| {
+}
+
+/// Escape leaves the selection. One listener on the document serves
+/// every page shown in it: it looks for the selecting container.
+fn listen_for_escape(document: &web_sys::Document) {
+    thread_local! {
+        static LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if LISTENING.with(|listening| listening.replace(true)) {
+        return;
+    }
+    let keys = |event: web_sys::Event| {
         use web_sys::wasm_bindgen::JsCast;
 
         let escape = event
             .dyn_ref::<web_sys::KeyboardEvent>()
             .is_some_and(|event| event.key() == "Escape");
-        if escape && is_selecting(&parts_for_keys) {
-            stop(&parts_for_keys);
+        if !escape {
+            return;
+        }
+        let selecting = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| {
+                document
+                    .query_selector("[data-multi-select].selecting")
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|container| parts_of(&container));
+        if let Some(parts) = selecting {
+            stop(&parts);
         }
     };
-    if let Some(document) = web_sys::window().and_then(|window| window.document()) {
-        add_listener(&document, "keydown", keys, false);
-    }
+    add_listener(document, "keydown", keys, false);
 }
 
 /// The bar's buttons, and the ids sent with its form.
 fn listen_on_bar(parts: &Parts) {
     use web_sys::wasm_bindgen::JsCast;
 
-    let buttons = {
-        let parts = parts.clone();
-        move |event: web_sys::Event| {
-            let Some(button) = event
-                .target()
-                .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-                .and_then(|target| target.closest("button").ok().flatten())
-            else {
-                return;
-            };
-            if button.has_attribute("data-select-start") {
-                start(&parts, None);
-            } else if button.has_attribute("data-select-close") {
-                stop(&parts);
-            } else if button.has_attribute("data-select-all") {
-                for card in cards(&parts.container) {
-                    drop(card.class_list().add_1("selected"));
-                }
-                show_count(&parts);
+    let buttons = move |event: web_sys::Event| {
+        let Some(parts) = parts_from(&event) else {
+            return;
+        };
+        let Some(button) = event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            .and_then(|target| target.closest("button").ok().flatten())
+        else {
+            return;
+        };
+        if button.has_attribute("data-select-start") {
+            start(&parts, None);
+        } else if button.has_attribute("data-select-close") {
+            stop(&parts);
+        } else if button.has_attribute("data-select-all") {
+            for card in cards(&parts.container) {
+                drop(card.class_list().add_1("selected"));
             }
+            show_count(&parts);
         }
     };
     add_listener(&parts.container, "click", buttons, false);
-    let submit = {
-        let parts = parts.clone();
-        move |event: web_sys::Event| {
-            let Ok(form) = parts.bar.clone().dyn_into::<web_sys::HtmlFormElement>() else {
-                return;
-            };
-            let selected = selected(&parts.container);
-            if selected.is_empty() {
-                event.prevent_default();
-                return;
-            }
-            let Some(document) = form.owner_document() else {
-                return;
-            };
-            for id in selected {
-                if let Ok(input) = document.create_element("input") {
-                    drop(input.set_attribute("type", "hidden"));
-                    drop(input.set_attribute("name", "id"));
-                    drop(input.set_attribute("value", &id));
-                    drop(form.append_child(&input));
-                }
+    let submit = move |event: web_sys::Event| {
+        let Some(parts) = parts_from(&event) else {
+            return;
+        };
+        let Ok(form) = parts.bar.clone().dyn_into::<web_sys::HtmlFormElement>() else {
+            return;
+        };
+        let selected = selected(&parts.container);
+        if selected.is_empty() {
+            event.prevent_default();
+            return;
+        }
+        let Some(document) = form.owner_document() else {
+            return;
+        };
+        for id in selected {
+            if let Ok(input) = document.create_element("input") {
+                drop(input.set_attribute("type", "hidden"));
+                drop(input.set_attribute("name", "id"));
+                drop(input.set_attribute("value", &id));
+                drop(form.append_child(&input));
             }
         }
     };

@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 struct Fixture {
     app: Router,
+    state: AppState,
     environment: Arc<ServerEnvironment>,
     dirs: TempDir,
 }
@@ -75,7 +76,8 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::clone(&environment),
     );
     Fixture {
-        app: foxden_server::app(state, &dirs.path().join("web")),
+        app: foxden_server::app(state.clone(), &dirs.path().join("web")),
+        state,
         environment,
         dirs,
     }
@@ -199,6 +201,42 @@ async fn shutdown_and_restart(pool: PgPool) {
     )
     .await
     .expect("the server stops");
+}
+
+/// Audit 2026-12-22 H7: shutdown waits for running tasks (they run on
+/// the background runtime, which the main one's end does not stop).
+#[foxden_test_database::test]
+async fn shutdown_waits_for_running_tasks(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let scheduling = tokio::spawn(foxden_api::run_scheduled_tasks(
+        fixture.state.clone(),
+        shutdown.clone(),
+    ));
+    let id =
+        foxden_core::md5_guid("Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteLogFileTask")
+            .simple()
+            .to_string();
+    let run = send(
+        &fixture,
+        "POST",
+        &format!("/ScheduledTasks/Running/{id}"),
+        Some("admin"),
+    )
+    .await;
+    assert_eq!(run.status(), StatusCode::NO_CONTENT);
+    shutdown.cancel();
+    tokio::time::timeout(Duration::from_secs(10), scheduling)
+        .await
+        .expect("the scheduler stops")
+        .expect("without a panic");
+    let tasks = send(&fixture, "GET", "/ScheduledTasks", Some("admin")).await;
+    let tasks: Value = serde_json::from_str(&text(tasks).await).expect("JSON");
+    let tasks = tasks.as_array().expect("a list");
+    assert!(!tasks.is_empty());
+    for task in tasks {
+        assert_eq!(task["State"], "Idle", "{}", task["Name"]);
+    }
 }
 
 #[foxden_test_database::test]

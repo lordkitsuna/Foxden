@@ -29,23 +29,23 @@ fn attach() {
     }
 }
 
-/// Listens on `list` for arrow clicks and handle drags.
+/// Listens on `list` for arrow clicks and handle drags. The listeners
+/// take the list from their event: one holding it would keep it, and
+/// its page, for as long as the tab is open (islands outlive their page).
 fn attach_to(list: web_sys::Element) {
     use web_sys::wasm_bindgen::JsCast;
     use web_sys::wasm_bindgen::closure::Closure;
 
-    let clicks = {
-        let list = list.clone();
-        Closure::<dyn FnMut(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
+    let clicks = Closure::<dyn FnMut(web_sys::MouseEvent)>::new(|event: web_sys::MouseEvent| {
+        if let Some(list) = listening(&event) {
             move_by_button(&list, &event);
-        })
-    };
-    let drags = {
-        let list = list.clone();
-        Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |event: web_sys::PointerEvent| {
+        }
+    });
+    let drags = Closure::<dyn FnMut(web_sys::PointerEvent)>::new(|event: web_sys::PointerEvent| {
+        if let Some(list) = listening(&event) {
             drag(&list, &event);
-        })
-    };
+        }
+    });
     drop(list.add_event_listener_with_callback("click", clicks.as_ref().unchecked_ref()));
     for kind in ["pointerdown", "pointermove", "pointerup", "pointercancel"] {
         drop(list.add_event_listener_with_callback(kind, drags.as_ref().unchecked_ref()));
@@ -53,6 +53,13 @@ fn attach_to(list: web_sys::Element) {
     // The listeners last as long as the list.
     clicks.forget();
     drags.forget();
+}
+
+/// The list listening for `event`.
+fn listening(event: &web_sys::Event) -> Option<web_sys::Element> {
+    use web_sys::wasm_bindgen::JsCast;
+
+    event.current_target()?.dyn_into().ok()
 }
 
 /// The row `event` happened in, and the element it happened on.

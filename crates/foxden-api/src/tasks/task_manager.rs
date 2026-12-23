@@ -14,6 +14,7 @@ use chrono::Utc;
 use foxden_core::ServerPaths;
 use foxden_model::generated::enums::SessionMessageType;
 use foxden_model::generated::enums::TaskCompletionStatus;
+use foxden_model::generated::enums::TaskState;
 use foxden_model::generated::objects::ScheduledTaskEndedMessage;
 use foxden_model::generated::objects::TaskResult;
 use foxden_os::background;
@@ -160,8 +161,11 @@ impl TaskManager {
     }
 }
 
-/// Starts every task's triggers, then, at `shutdown`, stops them and
-/// cancels running tasks.
+/// Starts every task's triggers, then, at `shutdown`, stops them,
+/// cancels running tasks and waits for them to end (the supervisor
+/// bounds the wait): work on the background runtime is not stopped by
+/// the main runtime's end, and an ffmpeg it runs is killed only when
+/// its task drops it.
 pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
     for worker in state.tasks.workers() {
         state.tasks.start_triggers(&state, worker, true);
@@ -184,7 +188,21 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
         worker.replace_timers(Vec::new());
         worker.cancel();
     }
+    // Aborted or not, their result says nothing more.
+    drop(pictures.await);
+    drop(subtitles.await);
+    while state
+        .tasks
+        .workers()
+        .iter()
+        .any(|worker| worker.state() != TaskState::Idle)
+    {
+        tokio::time::sleep(STOP_POLL).await;
+    }
 }
+
+/// How often shutdown looks whether cancelled tasks have ended.
+const STOP_POLL: Duration = Duration::from_millis(100);
 
 /// `RunPostScanTasks`: queues the tasks that run after library scans
 /// each time a full scan finishes.
@@ -315,10 +333,105 @@ async fn run(
         progress: &progress,
         cancel: &cancel,
     };
-    let outcome = worker.task().execute(context).await;
+    // A panic fails the run, as an exception does in Jellyfin; without
+    // this the task stayed running for good (it could not be started
+    // again, and shutdown waited out its grace for it).
+    let outcome = {
+        use futures_util::FutureExt;
+
+        std::panic::AssertUnwindSafe(worker.task().execute(context))
+            .catch_unwind()
+            .await
+            .unwrap_or_else(|_| Err(TaskFailure::Failed("the task panicked".to_owned())))
+    };
     if let Some(limit) = limit {
         limit.abort();
     }
     record_end(&state, &worker, start, outcome).await;
     state.tasks.run_queued(&state);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use foxden_core::ServerIdentity;
+    use foxden_db::Database;
+    use foxden_model::generated::enums::TaskCompletionStatus;
+    use foxden_model::generated::enums::TaskState;
+    use foxden_model::generated::objects::TaskTriggerInfo;
+    use sqlx::PgPool;
+
+    use super::RunOptions;
+    use super::TaskManager;
+    use crate::AppState;
+    use crate::ConfigStore;
+    use crate::ServerEnvironment;
+    use crate::tasks::scheduled_task::ScheduledTask;
+    use crate::tasks::scheduled_task::TaskContext;
+    use crate::tasks::scheduled_task::TaskRun;
+
+    /// A task with a bug.
+    struct Panicking;
+
+    impl ScheduledTask for Panicking {
+        fn type_name(&self) -> &'static str {
+            "Tests.Panicking"
+        }
+
+        fn key(&self) -> &'static str {
+            "Panicking"
+        }
+
+        fn name_phrase(&self) -> &'static str {
+            "Panicking"
+        }
+
+        fn description_phrase(&self) -> &'static str {
+            "Panicking"
+        }
+
+        fn category_phrase(&self) -> &'static str {
+            "Panicking"
+        }
+
+        fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
+            Vec::new()
+        }
+
+        fn execute<'a>(&'a self, _context: TaskContext<'a>) -> TaskRun<'a> {
+            Box::pin(async { panic!("a bug in the task") })
+        }
+    }
+
+    #[foxden_test_database::test]
+    async fn a_panicking_task_fails_its_run(pool: PgPool) {
+        let dirs = tempfile::tempdir().expect("a folder");
+        let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+        let database = Database::from_pool(pool).await.expect("database");
+        let environment = Arc::new(ServerEnvironment::for_dir(dirs.path()));
+        let mut state = AppState::new(
+            config,
+            database,
+            Arc::new(ServerIdentity::with_id("0".repeat(32))),
+            Arc::clone(&environment),
+        );
+        state.tasks = Arc::new(TaskManager::new(
+            &environment.paths,
+            vec![Box::new(Panicking)],
+        ));
+        let worker = Arc::clone(&state.tasks.workers()[0]);
+        state.tasks.execute(&state, &worker, RunOptions::default());
+        for _ in 0..100 {
+            if worker.state() == TaskState::Idle {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(worker.state(), TaskState::Idle, "the run ended");
+        let result = worker.last_result().expect("a result");
+        assert_eq!(result.status, TaskCompletionStatus::Failed);
+        assert_eq!(result.error_message.as_deref(), Some("the task panicked"));
+    }
 }

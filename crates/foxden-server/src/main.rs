@@ -42,6 +42,8 @@ use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
+/// How long blocking work left on the runtime may still run at exit.
+const RUNTIME_GRACE: Duration = Duration::from_secs(5);
 
 fn main() -> anyhow::Result<()> {
     let arguments: Vec<OsString> = env::args_os().collect();
@@ -58,9 +60,13 @@ fn main() -> anyhow::Result<()> {
     let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
     // Before any thread starts too: it sets environment variables.
     let anv_debug = driver_environment::apply(&config.transcoding());
-    let restart = tokio::runtime::Runtime::new()
-        .context("starting the async runtime")?
-        .block_on(run(options, paths, lock, config, anv_debug))?;
+    let runtime = tokio::runtime::Runtime::new().context("starting the async runtime")?;
+    let restart = runtime.block_on(run(options, paths, lock, config, anv_debug));
+    // Dropping the runtime would wait for every blocking task without
+    // end (a file copy, a hash of a large file); `run` gave its own work
+    // the grace period already.
+    runtime.shutdown_timeout(RUNTIME_GRACE);
+    let restart = restart?;
     if !restart {
         Ok(())
     } else if lock == LockOutcome::Locked && SystemdNotifier::from_environment().is_some() {

@@ -275,6 +275,8 @@ pub struct Player {
     native: StoredValue<Option<NativePlayer>, LocalStorage>,
     /// Bumped for every new stream: an older MSE loader stops.
     generation: StoredValue<u32>,
+    /// Its page went (`leave`).
+    left: StoredValue<bool>,
     /// Where the next media to load should start.
     resume_at: StoredValue<f64>,
     /// The player in a SyncPlay group (P21.3c).
@@ -320,6 +322,7 @@ impl Player {
             sleep: SleepTimer::new(),
             native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
+            left: StoredValue::new(false),
             resume_at: StoredValue::new(0.0),
             group: GroupFollow::new(),
             ass_failed: StoredValue::new(false),
@@ -963,13 +966,32 @@ impl Player {
         self.set_theatre(false);
     }
 
-    /// The page goes (navigation.js): playback stops, and so does our
-    /// HLS loader, which would otherwise go on fetching for a player no
-    /// page shows (the island is not dropped with its page).
+    /// The page goes (navigation.js): playback stops, and the player lets
+    /// go of everything, as islands are not dropped with their page: the
+    /// HLS loader (which would go on fetching), the media and its
+    /// buffers, the subtitle overlay and its fonts, the statistics poll,
+    /// and the SyncPlay group's steps. It is idle from then on, so its
+    /// window listeners (keys, remote commands) do nothing; only the
+    /// first `foxden-leave` counts, as every later page change sends one.
     pub fn leave(self) {
+        if self.left.get_value() {
+            return;
+        }
+        self.left.set_value(true);
         self.stop();
+        self.stop_native();
         self.generation
             .update_value(|generation| *generation = generation.wrapping_add(1));
+        self.subtitles.hide();
+        self.stats.set(false);
+        if let Some(element) = self.video.get_untracked() {
+            drop(element.remove_attribute("src"));
+            element.load();
+        }
+        if self.group.is_active() {
+            self.group.end();
+        }
+        self.state.set(PlayerState::Idle);
     }
 
     /// The stream cannot be played: the error shows, and the playback

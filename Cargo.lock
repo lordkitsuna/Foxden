@@ -1637,6 +1637,7 @@ dependencies = [
  "foxden-test-database",
  "foxden-test-ldap",
  "foxden-test-oidc",
+ "futures-util",
  "getrandom 0.3.4",
  "hex",
  "hmac",

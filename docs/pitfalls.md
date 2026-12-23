@@ -2670,3 +2670,27 @@ not affected.
   longer grows with the radius.
 - Left: every shown event is laid out again on each redraw while one is
   animated (caching static layouts needs its own change).
+
+## Islands outlive their page (audit 2026-12-22)
+- navigation.js swaps `main#content` without unmounting islands: their
+  `on_cleanup` never runs and window listeners stay. A `VideoPlayer`
+  therefore tears itself down on the first `foxden-leave` (`Player::leave`):
+  the source and its buffers, the subtitle overlay and its fonts, the
+  statistics poll, mpv, the SyncPlay link; it is `Idle` afterwards, which
+  its key and remote-command handlers ignore. Every later page change
+  sends `foxden-leave` to it again; `left` makes those no-ops.
+- A listener added with `Closure::forget` keeps what it captures for the
+  tab's life (wasm-bindgen's heap holds it). Listeners on page elements
+  take the element from the event (`current_target`), not a capture;
+  one on `document` is added once and looks its page up per event.
+
+## Shutdown
+- Scheduled tasks, the picture queue and subtitle extraction run on the
+  background runtime, which the main runtime's end does not stop:
+  `run_scheduled_tasks` waits for them (within the supervisor's grace)
+  so an ffmpeg they run is killed and their results are written before
+  the database closes. A task that panics fails its run (`run` catches
+  it), as before it stayed running for good: it could not be started
+  again and shutdown waited out the grace for it.
+- `main` ends its runtime with `shutdown_timeout`: dropping it would
+  wait without end for blocking work still running.
