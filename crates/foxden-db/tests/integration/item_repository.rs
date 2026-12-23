@@ -218,3 +218,28 @@ async fn creating_one_id_twice_at_once_saves_one(pool: PgPool) {
     let kept = items.get(first.id).await.expect("reads").expect("stored");
     assert_eq!(kept.names.name, stored.names.name, "left as it was");
 }
+
+#[foxden_test_database::test]
+async fn ids_under_a_path_are_the_folder_and_below_it(pool: PgPool) {
+    let db = database(pool).await;
+    let items = db.items();
+    let inside = [
+        item(ItemKind::Folder, "/media/a", "a"),
+        item(ItemKind::Movie, "/media/a/x.mkv", "x"),
+        item(ItemKind::Movie, "/media/a/deep/\u{e9}.mkv", "e"),
+    ];
+    // Next to it, sorting just before and after `/media/a/` byte by byte.
+    let beside = [
+        item(ItemKind::Movie, "/media/a.mkv", "dot"),
+        item(ItemKind::Movie, "/media/ab.mkv", "ab"),
+        item(ItemKind::Movie, "/media/a0/y.mkv", "zero"),
+    ];
+    for each in inside.iter().chain(&beside) {
+        items.save(each).await.unwrap();
+    }
+    let mut found = items.ids_under_path("/media/a/").await.unwrap();
+    found.sort();
+    let mut expected: Vec<ItemId> = inside.iter().map(|each| each.id).collect();
+    expected.sort();
+    assert_eq!(found, expected);
+}

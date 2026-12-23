@@ -492,11 +492,20 @@ impl<'pool> ItemRepository<'pool> {
     /// # Errors
     /// The query fails.
     pub async fn ids_under_path(&self, folder: &str) -> Result<Vec<ItemId>, Error> {
-        let prefix = format!("{}/", folder.trim_end_matches('/'));
+        let folder_name = folder.trim_end_matches('/');
+        let prefix = format!("{folder_name}/");
+        // The paths starting with `<folder>/` sort, byte by byte, from it
+        // up to `<folder>0` ('0' follows '/'): a range the pattern
+        // operators take to `items_path` (text_pattern_ops), with any
+        // parameter, where `starts_with` and LIKE need a known value.
+        let after = format!("{folder_name}0");
         let rows = sqlx::query_scalar!(
-            "SELECT id FROM items WHERE path = $1 OR starts_with(path, $2)",
-            folder,
+            r#"SELECT id AS "id!" FROM items WHERE path = $1
+             UNION
+             SELECT id FROM items WHERE path ~>=~ $2 AND path ~<~ $3"#,
+            folder_name,
             prefix,
+            after,
         )
         .fetch_all(self.pool)
         .await?;

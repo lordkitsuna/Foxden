@@ -129,12 +129,19 @@ impl ContentRestrictions {
                 .push(")))");
         }
         if !self.blocked_tags.is_empty() {
-            sql.push(" AND NOT ");
-            push_has_tag_or_series_tag(&self.blocked_tags, sql);
+            // Two anti-joins (an OR on the correlated column would probe
+            // the tags once per candidate row).
+            for owner in ["i.id", "i.series_id"] {
+                sql.push(" AND NOT ");
+                push_has_tag(owner, &self.blocked_tags, sql);
+            }
         }
         if !self.allowed_tags.is_empty() {
-            sql.push(" AND ");
-            push_has_tag_or_series_tag(&self.allowed_tags, sql);
+            sql.push(" AND (");
+            push_has_tag("i.id", &self.allowed_tags, sql);
+            sql.push(" OR ");
+            push_has_tag("i.series_id", &self.allowed_tags, sql);
+            sql.push(")");
         }
     }
 
@@ -281,13 +288,16 @@ pub(crate) fn push_rating_at_least(min: RatingScore, sql: &mut QueryBuilder<Post
     .push("))");
 }
 
-/// `EXISTS (...)`: the item, or its series, has a tag among `clean_tags`.
-fn push_has_tag_or_series_tag(clean_tags: &[String], sql: &mut QueryBuilder<Postgres>) {
+/// `EXISTS (...)`: the item whose id is in the column `owner` (the
+/// item's, or its series') has a tag among `clean_tags`.
+fn push_has_tag(owner: &'static str, clean_tags: &[String], sql: &mut QueryBuilder<Postgres>) {
     sql.push(
         "EXISTS (SELECT 1 FROM item_value_links l JOIN item_values v ON v.id = l.value_id \
-         WHERE (l.item_id = i.id OR l.item_id = i.series_id) AND v.kind = 'Tag' AND v.clean_value = ANY(",
+         WHERE l.item_id = ",
     )
-    .push_bind(clean_tags)
+    .push(owner)
+    .push(" AND v.kind = 'Tag' AND v.clean_value = ANY(")
+    .push_bind(clean_tags.to_vec())
     .push("))");
 }
 

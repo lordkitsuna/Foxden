@@ -4,6 +4,8 @@
 use chrono::DateTime;
 use chrono::Utc;
 use sqlx::PgPool;
+use sqlx::Postgres;
+use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use crate::Error;
@@ -97,39 +99,46 @@ impl<'pool> PlaybackDecisionRepository<'pool> {
         filter: &DecisionFilter,
         limit: i64,
     ) -> Result<Vec<PlaybackDecision>, Error> {
-        let rows = sqlx::query!(
-            "SELECT id, play_session_id, user_id, device_id, item_id, media_source_id,
-                    play_method, transcode_reasons, layers, bolder, decided_at
-             FROM playback_decisions
-             WHERE ($1::uuid IS NULL OR user_id = $1)
-               AND ($2::text IS NULL OR device_id = $2)
-               AND ($3::uuid IS NULL OR item_id = $3)
-               AND ($4::text IS NULL OR play_session_id = $4)
-             ORDER BY decided_at DESC, id DESC
-             LIMIT $5",
-            filter.user_id,
-            filter.device_id,
-            filter.item_id,
-            filter.play_session_id,
-            limit,
-        )
-        .fetch_all(self.pool)
-        .await?;
+        use sqlx::Row;
+
+        // Only the filters given: with `$n IS NULL OR ...` a generic plan
+        // walks every decision by date (the safe retry asks during
+        // playback, by device and item).
+        let mut sql = QueryBuilder::<Postgres>::new(
+            "SELECT id, play_session_id, user_id, device_id, item_id, media_source_id, \
+             play_method, transcode_reasons, layers, bolder, decided_at \
+             FROM playback_decisions WHERE true",
+        );
+        if let Some(user) = filter.user_id {
+            sql.push(" AND user_id = ").push_bind(user);
+        }
+        if let Some(device) = &filter.device_id {
+            sql.push(" AND device_id = ").push_bind(device);
+        }
+        if let Some(item) = filter.item_id {
+            sql.push(" AND item_id = ").push_bind(item);
+        }
+        if let Some(session) = &filter.play_session_id {
+            sql.push(" AND play_session_id = ").push_bind(session);
+        }
+        sql.push(" ORDER BY decided_at DESC, id DESC LIMIT ")
+            .push_bind(limit);
+        let rows = sql.build().fetch_all(self.pool).await?;
         let mut decisions = Vec::with_capacity(rows.len());
         for row in rows {
             decisions.push(PlaybackDecision {
-                id: row.id,
-                decided_at: row.decided_at,
+                id: row.try_get("id")?,
+                decided_at: row.try_get("decided_at")?,
                 decision: NewPlaybackDecision {
-                    play_session_id: row.play_session_id,
-                    user_id: row.user_id,
-                    device_id: row.device_id,
-                    item_id: row.item_id,
-                    media_source_id: row.media_source_id,
-                    play_method: row.play_method,
-                    transcode_reasons: row.transcode_reasons,
-                    layers: row.layers,
-                    bolder: row.bolder,
+                    play_session_id: row.try_get("play_session_id")?,
+                    user_id: row.try_get("user_id")?,
+                    device_id: row.try_get("device_id")?,
+                    item_id: row.try_get("item_id")?,
+                    media_source_id: row.try_get("media_source_id")?,
+                    play_method: row.try_get("play_method")?,
+                    transcode_reasons: row.try_get("transcode_reasons")?,
+                    layers: row.try_get("layers")?,
+                    bolder: row.try_get("bolder")?,
                 },
             });
         }

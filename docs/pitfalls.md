@@ -199,6 +199,21 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   ancestor_id ...) && $2`) instead of a semi-join over the libraries.
   Forcing custom plans everywhere was tried: it costs 15 to 25 ms of
   planning on each item page.
+- Optional filters: `($n IS NULL OR column = $n)` reads well but leaves
+  the generic plan unable to use the column's index. Build the statement
+  with `QueryBuilder` from the filters given (`people_names`,
+  `PlaybackDecisionRepository::list`, `ItemQuery`).
+- Prefixes of `path`: the database's collation is not C, so a plain
+  btree serves neither `starts_with` nor `LIKE 'x%'`, and with a
+  parameter even a `text_pattern_ops` index needs the explicit range
+  `path ~>=~ $1 AND path ~<~ $2` (`ids_under_path`). `items_path` is a
+  `text_pattern_ops` index, which equality lookups use as well.
+- A substring search (`/Persons?searchTerm=`) is `upper(name) LIKE
+  upper($1)` over a trigram index on `upper(name)`; `strpos` uses no
+  index.
+- Migrations: adding a CHECK or foreign key locks the table while every
+  row is checked. Add it `NOT VALID`, then `VALIDATE CONSTRAINT` (a
+  weaker lock). Changing a column's type rewrites the table.
 - Libraries scan at once, and their batches write shared rows
   (`item_values`, `people`): an upsert over shared rows must take them
   in a fixed order (`ORDER BY` the key in the `INSERT ... SELECT`) and

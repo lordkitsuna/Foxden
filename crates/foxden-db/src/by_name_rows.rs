@@ -6,10 +6,13 @@ use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use sqlx::Postgres;
+use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use crate::Error;
 use crate::ItemRepository;
+use crate::name_filters;
 
 /// The names in use, each list sorted and without duplicates.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -136,40 +139,61 @@ impl ItemRepository<'_> {
     /// # Errors
     /// The query fails.
     pub async fn people_names(&self, query: &PeopleQuery) -> Result<Vec<PersonName>, Error> {
-        let (favorite_user, favorite) = query.favorite.unzip();
-        let limit = (query.limit > 0).then_some(i64::from(query.limit));
-        let rows = sqlx::query!(
-            r#"SELECT p.id, p.name FROM people p
-               WHERE EXISTS (
-                   SELECT 1 FROM item_people ip
-                   WHERE ip.person_id = p.id
-                     AND (cardinality($1::text[]) = 0 OR ip.kind = ANY($1))
-                     AND NOT (ip.kind = ANY($2))
-                     AND ($3::uuid IS NULL OR ip.item_id = $3))
-                 AND ($4::text IS NULL OR strpos(upper(p.name), upper($4)) > 0)
-                 AND ($5::uuid IS NULL OR EXISTS (
-                     SELECT 1 FROM items pi
-                     JOIN user_data ud ON ud.user_id = $5 AND ud.data_key = pi.user_data_key
-                     WHERE pi.kind = 'Person' AND pi.name = p.name AND ud.is_favorite = $6))
-               ORDER BY p.name
-               LIMIT $7"#,
-            &query.kinds,
-            &query.exclude_kinds,
-            query.appears_in.map(|id| id.as_uuid()),
-            query.name_contains.as_deref(),
-            favorite_user,
-            favorite,
-            limit,
-        )
-        .fetch_all(self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| PersonName {
-                id: ItemId::from_uuid(row.id),
-                name: row.name,
-            })
-            .collect())
+        use sqlx::Row;
+
+        // Only the conditions asked for: a catch-all `$n IS NULL OR ...`
+        // keeps a generic plan off the indexes (the search box runs this
+        // on every keystroke).
+        let mut sql = QueryBuilder::<Postgres>::new(
+            "SELECT p.id, p.name FROM people p WHERE EXISTS (\
+             SELECT 1 FROM item_people ip WHERE ip.person_id = p.id",
+        );
+        if !query.kinds.is_empty() {
+            sql.push(" AND ip.kind = ANY(")
+                .push_bind(&query.kinds)
+                .push(")");
+        }
+        if !query.exclude_kinds.is_empty() {
+            sql.push(" AND NOT (ip.kind = ANY(")
+                .push_bind(&query.exclude_kinds)
+                .push("))");
+        }
+        if let Some(item) = query.appears_in {
+            sql.push(" AND ip.item_id = ").push_bind(item.as_uuid());
+        }
+        sql.push(")");
+        if let Some(term) = &query.name_contains {
+            // Jellyfin's `Name.ToUpper().Contains(term.ToUpper())`, as
+            // `people_name_upper_trgm` serves it.
+            // upper() in SQL for both sides: the same case mapping.
+            let pattern = format!("%{}%", name_filters::escape_like(term));
+            sql.push(" AND upper(p.name) LIKE upper(")
+                .push_bind(pattern)
+                .push(")");
+        }
+        if let Some((user, favorite)) = query.favorite {
+            sql.push(
+                " AND EXISTS (SELECT 1 FROM items pi \
+                 JOIN user_data ud ON ud.data_key = pi.user_data_key AND ud.user_id = ",
+            )
+            .push_bind(user)
+            .push(" WHERE pi.kind = 'Person' AND pi.name = p.name AND ud.is_favorite = ")
+            .push_bind(favorite)
+            .push(")");
+        }
+        sql.push(" ORDER BY p.name");
+        if query.limit > 0 {
+            sql.push(" LIMIT ").push_bind(i64::from(query.limit));
+        }
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut names = Vec::with_capacity(rows.len());
+        for row in rows {
+            names.push(PersonName {
+                id: ItemId::from_uuid(row.try_get("id")?),
+                name: row.try_get("name")?,
+            });
+        }
+        Ok(names)
     }
 
     /// Every stored genre, music genre, studio, person and artist.
