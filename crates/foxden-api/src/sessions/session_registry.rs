@@ -68,6 +68,9 @@ struct State {
     capabilities: HashMap<String, ClientCapabilitiesDto>,
     /// Sessions with a session controller (an open WebSocket), by id.
     controlled: HashSet<String>,
+    /// When each user's last activity was last written to the database:
+    /// it is written at most once a minute, not on every request.
+    activity_written: HashMap<Uuid, DateTime<Utc>>,
 }
 
 /// What a change did to the sessions (Jellyfin's `SessionManager`
@@ -99,6 +102,9 @@ pub struct LoggedActivity {
     pub session: SessionInfoDto,
     pub event: Option<SessionEvent>,
     pub ended: Option<SessionInfoDto>,
+    /// The user's last activity is due to be written (more than 60
+    /// seconds since this server last wrote it).
+    pub write_user_activity: bool,
 }
 
 /// How many sessions one user may have: starting another ends the user's
@@ -197,11 +203,31 @@ impl SessionRegistry {
             session.additional_users = Some(Vec::new());
         }
         session.last_activity_date = activity.now.into();
+        let session = session.clone();
+        let write_user_activity = activity.user.is_some_and(|user| {
+            let due = state
+                .activity_written
+                .get(&user.id)
+                .is_none_or(|written| activity.now - *written > Duration::seconds(60));
+            if due {
+                state.activity_written.insert(user.id, activity.now);
+            }
+            due
+        });
         LoggedActivity {
-            session: session.clone(),
+            session,
             event,
             ended,
+            write_user_activity,
         }
+    }
+
+    /// Whether the client `app_name` on `device_id` has a session.
+    #[must_use]
+    pub fn has_session(&self, app_name: &str, device_id: &str) -> bool {
+        self.lock()
+            .sessions
+            .contains_key(&session_key(app_name, device_id))
     }
 
     /// A copy of the session `session_id`.
@@ -663,6 +689,28 @@ mod tests {
             server_id: "s",
             now: Utc::now(),
         }
+    }
+
+    #[test]
+    fn a_users_activity_is_written_once_a_minute() {
+        let registry = SessionRegistry::new();
+        let user = Uuid::new_v4();
+        let start = Utc::now();
+        let at = |seconds: i64, app: &'static str| {
+            let mut request = activity(app, "dev", user);
+            request.now = start + Duration::seconds(seconds);
+            registry.log_activity(&request).write_user_activity
+        };
+        assert!(at(0, "Web"), "the first request writes");
+        assert!(!at(5, "Web"));
+        assert!(
+            !at(30, "Phone"),
+            "the minute is the user's, not a session's"
+        );
+        assert!(at(61, "Web"));
+        assert!(!at(62, "Web"));
+        assert!(!registry.has_session("Tablet", "dev"));
+        assert!(registry.has_session("web", "DEV"), "named ignoring case");
     }
 
     #[test]

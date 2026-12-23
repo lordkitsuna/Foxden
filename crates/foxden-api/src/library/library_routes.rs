@@ -3,6 +3,8 @@
 //! their paths. Theme media, deletion, update reports and the available
 //! options have their own modules.
 
+use std::collections::HashMap;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -10,6 +12,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_core::Item;
+use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
@@ -124,10 +128,24 @@ async fn ancestors(
     let item = item_list::item_or_root(&state, user.as_ref(), item_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
+    // The stored ancestors in one query; the walk follows the parent
+    // links through them, reading one only when the two disagree.
+    let items = state.database.items();
+    let ancestor_ids = items.ancestors(item.id).await?;
+    let mut known: HashMap<ItemId, Item> = items
+        .get_many(&ancestor_ids)
+        .await?
+        .into_iter()
+        .map(|ancestor| (ancestor.id, ancestor))
+        .collect();
     let mut parents = Vec::new();
     let mut next = item.links.parent_id;
     while let Some(parent_id) = next {
-        let Some(parent) = item_list::item(&state, parent_id).await? else {
+        let parent = match known.remove(&parent_id) {
+            Some(parent) => Some(parent),
+            None => item_list::item(&state, parent_id).await?,
+        };
+        let Some(parent) = parent else {
             break;
         };
         if user.is_some() && parent.kind == ItemKind::UserRootFolder {

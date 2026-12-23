@@ -11,6 +11,7 @@ use axum::routing;
 use foxden_core::ExtraType;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::SortDirection;
@@ -184,8 +185,11 @@ impl ThemeRequest {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
+        // Jellyfin's `GetThemeSongs` filters nothing; ours keeps the
+        // caller's restrictions, as every other list does.
         let query = ItemQuery {
             ids,
+            restrictions: Some(ContentRestrictions::for_viewer(self.user.as_ref())),
             sort: self.sort.clone(),
             total_count: TotalCount::Skip,
             ..ItemQuery::default()

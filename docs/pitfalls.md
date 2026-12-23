@@ -2593,3 +2593,25 @@ not affected.
   encode speed (ADR 0025) is therefore learned by the reader at the end of
   the log, not when ffmpeg exits; on a busy host the exit-time sample was
   often still empty.
+
+## Per-request work (audit 2026-12-22)
+- Users and item visibility are read from the database on every
+  request, never cached: an administrator's change (a disabled user, a
+  library taken away, a parental limit) applies to the next image or
+  HLS segment. A user lookup is one primary-key query.
+- Session activity: the user's name comes from the authorization
+  already read, the device's custom name is read only when a session
+  starts, and `last_activity_date` is written at most once a minute per
+  user (kept in `SessionRegistry`; the database's own 60-second rule
+  stays as the guard).
+- The LAN (`LocalNetworkSubnets`) is parsed when the network
+  configuration is loaded or saved (`ConfigStore::local_network`), not
+  per request.
+- Lists of ids (adding to a playlist, `CreatePlaylist`'s media type) are
+  read in one query (`item_list::visible_items`), and `Ancestors` reads
+  the stored ancestors at once; only folders, artists and genres among
+  the ids run their own expansion query.
+- Images are streamed from disk with their length; `GET /Items/{id}/Images`
+  reads file sizes on a blocking thread.
+- `/Items` keeps Jellyfin's unlimited `Limit`: clients list whole
+  libraries with it.

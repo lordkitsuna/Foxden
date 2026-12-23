@@ -8,6 +8,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
@@ -42,6 +43,7 @@ use crate::QueryError;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::dto::image_tags;
+use crate::http::file_response;
 use crate::images::image_request;
 use crate::images::image_request::ImageRequest;
 use crate::images::image_service::ImageSource;
@@ -110,7 +112,12 @@ async fn image_infos(
     else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    negotiation.json(&image_info_list(&item, &state.remote_images))
+    // Each image's size is a file system call: off the async workers.
+    let remote = Arc::clone(&state.remote_images);
+    let infos = tokio::task::spawn_blocking(move || image_info_list(&item, &remote))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    negotiation.json(&infos)
 }
 
 /// Singular kinds first, then the indexed ones (backdrops...) in order.
@@ -431,7 +438,7 @@ pub async fn send_image(
         },
         ProcessedImage::Encoded { path, format } => ServedFile {
             content_type: format.mime_type(),
-            modified: file_time(&path).unwrap_or_else(Utc::now),
+            modified: file_time(&path).await.unwrap_or_else(Utc::now),
             path,
         },
     };
@@ -507,8 +514,8 @@ struct ServedFile {
     modified: DateTime<Utc>,
 }
 
-fn file_time(path: &Path) -> Option<DateTime<Utc>> {
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+async fn file_time(path: &Path) -> Option<DateTime<Utc>> {
+    let modified = tokio::fs::metadata(path).await.ok()?.modified().ok()?;
     Some(DateTime::<Utc>::from(modified))
 }
 
@@ -578,13 +585,18 @@ async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response,
             .body(axum::body::Body::empty())
             .map_err(|error| ApiError::Internal(error.to_string()));
     }
-    let Ok(bytes) = tokio::fs::read(&file.path).await else {
+    // Streamed: an original (a large photo or fanart) is not held whole
+    // in memory per request.
+    let Ok(opened) = tokio::fs::File::open(&file.path).await else {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    };
+    let Ok(metadata) = opened.metadata().await else {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     };
     // axum drops the body of a `HEAD` response, keeping the length.
-    builder = builder.header(header::CONTENT_LENGTH, bytes.len());
+    builder = builder.header(header::CONTENT_LENGTH, metadata.len());
     builder
-        .body(axum::body::Body::from(bytes))
+        .body(file_response::body_from_reader(opened))
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
 

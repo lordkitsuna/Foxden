@@ -174,7 +174,7 @@ async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError
         StreamKind::Audio => request.is_static,
     };
     if !wants_static {
-        return progressive(&call, kind, route_container.map(str::to_owned)).await;
+        return progressive(&call, kind, &item, route_container.map(str::to_owned)).await;
     }
     let http = HttpCall {
         method: &call.method,
@@ -189,6 +189,7 @@ async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError
 async fn progressive(
     call: &StreamCall,
     kind: StreamKind,
+    item: &Item,
     route_container: Option<String>,
 ) -> Result<Response, ApiError> {
     let item_id = call.target.item_id.unwrap_or_default();
@@ -208,14 +209,12 @@ async fn progressive(
     let info = &call.authorized.auth.info;
     request.user_id = info.user_id;
     hls_call::own_device(&mut request, info);
-    let (_, item) =
-        media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
     let choice = SourceChoice {
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: request.live_stream_id.as_deref(),
     };
-    let mut source = static_stream::source_of(&call.state, &item, choice).await?;
-    static_stream::for_transcoder(&call.state, &item, &mut source, &request).await?;
+    let mut source = static_stream::source_of(&call.state, item, choice).await?;
+    static_stream::for_transcoder(&call.state, item, &mut source, &request).await?;
     let job = EncodingJob::new(
         request,
         source,

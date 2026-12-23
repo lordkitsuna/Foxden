@@ -88,6 +88,46 @@ pub async fn visible_item(
     Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
 }
 
+/// `visible_item` for many ids at once, by id: two queries whatever
+/// their number.
+///
+/// # Errors
+/// A query fails.
+pub async fn visible_items(
+    state: &AppState,
+    user: &UserDetails,
+    ids: &[ItemId],
+) -> Result<HashMap<ItemId, Item>, ApiError> {
+    let query = ItemQuery {
+        ids: ids.to_vec(),
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let mut found: HashMap<ItemId, Item> = state
+        .database
+        .items()
+        .query(&query)
+        .await?
+        .items
+        .into_iter()
+        .map(|item| (item.id, item))
+        .collect();
+    let missing: Vec<ItemId> = ids
+        .iter()
+        .filter(|id| !found.contains_key(id))
+        .copied()
+        .collect();
+    if !missing.is_empty() {
+        for hidden in state.database.items().get_many(&missing).await? {
+            if hidden.kind == ItemKind::UserRootFolder {
+                found.insert(hidden.id, hidden);
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// The item asked for (the user's root folder, or the root, for the
 /// empty id), if `user` may see it; without a user (an API key), any
 /// item but those of the users' own libraries.

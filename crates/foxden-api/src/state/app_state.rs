@@ -4,7 +4,6 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use foxden_core::LocalNetwork;
 use foxden_core::PathCase;
 use foxden_core::ServerIdentity;
 use foxden_db::Database;
@@ -394,13 +393,7 @@ impl AppState {
     /// configuration.
     #[must_use]
     pub fn is_in_local_network(&self, address: IpAddr) -> bool {
-        let network = self.config.network();
-        LocalNetwork::from_settings(
-            &network.local_network_subnets,
-            network.enable_i_pv4,
-            network.enable_i_pv6,
-        )
-        .contains(address)
+        self.config.local_network().contains(address)
     }
 }
 

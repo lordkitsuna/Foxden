@@ -2,6 +2,8 @@
 //! a series' seasons and episodes (`Series.GetSeasons`, `GetEpisodes`,
 //! `Season.GetEpisodes`).
 
+use std::collections::HashMap;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -213,12 +215,13 @@ async fn series_list(lookup: &EpisodeLookup<'_>, series: &Item) -> Result<Vec<It
         episode_order::sort_season_episodes(&mut in_season, season);
         ordered.extend(in_season);
     }
-    let mut kept: Vec<Item> = Vec::with_capacity(ordered.len());
+    let mut last: HashMap<ItemId, usize> = HashMap::with_capacity(ordered.len());
     for (index, episode) in ordered.iter().enumerate() {
-        let later = ordered[index + 1..]
-            .iter()
-            .any(|other| other.id == episode.id);
-        if !later {
+        last.insert(episode.id, index);
+    }
+    let mut kept: Vec<Item> = Vec::with_capacity(last.len());
+    for (index, episode) in ordered.iter().enumerate() {
+        if last.get(&episode.id) == Some(&index) {
             kept.push((*episode).clone());
         }
     }

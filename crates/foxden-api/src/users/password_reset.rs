@@ -81,7 +81,7 @@ impl PasswordReset {
             };
             let text = serde_json::to_string(&file)
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
-            fs::write(&pin_file, text).map_err(|error| {
+            tokio::fs::write(&pin_file, text).await.map_err(|error| {
                 ApiError::Internal(format!("writing {}: {error}", pin_file.display()))
             })?;
         }
@@ -113,9 +113,13 @@ impl PasswordReset {
     pub async fn redeem(&self, state: &AppState, pin: &str) -> Result<PinRedeemResult, ApiError> {
         let entered = pin.replace('-', "");
         let mut users_reset = Vec::new();
-        for (path, file) in self.files() {
+        let folder = self.folder.clone();
+        let files = tokio::task::spawn_blocking(move || reset_files(&folder))
+            .await
+            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        for (path, file) in files {
             if file.expiration_date < Utc::now() {
-                let _ = fs::remove_file(&path);
+                let _ = tokio::fs::remove_file(&path).await;
                 continue;
             }
             if file.pin.replace('-', "") != entered {
@@ -161,36 +165,36 @@ impl PasswordReset {
             users_reset,
         })
     }
+}
 
-    /// The readable reset files; others are logged and skipped.
-    fn files(&self) -> Vec<(PathBuf, ResetFile)> {
-        let Ok(entries) = fs::read_dir(&self.folder) else {
-            return Vec::new();
-        };
-        let mut files = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let is_reset_file = entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.starts_with(FILE_PREFIX));
-            if !is_reset_file || !path.is_file() {
-                continue;
-            }
-            let parsed = fs::read_to_string(&path)
-                .map_err(|error| error.to_string())
-                .and_then(|text| {
-                    serde_json::from_str::<ResetFile>(&text).map_err(|error| error.to_string())
-                });
-            match parsed {
-                Ok(file) => files.push((path, file)),
-                Err(error) => {
-                    tracing::warn!(file = %path.display(), %error, "unreadable password reset file")
-                }
+/// The readable reset files in `folder`; others are logged and skipped.
+fn reset_files(folder: &Path) -> Vec<(PathBuf, ResetFile)> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_reset_file = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(FILE_PREFIX));
+        if !is_reset_file || !path.is_file() {
+            continue;
+        }
+        let parsed = fs::read_to_string(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|text| {
+                serde_json::from_str::<ResetFile>(&text).map_err(|error| error.to_string())
+            });
+        match parsed {
+            Ok(file) => files.push((path, file)),
+            Err(error) => {
+                tracing::warn!(file = %path.display(), %error, "unreadable password reset file")
             }
         }
-        files
     }
+    files
 }
 
 /// Where a reset request came from.

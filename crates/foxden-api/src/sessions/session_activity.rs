@@ -44,8 +44,19 @@ pub async fn log_activity(
     if client.app_name.is_empty() || client.app_version.is_empty() || client.device_id.is_empty() {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    let devices = state.database.devices();
-    let custom_name = devices.custom_name(client.device_id).await?;
+    // The device's custom name names a new session only.
+    let custom_name = if state
+        .sessions
+        .has_session(client.app_name, client.device_id)
+    {
+        None
+    } else {
+        state
+            .database
+            .devices()
+            .custom_name(client.device_id)
+            .await?
+    };
     let now = Utc::now();
     let logged = state.sessions.log_activity(&SessionActivity {
         app_name: client.app_name,
@@ -58,7 +69,9 @@ pub async fn log_activity(
         server_id: &state.identity.id,
         now,
     });
-    if let Some(user) = user {
+    if let Some(user) = user
+        && logged.write_user_activity
+    {
         state.database.users().touch_activity(user.id, now).await?;
     }
     if let Some(ended) = logged.ended {
@@ -90,9 +103,15 @@ pub async fn current_session(
     principal: &AuthorizationInfo,
     remote_ip: IpAddr,
 ) -> Result<SessionInfoDto, ApiError> {
-    let user = match principal.user_id {
-        Some(id) if !id.is_nil() && !principal.is_guest => {
-            user_checks::find_user(state, id).await?
+    // The name as authentication read it, without another query.
+    let user_name = match (principal.user_id, &principal.user) {
+        (Some(id), Some(user)) if !id.is_nil() && !principal.is_guest => {
+            Some((id, user.username.clone()))
+        }
+        (Some(id), None) if !id.is_nil() && !principal.is_guest => {
+            user_checks::find_user(state, id)
+                .await?
+                .map(|user| (user.id, user.username))
         }
         _ => None,
     };
@@ -102,9 +121,9 @@ pub async fn current_session(
         device_id: principal.device_id.as_deref().unwrap_or_default(),
         device_name: principal.device.as_deref().unwrap_or_default(),
     };
-    let session_user = user.as_ref().map(|user| SessionUser {
-        id: user.id,
-        name: &user.username,
+    let session_user = user_name.as_ref().map(|(id, name)| SessionUser {
+        id: *id,
+        name: name.as_str(),
     });
     log_activity(state, client, Some(remote_ip), session_user).await
 }

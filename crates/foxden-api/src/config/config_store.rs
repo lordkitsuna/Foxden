@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 use std::sync::RwLock;
 
+use foxden_core::LocalNetwork;
 use foxden_core::PathCase;
 use foxden_model::generated::objects::EncodingOptions;
 use foxden_model::generated::objects::NetworkConfiguration;
@@ -72,11 +73,32 @@ pub enum ConfigError {
 pub struct ConfigStore {
     config_dir: PathBuf,
     server: RwLock<Arc<ServerConfiguration>>,
-    network: RwLock<Arc<NetworkConfiguration>>,
+    network: RwLock<Network>,
     branding: RwLock<Arc<BrandingOptions>>,
     extensions: Arc<ExtensionOptions>,
     transcoding: RwLock<Arc<TranscodingOptions>>,
     storage: RwLock<Arc<StorageOptions>>,
+}
+
+/// The network configuration and the LAN it names, replaced together.
+#[derive(Debug)]
+struct Network {
+    config: Arc<NetworkConfiguration>,
+    local: Arc<LocalNetwork>,
+}
+
+impl Network {
+    fn new(config: NetworkConfiguration) -> Self {
+        let local = LocalNetwork::from_settings(
+            &config.local_network_subnets,
+            config.enable_i_pv4,
+            config.enable_i_pv6,
+        );
+        Self {
+            config: Arc::new(config),
+            local: Arc::new(local),
+        }
+    }
 }
 
 impl ConfigStore {
@@ -108,7 +130,7 @@ impl ConfigStore {
         Ok(Self {
             config_dir: config_dir.to_path_buf(),
             server: RwLock::new(Arc::new(server)),
-            network: RwLock::new(Arc::new(network)),
+            network: RwLock::new(Network::new(network)),
             branding: RwLock::new(Arc::new(branding)),
             extensions: Arc::new(extensions),
             transcoding: RwLock::new(Arc::new(transcoding)),
@@ -162,7 +184,26 @@ impl ConfigStore {
     /// The current network configuration.
     #[must_use]
     pub fn network(&self) -> Arc<NetworkConfiguration> {
-        Arc::clone(&self.network.read().unwrap_or_else(PoisonError::into_inner))
+        Arc::clone(
+            &self
+                .network
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .config,
+        )
+    }
+
+    /// The LAN the current network configuration names, parsed once per
+    /// change (it is asked on every authorized request).
+    #[must_use]
+    pub fn local_network(&self) -> Arc<LocalNetwork> {
+        Arc::clone(
+            &self
+                .network
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .local,
+        )
     }
 
     /// The current branding options.
@@ -272,7 +313,7 @@ impl ConfigStore {
     pub fn save_network(&self, mut config: NetworkConfiguration) -> Result<(), ConfigError> {
         config.base_url = config_defaults::normalize_base_url(&config.base_url);
         save(&self.config_dir.join(NETWORK_FILE), &config)?;
-        *self.network.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(config);
+        *self.network.write().unwrap_or_else(PoisonError::into_inner) = Network::new(config);
         Ok(())
     }
 }

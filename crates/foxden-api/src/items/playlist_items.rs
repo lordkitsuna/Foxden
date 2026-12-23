@@ -2,6 +2,7 @@
 //! `GetPlaylistItems` and `AddToPlaylistInternal`, `Playlist`'s expansion
 //! of artists, genres and folders).
 
+use std::collections::HashMap;
 use std::collections::HashSet;
 
 use chrono::Utc;
@@ -36,14 +37,18 @@ pub async fn expand(
     user: Option<&UserDetails>,
     ids: &[ItemId],
 ) -> Result<Vec<Item>, ApiError> {
+    // One lookup for every id; the expansions only for the folders,
+    // artists and genres among them.
+    let by_id = match user {
+        Some(user) => item_list::visible_items(state, user, ids).await?,
+        None => items_by_id(state, ids).await?,
+    };
     let mut expanded = Vec::new();
-    for &id in ids {
-        let item = match user {
-            Some(user) => item_list::visible_item(state, user, id).await?,
-            None => item_list::item(state, id).await?,
-        };
-        let Some(item) = item else {
-            continue;
+    for id in ids {
+        // An id given twice expands twice, as before.
+        let item = match by_id.get(id) {
+            Some(item) => item.clone(),
+            None => continue,
         };
         let Some(query) = expansion_query(&item, user) else {
             expanded.push(item);
@@ -53,6 +58,12 @@ pub async fn expand(
     }
     expanded.retain(supports_adding_to_playlist);
     Ok(expanded)
+}
+
+/// The items of `ids` that exist, by id (`item_list::item` for many).
+async fn items_by_id(state: &AppState, ids: &[ItemId]) -> Result<HashMap<ItemId, Item>, ApiError> {
+    let items = state.database.items().get_many(ids).await?;
+    Ok(items.into_iter().map(|item| (item.id, item)).collect())
 }
 
 /// The query for the items a music genre, artist or folder stands for.
@@ -157,9 +168,10 @@ pub async fn add(
 /// # Errors
 /// An id names no item (`ArgumentException`, 400), or a query fails.
 pub async fn media_type_for(state: &AppState, ids: &[ItemId]) -> Result<MediaType, ApiError> {
-    for &id in ids {
-        let item = item_list::item(state, id)
-            .await?
+    let by_id = items_by_id(state, ids).await?;
+    for id in ids {
+        let item = by_id
+            .get(id)
             .ok_or(ApiError::Exception(axum::http::StatusCode::BAD_REQUEST))?;
         if let Some(media_type) = item.media_type.filter(|kind| *kind != MediaType::Unknown) {
             return Ok(media_type);
@@ -170,7 +182,7 @@ pub async fn media_type_for(state: &AppState, ids: &[ItemId]) -> Result<MediaTyp
             }
             ItemKind::Genre => return Ok(MediaType::Video),
             _ if item.is_folder => {
-                if let Some(media_type) = first_playable_media_type(state, &item).await? {
+                if let Some(media_type) = first_playable_media_type(state, item).await? {
                     return Ok(media_type);
                 }
             }
