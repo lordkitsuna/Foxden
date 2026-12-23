@@ -454,6 +454,30 @@ async fn guests_come_in_through_a_link(pool: PgPool) {
         "forgotten"
     );
 
+    // A signed-in browser that comes in as a guest is signed out first:
+    // its cookies are replaced, and its session goes with them.
+    let other = signed_in(&f).await;
+    let to_login = |response: &Response| {
+        response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .is_some_and(|location| location.contains("login"))
+    };
+    let before = web_pages::send(&f, "GET", "/web/", Some(&other), None).await;
+    assert!(!to_login(&before), "signed in before");
+    let came = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/guest/{code}"),
+        Some(&other),
+        Some("name=Ann"),
+    )
+    .await;
+    assert_eq!(web_pages::location(&came), "/web/guest/watch");
+    let after = web_pages::send(&f, "GET", "/web/", Some(&other), None).await;
+    assert!(to_login(&after), "the old session ended");
+
     // Ended by its maker: the link says so.
     let revoked = web_pages::send(
         &f,

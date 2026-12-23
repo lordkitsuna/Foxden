@@ -109,6 +109,13 @@ pub async fn come_in(
         )) => return link_page(&state, &caller, &code).await,
         Err(failure) => return Err(failure.into()),
     };
+    // The guest's cookies replace a signed-in browser's: its session ends
+    // too, rather than staying signed in with nothing left to use it.
+    if caller.token().is_some()
+        && let Err(failure) = state.api.post_empty(&caller, "/Sessions/Logout").await
+    {
+        tracing::debug!("Signing out before joining as a guest: {failure}");
+    }
     let mut response = Redirect::to(&caller.base().web("guest/watch")).into_response();
     let cookies = [
         caller::cookie_header(

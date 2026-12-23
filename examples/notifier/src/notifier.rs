@@ -28,6 +28,10 @@ pub const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The first wait before trying again; it doubles up to `LONGEST_WAIT`.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
+/// How long the feed may stay silent: the server pings every 30 seconds,
+/// so after three missed pings the connection is taken for dead (a
+/// half-open one never ends by itself) and opened again.
+const IDLE_LIMIT: Duration = Duration::from_secs(90);
 
 /// Where the server is and the API key an administrator made for the
 /// plugin.
@@ -187,17 +191,20 @@ impl Notifier {
     async fn follow(&mut self, on_ready: &mut Option<impl FnOnce()>) -> anyhow::Result<()> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-        let mut url = format!("{}/foxden/Events", self.websocket_base());
+        let mut url = reqwest::Url::parse(&format!("{}/foxden/Events", self.websocket_base()))
+            .context("the feed's address")?;
         if let Some(resume) = &self.resume {
-            url = format!("{url}?Instance={}&After={}", resume.instance, resume.after);
+            url.query_pairs_mut()
+                .append_pair("Instance", &resume.instance)
+                .append_pair("After", &resume.after.to_string());
         }
-        let mut request = url.into_client_request()?;
+        let mut request = url.as_str().into_client_request()?;
         let token = format!("MediaBrowser Token=\"{}\"", self.options.api_key);
         request
             .headers_mut()
             .insert(header::AUTHORIZATION, HeaderValue::from_str(&token)?);
         let (mut socket, _) = tokio_tungstenite::connect_async(request).await?;
-        let Some(hello) = socket.next().await else {
+        let Some(hello) = next_message(&mut socket, IDLE_LIMIT).await? else {
             bail!("the feed closed before saying hello");
         };
         let hello: Value = serde_json::from_str(hello?.to_text()?).context("reading Hello")?;
@@ -224,7 +231,7 @@ impl Notifier {
         if let Some(ready) = on_ready.take() {
             ready();
         }
-        while let Some(message) = socket.next().await {
+        while let Some(message) = next_message(&mut socket, IDLE_LIMIT).await? {
             let Message::Text(text) = message? else {
                 continue;
             };
@@ -315,6 +322,21 @@ struct Refused {
     status: StatusCode,
 }
 
+/// The feed's next message (`None` when it closed), or an error once it
+/// has been silent for `limit`.
+async fn next_message<S, E>(
+    socket: &mut S,
+    limit: Duration,
+) -> anyhow::Result<Option<Result<Message, E>>>
+where
+    S: futures_util::Stream<Item = Result<Message, E>> + Unpin,
+{
+    match tokio::time::timeout(limit, socket.next()).await {
+        Ok(message) => Ok(message),
+        Err(_) => bail!("the feed was silent for {limit:?}"),
+    }
+}
+
 /// `server` (`http://` or `https://`, as `Options` checks) with `ws`/`wss`.
 fn websocket_base(server: &str) -> String {
     match server.strip_prefix("https://") {
@@ -346,6 +368,16 @@ fn json_request(request: RequestBuilder, value: &Value) -> RequestBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_silent_feed_ends_the_connection() {
+        let mut silent = futures_util::stream::pending::<Result<Message, ()>>();
+        let read = next_message(&mut silent, Duration::from_millis(10)).await;
+        assert!(read.is_err(), "taken for dead");
+        let mut closed = futures_util::stream::empty::<Result<Message, ()>>();
+        let read = next_message(&mut closed, Duration::from_secs(1)).await;
+        assert!(matches!(read, Ok(None)), "closed");
+    }
 
     #[test]
     fn messages_name_what_happened() {
