@@ -30,6 +30,11 @@ pub const LRCLIB_NAME: &str = foxden_core::LRCLIB_LYRICS;
 /// The least time between two requests.
 const MIN_GAP: Duration = Duration::from_millis(200);
 
+/// The longest wait a request sits through holding the queue: past it a
+/// request fails at once (a 429), instead of every lyrics search waiting
+/// behind LRCLIB's `Retry-After` of up to ten minutes.
+const MAX_QUEUED_WAIT: Duration = Duration::from_secs(30);
+
 /// The wait after a 429 without `Retry-After`, and its bounds.
 const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(5);
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(600);
@@ -83,8 +88,9 @@ pub enum LrcLibError {
 pub struct LrcLibClient {
     http: Client,
     base: Url,
-    /// When the last request finished; held while one runs.
-    last: Mutex<Option<Instant>>,
+    /// When the next request may be sent (the last one's end and the
+    /// gap, or LRCLIB's `Retry-After`); held while one runs.
+    next: Mutex<Option<Instant>>,
 }
 
 impl LrcLibClient {
@@ -106,7 +112,7 @@ impl LrcLibClient {
         Ok(Arc::new(Self {
             http,
             base,
-            last: Mutex::new(None),
+            next: Mutex::new(None),
         }))
     }
 
@@ -180,11 +186,14 @@ impl LrcLibClient {
 
     /// The body of a successful answer; `None` for a 404.
     async fn get(&self, url: Url) -> Result<Option<Vec<u8>>, LrcLibError> {
-        let mut last = self.last.lock().await;
+        let mut next = self.next.lock().await;
         let mut retried = false;
         loop {
-            if let Some(finished) = *last {
-                tokio::time::sleep_until(finished + MIN_GAP).await;
+            if let Some(next) = *next {
+                if next > Instant::now() + MAX_QUEUED_WAIT {
+                    return Err(LrcLibError::Status(StatusCode::TOO_MANY_REQUESTS));
+                }
+                tokio::time::sleep_until(next).await;
             }
             let sent = self
                 .http
@@ -192,12 +201,16 @@ impl LrcLibClient {
                 .header(header::ACCEPT, "application/json")
                 .send()
                 .await;
-            *last = Some(Instant::now());
+            *next = Some(Instant::now() + MIN_GAP);
             let mut response = sent.map_err(|error| LrcLibError::Network(error.to_string()))?;
             let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS && !retried {
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                let wait = retry_after(response.headers());
+                *next = Some(Instant::now() + wait);
+                if retried || wait > MAX_QUEUED_WAIT {
+                    return Err(LrcLibError::Status(status));
+                }
                 retried = true;
-                tokio::time::sleep(retry_after(response.headers())).await;
                 continue;
             }
             if status == StatusCode::NOT_FOUND {
@@ -207,7 +220,7 @@ impl LrcLibClient {
                 return Err(LrcLibError::Status(status));
             }
             let body = BodyLimit::new(MAX_ANSWER_BYTES).read(&mut response).await?;
-            *last = Some(Instant::now());
+            *next = Some(Instant::now() + MIN_GAP);
             return Ok(Some(body));
         }
     }

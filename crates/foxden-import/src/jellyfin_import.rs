@@ -181,27 +181,39 @@ impl JellyfinImport {
         &self.files
     }
 
-    /// Writes the rows into `database`, which must hold no users,
-    /// libraries or items, and copies the files; nothing is stored when
-    /// any step fails.
+    /// Copies the files, then writes the rows into `database`, which must
+    /// hold no users, libraries or items; no row is stored when any step
+    /// fails. The files are copied before the rows' transaction opens (it
+    /// would otherwise sit idle through gigabytes of copying, and could
+    /// pass `idle_in_transaction_session_timeout`); after a failure they
+    /// stay, and the next import replaces them.
     ///
     /// # Errors
     /// The database is not empty, a row does not fit, or a file cannot be
     /// copied.
     pub async fn write(&self, database: &Database) -> Result<Vec<ImportedRows>, ImportError> {
+        // Refused before anything is copied, and again in the transaction.
+        Self::require_empty(
+            &mut BulkInsert::begin(database.pool())
+                .await
+                .map_err(ImportError::target)?,
+        )
+        .await?;
+        let files = self.files.clone();
+        tokio::task::spawn_blocking(move || {
+            for file in &files {
+                file.run()?;
+            }
+            Ok::<(), ImportError>(())
+        })
+        .await
+        .map_err(|error| {
+            ImportError::Unsupported(format!("copying the files stopped: {error}"))
+        })??;
         let mut insert = BulkInsert::begin(database.pool())
             .await
             .map_err(ImportError::target)?;
-        if !insert
-            .target_is_empty()
-            .await
-            .map_err(ImportError::target)?
-        {
-            return Err(ImportError::Unsupported(
-                "this server has users, libraries or items already; import into a new database"
-                    .to_owned(),
-            ));
-        }
+        Self::require_empty(&mut insert).await?;
         let mut imported = Vec::new();
         for rows in &self.tables {
             let count = insert.copy(rows).await.map_err(ImportError::target)?;
@@ -212,11 +224,23 @@ impl JellyfinImport {
         }
         self.write_items(&mut insert, &mut imported).await?;
         self.write_media(&mut insert, &mut imported).await?;
-        for file in &self.files {
-            file.run()?;
-        }
         insert.commit().await.map_err(ImportError::target)?;
         Ok(imported)
+    }
+
+    /// Fails unless the target holds no users, libraries or items.
+    async fn require_empty(insert: &mut BulkInsert) -> Result<(), ImportError> {
+        if insert
+            .target_is_empty()
+            .await
+            .map_err(ImportError::target)?
+        {
+            return Ok(());
+        }
+        Err(ImportError::Unsupported(
+            "this server has users, libraries or items already; import into a new database"
+                .to_owned(),
+        ))
     }
 
     /// Saves the items and their ancestors, in link order.

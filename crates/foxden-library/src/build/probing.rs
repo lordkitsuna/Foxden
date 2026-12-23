@@ -18,6 +18,7 @@
 //! (`audio_cover`, `video_images`), and the probe hook runs on each probed
 //! file (`ProbeHook`: the server's subtitle extraction, ADR 0021).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -46,6 +47,7 @@ use crate::build::ChapterSettings;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
+use crate::build::extracted_image::Existing;
 use crate::build::extracted_image::ExtractedImage;
 use crate::build::probe_hook::ProbeHook;
 use crate::build::probe_hook::ProbedMedia;
@@ -125,9 +127,14 @@ pub async fn probe_media(
 ) {
     let sidecars = find_sidecars(items, options.metadata_dir).await;
     let jobs = plan_probes(items, stored, sidecars, options);
-    let probed = run_probes(jobs, options.permits, options.hook).await;
-    let mut extracted = Vec::new();
-    for (index, found) in probed {
+    let mut probes = start_probes(jobs, options.permits, options.hook);
+    // Pictures wait to be written in batches; each result is applied as
+    // its probe ends, so the scan never holds every file's pictures.
+    let mut pictures = PendingPictures::default();
+    while let Some(joined) = probes.join_next().await {
+        let Ok(Some((index, found))) = joined else {
+            continue;
+        };
         let scanned = &mut items[index];
         let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
@@ -156,7 +163,7 @@ pub async fn probe_media(
         item.images
             .retain(|image| image.source != ImageSource::Embedded);
         for image in embedded_images(item, &found, options.cache_dir) {
-            extracted.push(Extracted { index, image });
+            pictures.push(index, image);
         }
         scanned.keyframes = Some(ItemKeyframes {
             item: item.id,
@@ -178,14 +185,11 @@ pub async fn probe_media(
             chapters,
             attachments: info.attachments,
         });
-    }
-    for saved in save_images(extracted).await {
-        // An uploaded image of the kind wins (ADR 0018).
-        let images = &mut items[saved.index].item.images;
-        if !images.iter().any(|image| image.kind == saved.image.kind) {
-            images.push(saved.image);
+        if pictures.bytes > PENDING_PICTURE_BYTES {
+            pictures.save_into(items).await;
         }
     }
+    pictures.save_into(items).await;
 }
 
 /// The files to probe: new and changed ones (`ProbeProvider.HasChanged`);
@@ -293,6 +297,66 @@ fn save_lyrics(path: &Path, lyrics: &str) -> Option<String> {
 struct Extracted<T> {
     index: usize,
     image: T,
+}
+
+/// Pictures past this many bytes waiting are written before the scan
+/// goes on.
+const PENDING_PICTURE_BYTES: usize = 64 * 1024 * 1024;
+
+/// Pictures found by probes, waiting to be written.
+#[derive(Default)]
+struct PendingPictures {
+    pictures: Vec<Extracted<ExtractedImage>>,
+    /// Items sharing a waiting picture's file (an album's tracks and
+    /// their cover): the item's index and the file.
+    sharing: Vec<Extracted<PathBuf>>,
+    bytes: usize,
+}
+
+impl PendingPictures {
+    fn push(&mut self, index: usize, image: ExtractedImage) {
+        let shared = image.existing == Existing::Keep
+            && self
+                .pictures
+                .iter()
+                .any(|waiting| waiting.image.path == image.path);
+        if shared {
+            self.sharing.push(Extracted {
+                index,
+                image: image.path,
+            });
+            return;
+        }
+        self.bytes += image.data.len();
+        self.pictures.push(Extracted { index, image });
+    }
+
+    /// Writes the pictures and gives each item its image; an uploaded
+    /// image of the kind wins (ADR 0018).
+    async fn save_into(&mut self, items: &mut [ScannedItem]) {
+        let pictures = std::mem::take(&mut self.pictures);
+        let sharing = std::mem::take(&mut self.sharing);
+        self.bytes = 0;
+        let saved = save_images(pictures).await;
+        let mut given: Vec<Extracted<ItemImage>> = Vec::new();
+        for shared in sharing {
+            let image = saved
+                .iter()
+                .find(|saved| Path::new(&saved.image.path) == shared.image);
+            if let Some(saved) = image {
+                given.push(Extracted {
+                    index: shared.index,
+                    image: saved.image.clone(),
+                });
+            }
+        }
+        for each in saved.into_iter().chain(given) {
+            let images = &mut items[each.index].item.images;
+            if !images.iter().any(|image| image.kind == each.image.kind) {
+                images.push(each.image);
+            }
+        }
+    }
 }
 
 /// The pictures embedded in a probed file to save as its images.
@@ -418,10 +482,24 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
         let listings = sidecar_streams::list_folders(folders);
         let mut found = HashMap::new();
         for video in videos {
-            let mut candidates = listings.get(&video.folder).cloned().unwrap_or_default();
-            candidates.extend(listings.get(&video.metadata).cloned().unwrap_or_default());
-            // Sidecars an administrator deleted stay out (ADR 0023).
-            candidates.retain(|candidate| !video.hidden.contains(candidate));
+            let empty = Vec::new();
+            let beside = listings.get(&video.folder).unwrap_or(&empty);
+            let own = listings.get(&video.metadata).unwrap_or(&empty);
+            // Borrowed when nothing is added or left out: a flat folder's
+            // listing is not copied for each of its videos.
+            let candidates: Cow<'_, [String]> = if own.is_empty() && video.hidden.is_empty() {
+                Cow::Borrowed(beside)
+            } else {
+                // Sidecars an administrator deleted stay out (ADR 0023).
+                Cow::Owned(
+                    beside
+                        .iter()
+                        .chain(own)
+                        .filter(|candidate| !video.hidden.contains(*candidate))
+                        .cloned()
+                        .collect(),
+                )
+            };
             let (index, path) = (video.index, video.path);
             let sidecars = if video.media == MediaType::Audio {
                 Sidecars::find_lyrics(&path, &candidates)
@@ -438,11 +516,13 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
     found.unwrap_or_default()
 }
 
-async fn run_probes(
+/// The probes of `jobs`, running (each holds an I/O permit while it
+/// reads); each ends with its item's index and what it found.
+fn start_probes(
     jobs: Vec<ProbeJob>,
     permits: &IoPermits,
     hook: Option<&ProbeHook>,
-) -> Vec<(usize, Probed)> {
+) -> JoinSet<Option<(usize, Probed)>> {
     let mut tasks = JoinSet::new();
     for job in jobs {
         let permits = permits.clone();
@@ -454,19 +534,13 @@ async fn run_probes(
             probed.ok().flatten().map(|probed| (index, probed))
         });
     }
-    let mut found = Vec::new();
-    while let Some(joined) = tasks.join_next().await {
-        if let Ok(Some(probed)) = joined {
-            found.push(probed);
-        }
-    }
-    found
+    tasks
 }
 
 fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
     let path = job.path.as_path();
     match foxden_probe::probe_file(path) {
-        Ok(result) => {
+        Ok(mut result) => {
             if let Some(hook) = hook {
                 hook.run(&ProbedMedia {
                     item: job.item,
@@ -496,6 +570,13 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                     saved_lyrics = Some(saved);
                 }
                 track = Some(tags);
+                // Results wait for the scan's others: keep the one
+                // picture the cover comes from, and not the raw tags.
+                result.raw_tags = foxden_probe::RawTags::default();
+                let cover = audio_cover::chosen_stream(&info);
+                result
+                    .pictures
+                    .retain(|picture| Some(picture.stream_index) == cover);
             } else {
                 if job.sidecars != Sidecars::default() {
                     let own = std::mem::take(&mut info.streams);
@@ -577,6 +658,49 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
         // `AudioFileProber`: the `REPLAYGAIN_TRACK_GAIN` tag.
         if let Some(audio) = &mut item.audio {
             audio.normalization_gain = tags.normalization_gain;
+        }
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use foxden_core::ImageType;
+    use foxden_core::Item;
+    use foxden_core::ItemId;
+    use foxden_core::ItemKind;
+
+    use super::PendingPictures;
+    use crate::build::ScannedItem;
+    use crate::build::extracted_image::Existing;
+    use crate::build::extracted_image::ExtractedImage;
+
+    fn track(number: u128) -> ScannedItem {
+        let id = ItemId::from_uuid(uuid::Uuid::from_u128(number));
+        ScannedItem::new(Item::new(id, ItemKind::Audio, "Track"), Vec::new())
+    }
+
+    #[tokio::test]
+    async fn an_albums_tracks_share_one_waiting_cover() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let cover = folder.path().join("album.jpg");
+        let mut items = vec![track(1), track(2), track(3)];
+        let mut pending = PendingPictures::default();
+        for index in 0..items.len() {
+            pending.push(
+                index,
+                ExtractedImage {
+                    kind: ImageType::Primary,
+                    path: cover.clone(),
+                    data: vec![1; 1000],
+                    existing: Existing::Keep,
+                },
+            );
+        }
+        assert_eq!(pending.bytes, 1000, "the cover waits once");
+        pending.save_into(&mut items).await;
+        for scanned in &items {
+            assert_eq!(scanned.item.images.len(), 1, "every track has the cover");
+            assert_eq!(scanned.item.images[0].path, cover.to_string_lossy());
         }
     }
 }

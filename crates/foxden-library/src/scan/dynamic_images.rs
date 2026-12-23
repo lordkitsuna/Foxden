@@ -86,10 +86,13 @@ pub async fn refresh_dynamic_images(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
+    // One turn for the pass, and the items as the query read them (no
+    // second read of each).
+    let _turn = REFRESHING.lock().await;
     let items = database.items().query(&query).await?.items;
     let mut changed = 0;
     for item in items {
-        if refresh_dynamic_image(database, data_dir, item.id).await? {
+        if refresh_item(database, data_dir, item).await? {
             changed += 1;
         }
     }

@@ -200,11 +200,8 @@ pub fn list_folders(folders: Vec<PathBuf>) -> HashMap<PathBuf, Vec<String>> {
                 }
             }
         }
-        files.sort_by(|left, right| {
-            ordinal_ignore_case::fold(left)
-                .cmp(&ordinal_ignore_case::fold(right))
-                .then_with(|| left.cmp(right))
-        });
+        // Folded once per name, not twice per comparison.
+        files.sort_by_cached_key(|name| (ordinal_ignore_case::fold(name), name.clone()));
         listings.insert(folder, files);
     }
     listings

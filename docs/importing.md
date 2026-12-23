@@ -75,8 +75,8 @@ too: the importer fills the names in as Jellyfin's migration would.
 
    The configuration files are read first, so one this server cannot
    read stops the import before anything is written. The database is
-   written in one transaction: on an error it keeps nothing, and the
-   import can simply be run again (images already copied stay and are
-   replaced). The configuration files are written last.
+   written in one transaction, after the images are copied: on an error
+   it keeps nothing, and the import can simply be run again (images
+   already copied stay and are replaced). The configuration files are written last.
 6. Start Foxden with the same folders and database. A library scan
    afterwards finds the imported items unchanged.

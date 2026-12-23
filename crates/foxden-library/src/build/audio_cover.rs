@@ -35,15 +35,7 @@ pub fn audio_cover(
     if !has_covers(item) {
         return None;
     }
-    let streams: Vec<&MediaStream> = info
-        .streams
-        .iter()
-        .filter(|stream| stream.kind == MediaStreamType::EmbeddedImage)
-        .collect();
-    let chosen = commented(&streams, "front")
-        .or_else(|| commented(&streams, "cover"))
-        .or_else(|| streams.first().copied())?;
-    let index = usize::try_from(chosen.index).ok()?;
+    let index = chosen_stream(info)?;
     let picture = pictures
         .iter()
         .find(|picture| picture.stream_index == index)?;
@@ -56,6 +48,21 @@ pub fn audio_cover(
         data: picture.data.clone(),
         existing: Existing::Keep,
     })
+}
+
+/// The stream of the embedded picture a track's cover is taken from:
+/// the one whose comment says "front", else "cover", else the first.
+#[must_use]
+pub fn chosen_stream(info: &MediaInfo) -> Option<usize> {
+    let streams: Vec<&MediaStream> = info
+        .streams
+        .iter()
+        .filter(|stream| stream.kind == MediaStreamType::EmbeddedImage)
+        .collect();
+    let chosen = commented(&streams, "front")
+        .or_else(|| commented(&streams, "cover"))
+        .or_else(|| streams.first().copied())?;
+    usize::try_from(chosen.index).ok()
 }
 
 /// Items Jellyfin extracts covers for (`item is Audio`).

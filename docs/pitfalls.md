@@ -352,7 +352,9 @@ SQL were never affected.
   holding the refreshed items (the item's `top_parent_id`, or the
   library itself); a refresh of the root, a user root or an item not
   found scans every library. Full scan requests (`request_scan`, the
-  interval, the library monitor) always cover every library.
+  interval) always cover every library. The library monitor asks for a
+  refresh of each library whose folders changed, forcing nothing, so
+  only those are scanned; a change under no watched folder scans all.
 - Forced NFO reads go through the same merge as a changed NFO
   (`apply_local_metadata`: the NFO's values win, the stored ones fill the
   rest, locked fields stay); only `ReplaceAllMetadata` uses

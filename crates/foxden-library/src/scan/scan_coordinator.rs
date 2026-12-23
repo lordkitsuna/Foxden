@@ -345,7 +345,8 @@ impl ScanCoordinator {
             progress.total = libraries.len();
             progress.finished = 0;
         }
-        self.scan_libraries(&config, libraries, refreshes.into())
+        let changed = self
+            .scan_libraries(&config, libraries, refreshes.into())
             .await;
         {
             let mut progress = self.lock();
@@ -353,7 +354,13 @@ impl ScanCoordinator {
             progress.total = 0;
             progress.finished = 0;
         }
-        self.after_scans(&config).await;
+        // A refresh that changed nothing (the library monitor's, often)
+        // leaves what the passes derive from the items as it was.
+        if full || changed {
+            self.after_scans(&config).await;
+        } else {
+            tracing::debug!("nothing changed: the after-scan passes are skipped");
+        }
         let seconds = started.elapsed().as_secs_f64();
         tracing::info!(
             libraries = library_count,
@@ -434,13 +441,15 @@ impl ScanCoordinator {
     }
 
     /// Scans `libraries`, up to `parallelism` at once, each as its own
-    /// task, sharing one budget of file operations.
+    /// task, sharing one budget of file operations; whether any changed
+    /// (or failed, which may have changed some).
     async fn scan_libraries(
         &self,
         config: &Arc<ScanConfig>,
         libraries: Vec<Library>,
         refreshes: Arc<[RefreshScope]>,
-    ) {
+    ) -> bool {
+        let mut changed = false;
         let permits = IoPermits::new(config.parallelism);
         let at_once = config.parallelism.max(1);
         let mut waiting = libraries.into_iter();
@@ -460,11 +469,15 @@ impl ScanCoordinator {
                 running.spawn(scan.run());
             }
             match running.join_next().await {
-                Some(Ok(())) => {}
-                Some(Err(error)) => tracing::error!(%error, "a library scan task failed"),
+                Some(Ok(library_changed)) => changed |= library_changed,
+                Some(Err(error)) => {
+                    changed = true;
+                    tracing::error!(%error, "a library scan task failed");
+                }
                 None => break,
             }
         }
+        changed
     }
 
     fn lock(&self) -> MutexGuard<'_, Progress> {
@@ -519,7 +532,9 @@ struct LibraryScan {
 }
 
 impl LibraryScan {
-    async fn run(self) {
+    /// Scans the library; whether anything in it changed (or the scan
+    /// failed part way).
+    async fn run(self) -> bool {
         let id = self.library.id;
         {
             let mut progress = lock_progress(&self.progress);
@@ -559,13 +574,17 @@ impl LibraryScan {
                 {
                     hook.run(&done.changes);
                 }
+                done.rows_written > 0 || done.removed > 0 || !done.changes.is_empty()
             }
-            Err(error) => tracing::error!(
-                library = %name,
-                %error,
-                seconds = elapsed.as_secs_f64(),
-                "library scan failed"
-            ),
+            Err(error) => {
+                tracing::error!(
+                    library = %name,
+                    %error,
+                    seconds = elapsed.as_secs_f64(),
+                    "library scan failed"
+                );
+                true
+            }
         }
     }
 }
