@@ -54,6 +54,7 @@ pub mod gpu_encode_settings;
 pub mod gpu_encoder;
 #[cfg(feature = "gpu")]
 pub mod gpu_frame_sampler;
+pub mod gpu_playbacks;
 #[cfg(feature = "gpu")]
 pub mod gpu_segment_lanes;
 #[cfg(feature = "gpu")]

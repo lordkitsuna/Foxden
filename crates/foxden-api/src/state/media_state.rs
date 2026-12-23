@@ -8,6 +8,7 @@ use std::sync::Arc;
 use foxden_media::encoder_speeds::EncoderSpeeds;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
 use foxden_media::gpu_backend::GpuAvailability;
+use foxden_media::gpu_playbacks::GpuPlaybacks;
 use foxden_media::shared_gpu::SharedGpu;
 use foxden_media::transcode_manager::TranscodeManager;
 
@@ -26,6 +27,8 @@ pub struct MediaState {
     pub gpu: GpuAvailability,
     /// The device GPU transcodes share, opened by the first.
     pub gpu_device: Arc<SharedGpu>,
+    /// The GPU playbacks being watched: one reads ahead only alone.
+    pub gpu_playbacks: Arc<GpuPlaybacks>,
     /// The running ffmpeg jobs.
     pub transcodes: Arc<TranscodeManager>,
     /// What each device's transcode makes, for its session.
@@ -54,6 +57,7 @@ impl MediaState {
             ffmpeg: None,
             gpu: GpuAvailability::Missing("not probed".to_owned()),
             gpu_device: Arc::new(SharedGpu::new()),
+            gpu_playbacks: Arc::new(GpuPlaybacks::new()),
             transcodes,
             transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),

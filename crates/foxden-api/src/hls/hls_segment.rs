@@ -25,9 +25,9 @@ use foxden_media::audio_arguments::AudioEncodingSettings;
 use foxden_media::gpu_segment_lanes::GpuSegmentLanes;
 #[cfg(feature = "gpu")]
 use foxden_media::gpu_segment_lanes::LaneSettings;
-use foxden_media::media_backend::BackendKind;
 #[cfg(feature = "gpu")]
-use foxden_media::shared_gpu::SharedGpu;
+use foxden_media::gpu_segment_lanes::SharedDevice;
+use foxden_media::media_backend::BackendKind;
 #[cfg(feature = "gpu")]
 use foxden_media::video_encoding_settings::ToneMapping;
 
@@ -278,7 +278,7 @@ struct SegmentMaker {
     segment_id: i32,
     fmp4: bool,
     #[cfg(feature = "gpu")]
-    gpu: Arc<SharedGpu>,
+    gpu: SharedDevice,
     /// How GPU transcodes tone map HDR sources.
     #[cfg(feature = "gpu")]
     tone_mapping: ToneMapping,
@@ -300,7 +300,10 @@ impl SegmentMaker {
             segment_id,
             fmp4,
             #[cfg(feature = "gpu")]
-            gpu: Arc::clone(&state.media.gpu_device),
+            gpu: SharedDevice {
+                gpu: Arc::clone(&state.media.gpu_device),
+                playbacks: Arc::clone(&state.media.gpu_playbacks),
+            },
             #[cfg(feature = "gpu")]
             tone_mapping: tone_mapping(state),
             audio: EncodingSettings::read(&state.config).transcode().audio,
@@ -363,7 +366,7 @@ impl SegmentMaker {
                 audio: self.audio,
                 fmp4: self.fmp4,
             };
-            return GpuSegmentLanes::open(Arc::clone(&self.gpu), settings, plan.clone())
+            return GpuSegmentLanes::open(self.gpu.clone(), settings, plan.clone())
                 .map(|lanes| SegmentSource::Gpu(Arc::new(lanes)));
         }
         debug_assert_eq!(

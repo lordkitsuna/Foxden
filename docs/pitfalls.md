@@ -2682,7 +2682,15 @@ not affected.
   (`gpu_costs::read_ahead_lanes`). Requests wait for their segment
   without holding the playback's slot; a segment made ahead waits in
   memory, and the skipped ones go on a seek. Picture subtitle burn-in
-  keeps one lane (its timeline is fed in segment order).
+  keeps one lane (its timeline is fed in segment order). Only a
+  playback alone on the GPU reads ahead (`GpuPlaybacks`, 30 s window);
+  a spare lane that fails to open lowers the playback's limit instead
+  of failing the segment.
+- The hardware encoder's output is byte-for-byte repeatable only while
+  the GPU does nothing else: with other GPU tests running at once, the
+  same segment came out with different sample sizes (same samples and
+  timing). Tests compare timing (`gpu_segment_lanes::timing`), not
+  bytes.
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`

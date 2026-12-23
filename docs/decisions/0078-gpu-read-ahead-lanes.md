@@ -19,8 +19,19 @@ lifetimes; keeping its setup between segments saves under 1 %.
   and starts n + 1 on the other lane. Made segments wait in memory
   until asked for; on a seek those the client skipped are dropped.
 - Segments are independent (each decoded from its own keyframe and
-  encoded from a fresh one), so a lane can take any of them; both lanes
-  make byte-identical segments to one transcode taking them in order.
+  encoded from a fresh one), so a lane can take any of them: the lanes'
+  segments hold the same samples with the same timing as one transcode
+  taking them in order (byte for byte while the GPU does nothing else;
+  a hardware encoder's sizes may change with other work on it).
+- A playback reads ahead only while it has the GPU to itself: no other
+  GPU playback asked for a segment in the last 30 seconds
+  (`GpuPlaybacks`). With others playing, the GPU is busy anyway, and a
+  second lane each would only cost encode sessions (some drivers cap
+  them) and memory; a playback's spare lane closes once idle, and
+  comes back when it is alone again.
+- A spare lane that cannot open (an encode session limit, GPU memory)
+  leaves the playback on the lane it has, with a warning in the log;
+  the segment is made there instead of failing.
 - Playbacks burning in picture subtitles (PGS, VobSub) keep one lane:
   the subtitle timeline needs every segment's packets in order.
 - Remuxes are unchanged: they are bounded by reading, not by the GPU.
@@ -28,7 +39,7 @@ lifetimes; keeping its setup between segments saves under 1 %.
 ## Consequence
 
 A client fetching segments back to back gets them about 2.2 times as
-fast (`gpu_costs::read_ahead_lanes`, ignored). A GPU playback uses
-twice the GPU memory while both lanes are open, and the work of one
-segment ahead may be wasted on a seek or a stop. Many GPU playbacks at
-once gain little: the GPU is then busy anyway.
+fast (`gpu_costs::read_ahead_lanes`, ignored). A lone GPU playback
+uses twice the GPU memory and two encode sessions while both lanes are
+open, and the work of one segment ahead may be wasted on a seek or a
+stop. Several GPU playbacks at once use one lane each, as before.

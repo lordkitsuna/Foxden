@@ -1,6 +1,7 @@
 //! `GpuSegmentLanes`: a GPU playback's next segment made ahead on a
-//! second lane, the segments the same as one transcode makes in order,
-//! and seeks served. Skipped without a Vulkan video device (unless
+//! second lane, the segments timed as one transcode makes them in order
+//! (the encoded sizes may differ while other GPU work runs), and seeks
+//! served. Skipped without a Vulkan video device (unless
 //! `FOXDEN_REQUIRE_GPU`).
 
 use std::path::PathBuf;
@@ -20,8 +21,10 @@ use foxden_media::SegmentPlan;
 use foxden_media::audio_arguments::AudioEncodingSettings;
 use foxden_media::encoding_job::EncoderOptions;
 use foxden_media::encoding_job::TranscodePermissions;
+use foxden_media::gpu_playbacks::GpuPlaybacks;
 use foxden_media::gpu_segment_lanes::GpuSegmentLanes;
 use foxden_media::gpu_segment_lanes::LaneSettings;
+use foxden_media::gpu_segment_lanes::SharedDevice;
 use foxden_media::gpu_transcode::GpuTranscode;
 use foxden_media::shared_gpu::SharedGpu;
 use foxden_media::transcoding_job::TranscodingJobKind;
@@ -156,14 +159,107 @@ pub(crate) fn one_lane(job: EncodingJob, plan: &SegmentPlan) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// Lanes for `job`, cut by `plan`.
-pub(crate) async fn open_lanes(job: EncodingJob, plan: SegmentPlan) -> Arc<GpuSegmentLanes> {
-    let lanes = tokio::task::spawn_blocking(move || {
-        GpuSegmentLanes::open(Arc::new(SharedGpu::new()), settings(job), plan)
-    })
-    .await
-    .expect("opened")
-    .expect("the job opens");
+/// Each fragment's start and each sample's duration, flags and
+/// composition offset in an fMP4 media segment: what must match between
+/// lanes. Encoded sizes are left out, since a hardware encoder's output may
+/// change with other work on the GPU.
+fn timing(segment: &[u8]) -> Vec<(u64, Vec<[u32; 3]>)> {
+    let mut fragments = Vec::new();
+    for (kind, moof) in boxes(segment) {
+        if kind != *b"moof" {
+            continue;
+        }
+        for (kind, traf) in boxes(moof) {
+            if kind != *b"traf" {
+                continue;
+            }
+            let mut start = 0;
+            let mut samples = Vec::new();
+            for (kind, body) in boxes(traf) {
+                if kind == *b"tfdt" {
+                    start = if body[0] == 1 {
+                        u64::from_be_bytes(body[4..12].try_into().expect("8 bytes"))
+                    } else {
+                        u64::from(word(body, 4))
+                    };
+                } else if kind == *b"trun" {
+                    samples = trun_samples(body);
+                }
+            }
+            fragments.push((start, samples));
+        }
+    }
+    fragments
+}
+
+/// A `trun`'s samples: duration, flags and composition offset (0 where
+/// the box leaves them out).
+fn trun_samples(body: &[u8]) -> Vec<[u32; 3]> {
+    let flags = word(body, 0) & 0x00FF_FFFF;
+    let count = word(body, 4);
+    let mut at = 8;
+    for (flag, size) in [(0x1, 4), (0x4, 4)] {
+        if flags & flag != 0 {
+            at += size;
+        }
+    }
+    let mut samples = Vec::new();
+    for _ in 0..count {
+        let mut sample = [0; 3];
+        for (flag, slot) in [
+            (0x100, Some(0)),
+            (0x200, None),
+            (0x400, Some(1)),
+            (0x800, Some(2)),
+        ] {
+            if flags & flag != 0 {
+                if let Some(slot) = slot {
+                    sample[slot] = word(body, at);
+                }
+                at += 4;
+            }
+        }
+        samples.push(sample);
+    }
+    samples
+}
+
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes(bytes[at..at + 4].try_into().expect("4 bytes"))
+}
+
+/// The boxes in `bytes`: their type and body.
+fn boxes(mut bytes: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut found = Vec::new();
+    while bytes.len() >= 8 {
+        let size = usize::try_from(word(bytes, 0)).expect("small");
+        let kind: [u8; 4] = bytes[4..8].try_into().expect("4 bytes");
+        found.push((kind, &bytes[8..size]));
+        bytes = &bytes[size..];
+    }
+    found
+}
+
+/// A device shared by no playback yet.
+pub(crate) fn new_device() -> SharedDevice {
+    SharedDevice {
+        gpu: Arc::new(SharedGpu::new()),
+        playbacks: Arc::new(GpuPlaybacks::new()),
+    }
+}
+
+/// Lanes for `job` on `device`, cut by `plan`.
+pub(crate) async fn open_lanes(
+    device: &SharedDevice,
+    job: EncodingJob,
+    plan: SegmentPlan,
+) -> Arc<GpuSegmentLanes> {
+    let device = device.clone();
+    let lanes =
+        tokio::task::spawn_blocking(move || GpuSegmentLanes::open(device, settings(job), plan))
+            .await
+            .expect("opened")
+            .expect("the job opens");
     Arc::new(lanes)
 }
 
@@ -180,9 +276,14 @@ async fn the_next_segment_is_made_ahead_and_seeks_are_served() {
             .await
             .expect("made")
     };
-    let lanes = open_lanes(job, plan(&clip)).await;
+    let lanes = open_lanes(&new_device(), job, plan(&clip)).await;
     let first = lanes.segment(0).await.expect("segment 0");
-    assert_eq!(first, expected[0], "segment 0 as one transcode makes it");
+    assert_eq!(timing(&first)[0].1.len(), 24, "a second of video");
+    assert_eq!(
+        timing(&first),
+        timing(&expected[0]),
+        "segment 0 as one transcode makes it"
+    );
     let mut waited = Duration::ZERO;
     while !lanes.is_made(1) {
         assert!(waited < Duration::from_secs(30), "segment 1 made ahead");
@@ -191,11 +292,11 @@ async fn the_next_segment_is_made_ahead_and_seeks_are_served() {
     }
     for (index, wanted) in expected.iter().enumerate().skip(1) {
         let made = lanes.segment(index).await.expect("a segment");
-        assert_eq!(&made, wanted, "segment {index}");
+        assert_eq!(timing(&made), timing(wanted), "segment {index}");
     }
     // Back to the start, then past the end.
     let again = lanes.segment(0).await.expect("segment 0 again");
-    assert_eq!(again, expected[0], "segment 0 made again");
+    assert_eq!(timing(&again), timing(&expected[0]), "segment 0 made again");
     assert!(
         matches!(
             lanes.segment(4).await,
@@ -203,4 +304,69 @@ async fn the_next_segment_is_made_ahead_and_seeks_are_served() {
         ),
         "no fifth segment"
     );
+}
+
+/// Waits until `lanes` holds segment `index`, made ahead.
+async fn made_ahead(lanes: &GpuSegmentLanes, index: usize) {
+    let mut waited = Duration::ZERO;
+    while !lanes.is_made(index) {
+        assert!(
+            waited < Duration::from_secs(30),
+            "segment {index} made ahead"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        waited += Duration::from_millis(20);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_playback_takes_the_spare_lane_away() {
+    if !has_device() {
+        return;
+    }
+    let clip = test_clip();
+    let device = new_device();
+    let first = open_lanes(&device, job(&clip, 256, 1_000_000), plan(&clip)).await;
+    first.segment(0).await.expect("segment 0");
+    made_ahead(&first, 1).await;
+    assert_eq!(first.open_lanes(), 2, "alone, it reads ahead");
+    let second = open_lanes(&device, job(&clip, 256, 1_000_000), plan(&clip)).await;
+    second.segment(0).await.expect("the other's segment 0");
+    first.segment(1).await.expect("segment 1, made ahead");
+    assert_eq!(first.open_lanes(), 1, "the spare lane closed");
+    first.segment(2).await.expect("segment 2");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!first.is_made(3), "nothing made ahead while shared");
+    drop(second);
+    first.segment(3).await.expect("segment 3");
+    assert!(first.open_lanes() >= 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_spare_lane_that_cannot_open_leaves_one() {
+    if !has_device() {
+        return;
+    }
+    let folder = tempfile::tempdir().expect("temp dir");
+    let copy = folder.path().join("clip.mp4");
+    std::fs::copy(clip(), &copy).expect("copied");
+    let clip = Clip {
+        path: copy.clone(),
+        ..test_clip()
+    };
+    let job = job(&clip, 256, 1_000_000);
+    let (expected, job) = {
+        let plan = plan(&clip);
+        tokio::task::spawn_blocking(move || (one_lane(job.clone(), &plan), job))
+            .await
+            .expect("made")
+    };
+    let lanes = open_lanes(&new_device(), job, plan(&clip)).await;
+    // The open lane keeps its file; a new one finds none.
+    std::fs::remove_file(&copy).expect("removed");
+    for (index, wanted) in expected.iter().enumerate() {
+        let made = lanes.segment(index).await.expect("a segment");
+        assert_eq!(timing(&made), timing(wanted), "segment {index}");
+    }
+    assert_eq!(lanes.open_lanes(), 1, "it kept the lane it had");
 }

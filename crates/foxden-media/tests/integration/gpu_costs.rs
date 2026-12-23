@@ -206,6 +206,7 @@ async fn read_ahead_lanes() {
         .expect("made");
         let alone = started.elapsed();
         let lanes = crate::gpu_segment_lanes::open_lanes(
+            &crate::gpu_segment_lanes::new_device(),
             job.clone(),
             crate::gpu_segment_lanes::plan(&clip),
         )
