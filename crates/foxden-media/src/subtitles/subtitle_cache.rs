@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::remux_error::RemuxError;
 use crate::subtitles::extracted_format::ExtractedFormat;
 use crate::subtitles::subtitle_extraction;
+use crate::subtitles::subtitle_extraction::TrackContent;
 
 /// The record's file name (not a track: tracks are named by stream index).
 const RECORD_NAME: &str = "source.txt";
@@ -149,17 +150,25 @@ impl SubtitleCache {
             _ => {}
         }
         let start = subtitle_extraction::probe_start_time(probe);
-        let tracks = subtitle_extraction::extract(source, start, &requests)?;
         fs::create_dir_all(&self.folder)
             .map_err(SubtitleCacheError::file("creating", &self.folder))?;
-        for track in &tracks {
-            write_replacing(
-                &self.track_path(track.stream_index, track.format),
-                &track.bytes,
-            )?;
+        // Picture tracks spill into the cache folder itself, so keeping
+        // one is a rename.
+        let tracks = subtitle_extraction::extract(source, start, &requests, Some(&self.folder))?;
+        let count = tracks.len();
+        for track in tracks {
+            let path = self.track_path(track.stream_index, track.format);
+            match track.content {
+                TrackContent::Bytes(bytes) => write_replacing(&path, &bytes)?,
+                TrackContent::File(file) => {
+                    file.persist(&path).map_err(|error| {
+                        SubtitleCacheError::file("renaming", &path)(error.error)
+                    })?;
+                }
+            }
         }
         write_replacing(&record_path, record.as_bytes())?;
-        Ok(tracks.len())
+        Ok(count)
     }
 }
 

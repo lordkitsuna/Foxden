@@ -166,10 +166,29 @@ impl TextSubtitles {
         }
         let mut faces = RasterFonts::new();
         // Like libass's `fontsdir`, every file the folder holds; those
-        // that are not fonts are skipped.
+        // that are not fonts are skipped, as are unfinished extractions.
+        // Each playback holds its fonts: up to `MAX_FONT_BYTES` of them.
+        let mut loaded: u64 = 0;
         if let Ok(entries) = std::fs::read_dir(fonts) {
             for entry in entries.flatten() {
-                if let Ok(data) = std::fs::read(entry.path()) {
+                let path = entry.path();
+                if path
+                    .extension()
+                    .is_some_and(|extension| extension == "partial")
+                {
+                    continue;
+                }
+                let Ok(metadata) = entry.metadata() else {
+                    continue;
+                };
+                if !metadata.is_file() || loaded + metadata.len() > MAX_FONT_BYTES {
+                    if metadata.is_file() {
+                        tracing::warn!(font = %path.display(), "fonts past the burn-in limit are left out");
+                    }
+                    continue;
+                }
+                if let Ok(data) = std::fs::read(&path) {
+                    loaded += u64::try_from(data.len()).unwrap_or(u64::MAX);
                     faces.add_font(data);
                 }
             }
@@ -180,6 +199,11 @@ impl TextSubtitles {
         })
     }
 }
+
+/// The most font data one burn-in loads (an anime release's attached CJK
+/// fonts can be tens of megabytes each; more than this is not a script's
+/// set of faces but a font collection).
+const MAX_FONT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// The moment (seconds) ffmpeg's `subtitles=` asks libass for at a
 /// frame's `pts` in `time_base`: whole milliseconds, truncated.

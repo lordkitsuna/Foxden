@@ -30,6 +30,7 @@ foxden-images = { path = "../foxden-images" }
 foxden-probe = { path = "../foxden-probe" }
 regex = { workspace = true }
 rustix = { workspace = true, features = ["time"] }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
@@ -37,7 +38,6 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 image = { workspace = true }
-tempfile = { workspace = true }
 uuid = { workspace = true }
 
 [[example]]

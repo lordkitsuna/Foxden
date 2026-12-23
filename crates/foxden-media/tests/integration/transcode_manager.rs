@@ -531,3 +531,30 @@ async fn a_running_encode_reports_its_recent_speed() {
     assert!(encode.running_for >= Duration::from_secs(4));
     manager.kill_jobs("device-1", None, JobFiles::Delete).await;
 }
+
+#[tokio::test]
+async fn a_start_given_up_on_is_stopped_by_its_timer() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let manager = fast();
+    let mut start = hls_start(temp.path(), "given-up");
+    // An output that never appears: the start waits until dropped.
+    start.wait_for = Some(temp.path().join("never.ts"));
+    let waited =
+        tokio::time::timeout(Duration::from_millis(500), manager.start(&ffmpeg, start)).await;
+    assert!(waited.is_err(), "the start was still waiting");
+    assert_eq!(
+        manager.active_jobs().len(),
+        1,
+        "ffmpeg runs on for a moment"
+    );
+    let mut stopped = false;
+    for _ in 0..50 {
+        if manager.active_jobs().is_empty() {
+            stopped = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(stopped, "the kill timer stops a job nobody received");
+}

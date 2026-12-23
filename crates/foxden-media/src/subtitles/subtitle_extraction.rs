@@ -7,11 +7,15 @@
 //! `webvtt`, `mov_text`) go through `SrtConversion`; PGS is copied to
 //! `.sup` (`SupMuxer`).
 
+use std::io;
+use std::io::BufWriter;
+use std::io::Write;
 use std::path::Path;
 
 use foxden_probe::Packet;
 use foxden_probe::ProbeResult;
 use foxden_probe::Rational;
+use tempfile::NamedTempFile;
 
 use crate::remux_error::RemuxError;
 use crate::source_demuxer::SourceDemuxer;
@@ -49,12 +53,40 @@ pub struct ExtractionRequest {
 }
 
 /// An extracted track: the cache file's content.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct ExtractedTrack {
     pub stream_index: usize,
     pub format: ExtractedFormat,
-    pub bytes: Vec<u8>,
+    pub content: TrackContent,
 }
+
+/// An extracted track's file.
+#[derive(Debug)]
+pub enum TrackContent {
+    /// Held in memory (text tracks, and every track without a folder to
+    /// spill to).
+    Bytes(Vec<u8>),
+    /// Written to a temporary file as it was extracted (a picture track
+    /// past [`SPILL_BYTES`]: a disc's PGS tracks are tens of megabytes
+    /// each).
+    File(NamedTempFile),
+}
+
+impl ExtractedTrack {
+    /// The track's bytes, read back when it was spilled.
+    ///
+    /// # Errors
+    /// The spilled file cannot be read.
+    pub fn read_bytes(&self) -> io::Result<Vec<u8>> {
+        match &self.content {
+            TrackContent::Bytes(bytes) => Ok(bytes.clone()),
+            TrackContent::File(file) => std::fs::read(file.path()),
+        }
+    }
+}
+
+/// How much of a picture track is held before it goes to its file.
+pub const SPILL_BYTES: usize = 4 * 1024 * 1024;
 
 /// One track being written.
 #[derive(Debug)]
@@ -74,6 +106,8 @@ struct Track {
     offset: i64,
     started: bool,
     output: Output,
+    /// Where a picture track's bytes went past [`SPILL_BYTES`].
+    spilled: Option<BufWriter<NamedTempFile>>,
 }
 
 /// Whether this extraction writes image tracks of `codec` natively (PGS,
@@ -97,13 +131,28 @@ pub fn supports(codec: &str) -> bool {
 
 /// Extracts the `requests` this module writes from the file at `path`;
 /// `start_time_micros` is the file's start time (`format.start_time`).
+/// With `spill_folder`, picture tracks go to temporary files there as
+/// they grow (put the folder on the file system they will be kept on).
 ///
 /// # Errors
-/// The file cannot be read or is not demuxed natively.
+/// The file cannot be read or is not demuxed natively, or a spilled
+/// track cannot be written.
 pub fn extract(
     path: &Path,
     start_time_micros: Option<i64>,
     requests: &[ExtractionRequest],
+    spill_folder: Option<&Path>,
+) -> Result<Vec<ExtractedTrack>, RemuxError> {
+    extract_spilling(path, start_time_micros, requests, spill_folder, SPILL_BYTES)
+}
+
+/// `extract`, spilling picture tracks past `spill_limit` bytes.
+fn extract_spilling(
+    path: &Path,
+    start_time_micros: Option<i64>,
+    requests: &[ExtractionRequest],
+    spill_folder: Option<&Path>,
+    spill_limit: usize,
 ) -> Result<Vec<ExtractedTrack>, RemuxError> {
     let mut demuxer = SourceDemuxer::open(path)?;
     let mut tracks = open_tracks(&demuxer, start_time_micros, requests);
@@ -126,20 +175,29 @@ pub fn extract(
             .find(|track| track.stream_index == packet.stream_index)
         {
             track.write(&packet);
+            if let Some(folder) = spill_folder {
+                track.spill_past(spill_limit, folder)?;
+            }
         }
     }
     let mut extracted = Vec::with_capacity(tracks.len());
-    for track in tracks {
-        let bytes = match track.output {
-            Output::Srt(muxer) => muxer.into_bytes(),
-            Output::Ass(muxer) => with_ass_font(muxer.into_bytes()),
-            Output::Sup(muxer) => muxer.into_bytes(),
-            Output::Converted(conversion) => conversion.into_bytes(),
+    for mut track in tracks {
+        if track.spilled.is_some() {
+            track.spill_past(0, Path::new(""))?;
+        }
+        let content = match (track.spilled, track.output) {
+            (Some(file), _) => TrackContent::File(file.into_inner().map_err(|error| {
+                RemuxError::Write(format!("a picture track: {}", error.error()))
+            })?),
+            (None, Output::Srt(muxer)) => TrackContent::Bytes(muxer.into_bytes()),
+            (None, Output::Ass(muxer)) => TrackContent::Bytes(with_ass_font(muxer.into_bytes())),
+            (None, Output::Sup(muxer)) => TrackContent::Bytes(muxer.into_bytes()),
+            (None, Output::Converted(conversion)) => TrackContent::Bytes(conversion.into_bytes()),
         };
         extracted.push(ExtractedTrack {
             stream_index: track.stream_index,
             format: track.format,
-            bytes,
+            content,
         });
     }
     Ok(extracted)
@@ -189,6 +247,7 @@ fn open_tracks(
             ),
             started: false,
             output,
+            spilled: None,
         });
     }
     tracks
@@ -197,6 +256,25 @@ fn open_tracks(
 impl Track {
     /// One packet of the track: from the first key packet on, moved by
     /// the start time and handed to the muxer in its time base.
+    /// Moves a picture track's bytes to its temporary file (made in
+    /// `folder` the first time) once more than `limit` wait.
+    fn spill_past(&mut self, limit: usize, folder: &Path) -> Result<(), RemuxError> {
+        let Output::Sup(muxer) = &mut self.output else {
+            return Ok(());
+        };
+        if muxer.buffered() <= limit || muxer.buffered() == 0 {
+            return Ok(());
+        }
+        let failed = |error: io::Error| RemuxError::Write(format!("a picture track: {error}"));
+        let file = match &mut self.spilled {
+            Some(file) => file,
+            None => self.spilled.insert(BufWriter::new(
+                NamedTempFile::new_in(folder).map_err(failed)?,
+            )),
+        };
+        file.write_all(&muxer.take_bytes()).map_err(failed)
+    }
+
     fn write(&mut self, packet: &Packet) {
         if let Output::Converted(conversion) = &mut self.output {
             // Decoded, not copied: every packet counts.
@@ -329,7 +407,11 @@ pub fn with_ass_font(bytes: Vec<u8>) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use foxden_probe::Rational;
+
+    use super::TrackContent;
 
     #[test]
     fn rounding_and_font() {
@@ -358,5 +440,21 @@ mod tests {
     fn start_times_past_i64_are_none() {
         assert_eq!(super::start_time_micros("9223372036854775807"), None);
         assert_eq!(super::start_time_micros("-1.5"), Some(-1_500_000));
+    }
+
+    #[test]
+    fn a_spilled_picture_track_is_the_whole_track() {
+        let media = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media");
+        let path = media.join("pgs_subs.mkv");
+        let probe = foxden_probe::probe_file(&path).expect("probe");
+        let start = super::probe_start_time(&probe);
+        let requests = super::requests(&probe, true);
+        let folder = tempfile::tempdir().expect("temp dir");
+        let tracks = super::extract_spilling(&path, start, &requests, Some(folder.path()), 1)
+            .expect("extract");
+        let track = tracks.first().expect("the PGS track");
+        assert!(matches!(track.content, TrackContent::File(_)), "spilled");
+        let expected = std::fs::read(media.join("pgs_subs.1.sup")).expect("oracle");
+        assert_eq!(track.read_bytes().expect("read back"), expected);
     }
 }

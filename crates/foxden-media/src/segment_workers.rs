@@ -466,14 +466,20 @@ impl Coordinator {
 
     /// The frontier and the job's progress from the chunks and files.
     fn update_frontier(&self) {
-        let mut state = self.job.lock();
-        let Some(parallel) = state.parallel.as_mut() else {
+        // The files are looked at without the job's lock: the segment
+        // routes and the throttler take it too.
+        let Some(chunks) = self
+            .job
+            .lock()
+            .parallel
+            .as_ref()
+            .map(|parallel| parallel.chunks.clone())
+        else {
             return;
         };
         let mut index = self.plan.first;
         loop {
-            let chunk = parallel
-                .chunks
+            let chunk = chunks
                 .iter()
                 .find(|chunk| (chunk.first..chunk.end).contains(&index));
             match chunk {
@@ -487,6 +493,10 @@ impl Coordinator {
                 None => break,
             }
         }
+        let mut state = self.job.lock();
+        let Some(parallel) = state.parallel.as_mut() else {
+            return;
+        };
         parallel.frontier = index;
         let done_segments = i64::from(index - self.plan.first);
         state.progress.position_ticks =

@@ -19,7 +19,7 @@ fn check(name: &str) -> usize {
     let probe = foxden_probe::probe_file(&path).expect("probe");
     let start = subtitle_extraction::probe_start_time(&probe);
     let requests = subtitle_extraction::requests(&probe, true);
-    let extracted = subtitle_extraction::extract(&path, start, &requests).expect("extract");
+    let extracted = subtitle_extraction::extract(&path, start, &requests, None).expect("extract");
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     for track in &extracted {
         let oracle = media(&format!(
@@ -32,14 +32,15 @@ fn check(name: &str) -> usize {
             // Jellyfin's SetAssFont runs on ffmpeg's file afterwards.
             expected = subtitle_extraction::with_ass_font(expected);
         }
+        let bytes = track.read_bytes().expect("track");
         assert_eq!(
-            String::from_utf8_lossy(&track.bytes),
+            String::from_utf8_lossy(&bytes),
             String::from_utf8_lossy(&expected),
             "{name} stream {}",
             track.stream_index
         );
         assert_eq!(
-            track.bytes, expected,
+            bytes, expected,
             "{name} stream {} bytes",
             track.stream_index
         );

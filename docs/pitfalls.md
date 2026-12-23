@@ -2615,3 +2615,19 @@ not affected.
   reads file sizes on a blocking thread.
 - `/Items` keeps Jellyfin's unlimited `Limit`: clients list whole
   libraries with it.
+
+## Transcode jobs and extraction memory (audit 2026-12-22)
+- `TranscodeManager::start` counts its caller's request on the job; a
+  caller dropped while waiting for the first output (a client giving
+  up) ends that request through a guard, which arms the kill timer.
+  Without it ffmpeg ran the whole file at full speed for nobody.
+- Stops run as tasks of their own (`spawn_stop`), awaited by the
+  caller: a dropped caller (an aborted seek request) cannot cut a stop
+  short after the job left the list.
+- Native subtitle extraction moves a picture (PGS) track past 4 MiB to
+  a temporary file in the cache folder as it goes; keeping it is a
+  rename. Text tracks stay in memory.
+- Burn-in loads at most 256 MiB of attached fonts per playback, and
+  skips `.partial` leftovers; attachments are copied in pieces.
+- Superseded kill timers are separate sleeping tasks that exit at their
+  deadline by the generation check; that is cheap and left as is.

@@ -17,7 +17,6 @@ use std::time::Duration;
 use std::time::Instant;
 
 use chrono::Local;
-use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::encoder_preset::EncoderPreset;
@@ -101,6 +100,34 @@ pub enum TranscodeError {
     Spawn(#[from] io::Error),
     #[error("FFmpeg exited with code {code:?}")]
     Exited { code: Option<i32> },
+}
+
+/// Ends the request a job counts for its starter when the starter is
+/// dropped before `TranscodeManager::start` returned it.
+struct WaitingStart {
+    manager: Arc<TranscodeManager>,
+    job: Option<Arc<TranscodingJob>>,
+}
+
+impl Drop for WaitingStart {
+    fn drop(&mut self) {
+        // The timer is a task: only within a runtime (a dropped request
+        // always is).
+        if let Some(job) = self.job.take()
+            && tokio::runtime::Handle::try_current().is_ok()
+        {
+            self.manager.end_request(&job);
+        }
+    }
+}
+
+/// Stops `job` and handles its files on a task of its own.
+fn spawn_stop(
+    job: Arc<TranscodingJob>,
+    files: JobFiles,
+    delay: Duration,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move { stop_and_delete(&job, files, delay).await })
 }
 
 /// What a kill does with the job's output (`deleteFiles`).
@@ -218,6 +245,13 @@ impl TranscodeManager {
             }
         };
         self.jobs().push(Arc::clone(&job));
+        // The job counts the caller's request; a caller dropped while
+        // waiting (a client giving up before the first segment) never
+        // ends it, so the guard does, arming the kill timer.
+        let mut waiting = WaitingStart {
+            manager: Arc::clone(self),
+            job: Some(Arc::clone(&job)),
+        };
         while !job.has_exited() && !tokio::fs::try_exists(&target).await.unwrap_or(false) {
             tokio::select! {
                 () = tokio::time::sleep(OUTPUT_POLL) => {}
@@ -227,6 +261,7 @@ impl TranscodeManager {
         if !job.has_exited() && !start.settle.is_zero() {
             let _ = tokio::time::timeout(start.settle, job.wait_exit()).await;
         }
+        waiting.job = None;
         if job.has_exited() && job.exit_code() != Some(0) {
             let code = job.exit_code();
             self.kill(&job, JobFiles::Delete).await;
@@ -430,23 +465,25 @@ impl TranscodeManager {
             })
             .cloned()
             .collect();
-        let mut kills = JoinSet::new();
+        // Each stop is its own task: a caller dropped meanwhile (a seek's
+        // segment request, often aborted) cannot cut a stop short once
+        // the job has left the list, where nothing would find it again.
+        let mut stops = Vec::new();
         for job in jobs {
-            let delay = self.timings.delete_delay;
-            let removed = self.remove(&job);
-            kills.spawn(async move {
-                if removed {
-                    stop_and_delete(&job, files, delay).await;
-                }
-            });
+            if self.remove(&job) {
+                stops.push(spawn_stop(job, files, self.timings.delete_delay));
+            }
         }
-        while kills.join_next().await.is_some() {}
+        for stop in stops {
+            let _ = stop.await;
+        }
     }
 
-    /// `KillTranscodingJob`.
+    /// `KillTranscodingJob`; the stop runs on as its own task when the
+    /// caller is dropped.
     async fn kill(&self, job: &Arc<TranscodingJob>, files: JobFiles) {
         if self.remove(job) {
-            stop_and_delete(job, files, self.timings.delete_delay).await;
+            let _ = spawn_stop(Arc::clone(job), files, self.timings.delete_delay).await;
         }
     }
 

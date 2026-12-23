@@ -54,12 +54,11 @@ pub fn extract_attachments(media: &Path, folder: &Path) -> io::Result<usize> {
         }
         fs::create_dir_all(folder)?;
         reader.seek(SeekFrom::Start(attachment.data_start))?;
-        let mut data = Vec::new();
-        (&mut reader)
-            .take(attachment.data_size)
-            .read_to_end(&mut data)?;
+        // Copied in pieces: an attachment may be hundreds of megabytes.
         let partial = target.with_extension("partial");
-        fs::write(&partial, &data)?;
+        let mut file = fs::File::create(&partial)?;
+        io::copy(&mut (&mut reader).take(attachment.data_size), &mut file)?;
+        drop(file);
         fs::rename(&partial, &target)?;
         written += 1;
     }

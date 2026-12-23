@@ -61,6 +61,18 @@ impl SupMuxer {
     pub fn into_bytes(self) -> Vec<u8> {
         self.out
     }
+
+    /// How many bytes are waiting to be taken.
+    #[must_use]
+    pub fn buffered(&self) -> usize {
+        self.out.len()
+    }
+
+    /// The bytes written since the last take (the file goes on after
+    /// them).
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.out)
+    }
 }
 
 #[cfg(test)]
