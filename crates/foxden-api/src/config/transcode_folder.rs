@@ -16,7 +16,7 @@ use foxden_core::ServerPaths;
 /// server's own folders (a folder inside the cache, like the default
 /// `<cache>/transcodes`, is fine).
 #[must_use]
-pub fn problems(folder: &Path, libraries: &[String], paths: &ServerPaths) -> Vec<String> {
+pub fn problems(folder: &Path, libraries: &[&str], paths: &ServerPaths) -> Vec<String> {
     if !folder.is_absolute() {
         return vec!["The folder must be an absolute path.".to_owned()];
     }
@@ -36,17 +36,14 @@ pub fn problems(folder: &Path, libraries: &[String], paths: &ServerPaths) -> Vec
         }
     }
     let own = [
-        &paths.data_dir,
-        &paths.config_dir,
-        &paths.cache_dir,
-        &paths.log_dir,
-        &paths.web_dir,
+        paths.data_dir.as_path(),
+        paths.config_dir.as_path(),
+        paths.cache_dir.as_path(),
+        paths.log_dir.as_path(),
+        paths.web_dir.as_path(),
+        paths.trickplay.root(),
     ];
-    for server_folder in own
-        .into_iter()
-        .map(|path| path.as_path())
-        .chain([paths.trickplay.root()])
-    {
+    for server_folder in own {
         if server_folder.starts_with(folder) {
             problems.push(format!(
                 "The folder holds the server folder {}: the transcode folder is emptied at every start.",
@@ -70,7 +67,7 @@ mod tests {
             None,
             Path::new("/usr/share/foxden/web"),
         );
-        let media = ["/srv/media/movies".to_owned()];
+        let media = ["/srv/media/movies"];
         let refused = |folder: &str| !problems(Path::new(folder), &media, &paths).is_empty();
         for allowed in [
             "/srv/transcodes",

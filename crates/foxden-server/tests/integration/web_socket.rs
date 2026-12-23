@@ -516,6 +516,10 @@ async fn library_changes_reach_sessions(pool: PgPool) {
     assert!(has("FoldersAddedTo", &library), "{data}");
     assert!(has("CollectionFolders", &library), "{data}");
     assert_eq!(data["IsEmpty"], false);
+    // Another file stays: an empty media folder skips removals.
+    let other = folder.join("Ronin (1998)");
+    std::fs::create_dir_all(&other).expect("folder");
+    std::fs::write(other.join("Ronin (1998).mkv"), "not media").expect("file");
     std::fs::remove_dir_all(folder.join("Heat (1995)")).expect("remove movie");
     let refreshed = call(&f, "POST", "/Library/Refresh", None).await.0;
     assert_eq!(refreshed, StatusCode::NO_CONTENT);

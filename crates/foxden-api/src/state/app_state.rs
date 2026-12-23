@@ -239,7 +239,7 @@ impl AppState {
         };
         let mut locations = Vec::new();
         for library in &libraries {
-            locations.extend(library.locations().into_iter().map(str::to_owned));
+            locations.extend(library.locations());
         }
         let problems = transcode_folder::problems(&folder, &locations, &self.environment.paths);
         if !problems.is_empty() {

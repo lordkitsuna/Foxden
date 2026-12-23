@@ -22,16 +22,14 @@ pub struct Mp4Sample {
 }
 
 impl Mp4Sample {
-    /// The track's samples in decode order, times moved by the first edit:
-    /// the first `most`, and none past the end of the file of `file_size`
-    /// bytes (the tables can claim billions of samples a few bytes
-    /// describe).
+    /// The track's samples in decode order, times moved by the first edit,
+    /// within `limits` (the tables can claim billions of samples a few
+    /// bytes describe).
     #[must_use]
-    pub fn list(track: &Track, movie_timescale: u32, most: usize, file_size: u64) -> Vec<Self> {
+    pub fn list(track: &Track, movie_timescale: u32, limits: Limits) -> Vec<Self> {
         let shift = mp4_keyframes::edit_shift(track, movie_timescale);
         let by_chunk =
             &track.handler == b"soun" && matches!(track.deltas.as_slice(), [run] if run.delta == 1);
-        let limits = Limits { most, file_size };
         let mut list = match (by_chunk, track.fixed_sample_size) {
             (true, Some(sample_size)) => chunk_packets(track, sample_size, shift, limits),
             _ => samples(track, shift, limits),
@@ -45,11 +43,12 @@ impl Mp4Sample {
     }
 }
 
-/// How many samples a list may hold, and where the file ends.
+/// How many samples a list may hold, and where the file ends: no sample
+/// lies past it.
 #[derive(Debug, Clone, Copy)]
-struct Limits {
-    most: usize,
-    file_size: u64,
+pub(crate) struct Limits {
+    pub most: usize,
+    pub file_size: u64,
 }
 
 impl Limits {
@@ -196,6 +195,7 @@ fn chunk_packets(track: &Track, sample_size: u32, shift: i64, limits: Limits) ->
 
 #[cfg(test)]
 mod tests {
+    use super::Limits;
     use super::Mp4Sample;
     use crate::mp4::track::DeltaRun;
     use crate::mp4::track::SampleLocations;
@@ -221,16 +221,18 @@ mod tests {
         }
     }
 
+    impl Limits {
+        const NONE: Self = Self {
+            most: usize::MAX,
+            file_size: u64::MAX,
+        };
+    }
+
     #[test]
     fn tables_claiming_more_samples_give_only_the_tracks() {
-        let video = Mp4Sample::list(&claiming_too_much(b"vide", 3), 1000, usize::MAX, u64::MAX);
+        let video = Mp4Sample::list(&claiming_too_much(b"vide", 3), 1000, Limits::NONE);
         assert_eq!(video.len(), 3);
-        let audio = Mp4Sample::list(
-            &claiming_too_much(b"soun", 3000),
-            1000,
-            usize::MAX,
-            u64::MAX,
-        );
+        let audio = Mp4Sample::list(&claiming_too_much(b"soun", 3000), 1000, Limits::NONE);
         let samples: i64 = audio.iter().map(|packet| packet.duration).sum();
         assert_eq!(samples, 3000, "read by chunk, but no more samples");
     }
@@ -240,13 +242,40 @@ mod tests {
         // 2^32 - 1 samples of 2 bytes claimed by a file of 100 bytes.
         let track = claiming_too_much(b"vide", u64::from(u32::MAX));
         assert_eq!(
-            Mp4Sample::list(&track, 1000, usize::MAX, 100).len(),
+            Mp4Sample::list(
+                &track,
+                1000,
+                Limits {
+                    most: usize::MAX,
+                    file_size: 100
+                }
+            )
+            .len(),
             50,
             "the samples that fit in the file"
         );
-        assert_eq!(Mp4Sample::list(&track, 1000, 7, 100).len(), 7, "the budget");
+        assert_eq!(
+            Mp4Sample::list(
+                &track,
+                1000,
+                Limits {
+                    most: 7,
+                    file_size: 100
+                }
+            )
+            .len(),
+            7,
+            "the budget"
+        );
         let audio = claiming_too_much(b"soun", u64::from(u32::MAX));
-        let packets = Mp4Sample::list(&audio, 1000, usize::MAX, 4096);
+        let packets = Mp4Sample::list(
+            &audio,
+            1000,
+            Limits {
+                most: usize::MAX,
+                file_size: 4096,
+            },
+        );
         assert!(
             packets
                 .iter()

@@ -315,6 +315,8 @@ fn windows(times: &[i64], order: &[usize], duration: i64) -> Vec<SampleWindow> {
 
 #[cfg(test)]
 mod tests {
+    use foxden_probe::StreamInfo;
+
     use super::*;
 
     #[test]
@@ -352,12 +354,12 @@ mod tests {
     #[test]
     fn a_crafted_aspect_ratio_gives_no_giant_picture() {
         let probe = ProbeResult {
-            streams: vec![foxden_probe::StreamInfo {
+            streams: vec![StreamInfo {
                 index: 0,
                 width: Some(1920),
                 height: Some(1080),
                 sample_aspect_ratio: Some("2147483647:1".to_owned()),
-                ..foxden_probe::StreamInfo::default()
+                ..StreamInfo::default()
             }],
             ..ProbeResult::default()
         };

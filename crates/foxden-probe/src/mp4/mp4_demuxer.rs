@@ -8,6 +8,7 @@ use std::io::SeekFrom;
 
 use crate::ProbeError;
 use crate::mp4::mp4_probe::Movie;
+use crate::mp4::mp4_sample::Limits;
 use crate::mp4::mp4_sample::Mp4Sample;
 use crate::mp4::track;
 use crate::packet::DemuxStream;
@@ -74,7 +75,11 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
                     .map(|entry| entry.raw.clone())
                     .unwrap_or_default(),
             });
-            let samples = Mp4Sample::list(track, movie.timescale, budget, file_size);
+            let limits = Limits {
+                most: budget,
+                file_size,
+            };
+            let samples = Mp4Sample::list(track, movie.timescale, limits);
             budget -= samples.len();
             cursors.push(SampleCursor {
                 stream: index,

@@ -208,12 +208,13 @@ async fn check_transcode_folder(state: &AppState, body: &Value) -> Result<(), Ap
     if current.as_deref() == Some(folder) {
         return Ok(());
     }
-    let mut libraries = Vec::new();
-    for library in state.database.libraries().all().await? {
-        libraries.extend(library.locations().into_iter().map(str::to_owned));
+    let libraries = state.database.libraries().all().await?;
+    let mut locations = Vec::new();
+    for library in &libraries {
+        locations.extend(library.locations());
     }
     let problems =
-        transcode_folder::problems(Path::new(folder), &libraries, &state.environment.paths);
+        transcode_folder::problems(Path::new(folder), &locations, &state.environment.paths);
     if problems.is_empty() {
         Ok(())
     } else {
