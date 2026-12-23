@@ -13,20 +13,13 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
 
-use chrono::DateTime;
-use chrono::Utc;
 use foxden_core::EmbeddedSubtitleOptions;
-use foxden_core::ImageSource;
-use foxden_core::ImageType;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::Library;
 use foxden_core::LibraryType;
-use foxden_core::PathCase;
-use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_db::ItemAncestors;
 use foxden_db::ItemKeyframes;
@@ -36,95 +29,29 @@ use foxden_os::thread_priority;
 use tokio::runtime::RuntimeFlavor;
 use tokio::task::JoinSet;
 
-use crate::IoPermits;
 use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
-use crate::build::ChapterSettings;
-use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataOptions;
-use crate::build::LocalMetadataProvider;
-use crate::build::ProbeHook;
 use crate::build::ProbeOptions;
-use crate::build::RefreshScope;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
-use crate::build::SortSettings;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::CustomDelimiters;
 use crate::metadata::EmbeddedVideoOptions;
 use crate::metadata::PersonIds;
 use crate::scan::ChangedItem;
 use crate::scan::LibraryChanges;
+use crate::scan::ScanReport;
+use crate::scan::ScanSettings;
 use crate::scan::extracted_data;
+use crate::scan::item_carry_over;
 use crate::trickplay_placement;
 use crate::walk;
 use crate::walk::WalkOptions;
 
 /// Items saved per transaction.
 const SAVE_BATCH: usize = 2000;
-
-/// Server settings a scan uses.
-#[derive(Debug, Clone, Copy)]
-pub struct ScanSettings<'a> {
-    /// Jellyfin's program data path.
-    pub data_dir: &'a std::path::Path,
-    /// The cache folder (extracted cover art).
-    pub cache_dir: &'a std::path::Path,
-    /// The server's trickplay folder (ADR 0071).
-    pub trickplay: &'a TrickplayStore,
-    /// `EnableCaseSensitiveItemIds`.
-    pub item_path_case: PathCase,
-    /// `EnableNormalizedItemByNameIds` (people).
-    pub person_path_case: PathCase,
-    pub sort: &'a SortSettings,
-    /// The file operations it may run at once, shared with the libraries
-    /// scanned at the same time.
-    pub permits: &'a IoPermits,
-    pub now: DateTime<Utc>,
-    /// The server's `MetadataCountryCode`, whose rating system scores
-    /// parental ratings.
-    pub metadata_country_code: &'a str,
-    /// The server's `PreferredMetadataLanguage`, for libraries that set
-    /// none (series grouping keys).
-    pub metadata_language: &'a str,
-    /// Dummy chapters and chapter names.
-    pub chapters: &'a ChapterSettings,
-    /// Run on each probed media file.
-    pub probe_hook: Option<&'a ProbeHook>,
-    /// Folders whose content type was set (`ContentTypes`).
-    pub content_types: &'a [ContentTypeOverride],
-    /// The local metadata providers (`MetadataProviders::local`), ordered
-    /// per library by its `LocalMetadataReaderOrder`.
-    pub local_providers: &'a [Arc<dyn LocalMetadataProvider>],
-    /// Metadata refreshes of items and the items below them; those not
-    /// in this library match nothing (empty for a plain scan).
-    pub refresh: &'a [RefreshScope],
-    /// Disc folders number the discs of badly tagged albums (P23.8q).
-    pub disc_folders: bool,
-}
-
-/// What a scan did.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ScanReport {
-    /// Items found (root folders included).
-    pub items: usize,
-    /// Of those, the ones with a file (not folders).
-    pub files: usize,
-    /// Files probed in this scan (new or changed ones).
-    pub probed: usize,
-    /// Rows written (0 for an unchanged rescan).
-    pub rows_written: u64,
-    /// Stored items deleted because they are gone.
-    pub removed: u64,
-    /// Movies and series without any provider id.
-    pub unmatched: usize,
-    /// Media folders that could not be read or are empty, and folders
-    /// below them that could not be read (removals were skipped).
-    pub unreadable_folders: Vec<PathBuf>,
-    /// The items added, changed and removed.
-    pub changes: LibraryChanges,
-}
 
 /// Scans `library`; `progress` gets the share done, 0 to 100.
 ///
@@ -158,7 +85,7 @@ pub async fn scan_library(
         library.options.automatic_refresh_interval_days,
     );
     let stored = stored_items(database, library.id, &items).await?;
-    carry_over_all(&mut items, &stored, &refresh);
+    item_carry_over::from_stored(&mut items, &stored, &refresh);
     progress(20.0);
     read_local_metadata(&mut items, &stored, library, settings, &refresh).await;
     progress(40.0);
@@ -356,98 +283,6 @@ fn changes(stored: &HashMap<ItemId, Item>, items: &[ScannedItem]) -> LibraryChan
         }
     }
     changes
-}
-
-/// `carry_over` for every item already stored.
-fn carry_over_all(
-    items: &mut [ScannedItem],
-    stored: &HashMap<ItemId, Item>,
-    refresh: &RefreshTargets,
-) {
-    for scanned in items {
-        if let Some(previous) = stored.get(&scanned.item.id) {
-            let images = if refresh.replaces_images(scanned.item.id) {
-                Images::Replace
-            } else {
-                Images::Keep
-            };
-            carry_over(&mut scanned.item, previous, images);
-        }
-    }
-}
-
-/// What happens to the images the build did not find.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Images {
-    /// Kept until their source is read again.
-    Keep,
-    /// `ReplaceAllImages`: NFO and embedded ones are dropped (read again
-    /// by this refresh); uploads stay.
-    Replace,
-}
-
-/// Keeps what the scan does not decide: when the item was added (Jellyfin
-/// sets `DateCreated` once, when it first stores an item), root folder
-/// dates (no file time) and fields other parts of the server set.
-fn carry_over(item: &mut Item, previous: &Item, images: Images) {
-    item.dates.date_created = previous.dates.date_created;
-    if matches!(
-        item.kind,
-        ItemKind::AggregateFolder | ItemKind::UserRootFolder | ItemKind::CollectionFolder
-    ) {
-        item.dates.date_modified = previous.dates.date_modified;
-    }
-    item.data.clone_from(&previous.data);
-    // What was read from an image file holds while it is unchanged.
-    for image in &mut item.images {
-        if let Some(known) = previous
-            .images
-            .iter()
-            .find(|known| known.is_same_file(image))
-        {
-            image.width = known.width;
-            image.height = known.height;
-            image.blurhash.clone_from(&known.blurhash);
-        }
-    }
-    keep_images(item, previous, images);
-    item.hidden_images.clone_from(&previous.hidden_images);
-    if let (Some(file), Some(known)) = (&mut item.file, &previous.file) {
-        file.hidden_sidecars.clone_from(&known.hidden_sidecars);
-    }
-    item.dates.date_last_saved = previous.dates.date_last_saved;
-    item.dates.date_last_media_added = previous.dates.date_last_media_added;
-}
-
-/// Uploaded images stay, and a singular upload wins over the folder's
-/// image of its kind (ADR 0018). Images from other sources stay until
-/// their source is read again (NFO, probe), unless folder artwork or an
-/// upload now covers their kind. The build found only folder artwork.
-fn keep_images(item: &mut Item, previous: &Item, images: Images) {
-    let uploaded: Vec<ImageType> = previous
-        .images
-        .iter()
-        .filter(|image| image.source == ImageSource::Uploaded && !image.kind.allows_multiple())
-        .map(|image| image.kind)
-        .collect();
-    item.images.retain(|image| !uploaded.contains(&image.kind));
-    let mut covered: Vec<ImageType> = item.images.iter().map(|image| image.kind).collect();
-    covered.extend(uploaded);
-    for image in &previous.images {
-        let keep = match image.source {
-            // Collages are the post-scan pass's to keep or replace.
-            ImageSource::Uploaded | ImageSource::Collage => true,
-            // Remote pictures belong to libraries scans never reach; a
-            // child's picture is chosen again after the build.
-            ImageSource::Folder | ImageSource::Remote | ImageSource::Child => false,
-            ImageSource::Embedded | ImageSource::Nfo => {
-                images == Images::Keep && !covered.contains(&image.kind)
-            }
-        };
-        if keep {
-            item.images.push(image.clone());
-        }
-    }
 }
 
 /// Leaves out the library artwork administrators deleted (ADR 0018),

@@ -31,7 +31,7 @@ use foxden_model::generated::objects::ImageInfo;
 use foxden_providers::FetchError;
 use foxden_providers::FetchedImage;
 use foxden_providers::RemoteImageFetcher;
-use foxden_providers::subscription_items;
+use foxden_providers::remote_paths;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -717,7 +717,7 @@ async fn fetch_remote(
     let remote = item
         .path
         .as_deref()
-        .is_some_and(subscription_items::is_remote_path);
+        .is_some_and(remote_paths::is_remote_path);
     if remote {
         state.remote_images.fetch_trusted(urls).await
     } else {

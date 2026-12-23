@@ -11,7 +11,6 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -24,8 +23,6 @@ use std::time::Instant;
 use chrono::Utc;
 use foxden_core::ItemId;
 use foxden_core::Library;
-use foxden_core::PathCase;
-use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -34,83 +31,12 @@ use tokio_util::sync::CancellationToken;
 use crate::IoPermits;
 use crate::LibraryError;
 use crate::RowLibrarySettings;
-use crate::build::ChapterSettings;
-use crate::build::ContentTypeOverride;
-use crate::build::LocalMetadataProvider;
-use crate::build::ProbeHook;
 use crate::build::RefreshScope;
-use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
-use crate::scan::ChangeHook;
-use crate::scan::ProgressHook;
-use crate::scan::ScanProgress;
-use crate::scan::ScanReport;
-use crate::scan::ScanSettings;
-
-/// The server settings a scan reads, fetched afresh for every scan.
-#[derive(Debug, Clone)]
-pub struct ScanConfig {
-    pub data_dir: PathBuf,
-    /// The cache folder.
-    pub cache_dir: PathBuf,
-    /// The server's trickplay folder (ADR 0071).
-    pub trickplay: TrickplayStore,
-    /// `EnableCaseSensitiveItemIds`.
-    pub item_path_case: PathCase,
-    /// `EnableNormalizedItemByNameIds`.
-    pub person_path_case: PathCase,
-    pub sort: SortSettings,
-    /// File operations (folders listed, NFOs read, files probed) at once,
-    /// shared by the libraries being scanned; also the most libraries
-    /// scanned at once (`LibraryScanFanoutConcurrency`).
-    pub parallelism: usize,
-    /// The server's `MetadataCountryCode`.
-    pub metadata_country_code: String,
-    /// The server's `PreferredMetadataLanguage`.
-    pub metadata_language: String,
-    /// The server's `DummyChapterDuration` and `UICulture`.
-    pub chapters: ChapterSettings,
-    /// Run on each probed media file (the server's subtitle extraction).
-    pub probe_hook: Option<ProbeHook>,
-    /// Told what each library scan changed (the server's notifications).
-    pub change_hook: Option<ChangeHook>,
-    /// Told how each library scan is getting on.
-    pub progress_hook: Option<ProgressHook>,
-    /// The local metadata providers (the NFO readers by default).
-    pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
-    /// Folders whose content type was set (`ContentTypes`).
-    pub content_types: Vec<ContentTypeOverride>,
-    /// Disc folders number the discs of badly tagged albums (P23.8q).
-    pub disc_folders: bool,
-}
-
-impl ScanConfig {
-    /// The settings of a scan starting now, within `permits`.
-    fn settings<'a>(&'a self, permits: &'a IoPermits) -> ScanSettings<'a> {
-        ScanSettings {
-            data_dir: &self.data_dir,
-            cache_dir: &self.cache_dir,
-            trickplay: &self.trickplay,
-            item_path_case: self.item_path_case,
-            person_path_case: self.person_path_case,
-            sort: &self.sort,
-            permits,
-            now: Utc::now(),
-            metadata_country_code: &self.metadata_country_code,
-            metadata_language: &self.metadata_language,
-            chapters: &self.chapters,
-            probe_hook: self.probe_hook.as_ref(),
-            local_providers: &self.local_providers,
-            content_types: &self.content_types,
-            refresh: &[],
-            disc_folders: self.disc_folders,
-        }
-    }
-}
-
-/// Where the coordinator gets its settings.
-pub type ScanConfigSource = Arc<dyn Fn() -> ScanConfig + Send + Sync>;
+use crate::scan::library_scan_task::LibraryScanTask;
+use crate::scan::scan_config::ScanConfig;
+use crate::scan::scan_config::ScanConfigSource;
 
 /// A library's refresh state (`VirtualFolderInfo.RefreshStatus`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -124,12 +50,12 @@ pub enum RefreshState {
 
 /// Which libraries the running scan has left, and the active one's share.
 #[derive(Debug, Default)]
-struct Progress {
-    queued: HashSet<ItemId>,
-    active: HashMap<ItemId, f64>,
+pub(crate) struct Progress {
+    pub(crate) queued: HashSet<ItemId>,
+    pub(crate) active: HashMap<ItemId, f64>,
     /// Libraries in the running scan, and how many of them are done.
-    total: usize,
-    finished: usize,
+    pub(crate) total: usize,
+    pub(crate) finished: usize,
 }
 
 /// Serialises library scans.
@@ -458,7 +384,7 @@ impl ScanCoordinator {
             while running.len() < at_once
                 && let Some(library) = waiting.next()
             {
-                let scan = LibraryScan {
+                let scan = LibraryScanTask {
                     database: self.database.clone(),
                     config: Arc::clone(config),
                     library,
@@ -485,30 +411,6 @@ impl ScanCoordinator {
     }
 }
 
-/// One line per library scan: what it found and how fast.
-fn log_library_scan(name: &str, done: &ScanReport, elapsed: Duration) {
-    let seconds = elapsed.as_secs_f64();
-    let files = f64::from(u32::try_from(done.files).unwrap_or(u32::MAX));
-    let rate = if seconds > 0.0 {
-        files / seconds
-    } else {
-        files
-    };
-    tracing::info!(
-        library = %name,
-        files = done.files,
-        probed = done.probed,
-        items = done.items,
-        rows_written = done.rows_written,
-        removed = done.removed,
-        seconds = format_args!("{seconds:.2}"),
-        files_per_second = format_args!("{rate:.0}"),
-        "Scanned library {name}: {} files ({} probed) in {seconds:.2} s",
-        done.files,
-        done.probed,
-    );
-}
-
 /// Sleeps for `interval`, or forever without one.
 async fn sleep_or_never(interval: Option<Duration>) {
     match interval {
@@ -517,74 +419,6 @@ async fn sleep_or_never(interval: Option<Duration>) {
     }
 }
 
-fn lock_progress(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
+pub(crate) fn lock_progress(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
     progress.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// One library's scan, run as its own task.
-struct LibraryScan {
-    database: Database,
-    config: Arc<ScanConfig>,
-    library: Library,
-    refreshes: Arc<[RefreshScope]>,
-    permits: IoPermits,
-    progress: Arc<Mutex<Progress>>,
-}
-
-impl LibraryScan {
-    /// Scans the library; whether anything in it changed (or the scan
-    /// failed part way).
-    async fn run(self) -> bool {
-        let id = self.library.id;
-        {
-            let mut progress = lock_progress(&self.progress);
-            progress.queued.remove(&id);
-            progress.active.insert(id, 0.0);
-        }
-        let tell = |step: ScanProgress| {
-            if let Some(hook) = &self.config.progress_hook {
-                hook.run(step);
-            }
-        };
-        tell(ScanProgress::Started { library: id });
-        let mut settings = self.config.settings(&self.permits);
-        settings.refresh = &self.refreshes;
-        let report = |share: f64| {
-            lock_progress(&self.progress).active.insert(id, share);
-            tell(ScanProgress::Advanced {
-                library: id,
-                percent: share,
-            });
-        };
-        let started = Instant::now();
-        let result = scan::scan_library(&self.database, &self.library, &settings, &report).await;
-        let elapsed = started.elapsed();
-        {
-            let mut progress = lock_progress(&self.progress);
-            progress.active.remove(&id);
-            progress.finished += 1;
-        }
-        tell(ScanProgress::Completed { library: id });
-        let name = &self.library.name;
-        match result {
-            Ok(done) => {
-                log_library_scan(name, &done, elapsed);
-                if let Some(hook) = &self.config.change_hook
-                    && !done.changes.is_empty()
-                {
-                    hook.run(&done.changes);
-                }
-                done.rows_written > 0 || done.removed > 0 || !done.changes.is_empty()
-            }
-            Err(error) => {
-                tracing::error!(
-                    library = %name,
-                    %error,
-                    seconds = elapsed.as_secs_f64(),
-                    "library scan failed"
-                );
-                true
-            }
-        }
-    }
 }

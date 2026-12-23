@@ -41,10 +41,13 @@ use crate::RemoteService;
 use crate::RustpipedClient;
 use crate::RustpipedError;
 use crate::TwitchLogin;
+use crate::live_broadcasts;
+use crate::remote_paths;
 use crate::subscription_items;
 use crate::subscription_items::SubscriptionInput;
 use crate::subscription_items::SubscriptionItems;
-use crate::subscription_items::TwitchChannel;
+use crate::twitch_channel;
+use crate::twitch_channel::TwitchChannel;
 
 /// How far back the first sync of a link reaches.
 const FIRST_SYNC_DAYS: i64 = 90;
@@ -139,7 +142,7 @@ impl SubscriptionSync<'_> {
         // New Twitch channels' older saved broadcasts, as far back as the
         // first sync reaches for YouTube.
         let new_twitch =
-            subscription_items::uncatalogued_twitch(self.context, user_id, &channels, &stored);
+            twitch_channel::uncatalogued_twitch(self.context, user_id, &channels, &stored);
         let catalogue =
             read_catalogues(client, &new_twitch, now - TimeDelta::days(FIRST_SYNC_DAYS)).await;
         feed.items.extend(catalogue.items);
@@ -147,7 +150,7 @@ impl SubscriptionSync<'_> {
         // and of ended broadcasts (saved or not), after the feed's.
         let rechecks =
             subscription_items::recheck_keys(&stored, now - TimeDelta::days(RECHECK_DAYS));
-        let ended = subscription_items::ended_broadcasts(&stored, &live);
+        let ended = live_broadcasts::ended_broadcasts(&stored, &live);
         let mut asked = ended.clone();
         asked.extend_from_slice(&rechecks[..rechecks.len().min(MAX_RECHECKS)]);
         let current = look_up(client, &asked, user_id).await;
@@ -411,7 +414,7 @@ async fn keep_pictures(
                     .item
                     .path
                     .as_deref()
-                    .is_some_and(subscription_items::is_live_path)
+                    .is_some_and(remote_paths::is_live_path)
                 || !seen.insert(image.path.clone())
             {
                 continue;
