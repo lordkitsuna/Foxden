@@ -62,7 +62,22 @@ pub struct AssCanvas {
     fonts: HashMap<String, FontMetrics>,
     /// The fonts the video carries, as read from their files.
     carried: Vec<FontNames>,
+    /// Texts measured, by font and spacing: an animated event is laid
+    /// out again on every frame, and `measureText` is a call into the
+    /// browser each time.
+    widths: HashMap<MeasuredText, f64>,
 }
+
+/// A text as measured: its CSS font, letter spacing and characters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct MeasuredText {
+    font: String,
+    spacing_bits: u64,
+    text: String,
+}
+
+/// The most widths kept; past it they are forgotten all at once.
+const MAX_WIDTHS: usize = 4096;
 
 /// What every run of an event is drawn with.
 #[derive(Debug, Clone, Copy)]
@@ -105,6 +120,7 @@ impl AssCanvas {
             picture_origin: NOWHERE,
             fonts: HashMap::new(),
             carried,
+            widths: HashMap::new(),
         }
     }
 
@@ -483,10 +499,25 @@ impl AssCanvas {
 
 impl TextMeasure for AssCanvas {
     fn width(&mut self, style: &RunStyle, scale: &Scale, text: &str) -> f64 {
+        let metrics = self.metrics(style);
+        let key = MeasuredText {
+            font: css_font(style, style.font_size * scale.y * metrics.css_per_size),
+            spacing_bits: (style.spacing * scale.y).to_bits(),
+            text: text.to_owned(),
+        };
+        if let Some(width) = self.widths.get(&key) {
+            return *width;
+        }
         self.set_font(false, style, scale);
-        self.context
+        let width = self
+            .context
             .measure_text(text)
-            .map_or(0.0, |metrics| metrics.width())
+            .map_or(0.0, |metrics| metrics.width());
+        if self.widths.len() >= MAX_WIDTHS {
+            self.widths.clear();
+        }
+        self.widths.insert(key, width);
+        width
     }
 
     fn ascent_ratio(&mut self, style: &RunStyle) -> f64 {

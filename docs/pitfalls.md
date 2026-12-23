@@ -2668,8 +2668,12 @@ not affected.
   `\n` styles are resolved in two passes; a `\blur` past sigma 8 is
   three box blurs (within 8 of 255 of the Gaussian), so its cost no
   longer grows with the radius.
-- Left: every shown event is laid out again on each redraw while one is
-  animated (caching static layouts needs its own change).
+- `AssTrack` finds showing events through `EventTimeline` (events listed
+  per span of time; one showing over many spans is looked at always),
+  and keeps the layouts of showing events that do not change, per
+  scale: while one event is animated every frame is drawn, and only it
+  is laid out again. The cache holds layouts before collisions move
+  them. The web canvas also keeps measured widths by font and text.
 
 ## Islands outlive their page (audit 2026-12-22)
 - navigation.js swaps `main#content` without unmounting islands: their

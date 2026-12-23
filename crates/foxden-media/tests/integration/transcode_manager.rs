@@ -232,13 +232,21 @@ async fn pings_keep_an_hls_job_alive() {
     let request = manager
         .begin_request(&temp.path().join("abc.m3u8"), TranscodingJobKind::Hls)
         .expect("job");
-    tokio::time::sleep(Duration::from_millis(1000)).await;
-    assert!(
-        job.has_exited(),
-        "a play session's job times out even during requests"
-    );
+    // The timer fires 400 ms after the last ping; ffmpeg (reading an
+    // endless pattern, so it never ends by itself) then gets `q` and up
+    // to five seconds to quit, which under the whole suite's load takes
+    // longer than the second this used to allow.
+    wait_until(
+        "a play session's job times out even during requests",
+        || job.has_exited(),
+    )
+    .await;
     assert!(manager.active_jobs().is_empty());
-    assert_eq!(names(temp.path()), ["ffmpeg.log"]);
+    // Its files go `delete_delay` after it stopped.
+    wait_until("its files are deleted", || {
+        names(temp.path()) == ["ffmpeg.log"]
+    })
+    .await;
     manager.end_request(&request);
 }
 

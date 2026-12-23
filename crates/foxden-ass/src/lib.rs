@@ -16,6 +16,7 @@ mod ass_tags;
 mod ass_text;
 mod ass_track;
 mod ass_transform;
+mod event_timeline;
 #[cfg(feature = "raster")]
 mod font_aliases;
 #[cfg(feature = "raster")]

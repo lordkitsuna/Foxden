@@ -14,17 +14,26 @@ use crate::ass_layout::TextMeasure;
 use crate::ass_script::AssScript;
 use crate::ass_text::Placement;
 use crate::ass_text::StyledEvent;
+use crate::event_timeline::EventTimeline;
 
 /// A script's events and where showing events were placed.
 #[derive(Debug, Clone)]
 pub struct AssTrack {
     events: Vec<StyledEvent>,
+    /// Whether each event changes while it shows.
+    animated: Vec<bool>,
+    timeline: EventTimeline,
     play_res_x: f64,
     play_res_y: f64,
     scaled_border: bool,
     /// The vertical shift each showing event got to avoid others (script
     /// pixels), kept while it shows.
     shifts: HashMap<usize, f64>,
+    /// The layouts of showing events that do not change, before
+    /// collisions moved them, at `layout_scale`: laying out measures
+    /// text, and while one event is animated every frame is drawn.
+    layouts: HashMap<usize, ShownEvent>,
+    layout_scale: Option<Scale>,
 }
 
 /// An event showing at a moment: resolved for it and laid out.
@@ -40,34 +49,32 @@ impl AssTrack {
         for event in &script.events {
             events.push(StyledEvent::new(event, script));
         }
+        let animated = events.iter().map(StyledEvent::is_animated).collect();
+        let timeline = EventTimeline::new(&events);
         Self {
             events,
+            animated,
+            timeline,
             play_res_x: script.play_res_x,
             play_res_y: script.play_res_y,
             scaled_border: script.scaled_border_and_shadow,
             shifts: HashMap::new(),
+            layouts: HashMap::new(),
+            layout_scale: None,
         }
     }
 
     /// The events showing at `time` (seconds), by index in file order.
     pub fn active(&self, time: f64) -> Vec<usize> {
-        let mut active = Vec::new();
-        for (index, event) in self.events.iter().enumerate() {
-            if event.start <= time && time < event.end {
-                active.push(index);
-            }
-        }
-        active
+        self.timeline.active(&self.events, time)
     }
 
     /// Whether any of `active` changes while it shows (moves, fades,
     /// transforms, karaoke), so that each moment needs drawing.
     pub fn is_animated(&self, active: &[usize]) -> bool {
-        active.iter().any(|index| {
-            self.events
-                .get(*index)
-                .is_some_and(StyledEvent::is_animated)
-        })
+        active
+            .iter()
+            .any(|index| self.animated.get(*index).copied().unwrap_or(false))
     }
 
     /// How script pixels map onto a picture `width` by `height` pixels
@@ -101,9 +108,18 @@ impl AssTrack {
         let mut active = self.active(time);
         // Events that no longer show forget their place.
         self.shifts.retain(|index, _| active.contains(index));
+        if self.layout_scale != Some(*scale) {
+            self.layouts.clear();
+            self.layout_scale = Some(*scale);
+        }
+        self.layouts.retain(|index, _| active.contains(index));
         active.sort_by_key(|index| self.events[*index].layer);
         let mut shown = Vec::with_capacity(active.len());
         for index in &active {
+            if let Some(kept) = self.layouts.get(index) {
+                shown.push(kept.clone());
+                continue;
+            }
             let event = self.events[*index].at(time);
             let layout = EventLayout::new(
                 &event,
@@ -112,7 +128,11 @@ impl AssTrack {
                 time,
                 measure,
             );
-            shown.push(ShownEvent { event, layout });
+            let laid_out = ShownEvent { event, layout };
+            if !self.animated[*index] {
+                self.layouts.insert(*index, laid_out.clone());
+            }
+            shown.push(laid_out);
         }
         self.avoid_collisions(&active, &mut shown, scale.y);
         shown
@@ -268,6 +288,70 @@ mod tests {
             .map(|shown| shown.event.layer)
             .collect();
         assert_eq!(layers, vec![0, 0, 0, 1], "drawn layer by layer");
+    }
+
+    /// `Fixed`, counting the texts measured.
+    #[derive(Default)]
+    struct Counting {
+        widths: usize,
+    }
+
+    impl TextMeasure for Counting {
+        fn width(&mut self, style: &RunStyle, scale: &Scale, text: &str) -> f64 {
+            self.widths += 1;
+            Fixed.width(style, scale, text)
+        }
+
+        fn ascent_ratio(&mut self, style: &RunStyle) -> f64 {
+            Fixed.ascent_ratio(style)
+        }
+    }
+
+    /// A script of `lines` at the start, showing for five seconds.
+    fn script_of(lines: &[&str]) -> AssScript {
+        let mut text = "[Script Info]\nPlayResX: 200\nPlayResY: 100\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, Alignment, MarginL, MarginR, MarginV\nStyle: Default,Sans,10,2,20,20,10\n\n[Events]\nFormat: Layer, Start, End, Style, Text\n".to_owned();
+        for line in lines {
+            text.push_str(&format!(
+                "Dialogue: 0,0:00:00.00,0:00:05.00,Default,{line}\n"
+            ));
+        }
+        AssScript::parse(&text)
+    }
+
+    #[test]
+    fn still_events_are_laid_out_once_while_others_move() {
+        let moving = r"{\move(0,0,100,50)}moving";
+        let script = script_of(&["still words", moving]);
+        let mut track = AssTrack::new(&script);
+        let scale = track.scale(400.0, 200.0, 0.0);
+        // What laying out the moving event alone measures.
+        let per_frame = {
+            let mut alone = Counting::default();
+            AssTrack::new(&script_of(&[moving])).shown(1.0, &scale, &mut alone);
+            alone.widths
+        };
+        let mut measure = Counting::default();
+        track.shown(1.0, &scale, &mut measure);
+        let first = measure.widths;
+        assert!(first > per_frame, "both laid out at first");
+        let mut later = Vec::new();
+        for frame in 1..=10 {
+            later = track.shown(1.0 + f64::from(frame) / 60.0, &scale, &mut measure);
+        }
+        assert_eq!(
+            measure.widths - first,
+            10 * per_frame,
+            "only the moving event is measured again"
+        );
+        // The kept layout is the one laying out afresh gives.
+        let fresh = AssTrack::new(&script).shown(1.0 + 10.0 / 60.0, &scale, &mut Fixed);
+        assert_eq!(later[0].layout.lines[0].top, fresh[0].layout.lines[0].top);
+        assert_eq!(later[0].layout.anchor, fresh[0].layout.anchor);
+        // A new size lays everything out again.
+        let bigger = track.scale(800.0, 400.0, 0.0);
+        let before = measure.widths;
+        track.shown(2.0, &bigger, &mut measure);
+        assert_eq!(measure.widths - before, first, "laid out at the new size");
     }
 
     #[test]
