@@ -1,16 +1,27 @@
 //! `Confinement`: how a child process (ffmpeg) is started: its CPU
-//! priority and, on Linux, a Landlock sandbox. ffmpeg parses media no
-//! one vetted; confined, an exploit in it can read only the system's
-//! libraries and what the job names (the media's folder, the server's
-//! own folders), write only the job's output folder, and open no TCP
-//! connection unless the job reads from the network.
+//! priority, its environment and, on Linux, a Landlock sandbox. ffmpeg
+//! parses media no one vetted; confined, an exploit in it can read only
+//! the system's libraries and the parts of `/etc` they need, and what the
+//! job names (the media's folder, the server's own folders), write only
+//! the job's output folder, and open no TCP connection unless the job
+//! reads from the network.
+//!
+//! The child gets only the environment variables ffmpeg, the C library,
+//! fontconfig, TLS and the GPU drivers read ([`kept_variable`]), never the
+//! server's own (`DATABASE_URL` holds the database password), whether
+//! the sandbox is on or not.
 //!
 //! Landlock confines the thread that asks for it and the processes it
 //! starts, for good: the child is started from a thread made for it
 //! ([`thread_priority::run_lowered`] for background work), so no thread
 //! of the server is ever confined. On a kernel without Landlock (or
-//! with `FOXDEN_SANDBOX=off`) the child starts unconfined.
+//! with `FOXDEN_SANDBOX=off`) the child starts unconfined. What Landlock
+//! restricts depends on the kernel: TCP from 6.7 (ABI 4), signals and
+//! abstract sockets from 6.12 (ABI 6), Unix sockets by path and UDP only
+//! with ABI 9 and 10; a kernel that lacks some is logged once.
 
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -39,8 +50,11 @@ pub struct Confinement {
     network: bool,
 }
 
-/// What the system's programs need to run: libraries, configuration,
-/// devices (the GPU), `/proc` and `/sys`, and font caches.
+/// What the system's programs need to run: libraries, the configuration
+/// they read, devices (the GPU), `/proc` and `/sys`, and font caches.
+/// Not all of `/etc`: it holds the server's own settings (the packaged
+/// environment file with the database password, readable by the
+/// server's user).
 const SYSTEM_READS: &[&str] = &[
     "/usr",
     "/lib",
@@ -48,14 +62,121 @@ const SYSTEM_READS: &[&str] = &[
     "/lib64",
     "/bin",
     "/sbin",
-    "/etc",
     "/opt",
     "/proc",
     "/sys",
     "/var/cache/fontconfig",
     "/nix/store",
     "/run/opengl-driver",
+    // The dynamic loader.
+    "/etc/ld.so.cache",
+    "/etc/ld.so.conf",
+    "/etc/ld.so.conf.d",
+    "/etc/ld.so.preload",
+    "/etc/alternatives",
+    // Names, addresses and accounts (getaddrinfo, getpwuid).
+    "/etc/nsswitch.conf",
+    "/etc/resolv.conf",
+    "/etc/hosts",
+    "/etc/host.conf",
+    "/etc/gai.conf",
+    "/etc/services",
+    "/etc/protocols",
+    "/etc/passwd",
+    "/etc/group",
+    // Time zones and locales.
+    "/etc/localtime",
+    "/etc/timezone",
+    "/etc/locale.conf",
+    // TLS for network inputs.
+    "/etc/ssl",
+    "/etc/ca-certificates",
+    "/etc/pki",
+    "/etc/gnutls",
+    "/etc/crypto-policies",
+    // Fonts (subtitle burn-in).
+    "/etc/fonts",
+    // GPU drivers and their loaders.
+    "/etc/vulkan",
+    "/etc/OpenCL",
+    "/etc/drirc",
+    "/etc/libva.conf",
+    "/etc/glvnd",
+    "/etc/egl",
+    "/etc/nvidia",
+    "/etc/modprobe.d",
+    // NixOS links the files above through here.
+    "/etc/static",
 ];
+
+/// The environment variables a child keeps, by name.
+const KEPT_VARIABLES: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "TMPDIR",
+    "LD_LIBRARY_PATH",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "all_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "FONTCONFIG_FILE",
+    "FONTCONFIG_PATH",
+    "FONTCONFIG_SYSROOT",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "XDG_RUNTIME_DIR",
+];
+
+/// The environment variables a child keeps, by prefix: locales, ffmpeg's
+/// log colours and the GPU drivers' settings.
+const KEPT_PREFIXES: &[&str] = &[
+    "LC_", "AV_LOG_", "VK_", "LIBVA_", "MESA_", "RADV_", "ANV_", "AMD_", "NVIDIA_", "__NV_",
+    "__GL", "__EGL", "CUDA_", "OCL_", "OPENCL_", "INTEL_", "ONEVPL_", "DRI_", "GBM_", "EGL_",
+    "VDPAU_", "LIBGL_",
+];
+
+/// Whether a child keeps the server's environment variable `name`.
+fn kept_variable(name: &OsStr) -> bool {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    KEPT_VARIABLES.contains(&name) || KEPT_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+}
+
+/// Gives `command` only the server's variables that [`kept_variable`]
+/// keeps; variables set on `command` itself stay as set.
+fn clean_environment(command: &mut std::process::Command) {
+    let explicit: Vec<(OsString, Option<OsString>)> = command
+        .get_envs()
+        .map(|(name, value)| (name.to_owned(), value.map(OsStr::to_owned)))
+        .collect();
+    command.env_clear();
+    for (name, value) in std::env::vars_os() {
+        if kept_variable(&name) {
+            command.env(name, value);
+        }
+    }
+    for (name, value) in explicit {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
 
 /// The devices a child may write to and send ioctls to: `/dev/null`,
 /// shared memory and the GPU's nodes (DRM, AMD's compute and DMA buffer
@@ -144,6 +265,7 @@ impl Confinement {
     /// # Panics
     /// Called outside a tokio runtime (as `Command::spawn` would).
     pub fn spawn(&self, command: &mut Command) -> io::Result<Child> {
+        clean_environment(command.as_std_mut());
         let runtime = tokio::runtime::Handle::current();
         self.on_own_thread(|| {
             let _entered = runtime.enter();
@@ -159,6 +281,7 @@ impl Confinement {
         &self,
         command: &mut std::process::Command,
     ) -> io::Result<std::process::Child> {
+        clean_environment(command);
         self.on_own_thread(|| command.spawn())
     }
 
@@ -193,11 +316,15 @@ impl Confinement {
     #[cfg(target_os = "linux")]
     fn restrict_current_thread(&self) {
         match self.landlock() {
-            Ok(status) => {
-                if status.ruleset == landlock::RulesetStatus::NotEnforced {
+            Ok(status) => match status.ruleset {
+                landlock::RulesetStatus::NotEnforced => {
                     log_unconfined_once("the kernel has no Landlock");
                 }
-            }
+                landlock::RulesetStatus::PartiallyEnforced => {
+                    log_partly_confined_once(&status.landlock);
+                }
+                landlock::RulesetStatus::FullyEnforced => {}
+            },
             Err(error) => {
                 tracing::warn!(%error, "cannot confine a child process; it starts unconfined");
             }
@@ -260,6 +387,21 @@ fn sandbox_enabled() -> bool {
 fn log_unconfined_once(why: &str) {
     static LOGGED: OnceLock<()> = OnceLock::new();
     LOGGED.get_or_init(|| tracing::info!("ffmpeg runs unconfined: {why}"));
+}
+
+/// The kernel's Landlock lacks some of what is asked (an ABI before 10):
+/// files stay confined, but depending on the version TCP, signals,
+/// abstract or path Unix sockets, or UDP are open to the child.
+#[cfg(target_os = "linux")]
+fn log_partly_confined_once(kernel: &landlock::LandlockStatus) {
+    static LOGGED: OnceLock<()> = OnceLock::new();
+    LOGGED.get_or_init(|| {
+        tracing::warn!(
+            ?kernel,
+            "ffmpeg is only partly confined: this kernel's Landlock cannot close all of TCP, \
+             signals, Unix sockets and UDP to it (Linux 6.7 and newer close more)"
+        );
+    });
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -420,6 +562,64 @@ mod tests {
         handle(Ruleset::default().set_compatibility(CompatLevel::HardRequirement))
             .and_then(Ruleset::create)
             .is_ok()
+    }
+
+    #[test]
+    fn children_get_only_the_variables_they_need() {
+        // Cargo sets these for every test run; the server's own variables
+        // (`DATABASE_URL`, `FOXDEN_*`) go the same way.
+        assert!(std::env::var_os("CARGO_PKG_NAME").is_some(), "set by cargo");
+        let confinement = Confinement::for_program(Path::new("/bin/sh"), Priority::Normal);
+        assert!(
+            shell(
+                &confinement,
+                r#"test -z "$CARGO_PKG_NAME" && test -n "$PATH""#
+            ),
+            "the server's variables stay with it; PATH is kept"
+        );
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .args(["-c", r#"test "$FOXDEN_CHILD" = set"#])
+            .env("FOXDEN_CHILD", "set");
+        let set = confinement
+            .spawn_std(&mut command)
+            .expect("sh starts")
+            .wait()
+            .expect("sh ends")
+            .success();
+        assert!(set, "a variable set on the command stays");
+        for (name, kept) in [
+            ("DATABASE_URL", false),
+            ("FOXDEN_SANDBOX", false),
+            ("PGPASSWORD", false),
+            ("LC_ALL", true),
+            ("VK_ICD_FILENAMES", true),
+            ("LIBVA_DRIVER_NAME", true),
+            ("https_proxy", true),
+        ] {
+            assert_eq!(kept_variable(OsStr::new(name)), kept, "{name}");
+        }
+    }
+
+    #[test]
+    fn etc_is_read_only_where_programs_need_it() {
+        let confinement = Confinement::for_program(Path::new("/bin/sh"), Priority::Normal);
+        if Path::new("/etc/hosts").exists() {
+            assert!(shell(&confinement, "cat /etc/hosts"), "/etc/hosts is read");
+        }
+        if Path::new("/etc/fstab").exists() && std::fs::read("/etc/fstab").is_ok() {
+            let handled = kernel_handles(|ruleset| {
+                use landlock::RulesetAttr;
+
+                ruleset.handle_access(landlock::AccessFs::ReadFile)
+            });
+            if handled && sandbox_enabled() {
+                assert!(
+                    !shell(&confinement, "cat /etc/fstab"),
+                    "the rest of /etc is not"
+                );
+            }
+        }
     }
 
     #[test]

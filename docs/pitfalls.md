@@ -2463,6 +2463,13 @@ nodes (`confinement::device_writes`): a driver that needs another node
 written fails the same way; add it there. The server's own lock stays
 at ABI 6, as later ABIs add only Unix socket resolving to the write
 rights, which would keep the server from a database socket.
+Only the parts of `/etc` that the loader, name lookups, TLS, fonts and
+the GPU drivers read are open (`SYSTEM_READS`): the rest holds the
+server's environment file with the database password. A driver or
+library that reads another `/etc` file fails as above; add that file.
+The child's environment is cleaned the same way (`kept_variable`: the
+C library's, fontconfig's, TLS's, proxies' and the GPU drivers'
+variables); a driver setting with another prefix must be added there.
 
 ## Socket options on axum's TCP listener
 
