@@ -28,6 +28,7 @@ use crate::RequiresElevation;
 use crate::config::config_defaults;
 use crate::config::named_configuration;
 use crate::config::named_configuration::NamedConfiguration;
+use crate::config::transcode_folder;
 use crate::users::user_checks;
 
 /// The Configuration routes.
@@ -180,8 +181,47 @@ async fn update_named(
             "no configuration store has the key {key}"
         )));
     };
+    if named == NamedConfiguration::Encoding {
+        check_transcode_folder(&state, &body).await?;
+    }
     named.save(&state, body)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A new `TranscodingTempPath` in an encoding body must pass
+/// `transcode_folder::problems` (400 with the reasons; Jellyfin has no
+/// such check).
+async fn check_transcode_folder(state: &AppState, body: &Value) -> Result<(), ApiError> {
+    let Some(folder) = body
+        .get("TranscodingTempPath")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|folder| !folder.is_empty())
+    else {
+        return Ok(());
+    };
+    let current = state
+        .config
+        .encoding()
+        .ok()
+        .and_then(|options| options.transcoding_temp_path);
+    if current.as_deref() == Some(folder) {
+        return Ok(());
+    }
+    let mut libraries = Vec::new();
+    for library in state.database.libraries().all().await? {
+        libraries.extend(library.locations().into_iter().map(str::to_owned));
+    }
+    let problems =
+        transcode_folder::problems(Path::new(folder), &libraries, &state.environment.paths);
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(ApiError::Validation(vec![(
+            "TranscodingTempPath".to_owned(),
+            problems,
+        )]))
+    }
 }
 
 /// `GET /System/Configuration/MetadataOptions/Default`: `new MetadataOptions()`.

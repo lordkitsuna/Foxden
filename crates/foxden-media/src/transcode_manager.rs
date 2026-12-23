@@ -535,14 +535,17 @@ fn delete_hls(playlist: &Path) -> io::Result<()> {
 }
 
 /// `DeleteEncodedMediaCache`: empties the transcode folder at startup
-/// (files only, at any depth, as Jellyfin deletes them).
+/// (files only, at any depth, as Jellyfin deletes them). A symbolic link
+/// is removed itself, never followed: a link to a folder elsewhere must
+/// not get that folder emptied.
 pub fn empty_transcode_folder(folder: &Path) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let removed = if path.is_dir() {
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let removed = if is_folder {
             empty_transcode_folder(&path);
             Ok(())
         } else {

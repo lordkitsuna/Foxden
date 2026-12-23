@@ -162,6 +162,7 @@ async fn run(
         shutdown.clone(),
         listen_port,
     )?;
+    state.empty_transcode_folder().await;
     spawn_library_scans(&mut supervisor, &state);
     spawn_trickplay_move(&mut supervisor, &state);
     spawn_server_notifications(&mut supervisor, &state);
@@ -250,7 +251,6 @@ fn app_state(
     // Runs `ffmpeg -version` once, before the server takes requests.
     state.find_ffmpeg(options.ffmpeg.as_deref());
     state.probe_gpu();
-    state.empty_transcode_folder();
     Ok(state)
 }
 

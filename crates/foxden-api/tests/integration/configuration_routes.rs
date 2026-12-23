@@ -105,6 +105,15 @@ async fn named_configurations(pool: PgPool) {
     let (status, _) =
         common::post(&f, "admin-token", "/System/Configuration/encoding", &folder).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "the folder must exist");
+    let folder = json!({"TranscodingTempPath": "/"});
+    let (status, body) =
+        common::post(&f, "admin-token", "/System/Configuration/encoding", &folder).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a folder emptied at every start holds no server folder: {body}"
+    );
+    assert!(body.contains("TranscodingTempPath"), "{body}");
 
     let (status, body) = common::get(&f, "admin-token", "/System/Configuration/XBMCMETADATA").await;
     assert_eq!(status, StatusCode::OK);

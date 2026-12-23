@@ -882,7 +882,10 @@ SQL were never affected.
   read (Jellyfin reads them only when unpadded), and the bit rate is
   `ceil(kbits × 1024)` in single precision.
 - The transcode folder (`TranscodingTempPath`, else `<cache>/transcodes`)
-  is emptied of files at startup (`AppState::empty_transcode_folder`).
+  is emptied of files at startup (`AppState::empty_transcode_folder`),
+  without following symbolic links. A folder over a library folder or
+  holding one of the server's own folders is refused when saved (400)
+  and never emptied (`transcode_folder::problems`): it would lose them.
 - `tokio::sync::watch::Ref` is not `Send`: in a `select!` branch whose
   body awaits, wrap `wait_for` in an `async` block that drops it.
 - Throttling (`TranscodingThrottler`) and segment cleaning

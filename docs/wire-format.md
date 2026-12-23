@@ -295,7 +295,9 @@ P14.4a (`foxden_api::configuration_routes`, `named_configuration`).
   (`encoding.toml`; `DownMixStereoAlgorithm` defaults to `Dave750`, ADR
   0011; `EncoderAppPathDisplay` is the ffmpeg found at start; a new
   `TranscodingTempPath` must exist (404) and `EncoderAppPath` cannot
-  change (500), as `EncodingConfigurationStore.Validate`), `metadata`,
+  change (500), as `EncodingConfigurationStore.Validate`; Foxden also
+  answers 400 for a `TranscodingTempPath` over a library or the server's
+  own folders), `metadata`,
   `xbmcmetadata`, `subtitles`, `livetv` (stored, unused until those
   features exist) and `database` (`DatabaseType` is `PostgreSQL` here, not
   `Jellyfin-SQLite`; ADR 0012). An unknown key is 404 on `GET`

@@ -9,4 +9,5 @@ pub mod extension_options;
 pub mod jellyfin_configuration;
 pub mod named_configuration;
 pub mod storage_options;
+pub mod transcode_folder;
 pub mod transcoding_options;

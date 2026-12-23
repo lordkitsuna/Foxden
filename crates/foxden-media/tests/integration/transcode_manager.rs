@@ -309,6 +309,23 @@ fn the_transcode_folder_is_emptied() {
     );
 }
 
+#[test]
+fn emptying_the_transcode_folder_follows_no_link() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("transcodes");
+    let elsewhere = temp.path().join("media");
+    std::fs::create_dir_all(&folder).expect("folder");
+    std::fs::create_dir_all(&elsewhere).expect("folder");
+    std::fs::write(elsewhere.join("film.mkv"), b"film").expect("file");
+    std::os::unix::fs::symlink(&elsewhere, folder.join("link")).expect("link");
+    transcode_manager::empty_transcode_folder(&folder);
+    assert!(elsewhere.join("film.mkv").exists(), "the target is kept");
+    assert!(
+        std::fs::symlink_metadata(folder.join("link")).is_err(),
+        "the link itself goes"
+    );
+}
+
 /// A test pattern into one-second HLS segments as fast as ffmpeg can.
 fn fast_hls_start(folder: &Path, session: &str, pacing: JobPacing) -> JobStart {
     let mut start = hls_start(folder, session);

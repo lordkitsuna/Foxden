@@ -36,6 +36,7 @@ use foxden_media::transcode_manager::TranscodeManager;
 
 use crate::ConfigStore;
 use crate::config::encoding_settings::EncodingSettings;
+use crate::config::transcode_folder;
 use crate::library::library_settings_routes;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_providers::MetadataProviders;
@@ -223,10 +224,39 @@ impl AppState {
             .map_or_else(|| self.environment.paths.transcode_dir(), PathBuf::from)
     }
 
-    /// `DeleteEncodedMediaCache` at startup (blocking): no ffmpeg job
-    /// survives a restart, so neither do their files.
-    pub fn empty_transcode_folder(&self) {
-        transcode_manager::empty_transcode_folder(&self.transcode_folder());
+    /// `DeleteEncodedMediaCache` at startup: no ffmpeg job survives a
+    /// restart, so neither do their files. A folder that
+    /// `transcode_folder::problems` refuses (over the media or the
+    /// server's own folders, e.g. set by hand in the file) is left alone.
+    pub async fn empty_transcode_folder(&self) {
+        let folder = self.transcode_folder();
+        let libraries = match self.database.libraries().all().await {
+            Ok(libraries) => libraries,
+            Err(error) => {
+                tracing::error!(%error, "cannot read the libraries; the transcode folder is not emptied");
+                return;
+            }
+        };
+        let mut locations = Vec::new();
+        for library in &libraries {
+            locations.extend(library.locations().into_iter().map(str::to_owned));
+        }
+        let problems = transcode_folder::problems(&folder, &locations, &self.environment.paths);
+        if !problems.is_empty() {
+            tracing::error!(
+                folder = %folder.display(),
+                problems = %problems.join(" "),
+                "the transcode folder is not emptied; set TranscodingTempPath to a folder of its own"
+            );
+            return;
+        }
+        let emptied = tokio::task::spawn_blocking(move || {
+            transcode_manager::empty_transcode_folder(&folder);
+        })
+        .await;
+        if let Err(error) = emptied {
+            tracing::error!(%error, "emptying the transcode folder failed");
+        }
     }
 
     /// The preset of a software encode of `job` that Jellyfin would run
