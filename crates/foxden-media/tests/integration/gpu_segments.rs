@@ -222,6 +222,7 @@ fn setup(source: Clip) -> Option<Setup> {
             max_bits_per_second: 1_000_000,
         },
         colour: gpu_encode_settings::output_colour(source_colour),
+        quality_level: 0,
     };
     let encode = GpuEncode {
         codec: source.output,

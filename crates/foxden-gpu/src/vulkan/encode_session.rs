@@ -77,19 +77,22 @@ pub(crate) struct EncodeSession<'device> {
     bitstream: GpuBuffer<'device>,
     session: VideoSession<'device>,
     rate_control: EncodeRateControl,
+    /// Set with the rate control on the first encode (0: the default).
+    quality_level: u32,
     /// Whether the session was reset and its rate control set.
     started: bool,
 }
 
 impl<'device> EncodeSession<'device> {
     /// A session for `profile` (NV12) of the coded size `extent`, rate
-    /// controlled as `rate_control` says.
+    /// controlled as `rate_control` says, at `quality_level`.
     pub(crate) fn new<P, C: CodecCapabilities>(
         device: &'device VideoDevice,
         profile: &VideoProfile<P>,
         limits: &EncodeLimits<C>,
         extent: vk::Extent2D,
         rate_control: EncodeRateControl,
+        quality_level: u32,
     ) -> Result<Self, GpuError> {
         let queue = encode_queue(device)?;
         let session = new_session(device, queue, profile, limits, extent)?;
@@ -131,6 +134,7 @@ impl<'device> EncodeSession<'device> {
             bitstream,
             session,
             rate_control,
+            quality_level,
             started: false,
         })
     }
@@ -214,11 +218,28 @@ impl<'device> EncodeSession<'device> {
             reference_slots: begin_slots.as_ptr(),
             ..Default::default()
         };
-        let reset = vk::VideoCodingControlInfoKHR {
+        let quality = vk::VideoEncodeQualityLevelInfoKHR {
             next: (&raw const *rate_control).cast(),
-            flags: vk::VideoCodingControlFlagsKHR::RESET
-                | vk::VideoCodingControlFlagsKHR::ENCODE_RATE_CONTROL,
+            quality_level: self.quality_level,
             ..Default::default()
+        };
+        // The level is set with the reset, as the session's parameters
+        // were made for it; level 0 is what a reset leaves.
+        let reset = if self.quality_level == 0 {
+            vk::VideoCodingControlInfoKHR {
+                next: (&raw const *rate_control).cast(),
+                flags: vk::VideoCodingControlFlagsKHR::RESET
+                    | vk::VideoCodingControlFlagsKHR::ENCODE_RATE_CONTROL,
+                ..Default::default()
+            }
+        } else {
+            vk::VideoCodingControlInfoKHR {
+                next: (&raw const quality).cast(),
+                flags: vk::VideoCodingControlFlagsKHR::RESET
+                    | vk::VideoCodingControlFlagsKHR::ENCODE_RATE_CONTROL
+                    | vk::VideoCodingControlFlagsKHR::ENCODE_QUALITY_LEVEL,
+                ..Default::default()
+            }
         };
         let source = vk::VideoPictureResourceInfoKHR {
             coded_extent: self.extent,
@@ -336,6 +357,12 @@ pub(crate) fn check_settings<C: CodecCapabilities>(
         )));
     }
     check_rate_control(settings, limits)?;
+    if settings.quality_level >= limits.encode.max_quality_levels.max(1) {
+        return Err(GpuError::NotSupported(format!(
+            "encode quality level {} (the device has {})",
+            settings.quality_level, limits.encode.max_quality_levels
+        )));
+    }
     let rate_controlled = !matches!(settings.rate_control, RateControl::ConstantQuantiser { .. });
     if rate_controlled && limits.codec.requires_gop_remaining_frames() {
         return Err(GpuError::NotSupported(

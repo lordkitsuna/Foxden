@@ -2691,6 +2691,19 @@ not affected.
   same segment came out with different sample sizes (same samples and
   timing). Tests compare timing (`gpu_segment_lanes::timing`), not
   bytes.
+- Scoring an encode with ffmpeg's `psnr`, `ssim` or `libvmaf` pairs
+  pictures by timestamp. Matroska stores milliseconds, so at 24 fps
+  (41.67 ms) its pictures drift against a raw stream's exact times and
+  some pair with their neighbours (a constant 30 dB where 42 was
+  right); `setpts=N/24/TB` alone still rounds to the stream's 1/1000
+  time base. Number them on a time base of one picture:
+  `settb=1/24,setpts=N` on both inputs.
+- The GPU encoders' quality level (`EncodeSettings::quality_level`)
+  goes into the session parameters' create info and the session's
+  first control command (`ENCODE_QUALITY_LEVEL` with the reset), as
+  ffmpeg does; an encode with parameters made for another level is
+  invalid. On RADV levels 0 and 1 make identical HEVC and AV1, and 2
+  and 3 identical H.264.
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`

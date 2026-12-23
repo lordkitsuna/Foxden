@@ -96,6 +96,7 @@ mod tests {
             keyframe_interval: 48,
             rate_control: RateControl::ConstantBitrate { bits_per_second },
             colour: VideoColour::BT709,
+            quality_level: 0,
         }
     }
 

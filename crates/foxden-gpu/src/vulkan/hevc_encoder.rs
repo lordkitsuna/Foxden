@@ -51,6 +51,8 @@ pub struct HevcEncoder<'device> {
     session: EncodeSession<'device>,
     profile: VideoProfile<vk::VideoEncodeH265ProfileInfoKHR>,
     header: Vec<u8>,
+    /// The encode quality levels the device offers (at least 1).
+    quality_levels: u32,
     position: StreamPosition,
 }
 
@@ -87,10 +89,21 @@ impl<'device> HevcEncoder<'device> {
         encode_session::check_settings(settings, &limits)?;
         let level_idc = check_level(settings, extent, &limits)?;
         let rate_control = EncodeRateControl::new(settings, VideoCodec::Hevc);
-        let session = EncodeSession::new(device, &profile, &limits, extent, rate_control)?;
+        let session = EncodeSession::new(
+            device,
+            &profile,
+            &limits,
+            extent,
+            rate_control,
+            settings.quality_level,
+        )?;
         let sets = HevcParameterSets::new(settings, level_idc, extent, blocks);
-        let parameters =
-            EncodeSessionParameters::new(device, session.session(), ParameterSets::Hevc(&sets))?;
+        let parameters = EncodeSessionParameters::new(
+            device,
+            session.session(),
+            ParameterSets::Hevc(&sets),
+            settings.quality_level,
+        )?;
         let header = parameters.header()?;
         Ok(Self {
             settings: *settings,
@@ -99,8 +112,16 @@ impl<'device> HevcEncoder<'device> {
             session,
             profile,
             header,
+            quality_levels: limits.encode.max_quality_levels.max(1),
             position: StreamPosition::default(),
         })
+    }
+
+    /// The encode quality levels the device offers: settings may ask
+    /// for 0 up to one below this.
+    #[must_use]
+    pub fn quality_levels(&self) -> u32 {
+        self.quality_levels
     }
 
     /// The settings the stream follows.

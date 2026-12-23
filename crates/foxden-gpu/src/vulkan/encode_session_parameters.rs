@@ -28,10 +28,13 @@ pub(crate) struct EncodeSessionParameters<'device> {
 }
 
 impl<'device> EncodeSessionParameters<'device> {
+    /// Parameters holding `sets`, for encodes at `quality_level` (which
+    /// the session is set to before encoding with them).
     pub(crate) fn new(
         device: &'device VideoDevice,
         session: &VideoSession<'_>,
         sets: ParameterSets<'_>,
+        quality_level: u32,
     ) -> Result<Self, GpuError> {
         let codec = match sets {
             ParameterSets::H264(_) => VideoCodec::H264,
@@ -53,7 +56,7 @@ impl<'device> EncodeSessionParameters<'device> {
                     parameters_add_info: &add,
                     ..Default::default()
                 };
-                create(device, session, (&raw const h264).cast())?
+                create(device, session, (&raw const h264).cast(), quality_level)?
             }
             ParameterSets::Hevc(sets) => {
                 let add = vk::VideoEncodeH265SessionParametersAddInfoKHR {
@@ -72,7 +75,7 @@ impl<'device> EncodeSessionParameters<'device> {
                     parameters_add_info: &add,
                     ..Default::default()
                 };
-                create(device, session, (&raw const h265).cast())?
+                create(device, session, (&raw const h265).cast(), quality_level)?
             }
             ParameterSets::Av1(header) => {
                 let av1 = vk::VideoEncodeAV1SessionParametersCreateInfoKHR {
@@ -81,7 +84,7 @@ impl<'device> EncodeSessionParameters<'device> {
                     std_operating_points: header.operating_point(),
                     ..Default::default()
                 };
-                create(device, session, (&raw const av1).cast())?
+                create(device, session, (&raw const av1).cast(), quality_level)?
             }
         };
         Ok(Self {
@@ -145,11 +148,22 @@ fn create(
     device: &VideoDevice,
     session: &VideoSession<'_>,
     codec: *const std::ffi::c_void,
+    quality_level: u32,
 ) -> Result<vk::VideoSessionParametersKHR, GpuError> {
     use vulkanalia::vk::KhrVideoQueueExtensionDeviceCommands;
 
-    let info = vk::VideoSessionParametersCreateInfoKHR {
+    // Without it the parameters are for level 0.
+    let quality = vk::VideoEncodeQualityLevelInfoKHR {
         next: codec,
+        quality_level,
+        ..Default::default()
+    };
+    let info = vk::VideoSessionParametersCreateInfoKHR {
+        next: if quality_level == 0 {
+            codec
+        } else {
+            (&raw const quality).cast()
+        },
         video_session: session.session(),
         ..Default::default()
     };

@@ -72,6 +72,7 @@ fn segment_setup_and_frames() {
             max_bits_per_second: 8_000_000,
         },
         colour: gpu_encode_settings::output_colour(source_colour),
+        quality_level: 0,
     };
     let encode = GpuEncode {
         codec: GpuOutputCodec::H264,

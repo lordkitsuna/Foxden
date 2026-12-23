@@ -51,6 +51,10 @@ pub struct EncodeSettings {
     pub rate_control: RateControl,
     /// Written to the VUI.
     pub colour: VideoColour,
+    /// The driver's encode quality level: 0 (its default) up to one
+    /// below the encoder's `quality_levels()`; what a level changes is
+    /// the driver's choice.
+    pub quality_level: u32,
 }
 
 /// The longest keyframe interval taken (picture order counts stay far
@@ -73,6 +77,7 @@ impl Default for EncodeSettings {
                 bits_per_second: 4_000_000,
             },
             colour: VideoColour::BT709,
+            quality_level: 0,
         }
     }
 }

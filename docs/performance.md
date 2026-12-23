@@ -482,6 +482,58 @@ With the reference frames pinned to 1 for preset changes during playback
 3.32 s, faster 32.90 dB in 3.77 s, fast 32.87 dB in 3.82 s, medium
 32.92 dB in 3.91 s, against medium unpinned 32.97 dB in 4.22 s.
 
+## GPU encode quality levels (2026-12-23)
+
+`scripts/bench-gpu-quality-levels.py` with the ignored test
+`quality_levels::encode_at_every_level` (foxden-gpu): Vulkan Video's
+encode quality levels (`EncodeSettings::quality_level`, 0 the driver's
+default) on the development machine's integrated GPU (RADV, Mesa 26.3,
+four levels for each codec), rate controlled as GPU HLS playbacks are
+(VBR, average and peak at the bit rate, one keyframe in the clip).
+Sources: six seconds of Xiph's derf sequences crowd_run, park_joy and
+old_town_cross (1080p50) and the Sintel trailer (1080p24, frames
+480-623), made into H.264 references at QP 4 at 1080p and 720p; scores
+against the reference: Y PSNR, Y SSIM and VMAF 0.6.1. x264 (CRF 23
+capped at the bit rate, Jellyfin's x264 options) gives the scale of a
+software preset step. Speeds are pictures per second inside the encoder,
+noisy (the GPU was shared): read them as rough ratios.
+
+Mean change over level 0 (12 clip and rate pairs; AV1 4):
+
+| | PSNR Y | SSIM Y | VMAF | Encoder speed |
+|---|---|---|---|---|
+| H.264 level 1 | +0.10 dB | +0.003 | +0.7 | about the same |
+| H.264 level 2 (3 is the same) | +0.18 dB | +0.005 | +1.0 | -30 % |
+| HEVC level 1 (the same as 0) | 0 | 0 | 0 | the same |
+| HEVC level 2 | +0.01 dB | +0.001 | +0.2 | -10 % |
+| HEVC level 3 | -0.04 dB | -0.001 | -0.1 | -11 % |
+| AV1 level 1 (the same as 0), 720p | 0 | 0 | 0 | the same |
+| AV1 level 2, 720p | +0.19 dB | +0.004 | +0.5 | -48 % |
+| AV1 level 3, 720p | +0.21 dB | +0.005 | +0.8 | -67 % |
+| x264 veryfast to medium | +0.28 dB | +0.006 | +2.2 | (ADR 0025) |
+
+- H.264 gains most on hard sources at tight rates (crowd_run at 720p
+  3 Mb/s: +0.40 dB, +2.6 VMAF), least on the animated trailer (+0.1 dB,
+  +0.3 VMAF). Even the slowest level makes 1080p at 280 or more
+  pictures a second, five times a 50 fps source.
+- HEVC's levels do not buy quality on this driver; they change its rate
+  control: at level 0 HEVC overshot the cap on the static
+  old_town_cross by 18-22 % (4871 kbit/s for 4000, 9418 for 8000),
+  levels 2 and 3 kept nearer it.
+- AV1 encodes only 720p here: 1920x1080 is not whole 64x16 blocks and
+  is declined (ADR 0056).
+- The codec matters far more than the level. At 720p 3 Mb/s, VMAF on
+  crowd_run, park_joy, old_town_cross and Sintel: H.264 level 0 44.2,
+  44.1, 86.7, 96.8; HEVC level 0 53.4, 51.6, 90.0, 98.3; AV1 level 0
+  56.4, 56.9, 90.2, 98.1; x264 medium 56.3, 59.0, 85.0, 94.0 (x264
+  spends up to 10 % past the cap on the hard clips, less than it on
+  the easy ones). On hard sources the GPU's H.264 is well below x264
+  veryfast, its HEVC about level with veryfast and its AV1 near medium;
+  on the easy ones all three GPU codecs score above x264 (which spends
+  fewer bits there).
+- crowd_run and park_joy are torture tests: every encoder scores low on
+  them at these rates.
+
 ## Series pages gather their episodes' crew (P15.8b, 2026-12-08)
 
 A series page lists the directors and writers of its episodes, read from

@@ -156,6 +156,7 @@ fn gpu_frames(
                 max_bits_per_second: 4_000_000,
             },
             colour: gpu_encode_settings::output_colour(source_colour),
+            quality_level: 0,
         },
         source_colour,
         tone_mapping: ToneMapAlgorithm::Bt2390,

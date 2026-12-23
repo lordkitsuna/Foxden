@@ -155,6 +155,7 @@ fn settings(rate_control: RateControl) -> EncodeSettings {
         keyframe_interval: 12,
         rate_control,
         colour: VideoColour::BT709,
+        quality_level: 0,
     }
 }
 

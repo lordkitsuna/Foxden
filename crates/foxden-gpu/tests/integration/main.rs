@@ -14,5 +14,6 @@ mod hevc_decode;
 mod hevc_encode;
 mod hevc_stream;
 mod placebo_stage;
+mod quality_levels;
 mod vp9_decode;
 mod vp9_stream;

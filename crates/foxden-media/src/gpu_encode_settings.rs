@@ -74,6 +74,7 @@ pub fn encode_settings(
             max_bits_per_second: bitrate,
         },
         colour,
+        quality_level: 0,
     })
 }
 
