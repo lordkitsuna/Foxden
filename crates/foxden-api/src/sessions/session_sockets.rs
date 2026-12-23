@@ -12,7 +12,8 @@ use std::sync::PoisonError;
 use std::time::Duration;
 use std::time::Instant;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::error::TrySendError;
 
 use crate::sessions::session_registry::Controller;
 use crate::sessions::session_registry::SessionRegistry;
@@ -27,14 +28,39 @@ pub enum Outgoing {
     Close,
 }
 
-/// One open socket: where its outgoing text goes, when it last received
-/// data (`LastActivityDate`) and the token it opened with.
+/// How many messages may wait for one socket: a client that stops
+/// reading is cut off instead of growing the queue without end.
+pub const QUEUE_LENGTH: usize = 512;
+
+/// One open socket: where its outgoing text goes (none once it was cut
+/// off), when it last received data (`LastActivityDate`) and the token it
+/// opened with.
 #[derive(Debug)]
 struct OpenSocket {
     id: u64,
-    outgoing: UnboundedSender<Outgoing>,
+    outgoing: Option<Sender<Outgoing>>,
     last_activity: Instant,
     token: Option<String>,
+}
+
+impl OpenSocket {
+    /// Queues `message`; false when the socket is closed or was cut off.
+    /// A full queue cuts the socket off: dropping its sender ends the
+    /// connection once it has sent what was queued.
+    fn push(&mut self, message: Outgoing) -> bool {
+        let Some(outgoing) = &self.outgoing else {
+            return false;
+        };
+        match outgoing.try_send(message) {
+            Ok(()) => true,
+            Err(TrySendError::Full(_)) => {
+                tracing::warn!("a WebSocket client is not reading its messages; closing it");
+                self.outgoing = None;
+                false
+            }
+            Err(TrySendError::Closed(_)) => false,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -99,7 +125,7 @@ impl SessionSockets {
         sessions: &SessionRegistry,
         session_id: &str,
         token: Option<&str>,
-        outgoing: UnboundedSender<Outgoing>,
+        outgoing: Sender<Outgoing>,
     ) -> Option<SocketKey> {
         // Locked before the registry, as in `end_if_unused`: a session
         // cannot end between the two.
@@ -115,7 +141,7 @@ impl SessionSockets {
             .or_default()
             .push(OpenSocket {
                 id,
-                outgoing,
+                outgoing: Some(outgoing),
                 last_activity: Instant::now(),
                 token: token.map(str::to_owned),
             });
@@ -150,12 +176,12 @@ impl SessionSockets {
 
     /// Sends `text` to one socket; false when it is closed.
     pub fn send_to(&self, key: &SocketKey, text: String) -> bool {
-        let sockets = self.lock();
+        let mut sockets = self.lock();
         let socket = sockets
             .by_session
-            .get(&key.session_id)
-            .and_then(|open| open.iter().find(|socket| socket.id == key.id));
-        socket.is_some_and(|socket| socket.outgoing.send(Outgoing::Text(text)).is_ok())
+            .get_mut(&key.session_id)
+            .and_then(|open| open.iter_mut().find(|socket| socket.id == key.id));
+        socket.is_some_and(|socket| socket.push(Outgoing::Text(text)))
     }
 
     /// The socket received data (`LastActivityDate`).
@@ -172,12 +198,12 @@ impl SessionSockets {
     /// Sends `text` to the session's socket that received data last; false
     /// when it has none open.
     pub fn send(&self, session_id: &str, text: String) -> bool {
-        let sockets = self.lock();
+        let mut sockets = self.lock();
         let latest = sockets
             .by_session
-            .get(session_id)
-            .and_then(|open| open.iter().max_by_key(|socket| socket.last_activity));
-        latest.is_some_and(|socket| socket.outgoing.send(Outgoing::Text(text)).is_ok())
+            .get_mut(session_id)
+            .and_then(|open| open.iter_mut().max_by_key(|socket| socket.last_activity));
+        latest.is_some_and(|socket| socket.push(Outgoing::Text(text)))
     }
 
     /// Sends `text` to every open socket of the session (SyncPlay: a
@@ -185,13 +211,10 @@ impl SessionSockets {
     /// second page of the same device was used last); false when it has
     /// none open.
     pub fn send_all(&self, session_id: &str, text: &str) -> bool {
-        let sockets = self.lock();
+        let mut sockets = self.lock();
         let mut sent = false;
-        for socket in sockets.by_session.get(session_id).into_iter().flatten() {
-            sent |= socket
-                .outgoing
-                .send(Outgoing::Text(text.to_owned()))
-                .is_ok();
+        for socket in sockets.by_session.get_mut(session_id).into_iter().flatten() {
+            sent |= socket.push(Outgoing::Text(text.to_owned()));
         }
         sent
     }
@@ -199,10 +222,8 @@ impl SessionSockets {
     /// Closes every open socket, after what was sent to it before
     /// (Jellyfin closes them all when the server stops).
     pub fn close_all(&self) {
-        for open in self.lock().by_session.values() {
-            for socket in open {
-                let _ = socket.outgoing.send(Outgoing::Close);
-            }
+        for socket in self.lock().by_session.values_mut().flatten() {
+            socket.push(Outgoing::Close);
         }
     }
 
@@ -210,16 +231,22 @@ impl SessionSockets {
     /// Jellyfin, whose sockets outlive their token: a signed-out,
     /// disabled or deleted user's socket would still get messages).
     pub fn close_session(&self, session_id: &str) {
-        for socket in self.lock().by_session.get(session_id).into_iter().flatten() {
-            let _ = socket.outgoing.send(Outgoing::Close);
+        for socket in self
+            .lock()
+            .by_session
+            .get_mut(session_id)
+            .into_iter()
+            .flatten()
+        {
+            socket.push(Outgoing::Close);
         }
     }
 
     /// Closes the sockets opened with `token` (a revoked API key).
     pub fn close_token(&self, token: &str) {
-        for socket in self.lock().by_session.values().flatten() {
+        for socket in self.lock().by_session.values_mut().flatten() {
             if socket.token.as_deref() == Some(token) {
-                let _ = socket.outgoing.send(Outgoing::Close);
+                socket.push(Outgoing::Close);
             }
         }
     }

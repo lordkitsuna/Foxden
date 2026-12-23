@@ -48,6 +48,10 @@ policies! {
     AnonymousLanAccess => Policy::AnonymousLanAccess;
     CollectionManagement => Policy::Permission(PermissionKind::EnableCollectionManagement);
     Download => Policy::Permission(PermissionKind::EnableContentDownloading);
+    /// The media streams and `PlaybackInfo` (stricter than Jellyfin,
+    /// which only hides the play buttons of a user without
+    /// `EnableMediaPlayback`).
+    Playback => Policy::Permission(PermissionKind::EnableMediaPlayback);
     LiveTvAccess => Policy::Permission(PermissionKind::EnableLiveTvAccess);
     LiveTvManagement => Policy::Permission(PermissionKind::EnableLiveTvManagement);
     SubtitleManagement => Policy::Permission(PermissionKind::EnableSubtitleManagement);

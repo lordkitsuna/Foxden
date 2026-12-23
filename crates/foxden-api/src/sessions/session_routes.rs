@@ -216,18 +216,30 @@ fn controlled_user_id(
 }
 
 /// The session a capabilities report names (`id`), or the caller's own.
+/// Another session's needs an administrator (403): Jellyfin lets anyone
+/// rewrite any session's capabilities, including the persistent
+/// identifier flag `EnabledDevices` relies on.
 async fn target_session_id(
     state: &AppState,
     auth: &RequestAuth,
     origin: &ClientOrigin,
     query: &QueryParams,
 ) -> Result<String, ApiError> {
-    if let Some(id) = query.get("id").filter(|id| !id.trim().is_empty()) {
+    let principal = principal(auth)?;
+    let named = query.get("id").filter(|id| !id.trim().is_empty());
+    if let Some(id) = named
+        && user_checks::is_admin(principal)
+    {
         return Ok(id.to_owned());
     }
-    let session =
-        session_activity::current_session(state, principal(auth)?, origin.remote_ip).await?;
-    Ok(session.id.unwrap_or_default())
+    let session = session_activity::current_session(state, principal, origin.remote_ip).await?;
+    let own = session.id.unwrap_or_default();
+    match named {
+        Some(id) if !id.eq_ignore_ascii_case(&own) => {
+            Err(ApiError::Exception(StatusCode::FORBIDDEN))
+        }
+        _ => Ok(own),
+    }
 }
 
 /// `POST /Sessions/Capabilities?id=&playableMediaTypes=&supportedCommands=

@@ -61,6 +61,9 @@ pub async fn log_activity(
     if let Some(user) = user {
         state.database.users().touch_activity(user.id, now).await?;
     }
+    if let Some(ended) = logged.ended {
+        session_events::announce_ended(state, vec![ended]);
+    }
     if let Some(event) = logged.event {
         session_events::publish(state, event);
     }

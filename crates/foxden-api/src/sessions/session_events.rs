@@ -24,7 +24,12 @@ pub fn publish(state: &AppState, event: SessionEvent) {
 /// Ends a device's sessions (`Logout`, a revoked token or device), with
 /// `SessionEnded` when one ended, and closes their sockets.
 pub fn end_device_sessions(state: &AppState, device_id: &str) {
-    let ended = state.sessions.end_device_sessions(device_id);
+    announce_ended(state, state.sessions.end_device_sessions(device_id));
+}
+
+/// Tells the listeners, SyncPlay and the activity log that `ended`'s
+/// sessions ended, and closes their sockets.
+pub fn announce_ended(state: &AppState, ended: Vec<SessionInfoDto>) {
     if ended.is_empty() {
         return;
     }

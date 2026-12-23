@@ -10,14 +10,14 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::mpsc;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::Receiver;
 
 use common::Fixture;
 
 /// A user's session (made by a request), with a stand-in socket.
 struct Member {
     token: &'static str,
-    received: UnboundedReceiver<Outgoing>,
+    received: Receiver<Outgoing>,
 }
 
 async fn member(f: &Fixture, name: &str, token: &'static str) -> Member {
@@ -33,7 +33,7 @@ async fn member(f: &Fixture, name: &str, token: &'static str) -> Member {
         .and_then(|session| session["Id"].as_str())
         .expect("the user's session")
         .to_owned();
-    let (outgoing, received) = mpsc::unbounded_channel();
+    let (outgoing, received) = mpsc::channel(64);
     f.session_sockets
         .attach(&f.sessions, &session, None, outgoing)
         .expect("the session exists");

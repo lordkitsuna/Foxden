@@ -31,8 +31,8 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
 use crate::ClientOrigin;
-use crate::DefaultPolicy;
 use crate::Negotiation;
+use crate::Playback;
 use crate::QueryParams;
 use crate::StreamRequest;
 use crate::UserItemTarget;
@@ -278,7 +278,7 @@ async fn decide(
 /// `GET /Audio/{itemId}/universal` (`GetUniversalAudioStream`).
 #[expect(clippy::too_many_arguments, reason = "axum extractors")]
 async fn universal_audio(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     origin: ClientOrigin,

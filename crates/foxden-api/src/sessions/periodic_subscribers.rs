@@ -54,12 +54,16 @@ impl<V: Copy> PeriodicSubscribers<V> {
     }
 
     /// `<Name>Start`; false when `data` is not two numbers (Jellyfin's
-    /// `long.Parse` throws and the message is dropped).
+    /// `long.Parse` throws and the message is dropped). A socket that
+    /// subscribed already gets the new interval (Jellyfin adds it again,
+    /// so a client repeating the message multiplies every list it gets).
     pub fn start(&self, socket: SocketKey, viewer: V, data: Option<&str>) -> bool {
         let Some(interval) = data.and_then(parse_interval) else {
             return false;
         };
-        self.lock().push(Subscriber {
+        let mut subscribers = self.lock();
+        subscribers.retain(|subscriber| subscriber.socket != socket);
+        subscribers.push(Subscriber {
             socket,
             viewer,
             interval,
@@ -119,7 +123,22 @@ fn parse_interval(data: &str) -> Option<Duration> {
 mod tests {
     use std::time::Duration;
 
-    use super::parse_interval;
+    use super::*;
+
+    #[test]
+    fn a_socket_subscribes_once() {
+        let subscribers = PeriodicSubscribers::default();
+        let socket = SocketKey {
+            session_id: "s".to_owned(),
+            id: 1,
+        };
+        for _ in 0..3 {
+            assert!(subscribers.start(socket.clone(), (), Some("0,1500")));
+        }
+        assert_eq!(subscribers.lock().len(), 1);
+        subscribers.stop(&socket);
+        assert!(subscribers.is_empty());
+    }
 
     #[test]
     fn start_data_is_two_numbers() {

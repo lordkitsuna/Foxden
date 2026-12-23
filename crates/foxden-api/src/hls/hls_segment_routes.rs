@@ -27,6 +27,7 @@ use crate::AppState;
 use crate::Authorized;
 use crate::DefaultPolicy;
 use crate::Negotiation;
+use crate::Playback;
 use crate::QueryParams;
 use crate::hls::hls_transcode::SegmentServed;
 use crate::http::api_route;
@@ -66,7 +67,7 @@ pub const HLS_SEGMENT_ROUTES: &[ApiRoute] = &[
 /// `GetHlsAudioSegmentLegacy`: `<transcode folder>/<segmentId>.mp3`
 /// (or `.aac`), sent as it is.
 async fn legacy_audio_segment(
-    _authorized: Authorized<DefaultPolicy>,
+    _authorized: Authorized<Playback>,
     State(state): State<AppState>,
     negotiation: Negotiation,
     route: RawPathParams,
@@ -92,7 +93,7 @@ async fn legacy_audio_segment(
 /// `GetHlsPlaylistLegacy`: the file it would send always ends in
 /// `.m3u8`, which the action refuses, so every request is a 400.
 async fn legacy_playlist(
-    _authorized: Authorized<DefaultPolicy>,
+    _authorized: Authorized<Playback>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     invalid_segment(&negotiation)
@@ -104,7 +105,7 @@ async fn legacy_playlist(
 /// Jellyfin takes the first matching file in directory order, which may
 /// be a segment and then counts nothing; the playlist is preferred here.
 async fn legacy_video_segment(
-    _authorized: Authorized<DefaultPolicy>,
+    _authorized: Authorized<Playback>,
     State(state): State<AppState>,
     negotiation: Negotiation,
     route: RawPathParams,

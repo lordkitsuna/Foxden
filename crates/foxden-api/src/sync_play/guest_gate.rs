@@ -316,7 +316,9 @@ async fn admits(
         Need::Control => pass.control,
         Need::Group(_) => id == Some(pass.group_id.as_uuid()),
         Need::QueueItem(_) => match id.map(ItemId::from_uuid) {
-            Some(id) if queue().contains(&id) => names_own_source(state, query, id).await?,
+            Some(id) if queue().contains(&id) && names_no_other_item(query, id) => {
+                names_own_source(state, query, id).await?
+            }
             _ => false,
         },
         Need::Picture(_) => match id {
@@ -326,6 +328,20 @@ async fn admits(
         Need::QueueIds => lists_queue_items(query, &queue()),
         Need::OwnDevice => query.get("deviceId") == Some(pass.device_id.as_str()),
     })
+}
+
+/// Whether the request's `itemId`, if any, is `item`: the subtitle
+/// stream routes let it replace the path's item, so a queue item in the
+/// path would otherwise open another item's subtitles.
+fn names_no_other_item(query: &QueryParams, item: ItemId) -> bool {
+    match query
+        .get("itemId")
+        .map(str::trim)
+        .filter(|named| !named.is_empty())
+    {
+        Some(named) => Uuid::parse_str(named).is_ok_and(|named| named == item.as_uuid()),
+        None => true,
+    }
 }
 
 /// Whether the request's `mediaSourceId`, if any, is one of `item`'s own

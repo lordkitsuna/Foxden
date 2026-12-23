@@ -251,6 +251,13 @@ async fn artists_and_album_artists(pool: PgPool) {
     let can: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(can["Id"], artists["Items"][0]["Id"], "the library folder");
     assert_eq!(can["IsFolder"], true);
+    let (_, body) = common::get(&f, "erin-token", "/Artists/Can").await;
+    let hidden: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(
+        hidden["Id"],
+        by_name_can.as_uuid().simple().to_string(),
+        "not the folder of a library she cannot see (stricter than Jellyfin)"
+    );
     let (_, body) = common::get(&f, "admin-token", "/Artists/Damo%20Suzuki").await;
     let damo: Value = serde_json::from_str(&body).expect("JSON");
     let id = foxden_core::artist_id("Damo Suzuki", Path::new("/data"), PathCase::Insensitive);

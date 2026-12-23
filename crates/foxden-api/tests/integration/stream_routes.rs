@@ -177,6 +177,21 @@ async fn access(pool: PgPool) {
     );
     let erin = call(&f, "GET", &uri, Some("erin-token"), &[]).await;
     assert_eq!(erin.status, StatusCode::NOT_FOUND, "not in her libraries");
+
+    // Without media playback, no stream and no playback info (stricter
+    // than Jellyfin; audit, 2026-12-22).
+    sqlx::query("UPDATE users SET enable_media_playback = false WHERE username = 'admin'")
+        .execute(f.database.pool())
+        .await
+        .expect("policy");
+    for uri in [
+        uri.clone(),
+        format!("/Items/{}/PlaybackInfo", heat.id),
+        format!("/Items/{}/File", heat.id),
+        format!("/Videos/{}/master.m3u8?mediaSourceId={}", heat.id, heat.id),
+    ] {
+        assert_eq!(admin(&f, &uri).await.status, StatusCode::FORBIDDEN, "{uri}");
+    }
 }
 
 #[foxden_test_database::test]

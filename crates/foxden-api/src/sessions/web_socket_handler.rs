@@ -24,6 +24,11 @@ use crate::RequestAuth;
 use crate::events::event_feed_routes;
 use crate::sessions::web_socket_connection;
 
+/// The largest message a client may send (tungstenite's default: 64 MiB,
+/// buffered whole before it is read). Clients send keep-alives and short
+/// SyncPlay or session messages.
+const MAX_MESSAGE_SIZE: usize = 1024 * 1024;
+
 /// The middleware (layer it inside the client origin resolution).
 pub async fn handle_web_socket(
     State(state): State<AppState>,
@@ -44,7 +49,9 @@ pub async fn handle_web_socket(
         Err(error) => return error.into_response(),
     };
     let upgrade = match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-        Ok(upgrade) => upgrade,
+        Ok(upgrade) => upgrade
+            .max_message_size(MAX_MESSAGE_SIZE)
+            .max_frame_size(MAX_MESSAGE_SIZE),
         Err(rejection) => return rejection.into_response(),
     };
     let origin = parts

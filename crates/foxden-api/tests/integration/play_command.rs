@@ -11,7 +11,7 @@ use foxden_core::ItemKind;
 use serde_json::Value;
 use sqlx::PgPool;
 use tokio::sync::mpsc;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::Receiver;
 
 use common::Fixture;
 
@@ -20,7 +20,7 @@ fn id(item: &Item) -> String {
 }
 
 /// The administrator's session, with a stand-in socket attached.
-async fn admin_session(f: &Fixture) -> (String, UnboundedReceiver<Outgoing>) {
+async fn admin_session(f: &Fixture) -> (String, Receiver<Outgoing>) {
     let (status, text) = common::send(
         f,
         Method::POST,
@@ -34,7 +34,7 @@ async fn admin_session(f: &Fixture) -> (String, UnboundedReceiver<Outgoing>) {
     assert_eq!(status, StatusCode::OK, "{text}");
     let list: Value = serde_json::from_str(&text).expect("JSON");
     let session = list[0]["Id"].as_str().expect("session id").to_owned();
-    let (outgoing, received) = mpsc::unbounded_channel();
+    let (outgoing, received) = mpsc::channel(64);
     f.session_sockets
         .attach(&f.sessions, &session, None, outgoing)
         .expect("the session exists");
@@ -42,12 +42,7 @@ async fn admin_session(f: &Fixture) -> (String, UnboundedReceiver<Outgoing>) {
 }
 
 /// Sends a play command; the `Play` message's data.
-async fn play(
-    f: &Fixture,
-    received: &mut UnboundedReceiver<Outgoing>,
-    session: &str,
-    query: &str,
-) -> Value {
+async fn play(f: &Fixture, received: &mut Receiver<Outgoing>, session: &str, query: &str) -> Value {
     let uri = format!("/Sessions/{session}/Playing?{query}");
     let (status, text) = common::send(f, Method::POST, "admin-token", &uri, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {text}");
@@ -210,4 +205,26 @@ async fn play_commands_are_checked(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "may not play media");
     let nothing = play(&f, &mut received, &session, "playCommand=PlayNow&itemIds=").await;
     assert!(ids(&nothing).is_empty(), "nothing to play is no error");
+}
+
+/// A socket that stops reading is cut off once its queue is full: what
+/// was queued still arrives, then the queue ends (audit, 2026-12-22).
+#[foxden_test_database::test]
+async fn a_socket_that_stops_reading_is_cut_off(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (session, mut received) = admin_session(&f).await;
+    for _ in 0..64 {
+        assert!(f.session_sockets.send(&session, "{}".to_owned()));
+    }
+    assert!(!f.session_sockets.send(&session, "{}".to_owned()), "full");
+    assert!(
+        !f.session_sockets.send(&session, "{}".to_owned()),
+        "cut off"
+    );
+    let mut queued = 0;
+    while let Some(message) = received.recv().await {
+        assert_eq!(message, Outgoing::Text("{}".to_owned()));
+        queued += 1;
+    }
+    assert_eq!(queued, 64);
 }

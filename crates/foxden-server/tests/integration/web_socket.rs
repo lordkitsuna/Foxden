@@ -406,9 +406,10 @@ async fn session_lists_follow_session_events(pool: PgPool) {
         ))
         .await
         .expect("sent");
-    // A new device of the same token starts a session (`SessionStarted`)
-    // and reports capabilities (`CapabilitiesChanged`): two lists, sent at
-    // once.
+    // Another app on the token's device starts a session
+    // (`SessionStarted`) and reports capabilities (`CapabilitiesChanged`):
+    // two lists, sent at once. (The header's device id gives way to the
+    // token's.)
     let capabilities = || {
         Request::post("/Sessions/Capabilities?supportsMediaControl=true")
             .header(
@@ -430,13 +431,13 @@ async fn session_lists_follow_session_events(pool: PgPool) {
         let list = next_json(&mut socket).await;
         assert_eq!(list["MessageType"], "Sessions");
         assert_eq!(list["MessageId"], "00000000000000000000000000000000");
-        let devices: Vec<&str> = list["Data"]
+        let clients: Vec<&str> = list["Data"]
             .as_array()
             .expect("sessions")
             .iter()
-            .filter_map(|session| session["DeviceId"].as_str())
+            .filter_map(|session| session["Client"].as_str())
             .collect();
-        assert!(devices.contains(&"phone-1"), "{devices:?}");
+        assert!(clients.contains(&"Phone"), "{clients:?}");
     }
     socket
         .send(Message::text(r#"{"MessageType":"SessionsStop"}"#))

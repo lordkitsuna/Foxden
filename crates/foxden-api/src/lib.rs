@@ -68,6 +68,7 @@ pub use http::authorized::LiveTvAccess;
 pub use http::authorized::LiveTvManagement;
 pub use http::authorized::LocalAccessOrRequiresElevation;
 pub use http::authorized::LyricManagement;
+pub use http::authorized::Playback;
 pub use http::authorized::PolicyMarker;
 pub use http::authorized::RequiresElevation;
 pub use http::authorized::SubtitleManagement;

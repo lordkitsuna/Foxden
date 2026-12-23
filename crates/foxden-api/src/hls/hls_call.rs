@@ -22,7 +22,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::Authorized;
 use crate::ClientOrigin;
-use crate::DefaultPolicy;
+use crate::Playback;
 use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::playback::encoding_query;
@@ -31,11 +31,12 @@ use crate::playback::legacy_params::RequestKind;
 use crate::playback::media_info_routes;
 use crate::playback::static_stream;
 use crate::playback::static_stream::SourceChoice;
+use crate::users::user_checks;
 use foxden_media::transcoding_job::TranscodingJobKind;
 
 /// An authorized HLS request.
 pub struct HlsCall {
-    pub authorized: Authorized<DefaultPolicy>,
+    pub authorized: Authorized<Playback>,
     pub state: AppState,
     pub target: UserItemTarget,
     pub params: QueryParams,
@@ -60,7 +61,7 @@ impl FromRequestParts<AppState> for HlsCall {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        let authorized = Authorized::<DefaultPolicy>::from_request_parts(parts, state).await?;
+        let authorized = Authorized::<Playback>::from_request_parts(parts, state).await?;
         let target = UserItemTarget::from_request_parts(parts, state).await?;
         let raw = RawPathParams::from_request_parts(parts, state)
             .await
@@ -130,6 +131,7 @@ impl HlsCall {
             encoding_query::read(ItemId::from_uuid(item_id), &self.params, kind, action)?;
         let info = self.info();
         request.user_id = info.user_id;
+        own_device(&mut request, info);
         let (_, item) =
             media_info_routes::user_and_item(&self.state, info, None, Some(item_id)).await?;
         let choice = SourceChoice {
@@ -162,6 +164,22 @@ impl HlsCall {
     }
 }
 
+/// Gives `request` the caller's own device unless the caller is an
+/// administrator (or an API key): the device names the jobs a seek's
+/// restart stops, so a `deviceId` naming another device would stop that
+/// device's transcodes (`DELETE /Videos/ActiveEncodings` checks the same).
+pub(crate) fn own_device(request: &mut EncodingRequest, info: &AuthorizationInfo) {
+    if user_checks::is_admin(info) {
+        return;
+    }
+    if let Some(own) = &info.device_id {
+        let named = request.device_id.as_deref();
+        if !named.is_some_and(|named| named.eq_ignore_ascii_case(own)) {
+            request.device_id = Some(own.clone());
+        }
+    }
+}
+
 /// `TryStreamCopy`: a user without transcoding rights gets copies
 /// whatever the client supports; API keys have no user to limit.
 pub(crate) fn permissions(info: &AuthorizationInfo) -> TranscodePermissions {
@@ -173,5 +191,41 @@ pub(crate) fn permissions(info: &AuthorizationInfo) -> TranscodePermissions {
     TranscodePermissions {
         video: may(PermissionKind::EnableVideoPlaybackTranscoding),
         audio: may(PermissionKind::EnableAudioPlaybackTranscoding),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jobs_carry_the_callers_own_device() {
+        let caller = AuthorizationInfo {
+            device_id: Some("mine".to_owned()),
+            is_authenticated: true,
+            ..AuthorizationInfo::default()
+        };
+        let mut request = EncodingRequest::new(ItemId::from_uuid(uuid::Uuid::nil()));
+        request.device_id = Some("someone-else".to_owned());
+        own_device(&mut request, &caller);
+        assert_eq!(request.device_id.as_deref(), Some("mine"), "replaced");
+        request.device_id = Some("MINE".to_owned());
+        own_device(&mut request, &caller);
+        assert_eq!(
+            request.device_id.as_deref(),
+            Some("MINE"),
+            "its own, any case"
+        );
+        let key = AuthorizationInfo {
+            is_api_key: true,
+            ..caller
+        };
+        request.device_id = Some("someone-else".to_owned());
+        own_device(&mut request, &key);
+        assert_eq!(
+            request.device_id.as_deref(),
+            Some("someone-else"),
+            "administrators name any device"
+        );
     }
 }

@@ -91,8 +91,10 @@ naming policy.
   (legacy), `X-MediaBrowser-Token` (legacy), query `ApiKey`, query `api_key`
   (legacy). Query names match in any case; repeated values join with `,`.
 - Token lookup (only when the token is not blank/white space): a device
-  session first. Blank Client/DeviceId/Device/Version take the device's
-  values. A different Device or Version (ignoring case) is saved to the
+  session first. Blank Client/Device/Version take the device's values;
+  DeviceId is always the device's (Jellyfin keeps the header's, so
+  another user's device id there reached that user's session, remote
+  control and transcodes; audit 2026-12-22). A different Device or Version (ignoring case) is saved to the
   device unless Client contains "chromecast" (any case). Last activity is
   saved when older than 3 minutes. Otherwise an API key: Client = key
   name, IsApiKey, and blank DeviceId/Device/Version become the server id,
@@ -517,9 +519,14 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   ordinary authenticated request does not start one. `LogSessionActivity`
   needs non-empty client, version and device id (`ArgumentException`,
   400), uses the request's authorization fields (header values win over
-  the token's device), and moves the user's `LastActivityDate` when it is
+  the token's device, except the device id), and moves the user's `LastActivityDate` when it is
   more than 60 seconds old. An API key's session has the empty user id
   and no additional users.
+- A user has at most 32 sessions (`MAX_SESSIONS_PER_USER`): starting
+  another ends the user's least recently active session without an open
+  WebSocket, announced as any ended session. Jellyfin keeps every session
+  until logout, so a client naming itself anew on each request grows the
+  list without end.
 - A new session takes the device's `CustomName` (`device_options`) with
   `HasCustomDeviceName` true, else the client's name ("Network Device"
   when empty), and the capabilities last reported for that device id
@@ -561,10 +568,15 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   to 60 seconds gets `ForceKeepAlive` again; past 60 it is no longer
   watched but stays open (Jellyfin's "TODO").
 - Messages for a session go to its open socket that received data last
-  (`WebSocketController.SendMessage`).
+  (`WebSocketController.SendMessage`). At most 512 messages wait for a
+  socket; a client that stops reading is closed once its queue is full.
+  A client message may be at most 1 MiB (tungstenite's default, 64 MiB,
+  is buffered whole).
 - `SessionsStart` (data `"<initial delay ms>,<interval ms>"`; anything
   else is logged and dropped) subscribes the socket to session lists,
-  `SessionsStop` (or closing) ends it. Nothing is sent at once: a session
+  `SessionsStop` (or closing) ends it; a second `SessionsStart` on the
+  same socket replaces the first (Jellyfin adds it again, multiplying
+  every list). Nothing is sent at once: a session
   starting or ending or its capabilities changing sends
   `{"Data":[SessionInfoDto...],"MessageId":"000...0","MessageType":
   "Sessions"}` to every subscriber at once; activity (a session's request
@@ -623,7 +635,9 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   default true) and `/Sessions/Capabilities/Full?id=` (body
   `capabilities`; `ClientCapabilitiesDto` has no initializer, so a missing
   `SupportsPersistentIdentifier` is false): blank `id` → the caller's
-  session; unknown → `ResourceNotFoundException` 404. Stored on the session
+  session; another session's needs an administrator (403; Jellyfin
+  lets anyone rewrite any session's capabilities); unknown →
+  `ResourceNotFoundException` 404. Stored on the session
   (also its `PlayableMediaTypes`/`SupportedCommands`) and for its device.
   `CanAccessDevice` admits a device whose capabilities lack a persistent
   identifier.
@@ -1180,7 +1194,8 @@ and the user-data `filters` (likes, favourites, played) apply to the
 artists themselves, as in Jellyfin; `person*` and `minCommunityRating`
 are accepted and unused there too. `/Artists/{name}`: the artist with
 exactly that name, a library folder before a by-name one, else the
-by-name artist (unsaved if new).
+by-name artist (unsaved if new). Library artists the caller may not see
+are skipped (Jellyfin does not check).
 
 ## Years (`/Years`, `/Years/{year}`)
 
@@ -2136,6 +2151,13 @@ P9.1b (`foxden_api::image_tags`).
 `MediaInfoController.GetPlaybackInfo`/`GetPostedPlaybackInfo` and
 `MediaInfoHelper` (`foxden_api::media_info_routes`, `playback_info`).
 
+`PlaybackInfo`, the static and transcoded streams (progressive, HLS and
+their segments, universal audio) and `/Items/{itemId}/File` need
+`EnableMediaPlayback` (policy `Playback`, 403 without; API keys pass).
+Stricter than Jellyfin, which only hides the play buttons. A non-
+administrator's transcode jobs carry the caller's own device id whatever
+`deviceId` says, since a seek's restart stops the device's other jobs.
+
 - `GET`: the item's sources as in item DTOs (placeholders left out) and
   a new `PlaySessionId` (`N` form). No source, or none with the asked
   `mediaSourceId` (case ignored): `ErrorCode` `NoCompatibleStream`,
@@ -2440,8 +2462,8 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 `1.jpg`... in `<data>/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`, or in
 `<media file>.trickplay/...` when the library saves them with the media.
 - `GET /Videos/{itemId}/Trickplay/{width}/tiles.m3u8?mediaSourceId=`: the
-  set of `mediaSourceId`, else the item; no visibility check (as in
-  Jellyfin). Content type `application/vnd.apple.mpegurl; charset=utf-8`; 404
+  set of `mediaSourceId`, else the item, if the caller may see it (404
+  otherwise; Jellyfin does not check). Content type `application/vnd.apple.mpegurl; charset=utf-8`; 404
   problem details without the set or with 0 thumbnails. Text with `\n`:
   `#EXTM3U`, `#EXT-X-TARGETDURATION:{sheet count}` (Jellyfin's, not a
   duration), `#EXT-X-VERSION:7`, `#EXT-X-MEDIA-SEQUENCE:1`,

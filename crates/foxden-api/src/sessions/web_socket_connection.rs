@@ -22,7 +22,7 @@ use foxden_model::generated::objects::ForceKeepAliveMessage;
 use foxden_model::generated::objects::OutboundKeepAliveMessage;
 use serde::Serialize;
 use tokio::sync::mpsc;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::Receiver;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -31,6 +31,7 @@ use crate::events::server_events;
 use crate::sessions::session_activity;
 use crate::sessions::session_events;
 use crate::sessions::session_registry::SessionEvent;
+use crate::sessions::session_sockets;
 use crate::sessions::session_sockets::Outgoing;
 use crate::sessions::session_sockets::SocketKey;
 use crate::sessions::web_socket_message::InboundMessage;
@@ -61,7 +62,7 @@ pub(crate) async fn serve(
         }
     };
     let session_id = session.id.unwrap_or_default();
-    let (outgoing, queued) = mpsc::unbounded_channel();
+    let (outgoing, queued) = mpsc::channel(session_sockets::QUEUE_LENGTH);
     let Some(key) = state.session_sockets.attach(
         &state.sessions,
         &session_id,
@@ -130,7 +131,7 @@ struct Connection {
 
 impl Connection {
     /// Until the client closes the socket or it fails.
-    async fn run(&mut self, state: &AppState, mut queued: UnboundedReceiver<Outgoing>) {
+    async fn run(&mut self, state: &AppState, mut queued: Receiver<Outgoing>) {
         let mut checks = tokio::time::interval(CHECK_INTERVAL);
         checks.reset();
         loop {
@@ -145,8 +146,9 @@ impl Connection {
                     state.session_sockets.received(&self.key);
                     self.receive(state, &text).await;
                 }
-                Some(outgoing) = queued.recv() => {
-                    let Outgoing::Text(text) = outgoing else {
+                outgoing = queued.recv() => {
+                    // None: the socket was cut off for not reading.
+                    let Some(Outgoing::Text(text)) = outgoing else {
                         let _ = self.socket.send(Message::Close(None)).await;
                         break;
                     };

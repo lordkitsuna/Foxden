@@ -169,7 +169,17 @@ async fn get_artist_by_name(
         .artists_named(std::slice::from_ref(&name))
         .await?;
     let ids: Vec<ItemId> = named.iter().map(|artist| artist.id).collect();
-    let mut artists = state.database.items().get_many(&ids).await?;
+    let mut artists = Vec::new();
+    // Library artists the user may see (Jellyfin does not check: a
+    // restricted user could read any library's artist).
+    for artist in state.database.items().get_many(&ids).await? {
+        if item_list::visible_to_request(&state, &authorized.auth, artist.id)
+            .await?
+            .is_some()
+        {
+            artists.push(artist);
+        }
+    }
     // `OrderBy(i => i.IsAccessedByName ? 1 : 0)`: folders first.
     artists.sort_by_key(|artist| artist.links.parent_id.is_none());
     let artist = match artists.into_iter().next() {

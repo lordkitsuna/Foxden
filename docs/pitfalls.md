@@ -2356,8 +2356,8 @@ recurse without limit (a stack overflow aborts the whole server).
   Joining and splitting `Ids` let `Ids=a,a&Ids=a,a` through, while the
   handler takes repeated keys whole, skips what does not parse, and
   lists everything for an empty list. Query parameters naming another
-  item (`mediaSourceId` on trickplay) need checking too, not only the
-  path.
+  item (`mediaSourceId` on trickplay, `itemId` on the subtitle streams,
+  which replaces the path's item) need checking too, not only the path.
 - A guest's `AuthorizationInfo` carries the creator's user (for limits
   and access, without `IsAdministrator`) and `is_guest`. Code that shows or records a user must
   check `is_guest`: sessions take no user, and the socket refuses the
@@ -2368,6 +2368,20 @@ recurse without limit (a stack overflow aborts the whole server).
   entry for it. The music bar *claims* the pending entry only once its
   lookup shows a track. Taking it outright stole videos from the page's
   player and detached it.
+
+## Device ids and sessions (audit, 2026-12-22)
+
+- A token's device id is the device's, never the header's
+  (`AuthorizationInfo::apply_device`). Sessions, remote control, transcode
+  jobs (`kill_jobs` by device) and `CanAccessDevice` are keyed by it: a
+  header value would let one user act as another user's device. Code that
+  reads a `deviceId` from the query to pick jobs or sessions must do the
+  same for non-administrators (`hls_call::own_device`,
+  `DELETE /Videos/ActiveEncodings`).
+- Anything a client can repeat must not add up: a `<Name>Start` replaces
+  the socket's subscription, a socket's queue is bounded
+  (`session_sockets::QUEUE_LENGTH`, the socket is closed when full) and a
+  user's sessions are capped (`MAX_SESSIONS_PER_USER`).
 
 ## Security review (2026-12-13)
 

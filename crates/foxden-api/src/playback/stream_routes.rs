@@ -27,8 +27,8 @@ use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
-use crate::DefaultPolicy;
 use crate::Negotiation;
+use crate::Playback;
 use crate::QueryParams;
 use crate::StreamRequest;
 use crate::UserItemTarget;
@@ -98,7 +98,7 @@ enum StreamKind {
 
 /// The request's parts every stream route reads.
 struct StreamCall {
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     state: AppState,
     target: UserItemTarget,
     route: RawPathParams,
@@ -110,7 +110,7 @@ struct StreamCall {
 
 #[expect(clippy::too_many_arguments, reason = "axum extractors")]
 async fn video_stream(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     route: RawPathParams,
@@ -134,7 +134,7 @@ async fn video_stream(
 
 #[expect(clippy::too_many_arguments, reason = "axum extractors")]
 async fn audio_stream(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     route: RawPathParams,
@@ -207,6 +207,7 @@ async fn progressive(
     }
     let info = &call.authorized.auth.info;
     request.user_id = info.user_id;
+    hls_call::own_device(&mut request, info);
     let (_, item) =
         media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
     let choice = SourceChoice {

@@ -92,12 +92,20 @@ pub enum SessionEvent {
     PlaybackStopped,
 }
 
-/// `log_activity`'s result: the session as shown, and what happened.
+/// `log_activity`'s result: the session as shown, what happened, and the
+/// session that ended to make room for it.
 #[derive(Debug, Clone)]
 pub struct LoggedActivity {
     pub session: SessionInfoDto,
     pub event: Option<SessionEvent>,
+    pub ended: Option<SessionInfoDto>,
 }
+
+/// How many sessions one user may have: starting another ends the user's
+/// least recently active session without an open socket. Jellyfin keeps
+/// every session until it is logged out, so a client naming itself
+/// differently on each request would grow the list without end.
+pub const MAX_SESSIONS_PER_USER: usize = 32;
 
 /// Whether a session has a session controller (`WebSocketController`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +175,10 @@ impl SessionRegistry {
                 (activity.now - last > Duration::seconds(10)).then_some(SessionEvent::Activity)
             }
         };
+        let ended = match activity.user {
+            Some(user) if event == Some(SessionEvent::Started) => make_room(&mut state, user.id),
+            _ => None,
+        };
         let session = state
             .sessions
             .entry(key)
@@ -188,6 +200,7 @@ impl SessionRegistry {
         LoggedActivity {
             session: session.clone(),
             event,
+            ended,
         }
     }
 
@@ -451,6 +464,35 @@ impl SessionRegistry {
     }
 }
 
+/// Ends `user`'s least recently active session without a socket when the
+/// user has [`MAX_SESSIONS_PER_USER`]; the session that ended.
+fn make_room(state: &mut State, user: Uuid) -> Option<SessionInfoDto> {
+    let user = JfGuid::from(user);
+    let mut count = 0;
+    let mut oldest: Option<(&String, &SessionInfoDto)> = None;
+    for (key, session) in &state.sessions {
+        if session.user_id != user {
+            continue;
+        }
+        count += 1;
+        let controlled = session
+            .id
+            .as_ref()
+            .is_some_and(|id| state.controlled.contains(id));
+        let older = oldest.is_none_or(|(_, found)| {
+            session.last_activity_date.into_datetime() < found.last_activity_date.into_datetime()
+        });
+        if !controlled && older {
+            oldest = Some((key, session));
+        }
+    }
+    if count < MAX_SESSIONS_PER_USER {
+        return None;
+    }
+    let key = oldest?.0.clone();
+    state.sessions.remove(&key)
+}
+
 /// `SessionInfo.IsActive`, `SupportsMediaControl` and
 /// `SupportsRemoteControl` with or without an open controller.
 fn set_control_flags(session: &mut SessionInfoDto, controlled: bool) {
@@ -621,6 +663,35 @@ mod tests {
             server_id: "s",
             now: Utc::now(),
         }
+    }
+
+    #[test]
+    fn a_user_has_a_bounded_number_of_sessions() {
+        let registry = SessionRegistry::new();
+        let user = Uuid::new_v4();
+        let start = Utc::now();
+        let mut first = None;
+        for index in 0..MAX_SESSIONS_PER_USER {
+            let app = format!("App {index}");
+            let mut request = activity(&app, "dev", user);
+            request.now = start + Duration::seconds(i64::try_from(index).expect("small"));
+            let logged = registry.log_activity(&request);
+            assert!(logged.ended.is_none());
+            first.get_or_insert(logged.session);
+        }
+        let first = first.expect("sessions");
+        let first_id = first.id.as_deref().expect("id");
+        assert!(registry.set_controller(first_id, Controller::Connected));
+        let mut request = activity("One more", "dev", user);
+        request.now = start + Duration::hours(1);
+        let ended = registry.log_activity(&request).ended.expect("room made");
+        assert_eq!(
+            ended.client.as_deref(),
+            Some("App 1"),
+            "the oldest without a socket"
+        );
+        assert_eq!(registry.count_for_user(user), MAX_SESSIONS_PER_USER);
+        assert!(registry.get(first_id).is_some(), "the connected one stays");
     }
 
     #[test]

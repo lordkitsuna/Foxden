@@ -16,8 +16,8 @@ use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
-use crate::DefaultPolicy;
 use crate::Download;
+use crate::Playback;
 use crate::UserItemTarget;
 use crate::http::file_response;
 use crate::items::item_access;
@@ -41,7 +41,7 @@ pub const ITEM_FILE_ROUTES: &[ApiRoute] = &[
 /// for any item the caller can see (404 otherwise). An item without a
 /// path is a 400 (Jellyfin's `ArgumentNullException`).
 async fn file(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     method: Method,

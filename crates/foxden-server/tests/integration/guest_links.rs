@@ -193,6 +193,13 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
             format!("/Videos/{heat}/Trickplay/320/0.jpg?mediaSourceId={other}"),
             StatusCode::FORBIDDEN,
         ),
+        // The subtitle routes read `itemId` over the path's item
+        // (audit, 2026-12-22).
+        (
+            Method::GET,
+            format!("/Videos/{heat}/{other}/Subtitles/0/Stream.vtt?itemId={other}"),
+            StatusCode::FORBIDDEN,
+        ),
         (
             Method::GET,
             format!("/Items/{heat}?userId={other}"),

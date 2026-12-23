@@ -74,6 +74,17 @@ async fn the_tiles_playlist(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no such width");
+    let (status, _) = common::get(
+        &f,
+        "erin-token",
+        &format!("/Videos/{heat}/Trickplay/320/tiles.m3u8"),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "not in her libraries (stricter than Jellyfin)"
+    );
 }
 
 #[foxden_test_database::test]

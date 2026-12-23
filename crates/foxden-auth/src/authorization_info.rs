@@ -84,12 +84,17 @@ impl AuthorizationInfo {
     }
 
     /// Merges a device session; returns whether the device changed.
+    ///
+    /// The device id is always the token's (Jellyfin keeps a request's
+    /// own and fills only a blank one): sessions, remote control and
+    /// transcode jobs are keyed by it, so another user's device id in the
+    /// header would take over that user's session.
     fn apply_device(&mut self, device: &mut DeviceRecord, now: DateTime<Utc>) -> bool {
         self.is_authenticated = true;
         self.user_id = Some(device.user_id);
         let mut changed = false;
         fill(&mut self.client, &device.app_name);
-        fill(&mut self.device_id, &device.device_id);
+        self.device_id = Some(device.device_id.clone());
         let client = self.client.as_deref().unwrap_or_default();
         let may_update = !client.to_lowercase().contains("chromecast");
         changed |= merge(
@@ -197,6 +202,18 @@ mod tests {
         assert_eq!(info.version.as_deref(), Some("2.6.0"));
         assert_eq!(info.device_id.as_deref(), Some("d1"));
         assert!(info.is_authenticated);
+    }
+
+    #[test]
+    fn the_device_id_is_the_tokens() {
+        let now = Utc::now();
+        let mut stored = device(now);
+        let mut info = AuthorizationInfo {
+            device_id: Some("someone-elses".to_owned()),
+            ..AuthorizationInfo::default()
+        };
+        info.apply_device(&mut stored, now);
+        assert_eq!(info.device_id.as_deref(), Some("d1"));
     }
 
     #[test]

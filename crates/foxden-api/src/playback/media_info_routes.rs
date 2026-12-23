@@ -34,6 +34,7 @@ use crate::DefaultPolicy;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
+use crate::Playback;
 use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::dto::device_profile_dto;
@@ -103,7 +104,7 @@ pub(crate) async fn user_and_item(
 /// `GET /Items/{itemId}/PlaybackInfo` (`GetPlaybackInfo`): the sources
 /// without a device decision.
 async fn get_playback_info(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     negotiation: Negotiation,
@@ -125,7 +126,7 @@ async fn get_playback_info(
 /// device profile (the body's, else the device's reported one), each
 /// source carries the decision for it. Query values win over the body's.
 async fn post_playback_info(
-    authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<Playback>,
     State(state): State<AppState>,
     target: UserItemTarget,
     origin: ClientOrigin,

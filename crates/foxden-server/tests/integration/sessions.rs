@@ -287,8 +287,8 @@ async fn capabilities_and_logout(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (erin, session) = login(&fixture, "erin", "dev-1").await;
     // Without `id`, the caller's session comes from its authorization: the
-    // header's fields ("Web" + "other") win over the token's device, so this
-    // starts a second session for erin.
+    // header's device id ("other") gives way to the token's (stricter than
+    // Jellyfin), so this reaches erin's own session.
     let query =
         "/Sessions/Capabilities?playableMediaTypes=Audio,Bogus,Video&supportedCommands=MoveUp";
     assert_eq!(
@@ -300,9 +300,17 @@ async fn capabilities_and_logout(pool: PgPool) {
         .as_array()
         .expect("array")
         .iter()
-        .find(|listed| listed["DeviceId"] == "other")
+        .find(|listed| listed["DeviceId"] == "dev-1")
         .cloned()
-        .expect("the header's device id wins over the token's");
+        .expect("the token's device id wins over the header's");
+    assert!(
+        !listed
+            .as_array()
+            .expect("array")
+            .iter()
+            .any(|listed| listed["DeviceId"] == "other"),
+        "no session for the header's device"
+    );
     assert_eq!(
         found["Capabilities"]["PlayableMediaTypes"],
         json!(["Audio", "Video"])
@@ -346,11 +354,24 @@ async fn capabilities_and_logout(pool: PgPool) {
         listed[0]["SupportsRemoteControl"], false,
         "no WebSocket controller"
     );
-    let unknown = send(
+    let other = send(
         &fixture,
         "POST",
         "/Sessions/Capabilities?id=nope",
         &erin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        other.status(),
+        StatusCode::FORBIDDEN,
+        "another session's capabilities need an administrator (stricter than Jellyfin)"
+    );
+    let unknown = send(
+        &fixture,
+        "POST",
+        "/Sessions/Capabilities?id=nope",
+        "admin-token",
         None,
     )
     .await;

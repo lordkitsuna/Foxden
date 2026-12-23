@@ -47,7 +47,8 @@ pub const TRICKPLAY_ROUTES: &[ApiRoute] = &[
 
 /// `GET /Videos/{itemId}/Trickplay/{width}/tiles.m3u8`
 /// (`GetTrickplayHlsPlaylist`): the set of `mediaSourceId`, else of the
-/// item. As in Jellyfin, the item is not checked against the user.
+/// item, if the user may see it (Jellyfin does not check: the playlist
+/// carries the caller's token, but tells whether a hidden item exists).
 async fn tiles_playlist(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -57,8 +58,10 @@ async fn tiles_playlist(
     let item_id = user_checks::route_guid("itemId", &item_id)?;
     let width = image_routes::route_number::<i32>("width", &width)?;
     let source = items_request::optional_guid(&params, "mediaSourceId")?.unwrap_or(item_id);
-    let source = ItemId::from_uuid(source);
-    let info = state.database.trickplay().get(source, width).await?;
+    let source = item_list::visible_to_request(&state, &authorized.auth, ItemId::from_uuid(source))
+        .await?
+        .ok_or_else(not_found)?;
+    let info = state.database.trickplay().get(source.id, width).await?;
     let token = authorized.auth.info.token.as_deref().unwrap_or_default();
     let Some(text) = info.and_then(|info| tiles_text(&info, token)) else {
         return Err(not_found());
