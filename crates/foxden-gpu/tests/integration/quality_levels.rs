@@ -67,6 +67,15 @@ impl<'device> Encoder<'device> {
         })
     }
 
+    /// The parameter sets or sequence header the driver writes.
+    fn header(&self) -> &[u8] {
+        match self {
+            Self::H264(encoder) => encoder.header(),
+            Self::Hevc(encoder) => encoder.header(),
+            Self::Av1(encoder) => encoder.header(),
+        }
+    }
+
     fn quality_levels(&self) -> u32 {
         match self {
             Self::H264(encoder) => encoder.quality_levels(),
@@ -144,6 +153,36 @@ fn a_level_past_the_devices_is_refused() {
             ),
             "{codec:?}: level {levels} is past the device's"
         );
+    }
+}
+
+/// A playback picks each segment's level, while its init segment holds
+/// the parameter sets of the first encoder, opened at level 0.
+#[test]
+fn parameter_sets_do_not_depend_on_the_level() {
+    let Some(device) = common::video_device() else {
+        return;
+    };
+    for codec in [Codec::H264, Codec::Hevc, Codec::Av1] {
+        // 1280x720: whole AV1 blocks on every device we know.
+        let mut settings = settings(1280, 720, twenty_four(), 3_000_000);
+        let first = match Encoder::new(&device, codec, &settings) {
+            Ok(encoder) => encoder,
+            Err(GpuError::NotSupported(why)) => {
+                eprintln!("{codec:?} not encoded here: {why}");
+                continue;
+            }
+            Err(error) => panic!("an encoder: {error}"),
+        };
+        for level in 1..first.quality_levels() {
+            settings.quality_level = level;
+            let other = Encoder::new(&device, codec, &settings).expect("an encoder");
+            assert_eq!(
+                other.header(),
+                first.header(),
+                "{codec:?}: level {level}'s parameter sets"
+            );
+        }
     }
 }
 

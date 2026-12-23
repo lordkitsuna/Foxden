@@ -533,6 +533,8 @@ Mean change over level 0 (12 clip and rate pairs; AV1 4):
   fewer bits there).
 - crowd_run and park_joy are torture tests: every encoder scores low on
   them at these rates.
+- Playback uses level 2 for H.264 and AV1 while alone on the GPU, level
+  0 otherwise (ADR 0079).
 
 ## Series pages gather their episodes' crew (P15.8b, 2026-12-08)
 

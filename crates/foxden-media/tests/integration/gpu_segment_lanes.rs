@@ -370,3 +370,63 @@ async fn a_spare_lane_that_cannot_open_leaves_one() {
     }
     assert_eq!(lanes.open_lanes(), 1, "it kept the lane it had");
 }
+
+#[test]
+fn a_playback_alone_encodes_at_a_better_quality_level() {
+    if !has_device() {
+        return;
+    }
+    let clip = test_clip();
+    let plan = plan(&clip);
+    let settings = settings(job(&clip, 256, 1_000_000));
+    let gpu = SharedGpu::new();
+    let device = gpu.device().expect("the device");
+    let mut transcode = GpuTranscode::open_job(
+        &settings.job,
+        &device,
+        &settings.tone_mapping,
+        &settings.audio,
+    )
+    .expect("the job opens");
+    assert_eq!(transcode.quality_level(), 0, "opened at the default");
+    let shared = transcode
+        .media_segment(&device, &plan, 0)
+        .expect("a segment");
+    transcode.set_alone(true);
+    if transcode.quality_level() == 0 {
+        eprintln!("the device offers one quality level");
+        return;
+    }
+    let alone = transcode
+        .media_segment(&device, &plan, 0)
+        .expect("a segment");
+    assert_eq!(transcode.quality_level(), 2, "kept: same parameter sets");
+    assert_eq!(timing(&alone), timing(&shared), "the same pictures");
+    assert_ne!(alone, shared, "encoded another way");
+    decodes_cleanly(&[transcode.init_segment(), alone].concat());
+    transcode.set_alone(false);
+    assert_eq!(transcode.quality_level(), 0, "shared again");
+}
+
+/// Fails unless jellyfin-ffmpeg (when installed) decodes the fMP4 `stream`
+/// without an error.
+fn decodes_cleanly(stream: &[u8]) {
+    let Some(tools) = std::env::var_os("JELLYFIN_FFMPEG_DIR") else {
+        eprintln!("jellyfin-ffmpeg not found: the segment is not decoded");
+        return;
+    };
+    let folder = tempfile::tempdir().expect("temp dir");
+    let path = folder.path().join("segment.mp4");
+    std::fs::write(&path, stream).expect("written");
+    let output = std::process::Command::new(PathBuf::from(tools).join("ffmpeg"))
+        .args(["-v", "error", "-xerror", "-i"])
+        .arg(&path)
+        .args(["-f", "null", "-"])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "the segment decodes: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

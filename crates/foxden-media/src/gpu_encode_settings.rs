@@ -23,6 +23,23 @@ const UNSPECIFIED: u8 = 2;
 /// also starts with one.
 const KEYFRAME_SECONDS: u32 = 10;
 
+/// The encode quality level of H.264 and AV1 for a playback alone on the
+/// GPU. On RADV it gains about 0.2 dB PSNR and 1 VMAF point (H.264) for
+/// 30 % of the encoder's speed, half of it for AV1; HEVC's levels change
+/// only its rate control there (docs/performance.md).
+const ALONE_QUALITY_LEVEL: u32 = 2;
+
+/// The encode quality level for `codec`: `ALONE_QUALITY_LEVEL` for H.264
+/// and AV1 while the playback is `alone` on the GPU (with others, the
+/// encoder's time is theirs too), else the driver's default, 0.
+#[must_use]
+pub fn quality_level(codec: GpuOutputCodec, alone: bool) -> u32 {
+    match codec {
+        GpuOutputCodec::H264 | GpuOutputCodec::Av1 if alone => ALONE_QUALITY_LEVEL,
+        GpuOutputCodec::H264 | GpuOutputCodec::Av1 | GpuOutputCodec::Hevc => 0,
+    }
+}
+
 /// The encode for `job`: its output size (made even), the source's frame
 /// rate and colours, its video bitrate as the average and the peak.
 ///
@@ -167,5 +184,16 @@ mod tests {
         );
         assert_eq!(frame_rate("0/0"), None);
         assert_eq!(frame_rate("25"), None);
+    }
+
+    #[test]
+    fn h264_and_av1_take_a_better_level_only_alone() {
+        for codec in [GpuOutputCodec::H264, GpuOutputCodec::Av1] {
+            assert_eq!(quality_level(codec, true), 2, "{codec:?} alone");
+            assert_eq!(quality_level(codec, false), 0, "{codec:?} shared");
+        }
+        // HEVC's levels change only its rate control.
+        assert_eq!(quality_level(GpuOutputCodec::Hevc, true), 0);
+        assert_eq!(quality_level(GpuOutputCodec::Hevc, false), 0);
     }
 }

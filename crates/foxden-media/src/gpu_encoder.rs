@@ -44,6 +44,16 @@ impl<'device> GpuEncoder<'device> {
         })
     }
 
+    /// The encode quality levels the device offers (at least 1).
+    #[must_use]
+    pub fn quality_levels(&self) -> u32 {
+        match self {
+            Self::H264(encoder) => encoder.quality_levels(),
+            Self::Hevc(encoder) => encoder.quality_levels(),
+            Self::Av1(encoder) => encoder.quality_levels(),
+        }
+    }
+
     /// The MP4 codec configuration record (`avcC`, `hvcC` or `av1C`) of
     /// the parameter sets or sequence header; `None` if the driver wrote
     /// incomplete ones.

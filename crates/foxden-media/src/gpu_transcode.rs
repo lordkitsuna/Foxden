@@ -84,6 +84,19 @@ pub struct GpuTranscode {
     tracks: Vec<RemuxTrack>,
     encode: GpuEncode,
     subtitles: Option<BurntSubtitles>,
+    quality: QualityLevel,
+}
+
+/// The encode quality level of the next segments.
+#[derive(Debug)]
+struct QualityLevel {
+    /// The level asked for (`set_alone`), below `levels`.
+    wanted: u32,
+    /// The levels the device offers.
+    levels: u32,
+    /// An encoder at `wanted` wrote other parameter sets than the init
+    /// segment holds: segments stay at level 0.
+    held_back: bool,
 }
 
 impl GpuTranscode {
@@ -256,6 +269,11 @@ impl GpuTranscode {
         let config = encoder
             .codec_config()
             .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
+        let quality = QualityLevel {
+            wanted: settings.quality_level,
+            levels: encoder.quality_levels(),
+            held_back: false,
+        };
         let output = encoded_track(&input, encode.codec, &settings, config);
         let mut tracks = source.tracks().to_vec();
         tracks[0] = output;
@@ -265,7 +283,26 @@ impl GpuTranscode {
             tracks,
             encode,
             subtitles,
+            quality,
         })
+    }
+
+    /// The encode quality level the next segment is made at.
+    #[must_use]
+    pub fn quality_level(&self) -> u32 {
+        if self.quality.held_back {
+            0
+        } else {
+            self.quality.wanted
+        }
+    }
+
+    /// Whether the playback has the GPU to itself: its next segments are
+    /// encoded at the quality level `gpu_encode_settings::quality_level`
+    /// gives (within the device's).
+    pub fn set_alone(&mut self, alone: bool) {
+        self.quality.wanted = gpu_encode_settings::quality_level(self.encode.codec, alone)
+            .min(self.quality.levels.saturating_sub(1));
     }
 
     /// The tracks as written, the encoded video first.
@@ -362,6 +399,8 @@ impl GpuTranscode {
             encode: &self.encode,
             subtitles: self.subtitles.as_mut(),
             window,
+            quality: &mut self.quality,
+            config: &self.tracks[0].codec_config,
         };
         samples.push(encoding.run(device, video.packets())?);
         samples.extend(rest);
@@ -435,6 +474,9 @@ struct Encoding<'job> {
     encode: &'job GpuEncode,
     subtitles: Option<&'job mut BurntSubtitles>,
     window: SegmentWindow,
+    quality: &'job mut QualityLevel,
+    /// The codec configuration record the init segment holds.
+    config: &'job [u8],
 }
 
 /// The subtitle being drawn: its picture's number in the timeline (none
@@ -597,8 +639,7 @@ impl Encoding<'_> {
         }
         let stage = PlaceboStage::new(device).map_err(gpu_error)?;
         stage.set_tone_mapping(self.encode.tone_mapping);
-        let encoder =
-            GpuEncoder::new(device, self.encode.codec, &self.encode.settings).map_err(gpu_error)?;
+        let encoder = self.encoder(device)?;
         let frame = encoder.new_frame(&stage).map_err(gpu_error)?;
         let mut pipeline = Pipeline {
             stage: &stage,
@@ -608,6 +649,34 @@ impl Encoding<'_> {
             subtitle: None,
         };
         self.encode_all(device, stream, &mut pipeline, packets)
+    }
+
+    /// The segment's encoder, at the quality level wanted unless an
+    /// encoder there writes other parameter sets than the init segment
+    /// holds (its samples carry none of their own).
+    fn encoder<'device>(
+        &mut self,
+        device: &'device VideoDevice,
+    ) -> Result<GpuEncoder<'device>, RemuxError> {
+        let settings = self.encode.settings;
+        if self.quality.wanted != 0 && !self.quality.held_back {
+            let leveled = EncodeSettings {
+                quality_level: self.quality.wanted,
+                ..settings
+            };
+            let encoder =
+                GpuEncoder::new(device, self.encode.codec, &leveled).map_err(gpu_error)?;
+            if encoder.codec_config().as_deref() == Some(self.config) {
+                return Ok(encoder);
+            }
+            tracing::warn!(
+                level = self.quality.wanted,
+                "the GPU encoder writes other parameter sets at this quality level; \
+                 the playback stays at the default"
+            );
+            self.quality.held_back = true;
+        }
+        GpuEncoder::new(device, self.encode.codec, &settings).map_err(gpu_error)
     }
 
     /// Draws the subtitle showing at video time `pts` from now on.

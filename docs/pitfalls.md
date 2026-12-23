@@ -2704,6 +2704,11 @@ not affected.
   ffmpeg does; an encode with parameters made for another level is
   invalid. On RADV levels 0 and 1 make identical HEVC and AV1, and 2
   and 3 identical H.264.
+- A playback alone on the GPU encodes H.264 and AV1 at level 2 (ADR
+  0079), chosen per segment. The init segment holds the level-0
+  encoder's parameter sets and samples carry none, so a level whose
+  parameter sets differ is dropped for level 0 (`GpuTranscode`'s
+  `QualityLevel::held_back`).
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`

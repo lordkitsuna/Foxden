@@ -231,7 +231,7 @@ impl GpuSegmentLanes {
             .retain(|&made, _| made > index && made <= index + MAX_LANES);
         let limit = if alone { state.limit } else { 1 };
         if !state.making.contains(&index) && state.has_lane(limit) {
-            self.start(state, index);
+            self.start(state, index, alone);
         }
         let next = index + 1;
         if limit > 1
@@ -239,12 +239,14 @@ impl GpuSegmentLanes {
             && !state.has(next)
             && state.has_lane(limit)
         {
-            self.start(state, next);
+            // Only a playback alone reads ahead.
+            self.start(state, next, true);
         }
     }
 
-    /// Makes segment `index` on an idle lane, or on one opened for it.
-    fn start(self: &Arc<Self>, state: &mut LaneState, index: usize) {
+    /// Makes segment `index` on an idle lane, or on one opened for it,
+    /// at the quality of a playback `alone` on the GPU or not.
+    fn start(self: &Arc<Self>, state: &mut LaneState, index: usize, alone: bool) {
         let lane = state.idle.pop();
         if lane.is_none() {
             state.open += 1;
@@ -259,6 +261,7 @@ impl GpuSegmentLanes {
                     Err(error) => return LaneWork::NotOpened(error),
                 },
             };
+            lane.set_alone(alone);
             let made = lanes.make(&mut lane, index);
             LaneWork::Made {
                 lane: Box::new(lane),
