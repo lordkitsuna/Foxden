@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::playback::stream_limit::StreamKey;
 #[cfg(feature = "gpu")]
-use foxden_media::gpu_transcode::GpuTranscode;
+use foxden_media::gpu_segment_lanes::GpuSegmentLanes;
 
 /// How long an unused playback stays open.
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
@@ -86,9 +86,10 @@ impl HlsJobKey {
 pub enum SegmentSource {
     /// Every stream copied.
     Remux(Box<RemuxSource>),
-    /// The video transcoded on the GPU, the audio copied.
+    /// The video transcoded on the GPU, the audio copied; shared with
+    /// the work making its segments.
     #[cfg(feature = "gpu")]
-    Gpu(Box<GpuTranscode>),
+    Gpu(Arc<GpuSegmentLanes>),
 }
 
 impl SegmentSource {
@@ -98,7 +99,7 @@ impl SegmentSource {
         match self {
             Self::Remux(remux) => remux.init_segment(),
             #[cfg(feature = "gpu")]
-            Self::Gpu(transcode) => transcode.init_segment(),
+            Self::Gpu(lanes) => lanes.init_segment().to_vec(),
         }
     }
 }

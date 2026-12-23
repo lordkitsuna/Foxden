@@ -20,6 +20,7 @@ mod gpu_costs;
 #[cfg(feature = "gpu")]
 mod gpu_jobs;
 #[cfg(feature = "gpu")]
+mod gpu_segment_lanes;
 mod gpu_segments;
 mod hdr_copies;
 mod master_playlist;

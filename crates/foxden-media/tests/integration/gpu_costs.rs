@@ -162,3 +162,62 @@ fn segment_setup_and_frames() {
         1.0 / per_frame.as_secs_f64()
     );
 }
+
+/// A client fetching every segment of a 6 s 1080p clip (made 720p) as soon as the
+/// last one came, from one transcode and from `GpuSegmentLanes` (the
+/// next segment made ahead): the wall time of each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a benchmark"]
+async fn read_ahead_lanes() {
+    use crate::gpu_segment_lanes::Clip;
+
+    let tools = PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR").expect("jellyfin-ffmpeg"));
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gpu_lanes_1080p.mp4");
+    if !path.exists() {
+        let status = Command::new(tools.join("ffmpeg"))
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+            .arg(format!(
+                "testsrc2=size={WIDTH}x{HEIGHT}:rate={FRAMES_PER_SECOND}:duration=6"
+            ))
+            .args([
+                "-c:v", "libx264", "-preset", "veryfast", "-g", "24", "-bf", "2",
+            ])
+            .arg(&path)
+            .status()
+            .expect("ffmpeg runs");
+        assert!(status.success());
+    }
+    let clip = Clip {
+        path,
+        width: i32::try_from(WIDTH).expect("small"),
+        height: i32::try_from(HEIGHT).expect("small"),
+        seconds: 6,
+        audio: false,
+    };
+    let job = crate::gpu_segment_lanes::job(&clip, 1280, 4_000_000);
+    for round in 0..3 {
+        let plan = crate::gpu_segment_lanes::plan(&clip);
+        let one = job.clone();
+        let started = Instant::now();
+        let segments = tokio::task::spawn_blocking(move || {
+            crate::gpu_segment_lanes::one_lane(one, &plan).len()
+        })
+        .await
+        .expect("made");
+        let alone = started.elapsed();
+        let lanes = crate::gpu_segment_lanes::open_lanes(
+            job.clone(),
+            crate::gpu_segment_lanes::plan(&clip),
+        )
+        .await;
+        let started = Instant::now();
+        for index in 0..segments {
+            lanes.segment(index).await.expect("a segment");
+        }
+        let ahead = started.elapsed();
+        println!(
+            "round {round}: {segments} segments, one transcode {alone:.2?}, lanes {ahead:.2?} ({:.2}x)",
+            alone.as_secs_f64() / ahead.as_secs_f64()
+        );
+    }
+}

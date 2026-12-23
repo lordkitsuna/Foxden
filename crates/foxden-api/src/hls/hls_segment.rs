@@ -22,7 +22,9 @@ use foxden_media::RemuxSource;
 use foxden_media::SegmentPlan;
 use foxden_media::audio_arguments::AudioEncodingSettings;
 #[cfg(feature = "gpu")]
-use foxden_media::gpu_transcode::GpuTranscode;
+use foxden_media::gpu_segment_lanes::GpuSegmentLanes;
+#[cfg(feature = "gpu")]
+use foxden_media::gpu_segment_lanes::LaneSettings;
 use foxden_media::media_backend::BackendKind;
 #[cfg(feature = "gpu")]
 use foxden_media::shared_gpu::SharedGpu;
@@ -30,10 +32,8 @@ use foxden_media::shared_gpu::SharedGpu;
 use foxden_media::video_encoding_settings::ToneMapping;
 
 use crate::ApiError;
-#[cfg(feature = "gpu")]
 use crate::AppState;
 use crate::HlsCall;
-#[cfg(feature = "gpu")]
 use crate::config::encoding_settings::EncodingSettings;
 use crate::hls::hls_jobs::HlsJobKey;
 use crate::hls::hls_jobs::OpenPlayback;
@@ -122,6 +122,10 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         // A panic poisons the slot: drop the playback with it, so the
         // next request opens it again rather than failing on the lock.
         .unwrap_or_else(|error| Err(SegmentFailure::Broken(error.to_string())));
+    let made = match made {
+        Ok(made) => made.finish().await,
+        Err(failure) => Err(failure),
+    };
     let bytes = match made {
         Ok(bytes) => bytes,
         Err(SegmentFailure::Missing) => return Err(ApiError::Exception(StatusCode::NOT_FOUND)),
@@ -201,6 +205,28 @@ async fn source_modified(job: &EncodingJob) -> DateTime<Utc> {
     }
 }
 
+/// What a segment request's blocking part leaves.
+enum Made {
+    Bytes(Vec<u8>),
+    /// A GPU playback's segment, made by its lanes.
+    #[cfg(feature = "gpu")]
+    Gpu {
+        lanes: Arc<GpuSegmentLanes>,
+        index: usize,
+    },
+}
+
+impl Made {
+    /// The segment's bytes, waiting for the lanes when they make it.
+    async fn finish(self) -> Result<Vec<u8>, SegmentFailure> {
+        match self {
+            Self::Bytes(bytes) => Ok(bytes),
+            #[cfg(feature = "gpu")]
+            Self::Gpu { lanes, index } => lanes.segment(index).await.map_err(SegmentFailure::from),
+        }
+    }
+}
+
 /// Why no segment came out.
 #[derive(Debug)]
 enum SegmentFailure {
@@ -208,6 +234,15 @@ enum SegmentFailure {
     Missing,
     /// The source cannot be packaged; the playback is dropped.
     Broken(String),
+}
+
+impl From<RemuxError> for SegmentFailure {
+    fn from(error: RemuxError) -> Self {
+        match error {
+            RemuxError::NoSegment(_) => Self::Missing,
+            other => Self::Broken(other.to_string()),
+        }
+    }
 }
 
 /// How GPU transcodes tone map HDR sources: the `Tonemapping*` options.
@@ -273,14 +308,15 @@ impl SegmentMaker {
     }
 
     /// Segment `segment_id` of the playback in `slot`, opening its
-    /// source (cut by `plan`) on first use.
-    fn make(self, slot: &PlaybackSlot, plan: SegmentPlan) -> Result<Vec<u8>, SegmentFailure> {
+    /// source (cut by `plan`) on first use: a remux's made here, a GPU
+    /// playback's left to its lanes.
+    fn make(self, slot: &PlaybackSlot, plan: SegmentPlan) -> Result<Made, SegmentFailure> {
         let mut guard = slot
             .lock()
             .map_err(|_| SegmentFailure::Broken("an earlier segment failed".to_owned()))?;
         if guard.is_none() {
             let source = self
-                .open()
+                .open(&plan)
                 .map_err(|error| SegmentFailure::Broken(error.to_string()))?;
             *guard = Some(OpenPlayback { source, plan });
         }
@@ -290,26 +326,45 @@ impl SegmentMaker {
         if self.segment_id == INIT_SEGMENT {
             // MPEG-TS has no init segment: Jellyfin finds no such file.
             return if self.fmp4 {
-                Ok(open.source.init_segment())
+                Ok(Made::Bytes(open.source.init_segment()))
             } else {
                 Err(SegmentFailure::Missing)
             };
         }
         let index = usize::try_from(self.segment_id).map_err(|_| SegmentFailure::Missing)?;
-        let made = self.segment(&mut open.source, &open.plan, index);
-        made.map_err(|error| match error {
-            RemuxError::NoSegment(_) => SegmentFailure::Missing,
-            other => SegmentFailure::Broken(other.to_string()),
-        })
+        match &mut open.source {
+            SegmentSource::Remux(remux) => {
+                let made = if self.fmp4 {
+                    remux.media_segment(&open.plan, index)
+                } else {
+                    remux.ts_segment(&open.plan, index)
+                };
+                Ok(Made::Bytes(made?))
+            }
+            #[cfg(feature = "gpu")]
+            SegmentSource::Gpu(lanes) => Ok(Made::Gpu {
+                lanes: Arc::clone(lanes),
+                index,
+            }),
+        }
     }
 
     /// The source of the backend chosen.
-    fn open(&self) -> Result<SegmentSource, RemuxError> {
+    fn open(
+        &self,
+        // Only GPU lanes cut by the plan when they open.
+        #[cfg_attr(not(feature = "gpu"), expect(unused_variables))] plan: &SegmentPlan,
+    ) -> Result<SegmentSource, RemuxError> {
         #[cfg(feature = "gpu")]
         if self.backend == BackendKind::Gpu {
-            let device = self.gpu.device()?;
-            return GpuTranscode::open_job(&self.job, &device, &self.tone_mapping, &self.audio)
-                .map(|transcode| SegmentSource::Gpu(Box::new(transcode)));
+            let settings = LaneSettings {
+                job: self.job.clone(),
+                tone_mapping: self.tone_mapping,
+                audio: self.audio,
+                fmp4: self.fmp4,
+            };
+            return GpuSegmentLanes::open(Arc::clone(&self.gpu), settings, plan.clone())
+                .map(|lanes| SegmentSource::Gpu(Arc::new(lanes)));
         }
         debug_assert_eq!(
             self.backend,
@@ -318,26 +373,5 @@ impl SegmentMaker {
         );
         RemuxSource::open_job(&self.job, &self.audio)
             .map(|remux| SegmentSource::Remux(Box::new(remux)))
-    }
-
-    fn segment(
-        &self,
-        source: &mut SegmentSource,
-        plan: &SegmentPlan,
-        index: usize,
-    ) -> Result<Vec<u8>, RemuxError> {
-        match source {
-            SegmentSource::Remux(remux) if self.fmp4 => remux.media_segment(plan, index),
-            SegmentSource::Remux(remux) => remux.ts_segment(plan, index),
-            #[cfg(feature = "gpu")]
-            SegmentSource::Gpu(transcode) => {
-                let device = self.gpu.device()?;
-                if self.fmp4 {
-                    transcode.media_segment(&device, plan, index)
-                } else {
-                    transcode.ts_segment(&device, plan, index)
-                }
-            }
-        }
     }
 }

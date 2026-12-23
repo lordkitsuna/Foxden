@@ -55,6 +55,8 @@ pub mod gpu_encoder;
 #[cfg(feature = "gpu")]
 pub mod gpu_frame_sampler;
 #[cfg(feature = "gpu")]
+pub mod gpu_segment_lanes;
+#[cfg(feature = "gpu")]
 pub mod gpu_transcode;
 pub mod hdr_metadata_removal;
 pub mod hls_codec_string;

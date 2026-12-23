@@ -748,8 +748,10 @@ recurse without limit (a stack overflow aborts the whole server).
   length and `User-Agent`. A client that changes either between the
   playlist and its segments gets segments that do not line up (Jellyfin
   has the same dependency through ffmpeg's arguments).
-- Segment work runs on a blocking thread under the playback's slot lock;
-  never hold that lock on an async thread.
+- Remux segment work runs on a blocking thread under the playback's
+  slot lock; never hold that lock on an async thread. A GPU playback's
+  slot only holds its `GpuSegmentLanes`: the request takes it under the
+  lock, then awaits its segment with the lock released (ADR 0078).
 
 ## Subtitle parsing (foxden-media `subtitles`)
 
@@ -2652,8 +2654,9 @@ not affected.
   it.
 - Session memory prefers `DEVICE_LOCAL` types and buffers the host
   reads prefer `HOST_CACHED` (drivers list slower types first).
-- Not done: decode, render and encode each wait on the host per frame
-  (see "GPU segment costs" for what overlapping them could gain).
+- Decode, render and encode each wait on the host per frame; a
+  playback's second lane keeps the engines busy instead (see "GPU
+  segment costs").
 
 ## GPU segment costs (measured 2026-12-23)
 - `gpu_costs::segment_setup_and_frames` (ignored; run in release) on the
@@ -2673,6 +2676,13 @@ not affected.
   its own layout, so decode(n+1) must wait for render(n). What is left
   to overlap is the encode with the next decode (about 1.3 times), and
   it needs decoded images used past the decoder's borrow.
+- So a GPU playback makes the next segment ahead on a second
+  `GpuTranscode` instead (`GpuSegmentLanes`, ADR 0078): about 2.2 times
+  as fast for a client fetching back to back
+  (`gpu_costs::read_ahead_lanes`). Requests wait for their segment
+  without holding the playback's slot; a segment made ahead waits in
+  memory, and the skipped ones go on a seek. Picture subtitle burn-in
+  keeps one lane (its timeline is fed in segment order).
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`
