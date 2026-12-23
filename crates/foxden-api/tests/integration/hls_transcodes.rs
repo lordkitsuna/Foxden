@@ -196,7 +196,13 @@ async fn an_unpinged_playback_times_out(pool: PgPool) {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(f.transcodes.active_jobs().is_empty(), "killed by its timer");
-    tokio::time::sleep(Duration::from_millis(1000)).await;
+    // Deleted once ffmpeg has exited, which may take a while under load.
+    for _ in 0..150 {
+        if files_of(&folder, &stem) == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert_eq!(files_of(&folder, &stem), 0, "and its files deleted");
 }
 

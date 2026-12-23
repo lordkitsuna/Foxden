@@ -382,9 +382,17 @@ async fn the_throttler_pauses_ffmpeg_ahead_of_the_client() {
     wait_until("paused", || job.throttle_paused()).await;
     let ahead = job.progress().position_ticks.expect("position");
     assert!(ahead >= 600_000_000, "paused at least 60 s ahead: {ahead}");
-    // At full speed ffmpeg's reports trail its output; let both settle.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let files = names(temp.path()).len();
+    // At full speed ffmpeg's reports and a segment it was writing trail
+    // the pause; let both settle (longer under load).
+    let mut files = names(temp.path()).len();
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let now = names(temp.path()).len();
+        if now == files {
+            break;
+        }
+        files = now;
+    }
     let held = job.progress().position_ticks.expect("position");
     tokio::time::sleep(Duration::from_millis(1000)).await;
     assert_eq!(names(temp.path()).len(), files, "no segments while paused");

@@ -58,14 +58,16 @@ async fn with_poster(f: &Fixture, folder: &std::path::Path, item: &Item, color: 
 }
 
 /// The item's primary image once it has one of `source` other than
-/// `previous`.
+/// `previous`. Refreshes take turns across the whole test program, so
+/// under a full run one may wait for several others.
 async fn generated(
     f: &Fixture,
     id: ItemId,
     source: ImageSource,
     previous: Option<&str>,
 ) -> ItemImage {
-    for _ in 0..100 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while tokio::time::Instant::now() < deadline {
         let item = f
             .database
             .items()
