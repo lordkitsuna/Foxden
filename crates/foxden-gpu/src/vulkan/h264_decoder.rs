@@ -129,6 +129,16 @@ impl<'device> H264Decoder<'device> {
     /// What `H264Stream` guarantees, checked because a picture's fields
     /// are public and go to the driver unchecked otherwise.
     fn check(&self, picture: &H264Picture) -> Result<(), GpuError> {
+        // A picture larger than the session's images would be decoded
+        // past them.
+        let coded = coded_extent(picture.sps());
+        let extent = self.session.shape().extent;
+        if coded != extent {
+            return Err(GpuError::InvalidPicture(format!(
+                "a {}x{} picture in a {}x{} session",
+                coded.width, coded.height, extent.width, extent.height
+            )));
+        }
         self.check_slot(picture.slot)?;
         for reference in &picture.references {
             self.check_slot(reference.slot)?;

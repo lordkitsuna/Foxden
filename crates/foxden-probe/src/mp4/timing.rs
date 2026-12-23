@@ -82,12 +82,13 @@ pub fn timing(track: &Track, movie_timescale: u32) -> Timing {
     for edit in edits {
         if edit.media_time == -1 {
             if duration == 0 {
-                delay += to_track(edit);
+                delay = to_track(edit).saturating_add(delay);
             }
             continue;
         }
-        let available = (media_end - edit.media_time).max(0);
-        duration += to_track(edit).min(available);
+        // Saturating: the times are the file's.
+        let available = media_end.saturating_sub(edit.media_time).max(0);
+        duration = to_track(edit).min(available).saturating_add(duration);
     }
     Timing {
         start_pts: delay,

@@ -36,6 +36,8 @@ Foxden's own VP9 parser (ADR 0053) shows the cost of replacing a parser.
   16 long-term pictures (the arrays' size; conforming streams need no
   more) is a parse error rather than a panic. Only a broken or hostile
   stream reaches it, so no fixture covers it.
+- Since the 2026-12-22 audit the crop arithmetic saturates too: crop
+  offsets come from the stream unchecked.
 - `vendor/cros-codecs/FOXDEN.md` lists the changes.
 - `hevc_wavefronts` (scripts/gen-video-fixtures.sh: 16-pixel CTUs, 36
   rows, 35 entry points) is parsed and decoded bit exact in foxden-gpu's

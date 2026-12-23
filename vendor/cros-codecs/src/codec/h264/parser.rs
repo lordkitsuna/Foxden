@@ -859,16 +859,16 @@ impl Sps {
 
         let (crop_unit_x, crop_unit_y) = self.crop_unit_x_y();
 
-        let crop_left = crop_unit_x * self.frame_crop_left_offset;
-        let crop_right = crop_unit_x * self.frame_crop_right_offset;
-        let crop_top = crop_unit_y * self.frame_crop_top_offset;
-        let crop_bottom = crop_unit_y * self.frame_crop_bottom_offset;
+        let crop_left = crop_unit_x.saturating_mul(self.frame_crop_left_offset);
+        let crop_right = crop_unit_x.saturating_mul(self.frame_crop_right_offset);
+        let crop_top = crop_unit_y.saturating_mul(self.frame_crop_top_offset);
+        let crop_bottom = crop_unit_y.saturating_mul(self.frame_crop_bottom_offset);
 
         Rect {
             min: Point { x: crop_left, y: crop_top },
             max: Point {
-                x: self.width() - crop_left - crop_right,
-                y: self.height() - crop_top - crop_bottom,
+                x: self.width().saturating_sub(crop_left).saturating_sub(crop_right),
+                y: self.height().saturating_sub(crop_top).saturating_sub(crop_bottom),
             },
         }
     }

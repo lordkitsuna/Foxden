@@ -190,9 +190,20 @@ impl PlayQueue {
     }
 
     /// `RemoveFromPlaylist`: true when the playing entry was removed; the
-    /// one before it plays then (the first, or none, if it was first).
+    /// nearest one before it that stays plays then (the first, or none, if
+    /// none stays before it). Jellyfin steps its index back by one, which
+    /// lands on the wrong entry (or past the end) when entries before the
+    /// playing one go too.
     pub fn remove(&mut self, ids: &[PlaylistItemId]) -> bool {
         let playing = self.playing().copied();
+        let before = self.playing.and_then(|index| {
+            self.entries()
+                .get(..index)?
+                .iter()
+                .rev()
+                .find(|entry| !ids.contains(&entry.playlist_item_id))
+                .map(|entry| entry.playlist_item_id)
+        });
         self.sorted
             .retain(|entry| !ids.contains(&entry.playlist_item_id));
         self.shuffled
@@ -201,8 +212,12 @@ impl PlayQueue {
             return false;
         };
         if ids.contains(&playing.playlist_item_id) {
-            let before = self.playing.and_then(|index| index.checked_sub(1));
-            self.playing = before.or_else(|| (!self.sorted.is_empty()).then_some(0));
+            match before {
+                Some(before) => {
+                    self.play_entry(before);
+                }
+                None => self.playing = (!self.entries().is_empty()).then_some(0),
+            }
             return true;
         }
         self.play_entry(playing.playlist_item_id);
@@ -407,6 +422,26 @@ mod tests {
         assert_eq!(queue.playing_index(), Some(0), "the next then");
         let last = queue.entries()[0].playlist_item_id;
         assert!(queue.remove(&[last]), "the last one");
+        assert_eq!(queue.playing(), None, "nothing left");
+    }
+
+    #[test]
+    fn removing_entries_before_the_playing_one_too() {
+        let mut queue = PlayQueue::default();
+        queue.replace(&items(5), 3);
+        let ids: Vec<PlaylistItemId> = queue
+            .entries()
+            .iter()
+            .map(|entry| entry.playlist_item_id)
+            .collect();
+        assert!(queue.remove(&[ids[1], ids[2], ids[3]]), "the playing entry");
+        assert_eq!(
+            queue.playing_id(),
+            Some(ids[0]),
+            "the nearest one before it that stays"
+        );
+        queue.play_entry(ids[4]);
+        assert!(queue.remove(&[ids[0], ids[4]]), "everything left");
         assert_eq!(queue.playing(), None, "nothing left");
     }
 

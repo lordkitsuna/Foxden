@@ -51,7 +51,7 @@ impl Laces {
                     position += length;
                     // A signed vint: the value less half its range.
                     let bias = (1_i64 << (7 * length - 1)) - 1;
-                    size += i64::try_from(raw).ok()? - bias;
+                    size = size.checked_add(i64::try_from(raw).ok()? - bias)?;
                     sizes.push(usize::try_from(size).ok()?);
                 }
             }
@@ -66,7 +66,9 @@ impl Laces {
                 });
             }
         }
-        let used: usize = sizes.iter().sum();
+        let used = sizes
+            .iter()
+            .try_fold(0_usize, |sum, size| sum.checked_add(*size))?;
         let last = data.len().checked_sub(position)?.checked_sub(used)?;
         sizes.push(last);
         Some(Self {

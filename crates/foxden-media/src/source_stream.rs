@@ -157,32 +157,176 @@ impl SourcePicture {
     /// The part of the picture its SPS shows (the whole frame for AV1 and
     /// VP9, as ffmpeg outputs them).
     pub(crate) fn visible_rect(&self) -> VisibleRect {
-        let rectangle = match self {
-            Self::H264(picture) => picture.sps().visible_rectangle(),
-            Self::Hevc(picture) => picture.sps().visible_rectangle(),
+        match self {
+            Self::H264(picture) => {
+                // cros-codecs' `visible_rectangle` gives the size as `max`
+                // and does not check the offsets: computed here instead.
+                let sps = picture.sps();
+                let chroma_array_type = if sps.separate_colour_plane_flag {
+                    0
+                } else {
+                    sps.chroma_format_idc
+                };
+                let field_factor = 2 - u32::from(sps.frame_mbs_only_flag);
+                let unit = match chroma_array_type {
+                    1 => CropUnit {
+                        x: 2,
+                        y: 2 * field_factor,
+                    },
+                    2 => CropUnit {
+                        x: 2,
+                        y: field_factor,
+                    },
+                    _ => CropUnit {
+                        x: 1,
+                        y: field_factor,
+                    },
+                };
+                let crop = Crop {
+                    left: sps.frame_crop_left_offset,
+                    right: sps.frame_crop_right_offset,
+                    top: sps.frame_crop_top_offset,
+                    bottom: sps.frame_crop_bottom_offset,
+                };
+                let crop = if sps.frame_cropping_flag {
+                    crop
+                } else {
+                    Crop::NONE
+                };
+                cropped(sps.width(), sps.height(), unit, crop)
+            }
+            Self::Hevc(picture) => {
+                let sps = picture.sps();
+                let unit = match sps.chroma_array_type {
+                    1 => CropUnit { x: 2, y: 2 },
+                    2 => CropUnit { x: 2, y: 1 },
+                    _ => CropUnit { x: 1, y: 1 },
+                };
+                let crop = Crop {
+                    left: sps.conf_win_left_offset,
+                    right: sps.conf_win_right_offset,
+                    top: sps.conf_win_top_offset,
+                    bottom: sps.conf_win_bottom_offset,
+                };
+                let crop = if sps.conformance_window_flag {
+                    crop
+                } else {
+                    Crop::NONE
+                };
+                cropped(u32::from(sps.width()), u32::from(sps.height()), unit, crop)
+            }
             Self::Av1(picture) => {
                 let header = picture.header();
-                return VisibleRect {
+                VisibleRect {
                     left: 0,
                     top: 0,
                     width: header.upscaled_width,
                     height: header.frame_height,
-                };
+                }
             }
-            Self::Vp9(picture) => {
-                return VisibleRect {
-                    left: 0,
-                    top: 0,
-                    width: picture.header.width,
-                    height: picture.header.height,
-                };
-            }
-        };
-        VisibleRect {
-            left: rectangle.min.x,
-            top: rectangle.min.y,
-            width: rectangle.max.x - rectangle.min.x,
-            height: rectangle.max.y - rectangle.min.y,
+            Self::Vp9(picture) => VisibleRect {
+                left: 0,
+                top: 0,
+                width: picture.header.width,
+                height: picture.header.height,
+            },
         }
+    }
+}
+
+/// The samples one crop offset stands for, across and down.
+#[derive(Clone, Copy, Debug)]
+struct CropUnit {
+    x: u32,
+    y: u32,
+}
+
+/// A stream's crop offsets, in [`CropUnit`]s.
+#[derive(Clone, Copy, Debug)]
+struct Crop {
+    left: u32,
+    right: u32,
+    top: u32,
+    bottom: u32,
+}
+
+impl Crop {
+    const NONE: Self = Self {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+    };
+}
+
+/// The visible part of one side of a frame: where it starts and its size.
+#[derive(Clone, Copy, Debug)]
+struct Span {
+    start: u32,
+    length: u32,
+}
+
+impl Span {
+    /// `size` samples less `before` and `after` units of `unit` samples;
+    /// `None` when that leaves nothing.
+    fn inside(size: u32, unit: u32, before: u32, after: u32) -> Option<Self> {
+        let start = before.checked_mul(unit)?;
+        let end = after.checked_mul(unit)?;
+        let length = size.checked_sub(start)?.checked_sub(end)?;
+        (length > 0).then_some(Self { start, length })
+    }
+}
+
+/// The `width` by `height` frame less `crop`: the whole frame when the
+/// offsets leave nothing (ffmpeg ignores such cropping too).
+fn cropped(width: u32, height: u32, unit: CropUnit, crop: Crop) -> VisibleRect {
+    let across = Span::inside(width, unit.x, crop.left, crop.right);
+    let down = Span::inside(height, unit.y, crop.top, crop.bottom);
+    match (across, down) {
+        (Some(across), Some(down)) => VisibleRect {
+            left: across.start,
+            top: down.start,
+            width: across.length,
+            height: down.length,
+        },
+        _ => VisibleRect {
+            left: 0,
+            top: 0,
+            width,
+            height,
+        },
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::Crop;
+    use super::CropUnit;
+
+    #[test]
+    fn the_crop_offsets_are_taken_once() {
+        // 1920x1088 coded, 8 rows off the bottom, 4:2:0.
+        let unit = CropUnit { x: 2, y: 2 };
+        let crop = Crop {
+            bottom: 4,
+            left: 2,
+            ..Crop::NONE
+        };
+        let rect = super::cropped(1920, 1088, unit, crop);
+        assert_eq!(
+            (rect.left, rect.top, rect.width, rect.height),
+            (4, 0, 1916, 1080)
+        );
+    }
+
+    #[test]
+    fn impossible_offsets_keep_the_whole_frame() {
+        let unit = CropUnit { x: 2, y: 2 };
+        let crop = Crop {
+            right: u32::MAX / 2 + 1,
+            ..Crop::NONE
+        };
+        let rect = super::cropped(64, 64, unit, crop);
+        assert_eq!((rect.width, rect.height), (64, 64));
     }
 }

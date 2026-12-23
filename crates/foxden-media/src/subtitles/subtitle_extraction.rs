@@ -285,8 +285,11 @@ pub fn start_time_micros(text: &str) -> Option<i64> {
     if fraction.len() > 6 || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let micros =
-        whole.parse::<i64>().ok()? * 1_000_000 + format!("{fraction:0<6}").parse::<i64>().ok()?;
+    let micros = whole
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(1_000_000)?
+        .checked_add(format!("{fraction:0<6}").parse::<i64>().ok()?)?;
     Some(if negative { -micros } else { micros })
 }
 
@@ -349,5 +352,11 @@ mod tests {
             super::with_ass_font(b"x,Verdana,1".to_vec()),
             b"x,Verdana,1"
         );
+    }
+
+    #[test]
+    fn start_times_past_i64_are_none() {
+        assert_eq!(super::start_time_micros("9223372036854775807"), None);
+        assert_eq!(super::start_time_micros("-1.5"), Some(-1_500_000));
     }
 }

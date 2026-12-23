@@ -14,6 +14,7 @@ use crate::vp9::FrameHeader;
 use crate::vp9::FrameKind;
 use crate::vp9::Vp9Picture;
 use crate::vulkan::decode_limits::DecodeLimits;
+use crate::vulkan::decode_session;
 use crate::vulkan::decode_session::DecodeCommand;
 use crate::vulkan::decode_session::DecodeSession;
 use crate::vulkan::decode_session::SessionShape;
@@ -66,7 +67,7 @@ impl<'device> Vp9Decoder<'device> {
         let limits = DecodeLimits::query(device, &profile, &mut codec, format)?;
         let shape = SessionShape {
             format,
-            extent: extent(&picture.header),
+            extent: decode_session::even_extent(extent(&picture.header), "VP9")?,
             slot_count,
         };
         Ok(Self {

@@ -276,9 +276,11 @@ async fn update(
     change: impl FnOnce(&mut UserItemData),
 ) -> Result<UserItemDataDto, ApiError> {
     let (user, item) = user_and_item(state, authorized, target).await?;
+    let turn = state.user_data_changes.turn(user.id).await;
     let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
     change(&mut data);
     state.database.user_data().save(user.id, &data).await?;
+    drop(turn);
     let items = std::slice::from_ref(&item);
     server_events::user_data_saved(state, user.id, items, UserDataReason::UpdateUserRating);
     let batch = UserDataBatch::load(state, &user, items, &DtoOptions::default()).await?;

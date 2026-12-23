@@ -112,7 +112,8 @@ impl TagData {
         }
         let day_month = self.get(AtlField::RecordingDayMonth).unwrap_or_default();
         let year = self.get(AtlField::RecordingYear).unwrap_or_default();
-        if day_month.len() == 4 && year.len() == 4 {
+        // Byte slicing below: both must be ASCII (a tag can hold anything).
+        if day_month.len() == 4 && year.len() == 4 && day_month.is_ascii() && year.is_ascii() {
             let mut text = format!("{year}-{}-{}", &day_month[2..], &day_month[..2]);
             let time = self.get(AtlField::RecordingTime).unwrap_or_default();
             if time.len() >= 4 && time.is_ascii() {
@@ -229,6 +230,15 @@ mod tests {
         let digits = data(&[(AtlField::RecordingDate, "200405")]);
         assert_eq!(iso(&digits).as_deref(), Some("2004-05-01T00:00:00+00:00"));
         assert_eq!(data(&[]).date(), None);
+        let not_ascii = data(&[
+            (AtlField::RecordingYear, "2004"),
+            (AtlField::RecordingDayMonth, "1\u{e9}2"),
+        ]);
+        assert_eq!(
+            iso(&not_ascii).as_deref(),
+            Some("2004-01-01T00:00:00+00:00"),
+            "a day and month that is not digits is skipped, not sliced"
+        );
     }
 
     #[test]

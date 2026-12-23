@@ -169,10 +169,10 @@ async fn read_if_newer(job: SourceJob) -> Vec<Document> {
     }
     let mut found = Vec::new();
     for source in job.sources {
-        match tokio::fs::read_to_string(&source.path).await {
-            Ok(text) => found.push(Document {
+        match read_limited(&source.path).await {
+            Ok(bytes) => found.push(Document {
                 provider: source.provider,
-                text,
+                text: decode_text(&bytes),
             }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
@@ -183,6 +183,50 @@ async fn read_if_newer(job: SourceJob) -> Vec<Document> {
     found
 }
 
+/// Metadata files past this size are not read: every item's text is
+/// held until the merge, and a real one is a few kilobytes.
+const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The bytes of `path`, an error for a file past [`MAX_DOCUMENT_BYTES`].
+async fn read_limited(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    let file = tokio::fs::File::open(path).await?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await?;
+    if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err(std::io::Error::other("larger than 4 MiB"));
+    }
+    Ok(bytes)
+}
+
+/// The text of a metadata file as Jellyfin's `StreamReader(stream,
+/// Encoding.UTF8)` reads it: a UTF-8 or UTF-16 byte order mark picks the
+/// encoding, else UTF-8, and bytes that do not decode become U+FFFD (a
+/// file saved as Latin-1 loses its accents, not its metadata).
+fn decode_text(bytes: &[u8]) -> String {
+    let utf16 = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = rest
+            .chunks(2)
+            .map(|pair| match *pair {
+                [first, second] => unit([first, second]),
+                _ => 0xFFFD,
+            })
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        String::from_utf8_lossy(rest).into_owned()
+    } else if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        utf16(rest, u16::from_le_bytes)
+    } else if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        utf16(rest, u16::from_be_bytes)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
 fn media_kind(kind: ItemKind) -> MediaKind {
     match kind {
         ItemKind::Movie
@@ -191,5 +235,20 @@ fn media_kind(kind: ItemKind) -> MediaKind {
         | ItemKind::Episode
         | ItemKind::Audio => MediaKind::AudioOrVideo,
         _ => MediaKind::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn metadata_files_read_as_jellyfin_reads_them() {
+        assert_eq!(super::decode_text(b"\xEF\xBB\xBF<a>b</a>"), "<a>b</a>");
+        assert_eq!(
+            super::decode_text(b"<title>Caf\xE9</title>"),
+            "<title>Caf\u{fffd}</title>",
+            "Latin-1 bytes are replaced, the file still read"
+        );
+        assert_eq!(super::decode_text(b"\xFF\xFEa\x00\xE9\x00"), "a\u{e9}");
+        assert_eq!(super::decode_text(b"\xFE\xFF\x00a\x00\xE9"), "a\u{e9}");
     }
 }

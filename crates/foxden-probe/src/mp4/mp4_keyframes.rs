@@ -68,14 +68,15 @@ pub fn edit_shift(track: &Track, movie_timescale: u32) -> i64 {
     for edit in edits {
         if edit.media_time == -1 {
             let duration = i64::try_from(edit.segment_duration).unwrap_or(i64::MAX);
-            delay += rational::rescale(
+            delay = rational::rescale(
                 duration,
                 i64::from(track.timescale),
                 i64::from(movie_timescale),
-            );
+            )
+            .saturating_add(delay);
             continue;
         }
-        return delay - edit.media_time;
+        return delay.saturating_sub(edit.media_time);
     }
     delay
 }

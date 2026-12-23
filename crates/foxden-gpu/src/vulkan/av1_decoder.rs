@@ -15,6 +15,7 @@ use crate::p010_frame::P010Frame;
 use crate::vulkan::av1_decode_info::Av1DecodeInfo;
 use crate::vulkan::av1_session_parameters::Av1SessionParameters;
 use crate::vulkan::decode_limits::DecodeLimits;
+use crate::vulkan::decode_session;
 use crate::vulkan::decode_session::DecodeCommand;
 use crate::vulkan::decode_session::DecodeSession;
 use crate::vulkan::decode_session::SessionShape;
@@ -54,7 +55,7 @@ impl<'device> Av1Decoder<'device> {
         let limits = DecodeLimits::query(device, &profile, &mut codec, format)?;
         let shape = SessionShape {
             format,
-            extent: maximum_extent(sequence),
+            extent: decode_session::even_extent(maximum_extent(sequence), "AV1")?,
             slot_count,
         };
         Ok(Self {

@@ -116,6 +116,31 @@ async fn rename_keeps_the_id(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn renames_to_one_name_at_once_take_it_once(pool: PgPool) {
+    let db = database(pool).await;
+    let libraries = db.libraries();
+    for round in 0..20 {
+        let first = library(&format!("A{round}"), None);
+        let second = library(&format!("B{round}"), None);
+        for each in [&first, &second] {
+            libraries.insert(each).await.unwrap();
+        }
+        let name = format!("Same{round}");
+        let (one, other) = tokio::join!(
+            libraries.rename(first.id, &name),
+            libraries.rename(second.id, &name),
+        );
+        let mut outcomes = [one.expect("no error"), other.expect("no error")];
+        outcomes.sort_by_key(|outcome| *outcome == RenameOutcome::NameTaken);
+        assert_eq!(
+            outcomes,
+            [RenameOutcome::Renamed, RenameOutcome::NameTaken],
+            "round {round}"
+        );
+    }
+}
+
+#[foxden_test_database::test]
 async fn options_update_and_delete(pool: PgPool) {
     let db = database(pool).await;
     let libraries = db.libraries();

@@ -62,7 +62,7 @@ fn write(path: &Path, data: &[u8], existing: Existing) -> std::io::Result<DateTi
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+        let temporary = foxden_core::temporary_file::beside(path);
         std::fs::write(&temporary, data)?;
         std::fs::rename(&temporary, path)?;
     }

@@ -59,8 +59,11 @@ impl<'device> EncodeFeedback<'device> {
     pub(crate) fn result(&self) -> Result<EncodedRange, GpuError> {
         use vulkanalia::vk::DeviceV1_0;
 
-        // Offset, bytes written, then the status.
-        let mut data = [0_u8; 12];
+        // Offset, bytes written, then the status: 32-bit values, which
+        // Vulkan writes to a 4-byte aligned address.
+        #[repr(C, align(4))]
+        struct Results([u8; 12]);
+        let mut results = Results([0; 12]);
         // SAFETY: the query was reset, begun and ended around one encode
         // that was submitted; WAIT blocks until it is available.
         unsafe {
@@ -68,14 +71,14 @@ impl<'device> EncodeFeedback<'device> {
                 self.pool,
                 0,
                 1,
-                &mut data,
+                &mut results.0,
                 12,
                 vk::QueryResultFlags::WAIT | vk::QueryResultFlags::WITH_STATUS_KHR,
             )
         }
         .map_err(|code| GpuError::vulkan("vkGetQueryPoolResults", code))?;
         let value = |index: usize| {
-            let bytes: [u8; 4] = data[index * 4..index * 4 + 4]
+            let bytes: [u8; 4] = results.0[index * 4..index * 4 + 4]
                 .try_into()
                 .expect("four bytes");
             u32::from_ne_bytes(bytes)

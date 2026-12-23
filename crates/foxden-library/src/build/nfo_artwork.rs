@@ -58,10 +58,11 @@ pub fn apply_nfo_artwork(item: &mut Item, images: &[NfoImage], now: DateTime<Utc
 /// The image at a local path, if it is an existing file (`file:` URLs as
 /// paths). Rare enough to check on the scan's thread.
 fn local_file(item: &Item, kind: ImageType, location: &str) -> Option<ItemImage> {
-    let path = location
-        .strip_prefix("file://")
-        .unwrap_or(location)
-        .to_owned();
+    let Some(path) = file_path(location) else {
+        tracing::warn!(file = %location, item = %item.names.name, "artwork named in an NFO is not an absolute path");
+        return None;
+    };
+    let path = path.to_owned();
     let modified = std::fs::metadata(&path)
         .ok()
         .filter(std::fs::Metadata::is_file)
@@ -72,6 +73,18 @@ fn local_file(item: &Item, kind: ImageType, location: &str) -> Option<ItemImage>
     }
     tracing::warn!(file = %path, item = %item.names.name, "artwork named in an NFO does not exist");
     None
+}
+
+/// The absolute path a file location names: `file:///x` and
+/// `file://localhost/x` are `/x`; a location naming another host, or a
+/// relative one (which would be read from the server's working folder),
+/// is `None`.
+fn file_path(location: &str) -> Option<&str> {
+    let path = match location.strip_prefix("file://") {
+        Some(rest) => rest.strip_prefix("localhost").unwrap_or(rest),
+        None => location,
+    };
+    std::path::Path::new(path).is_absolute().then_some(path)
 }
 
 #[cfg(test)]
@@ -166,5 +179,20 @@ mod tests {
             ],
             "a new URL is a new image; images the NFO dropped go"
         );
+    }
+
+    #[test]
+    fn file_locations_are_absolute_paths() {
+        assert_eq!(super::file_path("/media/a.jpg"), Some("/media/a.jpg"));
+        assert_eq!(
+            super::file_path("file:///media/a.jpg"),
+            Some("/media/a.jpg")
+        );
+        assert_eq!(
+            super::file_path("file://localhost/media/a.jpg"),
+            Some("/media/a.jpg")
+        );
+        assert_eq!(super::file_path("file://server/media/a.jpg"), None);
+        assert_eq!(super::file_path("file:a.jpg"), None);
     }
 }

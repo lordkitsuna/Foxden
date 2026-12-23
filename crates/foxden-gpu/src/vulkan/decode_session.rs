@@ -281,6 +281,19 @@ impl<'device, C> DecodeSession<'device, C> {
     }
 }
 
+/// `extent`, unless it is odd: Vulkan's 4:2:0 images have even sizes
+/// (VUID-VkImageCreateInfo-format-04712), and AV1 and VP9 allow odd ones.
+/// Such video is left to ffmpeg.
+pub(crate) fn even_extent(extent: vk::Extent2D, codec: &str) -> Result<vk::Extent2D, GpuError> {
+    if extent.width % 2 == 1 || extent.height % 2 == 1 {
+        return Err(GpuError::NotSupported(format!(
+            "{codec} at the odd size {}x{}",
+            extent.width, extent.height
+        )));
+    }
+    Ok(extent)
+}
+
 /// Fails unless there are slices and each offset lies inside
 /// `bitstream`.
 pub(crate) fn check_slices(bitstream: &[u8], offsets: &[u32]) -> Result<(), GpuError> {

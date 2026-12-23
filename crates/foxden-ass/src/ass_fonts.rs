@@ -94,10 +94,11 @@ pub fn read(data: &[u8]) -> Vec<FontNames> {
 
 /// The font whose table directory starts at `offset`.
 fn font_at(data: &[u8], offset: usize, is_woff: bool) -> Option<FontNames> {
+    // Checked: `offset` is the file's, and usize is 32 bits on wasm32.
     let (count_at, records_at, record_size) = if is_woff {
-        (offset + 12, offset + 44, 20)
+        (offset.checked_add(12)?, offset.checked_add(44)?, 20)
     } else {
-        (offset + 4, offset + 12, 16)
+        (offset.checked_add(4)?, offset.checked_add(12)?, 16)
     };
     let count = usize::from(be_u16(data, count_at)?);
     let mut name_table = None;
@@ -105,8 +106,8 @@ fn font_at(data: &[u8], offset: usize, is_woff: bool) -> Option<FontNames> {
     let mut head_table = None;
     let mut hhea_table = None;
     for index in 0..count {
-        let record = records_at + index * record_size;
-        let tag = data.get(record..record + 4)?;
+        let record = records_at.checked_add(index * record_size)?;
+        let tag = data.get(record..record.checked_add(4)?)?;
         let (table_offset, length) = if is_woff {
             let compressed = be_u32(data, record + 8)?;
             let original = be_u32(data, record + 12)?;

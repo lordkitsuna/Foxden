@@ -66,6 +66,7 @@ pub async fn apply_to_users(
             show_again(state, &user, &item).await?;
         }
         let credits = credits_start(state, &item, report).await?;
+        let _turn = state.user_data_changes.turn(user.id).await;
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         if update(&mut data, &item, &user, report, settings) {
             played_by_credits(&mut data, report, credits);

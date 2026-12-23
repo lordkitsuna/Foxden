@@ -173,3 +173,22 @@ async fn users_and_items_checked(pool: PgPool) {
     let (status, _) = common::post(&f, "admin-token", empty, &json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[foxden_test_database::test]
+async fn changes_at_once_keep_each_other(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let data_uri = format!("/UserItems/{}/UserData", id(&f.heat));
+    let favourite = format!("/UserFavoriteItems/{}", id(&f.heat));
+    for round in 1..=10_i64 {
+        let position = json!({ "PlaybackPositionTicks": round * 100 });
+        let (_, (status, body)) = tokio::join!(
+            common::user_data(&f, "admin-token", &data_uri, Some(&position)),
+            common::send(&f, Method::POST, "admin-token", &favourite, None),
+        );
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let dto = stored(&f, &f.heat).await;
+        assert_eq!(dto["IsFavorite"], true, "round {round}: {dto}");
+        assert_eq!(dto["PlaybackPositionTicks"], round * 100, "round {round}");
+        common::send(&f, Method::DELETE, "admin-token", &favourite, None).await;
+    }
+}

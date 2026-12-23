@@ -225,7 +225,15 @@ impl<'pool> LibraryRepository<'pool> {
             new_name,
         )
         .fetch_one(self.pool)
-        .await?;
+        .await;
+        // Two renames to one name at once both pass the check; the unique
+        // index stops the second.
+        let row = match row {
+            Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+                return Ok(RenameOutcome::NameTaken);
+            }
+            row => row?,
+        };
         Ok(match (row.renamed, row.found) {
             (true, _) => RenameOutcome::Renamed,
             (false, false) => RenameOutcome::NotFound,

@@ -230,6 +230,7 @@ async fn apply(
         .iter()
         .map(|item| item.user_data_key.clone())
         .collect();
+    let turn = state.user_data_changes.turn(owner).await;
     let mut stored: HashMap<String, UserItemData> = state
         .database
         .user_data()
@@ -252,6 +253,7 @@ async fn apply(
             changed.push(item);
         }
     }
+    drop(turn);
     if !changed.is_empty() {
         server_events::user_data_saved(state, owner, &changed, UserDataReason::UpdateUserData);
     }

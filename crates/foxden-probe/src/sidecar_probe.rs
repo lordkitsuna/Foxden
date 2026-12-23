@@ -227,13 +227,17 @@ fn decimal_rate(text: &str) -> Option<(u64, u64)> {
     {
         return None;
     }
-    let scale = 10_u64.pow(u32::try_from(fraction.len()).ok()?);
+    let scale = 10_u64.checked_pow(u32::try_from(fraction.len()).ok()?)?;
     let fraction_value = if fraction.is_empty() {
         0
     } else {
         fraction.parse::<u64>().ok()?
     };
-    let numerator = whole.parse::<u64>().ok()? * scale + fraction_value;
+    let numerator = whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(scale)?
+        .checked_add(fraction_value)?;
     if numerator == 0 {
         return None;
     }
@@ -303,5 +307,11 @@ mod tests {
             super::microdvd_time_base(&format!("{{0}}{{10}}x\n{lines}")).as_deref(),
             Some("1001/24000")
         );
+    }
+
+    #[test]
+    fn rates_past_u64_are_none() {
+        assert_eq!(super::decimal_rate("18446744073709551615.5"), None);
+        assert_eq!(super::decimal_rate("23.976"), Some((2997, 125)));
     }
 }

@@ -173,6 +173,7 @@ async fn respond(
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     if let Some(update) = update {
+        let _turn = state.user_data_changes.turn(user.id).await;
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         apply_update(&mut data, update)?;
         state.database.user_data().save(user.id, &data).await?;

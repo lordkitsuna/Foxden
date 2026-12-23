@@ -56,6 +56,7 @@ mod settings_schema;
 mod sign_in_settings;
 mod sort_name;
 mod task_trigger;
+pub mod temporary_file;
 pub mod ticks;
 mod transport_stream_timestamp;
 mod trickplay_info;

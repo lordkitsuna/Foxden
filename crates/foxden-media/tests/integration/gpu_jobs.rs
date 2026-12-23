@@ -189,6 +189,11 @@ fn other_jobs_are_declined_with_reasons() {
     let mut no_video = job();
     no_video.video_stream = None;
     declined(&no_video, "no video");
+    for codec in ["av1", "vp9"] {
+        let mut odd = streams(codec, "aac");
+        odd[0].video.height = Some(803);
+        declined(&job_of(odd, |_| {}), "odd size");
+    }
 }
 
 #[test]

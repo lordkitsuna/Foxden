@@ -371,7 +371,7 @@ fn drop_alpha(rgba: &[u8]) -> Vec<u8> {
 fn write(path: &Path, bytes: &[u8]) -> Result<(), ProcessError> {
     let folder = path.parent().expect("cache files are in a folder");
     std::fs::create_dir_all(folder).map_err(ProcessError::Write)?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let temporary = foxden_core::temporary_file::beside(path);
     std::fs::write(&temporary, bytes).map_err(ProcessError::Write)?;
     std::fs::rename(&temporary, path).map_err(ProcessError::Write)
 }

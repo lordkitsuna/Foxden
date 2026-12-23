@@ -19,6 +19,13 @@ Changed:
   num_long_term_pics`, which the 16-entry arrays hold and a conforming
   stream never exceeds) is a parse error instead of an index out of
   bounds: chromeos/cros-codecs#100.
+- `src/codec/h264/parser.rs` and `src/codec/h265/parser.rs`,
+  `visible_rectangle`, and `src/codec/h264/picture.rs`,
+  `PictureData::new_from_slice`: the crop arithmetic saturates. Crop
+  offsets come from the stream unchecked, so a hostile SPS panicked here
+  in debug builds and wrapped in release. (`max` is the visible size,
+  not the end point, which `new_from_slice` misreads; foxden-media
+  computes the visible rectangle itself.)
 
 - `Cargo.toml`: `mismatched_lifetime_syntaxes` allowed, since cargo does
   not cap the lints of a path dependency (the build showed its warnings).

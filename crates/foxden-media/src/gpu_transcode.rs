@@ -156,6 +156,16 @@ impl GpuTranscode {
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
         }
+        // Vulkan's 4:2:0 images have even sizes; AV1 and VP9 allow odd ones
+        // (H.264 and HEVC code whole blocks).
+        let odd = |side: Option<i32>| side.is_some_and(|side| side % 2 == 1);
+        if matches!(codec.as_str(), "av1" | "vp9")
+            && (odd(video.video.width) || odd(video.video.height))
+        {
+            return Err(format!(
+                "{codec} video at an odd size is not decoded on the GPU"
+            ));
+        }
         Ok(())
     }
 

@@ -102,13 +102,18 @@ pub fn parse_roots(document: &str) -> Vec<XmlElement> {
     reader.config_mut().allow_unmatched_ends = true;
     let mut roots = Vec::new();
     let mut open: Vec<XmlElement> = Vec::new();
+    // Elements opened past `MAX_DEPTH`: their end tags close them, not an
+    // open ancestor of the same name.
+    let mut skipped = 0_usize;
     while let Ok(event) = reader.read_event() {
         match event {
             Event::Start(start) if open.len() < MAX_DEPTH => open.push(element(&start)),
+            Event::Start(_) => skipped += 1,
             Event::Empty(start) if open.len() < MAX_DEPTH => {
                 attach(&mut roots, &mut open, element(&start));
             }
-            Event::Start(_) | Event::Empty(_) => {}
+            Event::Empty(_) => {}
+            Event::End(_) if skipped > 0 => skipped -= 1,
             Event::End(end) => {
                 let name = end.name().as_ref().to_owned();
                 if let Some(depth) = open.iter().rposition(|element| element.name == name) {
@@ -232,5 +237,28 @@ mod tests {
         assert_eq!(levels, MAX_DEPTH);
         assert_eq!(deepest.text(), "x", "the text goes to the deepest kept");
         assert!(roots[0].descendant("b").is_none());
+    }
+
+    #[test]
+    fn a_cut_element_closes_only_itself() {
+        // The kept levels, an `<a>` past them, then a sibling of the
+        // deepest kept one.
+        let document = format!(
+            "{}<a>cut</a></a><c/>{}<d/>",
+            "<a>".repeat(MAX_DEPTH),
+            "</a>".repeat(MAX_DEPTH - 1)
+        );
+        let roots = parse_roots(&document);
+        assert_eq!(roots.len(), 2, "the root, then d");
+        let mut current = &roots[0];
+        let mut level = 1;
+        while !current.elements().any(|child| child.name == "c") {
+            current = current
+                .elements()
+                .find(|child| child.name == "a")
+                .expect("c is below");
+            level += 1;
+        }
+        assert_eq!(level, MAX_DEPTH - 1, "c is the deepest a's sibling");
     }
 }

@@ -136,6 +136,10 @@ pub struct EncoderSpeeds {
     path: Option<PathBuf>,
     host: String,
     speeds: Mutex<BTreeMap<SpeedKey, Speed>>,
+    /// The file's turn: one write at a time, in the order the runs were
+    /// learned (two at once shared the `.partial` file, and the older
+    /// text could be renamed last).
+    writing: Mutex<()>,
 }
 
 impl EncoderSpeeds {
@@ -168,6 +172,7 @@ impl EncoderSpeeds {
             path: Some(path.to_path_buf()),
             host: host.to_owned(),
             speeds: Mutex::new(speeds),
+            writing: Mutex::new(()),
         }
     }
 
@@ -175,6 +180,12 @@ impl EncoderSpeeds {
         self.speeds
             .lock()
             .expect("no code panics while holding the encoder speeds")
+    }
+
+    fn writing_turn(&self) -> MutexGuard<'_, ()> {
+        self.writing
+            .lock()
+            .expect("no code panics while writing the encoder speeds")
     }
 
     /// The speed learned for `key`.
@@ -185,6 +196,7 @@ impl EncoderSpeeds {
 
     /// Learns a run of `key` at `speed` and keeps the file up to date.
     pub fn record(&self, key: SpeedKey, speed: f32) {
+        let _writing = self.writing_turn();
         let text = {
             let mut speeds = self.lock();
             let entry = speeds.entry(key).or_insert(Speed { speed, runs: 0 });

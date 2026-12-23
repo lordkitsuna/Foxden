@@ -41,8 +41,10 @@ use crate::library::library_settings_routes;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_providers::MetadataProviders;
 use foxden_providers::RemoteImageFetcher;
+use uuid::Uuid;
 
 use crate::ImageService;
+use crate::KeyGates;
 use crate::MediaState;
 use crate::RustpipedState;
 use crate::ServerEnvironment;
@@ -131,6 +133,11 @@ pub struct AppState {
     pub sign_in: SignInState,
     /// rustpiped links (P20.9).
     pub rustpiped: RustpipedState,
+    /// One change at a time to a user's data (played state, position,
+    /// favourites): each reads the row, changes it and writes it whole,
+    /// so a progress report and a favourite toggle would otherwise lose
+    /// one of the two.
+    pub user_data_changes: Arc<KeyGates<Uuid>>,
 }
 
 impl AppState {
@@ -209,6 +216,7 @@ impl AppState {
             feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
             sign_in: SignInState::new(),
             rustpiped: RustpipedState::new(rustpiped_http),
+            user_data_changes: Arc::new(KeyGates::default()),
         }
     }
 

@@ -16,8 +16,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -273,11 +271,8 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), FetchError> {
     let failed = |error: std::io::Error| FetchError::Failed(error.to_string());
     let folder = path.parent().expect("cache files are in a folder");
     std::fs::create_dir_all(folder).map_err(failed)?;
-    // One name per write: two requests for the same image may fetch it
-    // at once.
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    let write = WRITES.fetch_add(1, Ordering::Relaxed);
-    let temporary = path.with_extension(format!("{}-{write}.tmp", std::process::id()));
+    // Two requests for the same image may fetch it at once.
+    let temporary = foxden_core::temporary_file::beside(path);
     std::fs::write(&temporary, bytes).map_err(failed)?;
     std::fs::rename(&temporary, path).map_err(failed)
 }

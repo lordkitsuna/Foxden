@@ -47,7 +47,7 @@ pub async fn write_image(
 ) -> Result<(), ApiError> {
     let failed = |error: std::io::Error| ApiError::Internal(error.to_string());
     tokio::fs::create_dir_all(folder).await.map_err(failed)?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let temporary = foxden_core::temporary_file::beside(path);
     tokio::fs::write(&temporary, bytes).await.map_err(failed)?;
     tokio::fs::rename(&temporary, path).await.map_err(failed)
 }

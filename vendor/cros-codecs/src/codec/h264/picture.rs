@@ -204,8 +204,8 @@ impl PictureData {
         let visible_rect = sps.visible_rectangle();
 
         let display_resolution = Resolution {
-            width: visible_rect.max.x - visible_rect.min.x,
-            height: visible_rect.max.y - visible_rect.min.y,
+            width: visible_rect.max.x.saturating_sub(visible_rect.min.x),
+            height: visible_rect.max.y.saturating_sub(visible_rect.min.y),
         };
 
         let mut pic = PictureData {

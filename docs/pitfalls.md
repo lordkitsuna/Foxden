@@ -99,6 +99,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `DURATION` tags.
 - The dev PostgreSQL can stop between turns (stale pid file): run
   `pg_dev_start` when sqlx macros report "Connection refused".
+- NFO files are read as Jellyfin's `StreamReader(stream, Encoding.UTF8)`
+  reads them (`local_metadata::decode_text`): a UTF-8 or UTF-16 byte order
+  mark, else UTF-8 with U+FFFD for bytes that do not decode. A Latin-1
+  file loses its accents but keeps its metadata; skipping it (as before
+  the 2026-12-22 audit) also retried it on every scan.
 - NFO readers: a failed `Enum.TryParse` (e.g. `<actor><type>`) leaves
   the default value, so an unknown person type is `Unknown`, not Actor.
   Empty elements (`<tagline />`) still set the field to "".
@@ -2382,6 +2387,30 @@ recurse without limit (a stack overflow aborts the whole server).
   the socket's subscription, a socket's queue is bounded
   (`session_sockets::QUEUE_LENGTH`, the socket is closed when full) and a
   user's sessions are capped (`MAX_SESSIONS_PER_USER`).
+
+## Bugs fixed in the audit (2026-12-22)
+
+- User data is read, changed and written whole (`UserDataRepository::save`),
+  so two changes at once (a progress report and a favourite toggle) lost
+  one. Every change takes the user's turn first
+  (`AppState::user_data_changes`); a new writer of `user_data` must too.
+- cros-codecs' `visible_rectangle` gives the visible *size* as `max`, not
+  the end point, and does not check the crop offsets.
+  `SourcePicture::visible_rect` works the rectangle out itself (checked;
+  impossible offsets keep the whole frame, as ffmpeg does), and the
+  vendored copy saturates (ADR 0075).
+- AV1 and VP9 allow odd frame sizes; Vulkan's 4:2:0 images do not. Such
+  video is left to ffmpeg (`GpuTranscode::check_source`, and the decoders
+  refuse it too). H.264 and HEVC decoders check each picture's size
+  against the session, as AV1 and VP9 did.
+- SyncPlay's `RemoveFromPlaylist`: when the playing entry goes, the
+  nearest earlier entry that stays plays. Jellyfin steps its index back
+  by one, which is the wrong entry (or none) when earlier entries go too.
+- A temporary file beside the one being written is named by
+  `foxden_core::temporary_file::beside` (process id and a count): a name
+  from the process id alone was shared by two writes of one file at once.
+- Two renames of libraries to one name at once: the unique index stops
+  the second, which is "name taken", not a 500.
 
 ## Outgoing requests and ffmpeg inputs (audit, 2026-12-22)
 

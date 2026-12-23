@@ -507,23 +507,23 @@ impl Block {
         let block_duration = self
             .duration
             .filter(|duration| *duration != 0)
-            .unwrap_or(track.default_duration * count);
+            .unwrap_or(track.default_duration.saturating_mul(count));
         let lace_duration = block_duration / count;
         #[expect(clippy::cast_precision_loss, reason = "ffmpeg divides in doubles")]
         #[expect(clippy::cast_possible_truncation, reason = "ffmpeg truncates to int64")]
         let mut pts = cluster_time.map(|time| {
-            (time as f64 / track.time_scale) as i64 + i64::from(header.relative) - track.codec_delay
+            // Saturating, as the casts do: the times are the file's.
+            ((time as f64 / track.time_scale) as i64)
+                .saturating_add(i64::from(header.relative))
+                .saturating_sub(track.codec_delay)
         });
         let keyframe = self.group_keyframe.unwrap_or(header.keyframe);
         let mut start = header_length + laces.header_length;
         let mut inflate_budget = content_encoding::INFLATED_LIMIT;
         for size in laces.sizes {
-            let frame = self
-                .data
-                .get(start..start + size)
-                .ok_or_else(invalid)?
-                .to_vec();
-            start += size;
+            let end = start.checked_add(size).ok_or_else(invalid)?;
+            let frame = self.data.get(start..end).ok_or_else(invalid)?.to_vec();
+            start = end;
             queue.push_back(Packet {
                 stream_index: track.stream,
                 pts,
@@ -534,7 +534,7 @@ impl Block {
             });
             pts = pts
                 .filter(|_| lace_duration > 0)
-                .map(|time| time + lace_duration);
+                .map(|time| time.saturating_add(lace_duration));
         }
         Ok(())
     }
