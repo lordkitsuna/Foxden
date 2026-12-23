@@ -14,11 +14,22 @@ use crate::walk::ScannedEntry;
 pub struct FolderTree {
     root: PathBuf,
     folders: HashMap<PathBuf, Vec<ScannedEntry>>,
+    /// Folders below the root that could not be listed, sorted.
+    unreadable: Vec<PathBuf>,
 }
 
 impl FolderTree {
-    pub(crate) fn new(root: PathBuf, folders: HashMap<PathBuf, Vec<ScannedEntry>>) -> Self {
-        Self { root, folders }
+    pub(crate) fn new(
+        root: PathBuf,
+        folders: HashMap<PathBuf, Vec<ScannedEntry>>,
+        mut unreadable: Vec<PathBuf>,
+    ) -> Self {
+        unreadable.sort();
+        Self {
+            root,
+            folders,
+            unreadable,
+        }
     }
 
     /// The folder the walk started at.
@@ -63,6 +74,13 @@ impl FolderTree {
         self.folders.contains_key(folder)
     }
 
+    /// The folders below the root that could not be listed: they are in
+    /// the tree as empty, so the files in them are missing from it.
+    #[must_use]
+    pub fn unreadable(&self) -> &[PathBuf] {
+        &self.unreadable
+    }
+
     /// How many folders the walk listed.
     #[must_use]
     pub fn folder_count(&self) -> usize {
@@ -86,6 +104,12 @@ impl FolderTree {
         Self {
             root: root.to_path_buf(),
             folders,
+            unreadable: self
+                .unreadable
+                .iter()
+                .filter(|folder| folder.starts_with(root))
+                .cloned()
+                .collect(),
         }
     }
 
@@ -110,6 +134,12 @@ impl FolderTree {
         Self {
             root: self.root.clone(),
             folders,
+            unreadable: self
+                .unreadable
+                .iter()
+                .filter(|folder| !removed(folder))
+                .cloned()
+                .collect(),
         }
     }
 }

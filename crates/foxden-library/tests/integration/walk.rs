@@ -222,3 +222,25 @@ async fn a_missing_root_is_an_error() {
         "error"
     );
 }
+
+#[tokio::test]
+async fn a_folder_that_cannot_be_listed_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (_dir, root) = library();
+    let locked = root.join("Heat (1995)");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("lock");
+    if fs::read_dir(&locked).is_ok() {
+        // Running as root: permissions do not stop the listing.
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+        return;
+    }
+    let tree = walked(&root).await;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+    assert_eq!(tree.unreadable(), std::slice::from_ref(&locked), "named");
+    assert!(tree.entries(&locked).is_empty(), "listed as empty");
+    assert!(
+        walked(&root).await.unreadable().is_empty(),
+        "readable again"
+    );
+}

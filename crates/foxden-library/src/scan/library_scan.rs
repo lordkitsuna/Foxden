@@ -5,7 +5,10 @@
 //! Items found are saved parent first in batches; rows that did not
 //! change are not rewritten, so an unchanged rescan writes nothing. Stored
 //! items no longer found are deleted, but only when every media folder
-//! could be read: an offline drive must not empty the library.
+//! and every folder below them could be read, and no media folder is
+//! empty: an offline drive, or a share not mounted over its empty mount
+//! point, must not empty the library (Jellyfin's `IsLibraryFolderAccessible`
+//! also takes an empty media folder for an inaccessible one).
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -116,7 +119,8 @@ pub struct ScanReport {
     pub removed: u64,
     /// Movies and series without any provider id.
     pub unmatched: usize,
-    /// Media folders that could not be read (removals were skipped).
+    /// Media folders that could not be read or are empty, and folders
+    /// below them that could not be read (removals were skipped).
     pub unreadable_folders: Vec<PathBuf>,
     /// The items added, changed and removed.
     pub changes: LibraryChanges,
@@ -247,7 +251,8 @@ fn cpu_bound<T: Send>(work: impl FnOnce() -> T + Send) -> T {
 }
 
 /// Walks every media folder, side by side within the scan's budget;
-/// unreadable ones go into the report. The trees keep the folders' order.
+/// unreadable and empty ones, and the unreadable folders below them, go
+/// into the report. The trees keep the folders' order.
 async fn walk_media_folders(
     library: &Library,
     options: &WalkOptions,
@@ -277,7 +282,19 @@ async fn walk_media_folders(
     let mut trees = Vec::new();
     for (_, folder, result) in walked {
         match result {
-            Ok(tree) => trees.push(tree),
+            Ok(tree) if tree.entries(tree.root()).is_empty() => {
+                tracing::warn!(
+                    folder = %folder.display(),
+                    "media folder is empty (not mounted?); nothing is removed from the library"
+                );
+                report.unreadable_folders.push(folder);
+            }
+            Ok(tree) => {
+                report
+                    .unreadable_folders
+                    .extend(tree.unreadable().iter().cloned());
+                trees.push(tree);
+            }
             Err(error) => {
                 tracing::warn!(folder = %folder.display(), %error, "cannot read media folder");
                 report.unreadable_folders.push(folder);

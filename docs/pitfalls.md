@@ -363,6 +363,19 @@ SQL were never affected.
   library does not stall the requests sharing its worker thread; tests
   on a current-thread runtime run them directly.
 
+## Scan removals (`scan_library`, `walk`)
+- A scan deletes stored items it no longer finds only when nothing could
+  have hidden them: every media folder was listed and is not empty, and
+  no folder below them failed to list (`FolderTree::unreadable`). Any of
+  those skips every removal of that library for that scan and goes into
+  `ScanReport::unreadable_folders`. An empty media folder is usually a
+  share that is not mounted (its mount point stays), and a failed
+  listing on a network share is often transient; deleting would lose
+  edits, uploaded images and hours of trickplay. Jellyfin also treats
+  an empty media folder as inaccessible (`IsLibraryFolderAccessible`).
+  A library emptied on purpose keeps its items until it holds a file
+  again or is removed.
+
 ## Metadata editor (`UpdateItem`)
 - Jellyfin assigns most fields from the request, so an absent field
   clears them (overview, genres, dates, ratings, preferred language);

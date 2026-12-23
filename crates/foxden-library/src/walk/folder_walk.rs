@@ -8,6 +8,9 @@
 //! the scan's `IoPermits`; a symbolic link back to a folder already listed
 //! is not followed again. Extras folders below the top level are ignored
 //! as items but still listed, since their files are the owner's extras.
+//! A folder below the root that cannot be listed (whole) is in the tree as
+//! empty and named in `FolderTree::unreadable`, so a scan knows its files
+//! are not gone.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -52,13 +55,15 @@ struct FolderListing {
     effective: Option<Arc<DotIgnoreRules>>,
     /// Folders ignored only as extras folders (still listed).
     extras_folders: HashSet<PathBuf>,
+    /// The folder could not be listed (whole); `entries` is empty.
+    unreadable: bool,
 }
 
 /// Lists `root` and every folder below it that is not ignored.
 ///
 /// # Errors
-/// `root` cannot be read. Folders below it that cannot be read are logged
-/// and listed as empty.
+/// `root` cannot be read. Folders below it that cannot be read are logged,
+/// listed as empty and named in the tree's `unreadable`.
 pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
     let first = list_folder(FolderJob {
         path: root.to_path_buf(),
@@ -69,10 +74,14 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
     let mut visited = HashSet::from([tokio::fs::canonicalize(root).await?]);
     let mut folders = HashMap::new();
     let mut skipped_folders = HashSet::new();
+    let mut unreadable = Vec::new();
     let mut tasks = JoinSet::new();
     let mut pending = vec![first];
     loop {
         for listing in pending.drain(..) {
+            if listing.unreadable {
+                unreadable.push(listing.path.clone());
+            }
             if listing.skipped {
                 skipped_folders.insert(listing.path);
                 continue;
@@ -98,7 +107,7 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
             }
         }
     }
-    Ok(FolderTree::new(root.to_path_buf(), folders))
+    Ok(FolderTree::new(root.to_path_buf(), folders, unreadable))
 }
 
 /// The folders to list next: kept folders not reached before.
@@ -125,7 +134,8 @@ async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> 
     jobs
 }
 
-/// Lists a folder below the root; a failure leaves it empty.
+/// Lists a folder below the root; a failure leaves it empty and marked
+/// unreadable (entries read before an error mid-listing are dropped too).
 async fn read_or_empty(job: FolderJob) -> FolderListing {
     let path = job.path.clone();
     let effective = job.inherited.clone();
@@ -139,6 +149,7 @@ async fn read_or_empty(job: FolderJob) -> FolderListing {
                 skipped: false,
                 effective,
                 extras_folders: HashSet::new(),
+                unreadable: true,
             }
         }
     }
@@ -180,6 +191,7 @@ async fn list_folder(job: FolderJob) -> io::Result<FolderListing> {
         skipped,
         effective,
         extras_folders,
+        unreadable: false,
     })
 }
 

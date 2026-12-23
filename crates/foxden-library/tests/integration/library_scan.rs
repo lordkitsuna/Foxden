@@ -369,6 +369,10 @@ async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool
         .path_infos
         .push(MediaPathInfo::new("/does/not/exist"));
     fs::remove_dir_all(fixture.media().join("Ronin (1998)")).expect("remove movie");
+    // Not empty: an empty media folder skips removals by itself.
+    let other = fixture.media().join("Collateral (2004)");
+    fs::create_dir_all(&other).expect("folder");
+    fs::write(other.join("Collateral (2004).mkv"), "not media").expect("file");
     let report = fixture.scan(200).await;
     assert_eq!(
         report.unreadable_folders,
@@ -379,6 +383,52 @@ async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool
     assert!(
         fixture.kinds().await.contains(&"Movie Ronin".to_owned()),
         "kept"
+    );
+}
+
+#[foxden_test_database::test]
+async fn an_empty_media_folder_removes_nothing(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    // A share not mounted leaves its mount point: an empty folder.
+    for entry in fs::read_dir(fixture.media()).expect("list") {
+        fs::remove_dir_all(entry.expect("entry").path()).expect("remove");
+    }
+    let report = fixture.scan(100).await;
+    assert_eq!(report.unreadable_folders, [fixture.media()], "reported");
+    assert_eq!(report.removed, 0, "no removals from an empty media folder");
+    assert!(
+        fixture.kinds().await.contains(&"Movie Ronin".to_owned()),
+        "kept"
+    );
+}
+
+#[foxden_test_database::test]
+async fn a_folder_that_cannot_be_listed_removes_nothing(pool: PgPool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let locked = fixture.media().join("Ronin (1998)");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("lock");
+    if fs::read_dir(&locked).is_ok() {
+        // Running as root: permissions do not stop the listing.
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+        return;
+    }
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    let report = fixture.scan(100).await;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+    assert_eq!(report.unreadable_folders, [locked], "reported");
+    assert_eq!(
+        report.removed, 0,
+        "no removals while a folder cannot be listed"
+    );
+    let kinds = fixture.kinds().await;
+    assert!(
+        kinds.iter().any(|name| name.contains("Ronin"))
+            && kinds.iter().any(|name| name.contains("Heat")),
+        "kept: {kinds:?}"
     );
 }
 
