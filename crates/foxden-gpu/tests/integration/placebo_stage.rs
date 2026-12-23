@@ -192,6 +192,24 @@ fn same_size_and_colour_keeps_the_picture() {
     });
 }
 
+#[test]
+fn compiled_shaders_are_kept_for_the_next_stage() {
+    if common::video_device().is_none() {
+        return;
+    }
+    let rendering = Rendering {
+        size: |visible| (visible.width / 2, visible.height / 2),
+        colour: VideoColour::BT709,
+        target_colour: VideoColour::BT709,
+        overlays: Vec::new(),
+    };
+    check_renders("h264_baseline", &rendering, |_, _| {});
+    assert!(
+        PlaceboStage::cached_shaders() > 0,
+        "the render's shaders are in the process's cache"
+    );
+}
+
 /// Whether (`x`, `y`) lies in `rect` (left, top, width, height) grown by
 /// `grow` pixels on each side (shrunk when negative).
 fn in_rect(x: usize, y: usize, rect: [usize; 4], grow: isize) -> bool {

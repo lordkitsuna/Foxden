@@ -82,3 +82,5 @@ pub use source_picture::SourcePicture;
 pub use video_device::VideoDevice;
 pub use video_device::probe;
 pub use vp9_decoder::Vp9Decoder;
+pub use vulkan_error::device_losses;
+pub use vulkan_error::record_device_loss;

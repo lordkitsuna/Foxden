@@ -50,7 +50,17 @@ impl<'device> GpuBuffer<'device> {
         // SAFETY: `buffer` was just made on this device.
         let requirements = unsafe { raw.get_buffer_memory_requirements(buffer) };
         let wanted = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
-        this.memory = gpu_memory::allocate(device, requirements, wanted)?;
+        // Buffers the host reads (readbacks, encoded output) go faster in
+        // cached memory; those it writes are fine write-combined.
+        let host_reads = usage.intersects(
+            vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::VIDEO_ENCODE_DST_KHR,
+        );
+        let preferred = if host_reads {
+            vk::MemoryPropertyFlags::HOST_CACHED
+        } else {
+            vk::MemoryPropertyFlags::empty()
+        };
+        this.memory = gpu_memory::allocate_preferring(device, requirements, wanted, preferred)?;
         // SAFETY: the memory fits the buffer's requirements and is bound
         // once; mapping the whole of host-visible memory is allowed.
         unsafe {

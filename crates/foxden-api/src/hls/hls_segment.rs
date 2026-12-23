@@ -308,7 +308,7 @@ impl SegmentMaker {
         #[cfg(feature = "gpu")]
         if self.backend == BackendKind::Gpu {
             let device = self.gpu.device()?;
-            return GpuTranscode::open_job(&self.job, device, &self.tone_mapping, &self.audio)
+            return GpuTranscode::open_job(&self.job, &device, &self.tone_mapping, &self.audio)
                 .map(|transcode| SegmentSource::Gpu(Box::new(transcode)));
         }
         debug_assert_eq!(
@@ -333,9 +333,9 @@ impl SegmentMaker {
             SegmentSource::Gpu(transcode) => {
                 let device = self.gpu.device()?;
                 if self.fmp4 {
-                    transcode.media_segment(device, plan, index)
+                    transcode.media_segment(&device, plan, index)
                 } else {
-                    transcode.ts_segment(device, plan, index)
+                    transcode.ts_segment(&device, plan, index)
                 }
             }
         }

@@ -55,7 +55,9 @@ pub(crate) struct DecodeSession<'device, C> {
     images: DecodeImages<'device>,
     bitstream: GpuBuffer<'device>,
     commands: OneTimeCommands<'device>,
-    readback: FrameReadback<'device>,
+    /// Made on the first readback: the transcode path never reads frames
+    /// back.
+    readback: Option<FrameReadback<'device>>,
     /// The session was reset and the DPB images laid out.
     started: bool,
     /// Last: images and buffers were created pointing into it.
@@ -94,7 +96,7 @@ impl<'device, C> DecodeSession<'device, C> {
             images,
             bitstream,
             commands: OneTimeCommands::new(device, device.decode_queue())?,
-            readback: FrameReadback::new(device)?,
+            readback: None,
             started: false,
             profile,
         })
@@ -174,8 +176,11 @@ impl<'device, C> DecodeSession<'device, C> {
     pub(crate) fn read_planes(&mut self, slot: DpbSlot) -> Result<FramePlanes, GpuError> {
         self.check_slot(slot)?;
         let (image, layout) = self.images.output(slot);
-        self.readback
-            .read_planes(image.image(), layout, self.shape.extent, self.shape.format)
+        let readback = match &mut self.readback {
+            Some(readback) => readback,
+            None => self.readback.insert(FrameReadback::new(self.device)?),
+        };
+        readback.read_planes(image.image(), layout, self.shape.extent, self.shape.format)
     }
 
     /// The image holding the picture decoded into `slot`, for the

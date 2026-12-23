@@ -133,7 +133,7 @@ async fn on_gpu(
             .map_err(|error| error.to_string())?;
         let mut pictures = Pictures::new(&plan, quality);
         sampler
-            .sample(device, &plan.points, &[plan.size], |point| {
+            .sample(&device, &plan.points, &[plan.size], |point| {
                 pictures.push(point);
             })
             .map_err(|error| error.to_string())?;

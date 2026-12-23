@@ -2631,3 +2631,22 @@ not affected.
   skips `.partial` leftovers; attachments are copied in pieces.
 - Superseded kill timers are separate sleeping tasks that exit at their
   deadline by the generation check; that is cheap and left as is.
+
+## GPU device and libplacebo (audit 2026-12-22)
+- Every libplacebo device shares one process-wide `pl_cache` (64 MiB,
+  `foxden_placebo_sys::cached_shaders` counts it): libplacebo keeps
+  compiled shaders only in a cache, and a `PlaceboStage` is made per
+  HLS segment, so without it each segment compiled every pass again.
+- A dropped `TimelineSemaphore` waits for the value promised to it (5 s
+  at most), not for the whole device: `vkDeviceWaitIdle` under the
+  queue lock stalled every other job's submissions. Only a signal that
+  does not come falls back to the device-wide wait.
+- `VK_ERROR_DEVICE_LOST` (and libplacebo finding its GPU failed) moves
+  `foxden_gpu::device_losses`; `SharedGpu` then opens the device again
+  for the next segment, and segments holding the old `Arc` finish with
+  it.
+- Session memory prefers `DEVICE_LOCAL` types and buffers the host
+  reads prefer `HOST_CACHED` (drivers list slower types first).
+- Not done: decode, render and encode each wait on the host per frame.
+  Pipelining them (timeline semaphores between the stages, a frame or
+  two in flight) is a redesign of the GPU path, left for its own step.

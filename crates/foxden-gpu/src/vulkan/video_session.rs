@@ -33,10 +33,11 @@ impl<'device> VideoSession<'device> {
         let requirements = memory_requirements(device, session)?;
         let mut binds = Vec::new();
         for requirement in &requirements {
-            let memory = gpu_memory::allocate(
+            let memory = gpu_memory::allocate_preferring(
                 device,
                 requirement.memory_requirements,
                 vk::MemoryPropertyFlags::empty(),
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?;
             this.memory.push(memory);
             binds.push(vk::BindVideoSessionMemoryInfoKHR {

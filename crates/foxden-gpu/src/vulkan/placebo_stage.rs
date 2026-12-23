@@ -29,6 +29,7 @@ use crate::vulkan::scaled_frame::ScaledFrame;
 use crate::vulkan::source_picture::SourcePicture;
 use crate::vulkan::timeline_semaphore::TimelineSemaphore;
 use crate::vulkan::video_device::VideoDevice;
+use crate::vulkan::vulkan_error;
 
 /// A Vulkan image handed to libplacebo for one render: its handle, its
 /// layout before and after, its usage, size and format.
@@ -131,6 +132,13 @@ impl<'device> PlaceboStage<'device> {
     #[must_use]
     pub fn logged_errors() -> u64 {
         foxden_placebo_sys::error_count()
+    }
+
+    /// How many compiled objects (shaders) the process's libplacebo
+    /// cache holds for the next stage.
+    #[must_use]
+    pub fn cached_shaders() -> usize {
+        foxden_placebo_sys::cached_shaders()
     }
 
     /// Tone maps HDR sources with `algorithm` from now on (BT.2390 until
@@ -301,6 +309,10 @@ impl<'device> PlaceboStage<'device> {
             });
         }
         if !rendered {
+            // SAFETY: the GPU is live.
+            if unsafe { ffi::pl_gpu_is_failed(self.gpu.gpu()) } {
+                vulkan_error::record_device_loss();
+            }
             return Err(GpuError::Placebo {
                 call: "pl_render_image",
             });
@@ -370,6 +382,7 @@ impl<'device> PlaceboStage<'device> {
         let held = unsafe { ffi::pl_vulkan_hold_ex(self.gpu.gpu(), &raw const params) };
         if held {
             self.signalled.set(value);
+            self.semaphore.promise(value);
         }
         held
     }

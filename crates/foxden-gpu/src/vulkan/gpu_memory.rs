@@ -11,11 +11,27 @@ pub(crate) fn allocate(
     requirements: vk::MemoryRequirements,
     wanted: vk::MemoryPropertyFlags,
 ) -> Result<vk::DeviceMemory, GpuError> {
+    allocate_preferring(
+        device,
+        requirements,
+        wanted,
+        vk::MemoryPropertyFlags::empty(),
+    )
+}
+
+/// `allocate`, in memory that also has `preferred` when the device has
+/// such a type.
+pub(crate) fn allocate_preferring(
+    device: &VideoDevice,
+    requirements: vk::MemoryRequirements,
+    wanted: vk::MemoryPropertyFlags,
+    preferred: vk::MemoryPropertyFlags,
+) -> Result<vk::DeviceMemory, GpuError> {
     use vulkanalia::vk::DeviceV1_0;
     use vulkanalia::vk::HasBuilder;
 
     let memory_type = device
-        .memory_type(requirements.memory_type_bits, wanted)
+        .memory_type_preferring(requirements.memory_type_bits, wanted, preferred)
         .ok_or_else(|| GpuError::NotSupported(format!("no memory type with {wanted:?}")))?;
     let info = vk::MemoryAllocateInfo::builder()
         .allocation_size(requirements.size)

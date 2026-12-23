@@ -100,4 +100,8 @@ pub use vulkan::VideoDevice;
 #[cfg(feature = "vulkan")]
 pub use vulkan::Vp9Decoder;
 #[cfg(feature = "vulkan")]
+pub use vulkan::device_losses;
+#[cfg(feature = "vulkan")]
 pub use vulkan::probe;
+#[cfg(feature = "vulkan")]
+pub use vulkan::record_device_loss;

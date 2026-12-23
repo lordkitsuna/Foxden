@@ -162,7 +162,7 @@ async fn on_gpu(
         let sizes: Vec<ThumbnailSize> = plan.widths.iter().map(|set| set.size).collect();
         let mut filling = Filling::new(&plan, layout);
         sampler
-            .sample(device, &plan.points, &sizes, |point| filling.push(point))
+            .sample(&device, &plan.points, &sizes, |point| filling.push(point))
             .map_err(|error| error.to_string())?;
         filling.finish(&plan).map_err(|error| error.to_string())
     })

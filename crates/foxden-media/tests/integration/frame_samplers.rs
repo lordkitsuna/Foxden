@@ -399,3 +399,22 @@ fn the_gpu_takes_chapter_pictures() {
     };
     assert_chapter_pictures(&chapter_pictures_with(&backends));
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+fn a_lost_device_is_opened_again() {
+    use std::sync::Arc;
+
+    use foxden_media::shared_gpu::SharedGpu;
+
+    if gpu::video_device().is_none() {
+        return;
+    }
+    let shared = SharedGpu::new();
+    let first = shared.device().expect("the device opens");
+    let again = shared.device().expect("the device stays");
+    assert!(Arc::ptr_eq(&first, &again), "kept while it works");
+    foxden_gpu::record_device_loss();
+    let reopened = shared.device().expect("the device opens again");
+    assert!(!Arc::ptr_eq(&first, &reopened), "a lost device is replaced");
+}

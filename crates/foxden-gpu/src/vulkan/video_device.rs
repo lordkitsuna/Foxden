@@ -19,9 +19,9 @@ use crate::vulkan::driver_quirks;
 use crate::vulkan::driver_switches;
 use crate::vulkan::vulkan_instance::VulkanInstance;
 
-/// The device extensions the pipeline enables when the device has them.
-/// A `static`: the create info points into it, so its names must not be
-/// copies that die with a loop iteration.
+/// The device extensions the pipeline enables when the device has them
+/// (the names it has are copied into `VideoDevice::extensions`, which the
+/// create info borrows).
 static WANTED_EXTENSIONS: [vk::Extension; 11] = [
     vk::KHR_VIDEO_QUEUE_EXTENSION,
     vk::KHR_VIDEO_DECODE_QUEUE_EXTENSION,
@@ -177,6 +177,19 @@ impl VideoDevice {
 
     pub(crate) fn general_queue(&self) -> Queue {
         self.general_queue
+    }
+
+    /// A memory type allowed by `allowed` with all of `required`, one
+    /// with `preferred` as well when there is one (drivers list slower
+    /// types first: NVIDIA's first type is system memory).
+    pub(crate) fn memory_type_preferring(
+        &self,
+        allowed: u32,
+        required: vk::MemoryPropertyFlags,
+        preferred: vk::MemoryPropertyFlags,
+    ) -> Option<u32> {
+        self.memory_type(allowed, required | preferred)
+            .or_else(|| self.memory_type(allowed, required))
     }
 
     /// A memory type allowed by `allowed` (a `memory_type_bits` mask)
