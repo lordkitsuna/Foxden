@@ -244,3 +244,27 @@ async fn a_folder_that_cannot_be_listed_is_named() {
         "readable again"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn files_are_told_from_links_and_folders() {
+    let dir = TempDir::new().expect("temp dir");
+    let root = dir.path().join("library");
+    create(&root, &[("b.srt", ""), ("Folder/", "")]);
+    std::os::unix::fs::symlink(root.join("b.srt"), root.join("a.srt")).expect("link");
+    std::os::unix::fs::symlink(root.join("gone.srt"), root.join("c.srt")).expect("broken link");
+    std::os::unix::fs::symlink(root.join("Folder"), root.join("d")).expect("folder link");
+    let tree = walked(&root).await;
+    let named = |name: &str| root.join(name).to_string_lossy().into_owned();
+    assert_eq!(
+        tree.files(&root),
+        Some(vec![named("a.srt"), named("b.srt")]),
+        "files and links to them only"
+    );
+    assert_eq!(tree.files(&root.join("elsewhere")), None, "not listed");
+    for name in ["a.srt", "b.srt", "c.srt", "d", "Folder"] {
+        let entry = tree.entry(&root.join(name)).expect("found by path");
+        assert_eq!(entry.name(), name);
+    }
+    assert!(tree.entry(&root.join("e.srt")).is_none());
+}

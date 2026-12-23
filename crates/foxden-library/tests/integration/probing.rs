@@ -109,7 +109,8 @@ async fn probe_library_with(
         content_types: &[],
         metadata_language: "",
     };
-    let mut items = foxden_library::build::library_items(&context, &[tree]);
+    let trees = [tree];
+    let mut items = foxden_library::build::library_items(&context, &trees);
     for scanned in &mut items {
         if let Some(file) = &mut scanned.item.file {
             file.hidden_sidecars.clone_from(&setup.hidden);
@@ -133,6 +134,7 @@ async fn probe_library_with(
             .embedded_subtitles
             .unwrap_or(EmbeddedSubtitleOptions::AllowAll),
         embedded_video: setup.embedded_video,
+        walked: &trees,
     };
     foxden_library::build::probe_media(&mut items, stored, &options).await;
     items

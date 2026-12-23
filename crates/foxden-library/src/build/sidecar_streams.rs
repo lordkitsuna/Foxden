@@ -181,12 +181,21 @@ pub fn numbered(external: Vec<MediaStream>, own: Vec<MediaStream>) -> Vec<MediaS
 
 /// The files of each folder, sorted (Jellyfin sorts with the culture's
 /// comparer; we sort ignoring case, then ordinally); a missing folder has
-/// none. Blocking.
+/// none. Those in `listed` (the scan's walk saw them) are taken from
+/// there, the others read. Blocking.
 #[must_use]
-pub fn list_folders(folders: Vec<PathBuf>) -> HashMap<PathBuf, Vec<String>> {
+pub fn list_folders(
+    folders: Vec<PathBuf>,
+    mut listed: HashMap<PathBuf, Vec<String>>,
+) -> HashMap<PathBuf, Vec<String>> {
     let mut listings = HashMap::new();
     for folder in folders {
         if listings.contains_key(&folder) {
+            continue;
+        }
+        if let Some(mut files) = listed.remove(&folder) {
+            files.sort_by_cached_key(|name| (ordinal_ignore_case::fold(name), name.clone()));
+            listings.insert(folder, files);
             continue;
         }
         let mut files = Vec::new();
@@ -209,8 +218,47 @@ pub fn list_folders(folders: Vec<PathBuf>) -> HashMap<PathBuf, Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
     use foxden_core::MediaStream;
     use foxden_core::MediaStreamType;
+
+    #[test]
+    fn folders_the_walk_listed_are_not_read_again() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let read = dir.path().join("read");
+        std::fs::create_dir(&read).expect("folder");
+        std::fs::write(read.join("B.srt"), "").expect("file");
+        std::fs::write(read.join("a.srt"), "").expect("file");
+        std::fs::create_dir(read.join("c.srt")).expect("a folder named like a file");
+        // Not on disk: only the walk's listing can name its files.
+        let walked = dir.path().join("walked");
+        let walked_files = vec![
+            format!("{}/b.ass", walked.display()),
+            format!("{}/A.ass", walked.display()),
+        ];
+        let listed = HashMap::from([(walked.clone(), walked_files)]);
+        let folders: Vec<PathBuf> = vec![read.clone(), walked.clone(), dir.path().join("missing")];
+        let listings = super::list_folders(folders, listed);
+        let names = |folder: &PathBuf| -> Vec<String> {
+            listings[folder]
+                .iter()
+                .map(|path| path.rsplit('/').next().expect("a name").to_owned())
+                .collect()
+        };
+        assert_eq!(
+            names(&read),
+            ["a.srt", "B.srt"],
+            "read, files only, by folded name"
+        );
+        assert_eq!(
+            names(&walked),
+            ["A.ass", "b.ass"],
+            "taken from the walk, sorted alike"
+        );
+        assert!(listings[&dir.path().join("missing")].is_empty());
+    }
 
     #[test]
     fn external_streams_come_first() {

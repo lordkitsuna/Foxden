@@ -13,6 +13,9 @@ pub struct ScannedEntry {
     pub path: PathBuf,
     /// A folder, or a symbolic link to one.
     pub is_directory: bool,
+    /// A regular file, or a symbolic link to one (not a folder, a broken
+    /// link or a device).
+    pub is_file: bool,
     /// Bytes (0 for folders).
     pub length: u64,
     /// Last write time, when the file system reports one.

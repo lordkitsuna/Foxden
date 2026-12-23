@@ -219,6 +219,8 @@ async fn scanned_entry(path: PathBuf) -> ScannedEntry {
         Err(_) => tokio::fs::symlink_metadata(&path).await.ok(),
     };
     let is_directory = metadata.as_ref().is_some_and(std::fs::Metadata::is_dir);
+    // A broken link's own metadata says "symlink", not "file".
+    let is_file = metadata.as_ref().is_some_and(std::fs::Metadata::is_file);
     let length = if is_directory {
         0
     } else {
@@ -236,6 +238,7 @@ async fn scanned_entry(path: PathBuf) -> ScannedEntry {
     ScannedEntry {
         path,
         is_directory,
+        is_file,
         length,
         modified,
         ignored: false,

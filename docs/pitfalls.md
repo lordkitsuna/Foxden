@@ -792,6 +792,11 @@ recurse without limit (a stack overflow aborts the whole server).
   the probed one as Jellyfin's `SubtitleFiles` does, so a sidecar that
   fails to probe does not make every scan probe the video. An edited
   sidecar with the same name is not noticed (Jellyfin neither).
+  The video's folder's files come from the scan's walk
+  (`ProbeOptions::walked`, regular files and links to them only:
+  `ScannedEntry::is_file`), so a library folder is listed once per scan;
+  metadata folders, folders the walk skipped and one-item refreshes are
+  read from disk.
 - `.mks` sidecar tracks are cached in a folder of their own
   (`md5_guid(source id + .mks path)`): their file positions would clash
   with the video's own tracks in the source's folder.

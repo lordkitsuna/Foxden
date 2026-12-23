@@ -61,6 +61,7 @@ use crate::metadata::EmbeddedVideoOptions;
 use crate::metadata::PersonIds;
 use crate::metadata::Refresh;
 use crate::metadata::TaggedVideo;
+use crate::walk::FolderTree;
 
 /// The most keyframes stored for a file (about an hour of all-intra
 /// video at 24 frames a second); more give none, and HLS falls back to
@@ -92,6 +93,9 @@ pub struct ProbeOptions<'a> {
     pub embedded_subtitles: EmbeddedSubtitleOptions,
     /// The library's switches for a video's embedded title and numbers.
     pub embedded_video: EmbeddedVideoOptions,
+    /// The scan's walk: the folders it listed are not read again for
+    /// sidecars (none for a one-item refresh).
+    pub walked: &'a [FolderTree],
 }
 
 /// A file to probe.
@@ -125,7 +129,7 @@ pub async fn probe_media(
     stored: &HashMap<ItemId, Item>,
     options: &ProbeOptions<'_>,
 ) {
-    let sidecars = find_sidecars(items, options.metadata_dir).await;
+    let sidecars = find_sidecars(items, options.metadata_dir, options.walked).await;
     let jobs = plan_probes(items, stored, sidecars, options);
     let mut probes = start_probes(jobs, options.permits, options.hook);
     // Pictures wait to be written in batches; each result is applied as
@@ -443,9 +447,13 @@ struct SidecarFolders {
 }
 
 /// The sidecars of the scan's videos and tracks, by position in `items`:
-/// their folders and internal metadata folders listed once each, on a
-/// blocking thread.
-async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<usize, Sidecars> {
+/// their folders and internal metadata folders listed once each (from
+/// `walked` when the walk listed them, else on a blocking thread).
+async fn find_sidecars(
+    items: &[ScannedItem],
+    metadata_dir: &Path,
+    walked: &[FolderTree],
+) -> HashMap<usize, Sidecars> {
     let mut videos = Vec::new();
     for (index, scanned) in items.iter().enumerate() {
         let item = &scanned.item;
@@ -473,13 +481,23 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
             hidden,
         });
     }
+    let mut listed = HashMap::new();
+    for video in &videos {
+        if listed.contains_key(&video.folder) {
+            continue;
+        }
+        let files = walked.iter().find_map(|tree| tree.files(&video.folder));
+        if let Some(files) = files {
+            listed.insert(video.folder.clone(), files);
+        }
+    }
     let found = background::spawn_blocking(move || {
         let mut folders = Vec::new();
         for video in &videos {
             folders.push(video.folder.clone());
             folders.push(video.metadata.clone());
         }
-        let listings = sidecar_streams::list_folders(folders);
+        let listings = sidecar_streams::list_folders(folders, listed);
         let mut found = HashMap::new();
         for video in videos {
             let empty = Vec::new();

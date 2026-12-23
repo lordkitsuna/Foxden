@@ -54,7 +54,25 @@ impl FolderTree {
     #[must_use]
     pub fn entry(&self, path: &Path) -> Option<&ScannedEntry> {
         let parent = path.parent()?;
-        self.entries(parent).iter().find(|entry| entry.path == path)
+        // Listings are sorted by path (the walk sorts them; `subtree` and
+        // `without` keep the order).
+        let entries = self.entries(parent);
+        let found = entries.binary_search_by(|entry| entry.path.as_path().cmp(path));
+        found.ok().map(|index| &entries[index])
+    }
+
+    /// The files the walk listed in `folder` (regular files and links to
+    /// them, ignored ones included), or `None` when it did not list it.
+    #[must_use]
+    pub fn files(&self, folder: &Path) -> Option<Vec<String>> {
+        let entries = self.folders.get(folder)?;
+        let mut files = Vec::new();
+        for entry in entries {
+            if entry.is_file {
+                files.push(entry.path.to_string_lossy().into_owned());
+            }
+        }
+        Some(files)
     }
 
     /// Size and write time of the file at `path`, as the walk saw it.

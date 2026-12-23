@@ -167,6 +167,7 @@ pub async fn scan_library(
     probe.refresh = Some(&refresh);
     probe.embedded_subtitles = library.options.allow_embedded_subtitles;
     probe.embedded_video = embedded_video_options(library);
+    probe.walked = &trees;
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
@@ -484,6 +485,7 @@ pub(crate) fn probe_options<'a>(
         chapters: settings.chapters,
         embedded_subtitles: EmbeddedSubtitleOptions::AllowAll,
         embedded_video: EmbeddedVideoOptions::default(),
+        walked: &[],
     }
 }
 
