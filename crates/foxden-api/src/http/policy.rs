@@ -22,10 +22,9 @@ pub enum Policy {
     FirstTimeSetupOrElevated,
     /// `RequiresElevation`: the Administrator role claim.
     RequiresElevation,
-    /// `LocalAccessOrRequiresElevation`: LAN clients or admins.
-    LocalAccessOrRequiresElevation,
-    /// `AnonymousLanAccessPolicy`: LAN clients, signed in or not.
-    AnonymousLanAccess,
+    // Jellyfin's `LocalAccessOrRequiresElevation` and
+    // `AnonymousLanAccessPolicy` are left out: the one route with either
+    // (`/System/Restart`) needs an administrator here.
     /// `UserPermissionRequirement` (`CollectionManagement`, `Download`,
     /// `LiveTvAccess`, `LiveTvManagement`, `SubtitleManagement`,
     /// `LyricManagement`).
@@ -71,22 +70,6 @@ impl Policy {
                 first_time_setup(context, true),
             ],
             Self::RequiresElevation => [succeed_if(is_admin(context)), Verdict::Pass],
-            Self::LocalAccessOrRequiresElevation => [
-                if context.is_local || is_admin(context) {
-                    Verdict::Succeed
-                } else {
-                    Verdict::Fail
-                },
-                Verdict::Pass,
-            ],
-            Self::AnonymousLanAccess => [
-                if context.is_local {
-                    Verdict::Succeed
-                } else {
-                    Verdict::Fail
-                },
-                Verdict::Pass,
-            ],
             // Jellyfin's default handler also runs here (remote access,
             // schedules), but only its refusals count: unlike Jellyfin, an
             // administrator needs the permission too (stricter, same API).

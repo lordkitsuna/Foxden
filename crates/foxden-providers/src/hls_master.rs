@@ -53,10 +53,16 @@ impl HlsMaster {
         if lines.next() != Some("#EXTM3U") {
             return Err("not an HLS playlist".to_owned());
         }
+        // HTTP(S) only: the addresses go to ffmpeg.
         let resolve = |uri: &str| {
-            address
+            let resolved = address
                 .join(uri)
-                .map_err(|error| format!("playlist address {uri}: {error}"))
+                .map_err(|error| format!("playlist address {uri}: {error}"))?;
+            if matches!(resolved.scheme(), "http" | "https") {
+                Ok(resolved)
+            } else {
+                Err(format!("playlist address {uri}: not HTTP"))
+            }
         };
         let mut master = Self {
             variants: Vec::new(),
@@ -279,6 +285,14 @@ mod tests {
         assert_eq!(master.variants.len(), 1, "itself");
         assert_eq!(master.variants[0].playlist, address(), "its own address");
         assert!(!master.variants[0].has_video(), "of unknown content");
+    }
+
+    #[test]
+    fn addresses_are_http_only() {
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nfile:///etc/passwd\n";
+        assert!(HlsMaster::parse(text, &address()).is_err(), "file refused");
+        let audio = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"ftp://x/a.m3u8\"\n";
+        assert!(HlsMaster::parse(audio, &address()).is_err(), "ftp refused");
     }
 
     #[test]

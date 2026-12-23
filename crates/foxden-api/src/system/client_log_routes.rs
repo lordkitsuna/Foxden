@@ -4,6 +4,8 @@
 
 use std::fs::File;
 use std::io::Write;
+use std::path::Path;
+use std::time::SystemTime;
 
 use axum::body::Body;
 use axum::extract::State;
@@ -27,6 +29,11 @@ use crate::Negotiation;
 
 /// `[RequestSizeLimit]`: the largest document, in bytes.
 const MAX_DOCUMENT_SIZE: usize = 1_000_000;
+
+/// How much uploaded logs may take together: past it the oldest are
+/// deleted (Jellyfin keeps every upload until the log cleanup task, so a
+/// client could fill the disk between runs).
+const MAX_STORED_BYTES: u64 = 100 * 1024 * 1024;
 
 /// The ClientLog routes.
 pub const CLIENT_LOG_ROUTES: &[ApiRoute] = &[ApiRoute {
@@ -80,15 +87,58 @@ async fn log_file(
         Utc::now().format("%Y%m%d%H%M%S"),
         Uuid::new_v4().simple()
     );
-    let path = state.environment.paths.log_dir.join(&file_name);
-    let write = || -> std::io::Result<()> {
+    let folder = state.environment.paths.log_dir.clone();
+    let path = folder.join(&file_name);
+    let write = move || -> std::io::Result<()> {
         // `FileMode.CreateNew`: never over an existing file.
         let mut file = File::create_new(&path)?;
-        file.write_all(&document)
+        file.write_all(&document)?;
+        drop(file);
+        keep_uploads_within(&folder, MAX_STORED_BYTES);
+        Ok(())
     };
-    write().map_err(|error| ApiError::Internal(format!("writing {}: {error}", path.display())))?;
+    tokio::task::spawn_blocking(write)
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?
+        .map_err(|error| ApiError::Internal(format!("writing {file_name}: {error}")))?;
     let response = negotiation.json(&ClientLogDocumentResponseDto { file_name })?;
     Ok(response.into_response())
+}
+
+/// Deletes the oldest uploaded logs in `folder` until they take at most
+/// `limit` bytes together. Failures are logged and left.
+fn keep_uploads_within(folder: &Path, limit: u64) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let mut uploads = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("upload_") || !name.ends_with(".log") {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.is_file() {
+            let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            uploads.push((modified, metadata.len(), entry.path()));
+        }
+    }
+    let mut total: u64 = uploads.iter().map(|(_, size, _)| size).sum();
+    uploads.sort();
+    for (_, size, path) in uploads {
+        if total <= limit {
+            break;
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => total = total.saturating_sub(size),
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "cannot delete an uploaded log")
+            }
+        }
+    }
 }
 
 /// `PathHelper.GetSafeLeafFileName`: the part after the last `/`, unless
@@ -101,6 +151,36 @@ fn safe_leaf_name(name: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_oldest_uploads_go_past_the_limit() {
+        let folder = tempfile::tempdir().expect("folder");
+        let write = |name: &str, age: u64| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, [0_u8; 100]).expect("written");
+            let when = SystemTime::now() - std::time::Duration::from_secs(age);
+            File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(when))
+                .expect("dated");
+        };
+        write("upload_a_1_old.log", 300);
+        write("upload_a_1_mid.log", 200);
+        write("upload_a_1_new.log", 100);
+        write("server.log", 400);
+        keep_uploads_within(folder.path(), 200);
+        let mut left: Vec<String> = std::fs::read_dir(folder.path())
+            .expect("listed")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["server.log", "upload_a_1_mid.log", "upload_a_1_new.log"]
+        );
+    }
 
     #[test]
     fn names_stay_inside_the_log_folder() {

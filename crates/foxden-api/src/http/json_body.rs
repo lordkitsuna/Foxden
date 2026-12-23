@@ -53,9 +53,9 @@ impl JsonBodyRejection {
             vec![format!("The {parameter} field is required.")],
         );
         match self {
-            Self::Body(rejection) => {
-                ApiError::Internal(format!("reading the request body: {rejection}"))
-            }
+            // Too large (413) or cut off: the rejection's own status,
+            // not a server error.
+            Self::Body(rejection) => ApiError::Status(rejection.status()),
             Self::UnsupportedMediaType => ApiError::Status(StatusCode::UNSUPPORTED_MEDIA_TYPE),
             Self::Empty => {
                 ApiError::Validation(vec![(String::new(), vec![self.to_string()]), required])
@@ -164,6 +164,24 @@ mod tests {
             .await
             .unwrap();
         (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    #[tokio::test]
+    async fn too_large_a_body_is_a_413() {
+        async fn echo(JsonBody(entry): JsonBody<ActivityLogEntry>) -> String {
+            entry.name
+        }
+        let app = Router::new()
+            .route("/", post(echo))
+            .layer(axum::extract::DefaultBodyLimit::max(16));
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from(format!("{{\"Name\":\"{}\"}}", "x".repeat(64))))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     }
 
     #[tokio::test]

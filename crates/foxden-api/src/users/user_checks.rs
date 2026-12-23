@@ -8,6 +8,7 @@ use axum::response::Response;
 use chrono::Utc;
 use foxden_auth::AuthorizationInfo;
 use foxden_auth::LoginError;
+use foxden_auth::RetryAfter;
 use foxden_core::PermissionKind;
 use foxden_db::UserDetails;
 use foxden_model::JfGuid;
@@ -226,34 +227,56 @@ pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), Api
         })
 }
 
-/// Begins a password check from `address` (counted as a failure until
-/// its result is recorded), or the 429 to wait.
+/// Begins a password check from `address` for `account` (the user name,
+/// when the check has one), counted as a failure of both until its
+/// result is recorded, or the 429 to wait.
 ///
 /// # Errors
-/// The address must wait.
-pub fn begin_login_attempt(state: &AppState, address: IpAddr) -> Result<(), ApiError> {
-    state
-        .sign_in
-        .login_throttle
-        .begin(address, Utc::now())
-        .map_err(|retry| ApiError::TooManyRequests {
-            retry_after_seconds: retry.seconds,
-        })
+/// The address or the account must wait.
+pub fn begin_login_attempt(
+    state: &AppState,
+    address: IpAddr,
+    account: Option<&str>,
+) -> Result<(), ApiError> {
+    let throttle = &state.sign_in.login_throttle;
+    let now = Utc::now();
+    let too_many = |retry: RetryAfter| ApiError::TooManyRequests {
+        retry_after_seconds: retry.seconds,
+    };
+    throttle.begin(address, now).map_err(too_many)?;
+    if let Some(account) = account
+        && let Err(retry) = throttle.begin_account(account, now)
+    {
+        throttle.release(address);
+        return Err(too_many(retry));
+    }
+    Ok(())
 }
 
-/// Counts a login's result for its address (ending the check
-/// [`begin_login_attempt`] began): a wrong name or password is a failure,
-/// a success clears the address.
-pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result<T, LoginError>) {
+/// Counts a login's result for its address and account (ending the
+/// check [`begin_login_attempt`] began): a wrong name or password is a
+/// failure, a success ends the check.
+pub fn record_login_result<T>(
+    state: &AppState,
+    address: IpAddr,
+    account: Option<&str>,
+    result: &Result<T, LoginError>,
+) {
+    let throttle = &state.sign_in.login_throttle;
     match result {
-        Ok(_) => state.sign_in.login_throttle.record_success(address),
         Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
-            state
-                .sign_in
-                .login_throttle
-                .record_failure(address, Utc::now());
+            let now = Utc::now();
+            throttle.record_failure(address, now);
+            if let Some(account) = account {
+                throttle.record_account_failure(account, now);
+            }
         }
-        Err(_) => state.sign_in.login_throttle.release(address),
+        _ => {
+            throttle.release(address);
+            if let Some(account) = account {
+                throttle.release_account(account);
+            }
+        }
     }
 }
 

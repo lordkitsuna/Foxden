@@ -8,6 +8,7 @@ mod item_lookup;
 mod live_channel;
 mod lrclib_client;
 mod metadata_providers;
+pub mod public_addresses;
 mod remote_channel;
 mod remote_image_fetcher;
 mod remote_item;

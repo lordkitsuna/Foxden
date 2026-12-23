@@ -71,7 +71,7 @@ async fn forgot_password_pin(
     let JsonBody(dto) =
         body.map_err(|rejection| rejection.for_parameter("forgotPasswordPinRequest"))?;
     let address = origin.remote_ip.to_canonical();
-    user_checks::begin_login_attempt(&state, address)?;
+    user_checks::begin_login_attempt(&state, address, None)?;
     let reset = PasswordReset::in_folder(&state.environment.paths.data_dir);
     match reset.redeem(&state, &dto.pin).await {
         Ok(result) => {

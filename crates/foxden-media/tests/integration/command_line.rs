@@ -10,6 +10,7 @@ use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_media::EncodingJob;
 use foxden_media::EncodingRequest;
+use foxden_media::MediaProtocol;
 use foxden_media::MediaSource;
 use foxden_media::audio_arguments::AudioArguments;
 use foxden_media::command_line::ChunkFiles;
@@ -283,7 +284,7 @@ fn external_audio_and_threads() {
     let command = line(&job, &settings);
     assert_eq!(
         command.inputs(Some("ts")),
-        words("-i file:/media/movie.mkv -ss 00:01:00.000 -i /media/movie.en.m4a")
+        words("-i file:/media/movie.mkv -ss 00:01:00.000 -i file:/media/movie.en.m4a")
     );
     assert_eq!(
         command.map(),
@@ -291,6 +292,34 @@ fn external_audio_and_threads() {
         "positions in their own files"
     );
     assert_eq!(command.threads(), 1);
+}
+
+/// A remote input and its separate audio open only network protocols
+/// (audit, 2026-12-22).
+#[test]
+fn remote_inputs_are_limited_to_network_protocols() {
+    let settings = TranscodeSettings::default();
+    let mut setup = Setup::new(TranscodingJobKind::Hls);
+    let mut external = MediaStream::new(2, MediaStreamType::Audio);
+    external.codec = Some("aac".to_owned());
+    external.is_external = true;
+    external.path = Some("https://tube.example/audio.m3u8".to_owned());
+    setup.streams.insert(0, external);
+    setup.streams[0].index = 0;
+    setup.streams[1].index = 1;
+    setup.streams[2].index = 2;
+    setup.request.audio_stream_index = Some(0);
+    setup.request.video_stream_index = Some(1);
+    setup.path = "https://tube.example/video.m3u8".to_owned();
+    let mut job = setup.job();
+    job.media_source.protocol = MediaProtocol::Http;
+    let whitelist = "-protocol_whitelist http,https,tcp,tls,crypto,hls,httpproxy";
+    assert_eq!(
+        line(&job, &settings).inputs(None),
+        words(&format!(
+            "{whitelist} -i https://tube.example/video.m3u8 {whitelist} -i https://tube.example/audio.m3u8"
+        ))
+    );
 }
 
 #[test]

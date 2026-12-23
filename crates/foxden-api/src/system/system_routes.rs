@@ -22,6 +22,7 @@ use crate::DefaultPolicy;
 use crate::FirstTimeSetupOrDefault;
 use crate::Negotiation;
 use crate::NetworkInterface;
+use crate::users::user_checks;
 
 /// The System routes.
 pub const SYSTEM_ROUTES: &[ApiRoute] = &[
@@ -61,14 +62,35 @@ async fn public_system_info(
     negotiation.json(&public_info(&state, &origin))
 }
 
-/// `GET /System/Info` (`FirstTimeSetupOrIgnoreParentalControl`).
+/// `GET /System/Info` (`FirstTimeSetupOrIgnoreParentalControl`). The
+/// server's folders are shown to administrators and during the setup
+/// wizard only (Jellyfin shows them to every user).
 async fn system_info(
-    _: Authorized<FirstTimeSetupOrDefault>,
+    authorized: Authorized<FirstTimeSetupOrDefault>,
     State(state): State<AppState>,
     origin: ClientOrigin,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    negotiation.json(&full_info(&state, &origin))
+    let mut info = full_info(&state, &origin);
+    let in_setup = !state.config.server().is_startup_wizard_completed;
+    let admin = authorized
+        .auth
+        .principal()
+        .is_some_and(user_checks::is_admin);
+    if !in_setup && !admin {
+        for path in [
+            &mut info.cache_path,
+            &mut info.internal_metadata_path,
+            &mut info.items_by_name_path,
+            &mut info.log_path,
+            &mut info.program_data_path,
+            &mut info.transcoding_temp_path,
+            &mut info.web_path,
+        ] {
+            *path = None;
+        }
+    }
+    negotiation.json(&info)
 }
 
 /// `GET`/`POST /System/Ping`: the product name (anonymous).

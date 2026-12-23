@@ -78,20 +78,28 @@ fn dtos(state: &AppState, users: &[UserDetails]) -> Vec<UserDto> {
         .collect()
 }
 
-/// `GET /Users?isHidden=&isDisabled=` (`[Authorize]`).
+/// `GET /Users?isHidden=&isDisabled=` (`[Authorize]`). A non-
+/// administrator sees itself and the users neither hidden nor disabled
+/// (Jellyfin lists every user to anyone signed in).
 async fn users(
-    _: Authorized<DefaultPolicy>,
+    authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     negotiation: Negotiation,
     query: QueryParams,
 ) -> Result<Response, ApiError> {
     let is_hidden = query.optional_bool("isHidden")?;
     let is_disabled = query.optional_bool("isDisabled")?;
+    let principal = &authorized.auth.info;
+    let sees_all = user_checks::is_admin(principal);
+    let caller = user_checks::principal_user_id(principal);
     let mut users = user_checks::all_users(&state).await?;
     users.retain(|user| {
-        is_disabled.is_none_or(|wanted| user.has_permission(PermissionKind::IsDisabled) == wanted)
-            && is_hidden
-                .is_none_or(|wanted| user.has_permission(PermissionKind::IsHidden) == wanted)
+        let hidden = user.has_permission(PermissionKind::IsHidden);
+        let disabled = user.has_permission(PermissionKind::IsDisabled);
+        let listed = sees_all || user.id == caller || !(hidden || disabled);
+        listed
+            && is_disabled.is_none_or(|wanted| disabled == wanted)
+            && is_hidden.is_none_or(|wanted| hidden == wanted)
     });
     negotiation.json(&dtos(&state, &users))
 }

@@ -552,6 +552,12 @@ fn live_path(owner: Uuid, channel: &str, broadcast: &str) -> String {
     format!("rustpiped://{owner}/twitch/live/{channel}/{broadcast}")
 }
 
+/// Whether `path` is a remote item's (rustpiped's) rather than a file's.
+#[must_use]
+pub fn is_remote_path(path: &str) -> bool {
+    path.starts_with("rustpiped://")
+}
+
 /// Whether `path` is a live broadcast's episode.
 #[must_use]
 pub fn is_live_path(path: &str) -> bool {

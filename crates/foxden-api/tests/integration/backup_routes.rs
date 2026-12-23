@@ -59,6 +59,14 @@ async fn backups_are_created_listed_and_read(pool: PgPool) {
         "{path}"
     );
     assert!(path.ends_with(".zip"), "{path}");
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "the server's user alone: {mode:o}");
+    }
 
     let (names, users) = entries(&path, "Database/users.copy");
     assert!(

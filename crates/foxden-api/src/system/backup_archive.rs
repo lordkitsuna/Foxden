@@ -184,7 +184,7 @@ impl BackupArchive {
         &self,
         request: NewBackup<'_>,
     ) -> Result<(PathBuf, BackupManifest), BackupError> {
-        fs::create_dir_all(&self.folder)?;
+        private_folder(&self.folder)?;
         let free = crate::folder_storage(&self.folder).free_space;
         if u64::try_from(free).unwrap_or(0) < REQUIRED_FREE_BYTES {
             return Err(BackupError::NotEnoughSpace(
@@ -201,7 +201,7 @@ impl BackupArchive {
         let staging = self
             .folder
             .join(format!(".staging-{}", Uuid::new_v4().simple()));
-        fs::create_dir_all(&staging)?;
+        private_folder(&staging)?;
         let result = write(request, &staging, &path, created).await;
         let _ = fs::remove_dir_all(&staging);
         match result {
@@ -216,6 +216,31 @@ impl BackupArchive {
             }
         }
     }
+}
+
+/// Creates `folder` (and its parents) for the server's user alone, if
+/// missing: backups hold the database, password hashes included.
+fn private_folder(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(folder)
+}
+
+/// Creates (or empties) `path`, readable by the server's user alone.
+fn private_file(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// The tables staged, then the zip written beside `path` and renamed.
@@ -306,7 +331,7 @@ impl Sources {
 
     /// The zip at `path`: every file of the folders, then the manifest.
     fn write_zip(&self, path: &Path, manifest: &[u8]) -> Result<(), BackupError> {
-        let mut zip = ZipWriter::new(File::create(path)?);
+        let mut zip = ZipWriter::new(private_file(path)?);
         for (folder, prefix, skipped) in &self.folders {
             let mut files = Vec::new();
             collect_files(folder, skipped, &mut files);

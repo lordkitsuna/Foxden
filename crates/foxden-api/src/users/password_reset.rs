@@ -85,10 +85,16 @@ impl PasswordReset {
                 ApiError::Internal(format!("writing {}: {error}", pin_file.display()))
             })?;
         }
+        // The folder only for the local network, where the PIN is made
+        // (Jellyfin names it to anyone).
+        let shown = match origin {
+            RequestOrigin::LocalNetwork => pin_file.display().to_string(),
+            RequestOrigin::Remote => format!("{FILE_PREFIX}{hash}.json"),
+        };
         Ok(ForgotPasswordResult {
             action: ForgotPasswordAction::PinCode,
             pin_expiration_date: Some(expires.into()),
-            pin_file: Some(pin_file.display().to_string()),
+            pin_file: Some(shown),
         })
     }
 

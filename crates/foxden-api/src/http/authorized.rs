@@ -44,8 +44,6 @@ policies! {
     FirstTimeSetupOrDefault => Policy::FirstTimeSetupOrDefault;
     FirstTimeSetupOrElevated => Policy::FirstTimeSetupOrElevated;
     RequiresElevation => Policy::RequiresElevation;
-    LocalAccessOrRequiresElevation => Policy::LocalAccessOrRequiresElevation;
-    AnonymousLanAccess => Policy::AnonymousLanAccess;
     CollectionManagement => Policy::Permission(PermissionKind::EnableCollectionManagement);
     Download => Policy::Permission(PermissionKind::EnableContentDownloading);
     /// The media streams and `PlaybackInfo` (stricter than Jellyfin,

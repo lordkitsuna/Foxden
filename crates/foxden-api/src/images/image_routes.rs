@@ -28,7 +28,9 @@ use foxden_model::generated::enums::ImageFormat;
 use foxden_model::generated::enums::ImageType;
 use foxden_model::generated::objects::ImageInfo;
 use foxden_providers::FetchError;
+use foxden_providers::FetchedImage;
 use foxden_providers::RemoteImageFetcher;
+use foxden_providers::subscription_items;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -364,7 +366,7 @@ async fn serve_chapter(
         // A remote video's chapter picture (rustpiped, P20.9e).
         path
     } else {
-        match state.remote_images.fetch(&image.path).await {
+        match fetch_remote(state, item, &image.path).await {
             Ok(fetched) => fetched.path,
             Err(FetchError::Gone) => {
                 let text = format!("{} does not have an image of type Chapter", item.names.name);
@@ -469,7 +471,7 @@ async fn local_copy(
     }
     let mut updated = item.clone();
     let position = updated.images.iter().position(|known| known == image);
-    let found = match state.remote_images.fetch(&image.path).await {
+    let found = match fetch_remote(state, item, &image.path).await {
         Ok(fetched) => fetched,
         Err(FetchError::Gone) => {
             tracing::info!(url = %image.path, "NFO image gone; removed from the item");
@@ -690,4 +692,23 @@ fn quoted_tags(list: &str) -> impl Iterator<Item = &str> {
         rest = &rest[end + 1..];
         Some(tag)
     })
+}
+
+/// Fetches `urls`, an image of `item` by address: a remote item's come
+/// from rustpiped, which the administrator set up and may be on the
+/// LAN; others are from the media's files, public addresses only.
+async fn fetch_remote(
+    state: &AppState,
+    item: &Item,
+    urls: &str,
+) -> Result<FetchedImage, FetchError> {
+    let remote = item
+        .path
+        .as_deref()
+        .is_some_and(subscription_items::is_remote_path);
+    if remote {
+        state.remote_images.fetch_trusted(urls).await
+    } else {
+        state.remote_images.fetch(urls).await
+    }
 }

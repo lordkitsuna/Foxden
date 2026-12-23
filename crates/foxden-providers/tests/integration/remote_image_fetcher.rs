@@ -43,7 +43,8 @@ async fn server() -> String {
 async fn images_are_fetched_from_the_first_url_that_has_them() {
     let base = server().await;
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
     let urls = format!("{base}/gone|{base}/forbidden|{base}/poster.png");
     assert!(fetcher.cached(&urls).is_none());
     let fetched = fetcher.fetch(&urls).await.expect("fetches");
@@ -62,7 +63,8 @@ async fn images_are_fetched_from_the_first_url_that_has_them() {
 async fn gone_and_failed_fetches() {
     let base = server().await;
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
     let gone = fetcher
         .fetch(&format!("{base}/gone|{base}/forbidden"))
         .await;
@@ -78,6 +80,11 @@ async fn gone_and_failed_fetches() {
     assert!(matches!(text, Err(FetchError::Failed(_))), "{text:?}");
     let nowhere = fetcher.fetch("http://127.0.0.1:1/x.jpg").await;
     assert!(matches!(nowhere, Err(FetchError::Failed(_))), "{nowhere:?}");
+    let again = fetcher.fetch("http://127.0.0.1:1/x.jpg").await;
+    assert!(
+        matches!(&again, Err(FetchError::Failed(why)) if why == "failed recently"),
+        "not tried again at once: {again:?}"
+    );
     assert!(
         matches!(fetcher.fetch("").await, Err(FetchError::Gone)),
         "no URL"
@@ -123,7 +130,8 @@ async fn raw_server(head: &'static str, endless: bool) -> String {
 #[tokio::test]
 async fn oversized_images_are_refused() {
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
     let endless = raw_server(
         "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n",
         true,
@@ -144,4 +152,23 @@ async fn oversized_images_are_refused() {
         matches!(&refused, Err(FetchError::Failed(text)) if text.contains("larger than")),
         "an announced size: {refused:?}"
     );
+}
+
+#[tokio::test]
+async fn local_addresses_are_not_fetched() {
+    let base = server().await;
+    let cache = tempfile::tempdir().expect("temp dir");
+    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
+    let port = base.rsplit(':').next().expect("a port");
+    for url in [
+        format!("{base}/poster.png"),
+        format!("http://localhost:{port}/poster.png"),
+        "file:///etc/hostname".to_owned(),
+    ] {
+        let refused = fetcher.fetch(&url).await;
+        assert!(
+            matches!(refused, Err(FetchError::Failed(_))),
+            "{url}: {refused:?}"
+        );
+    }
 }

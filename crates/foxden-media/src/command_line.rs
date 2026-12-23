@@ -275,13 +275,12 @@ impl CommandLine<'_> {
     pub fn inputs(&self, segment_container: Option<&str>) -> Vec<String> {
         let job = self.job;
         let path = job.media_source.path.clone().unwrap_or_default();
-        let input = match job.media_source.protocol {
-            MediaProtocol::File => format!("file:{path}"),
-            _ => path,
-        };
         let canvas = self.canvas_size();
         let mut arguments = canvas.clone();
-        arguments.extend(["-i".to_owned(), input]);
+        match job.media_source.protocol {
+            MediaProtocol::File => arguments.extend(["-i".to_owned(), format!("file:{path}")]),
+            _ => arguments.extend(remote_input(path)),
+        }
         if let Some(subtitle) = job.burnt_picture_subtitle()
             && subtitle.is_external
         {
@@ -295,7 +294,12 @@ impl CommandLine<'_> {
             && audio.is_external
         {
             arguments.extend(self.fast_seek(segment_container));
-            arguments.extend(["-i".to_owned(), audio.path.clone().unwrap_or_default()]);
+            let path = audio.path.clone().unwrap_or_default();
+            if Path::new(&path).is_absolute() {
+                arguments.extend(["-i".to_owned(), format!("file:{path}")]);
+            } else {
+                arguments.extend(remote_input(path));
+            }
         }
         arguments
     }
@@ -652,4 +656,20 @@ impl CommandLine<'_> {
         arguments.push(output.to_string_lossy().into_owned());
         arguments
     }
+}
+
+/// The protocols a remote input (an HLS playlist from rustpiped, a live
+/// stream) may open, its segments and keys included: without the list a
+/// playlist could make ffmpeg read local files (`file:`) or other
+/// protocols.
+const REMOTE_PROTOCOLS: &str = "http,https,tcp,tls,crypto,hls,httpproxy";
+
+/// `-i url`, limited to [`REMOTE_PROTOCOLS`].
+fn remote_input(url: String) -> [String; 4] {
+    [
+        "-protocol_whitelist".to_owned(),
+        REMOTE_PROTOCOLS.to_owned(),
+        "-i".to_owned(),
+        url,
+    ]
 }

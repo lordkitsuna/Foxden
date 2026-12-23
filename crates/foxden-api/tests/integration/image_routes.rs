@@ -408,7 +408,13 @@ async fn image_server() -> String {
 
 #[foxden_test_database::test]
 async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
-    let f = common::fixture(pool).await;
+    let mut f = common::fixture(pool).await;
+    // The image server is local: NFO URLs reach public addresses only.
+    let cache = f.state.environment.paths.cache_dir.clone();
+    let fetcher = foxden_providers::RemoteImageFetcher::reaching_local_addresses(&cache, "test")
+        .expect("client");
+    f.state.remote_images = std::sync::Arc::new(fetcher);
+    f.app = foxden_api::api_router(f.state.clone());
     let base = image_server().await;
     let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
     let nfo = |kind, url: String| ItemImage {

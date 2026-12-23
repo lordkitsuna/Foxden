@@ -109,18 +109,27 @@ impl ServerPaths {
     }
 
     /// Creates the data, config, cache and log directories if missing (the
-    /// web directory is read-only input).
+    /// web directory is read-only input), readable by the server's user
+    /// and group only: they hold the users' data, logs and backups.
+    /// Existing directories keep their permissions.
     ///
     /// # Errors
     /// A directory cannot be created.
     pub fn create_dirs(&self) -> io::Result<()> {
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o750);
+        }
         for dir in [
             &self.data_dir,
             &self.config_dir,
             &self.cache_dir,
             &self.log_dir,
         ] {
-            fs::create_dir_all(dir)?;
+            builder.create(dir)?;
         }
         Ok(())
     }
@@ -129,6 +138,18 @@ impl ServerPaths {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn new_directories_are_not_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().expect("folder");
+        let data = root.path().join("data");
+        let paths = ServerPaths::new(&data, None, None, None, root.path());
+        paths.create_dirs().expect("created");
+        let mode = fs::metadata(&data).expect("there").permissions().mode();
+        assert_eq!(mode & 0o007, 0, "{mode:o}");
+    }
 
     #[test]
     fn defaults_live_below_the_data_dir() {

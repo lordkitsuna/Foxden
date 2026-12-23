@@ -106,21 +106,10 @@ fn first_time_setup() {
 }
 
 #[test]
-fn elevation_and_lan_policies() {
+fn elevation() {
     let plain = user(&[REMOTE]);
     assert!(!Policy::RequiresElevation.allows(&context(Some(&plain))));
     assert!(Policy::RequiresElevation.allows(&context(Some(&api_key()))));
-    let remote = PolicyContext {
-        is_local: false,
-        ..context(Some(&plain))
-    };
-    assert!(Policy::LocalAccessOrRequiresElevation.allows(&context(Some(&plain))));
-    assert!(!Policy::LocalAccessOrRequiresElevation.allows(&remote));
-    assert!(Policy::AnonymousLanAccess.allows(&context(None)));
-    assert!(!Policy::AnonymousLanAccess.allows(&PolicyContext {
-        is_local: false,
-        ..context(None)
-    }));
 }
 
 #[test]

@@ -162,6 +162,20 @@ async fn listing_and_reading_users(pool: PgPool) {
     let fixture = fixture(pool).await;
     let all = json(send(&fixture, "GET", "/Users", Some("erin-a"), None).await).await;
     assert_eq!(names(&all), ["Admin", "erin"]);
+    // A hidden user is listed to administrators and itself only (stricter
+    // than Jellyfin).
+    sqlx::query("UPDATE users SET is_hidden = true WHERE username = 'Admin'")
+        .execute(&fixture.pool)
+        .await
+        .expect("hide");
+    let seen = json(send(&fixture, "GET", "/Users", Some("erin-a"), None).await).await;
+    assert_eq!(names(&seen), ["erin"]);
+    let seen = json(send(&fixture, "GET", "/Users", Some("Admin-a"), None).await).await;
+    assert_eq!(names(&seen), ["Admin", "erin"]);
+    sqlx::query("UPDATE users SET is_hidden = false WHERE username = 'Admin'")
+        .execute(&fixture.pool)
+        .await
+        .expect("show");
     sqlx::query("UPDATE users SET is_disabled = true WHERE username = 'erin'")
         .execute(&fixture.pool)
         .await

@@ -20,6 +20,11 @@ export default async function check({ browser, url, server }) {
     await page.evaluate(() => document.querySelector("#user-menu [data-select-server]")?.hidden === true),
     "no Select Server in a browser (no app shell)",
   );
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(
+    await page.evaluate(() => localStorage.getItem("jellyfin_credentials") === null),
+    "no token in a browser's storage (only the Android app reads it)",
+  );
 
   // A settings form's Save says it saved, then is Save again.
   await page.goto(`${url}/web/settings/display`);

@@ -34,9 +34,7 @@ pub async fn rewrite_request(
     if let Some(redirect) = base_url_redirect(&path, &base_url) {
         return redirect;
     }
-    let mut local = strip_prefix_ignore_case(&path, &base_url)
-        .unwrap_or(&path)
-        .to_owned();
+    let mut local = strip_base_url(&path, &base_url).unwrap_or(&path).to_owned();
     for legacy in ["/emby", "/mediabrowser"] {
         if let Some(rest) = strip_prefix_ignore_case(&local, legacy)
             && (rest.is_empty() || rest.starts_with('/'))
@@ -79,7 +77,7 @@ fn base_url_redirect(path: &str, base_url: &str) -> Option<Response> {
     let outside = path.is_empty()
         || path.eq_ignore_ascii_case(base_url)
         || path.eq_ignore_ascii_case(&format!("{base_url}/"))
-        || strip_prefix_ignore_case(path, base_url).is_none();
+        || strip_base_url(path, base_url).is_none();
     if !outside {
         return None;
     }
@@ -99,6 +97,12 @@ fn redirect(status: StatusCode, location: &str) -> Response {
         response.headers_mut().insert(header::LOCATION, value);
     }
     response
+}
+
+/// `path` below the base URL: the base URL a whole segment (`/jf/x`,
+/// not `/jfx`), as ASP.NET's `UsePathBase` matches it.
+fn strip_base_url<'path>(path: &'path str, base_url: &str) -> Option<&'path str> {
+    strip_prefix_ignore_case(path, base_url).filter(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// `text` without `prefix`, ignoring ASCII case (`prefix` may be empty).

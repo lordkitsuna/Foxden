@@ -1,13 +1,20 @@
 //! `LoginThrottle`: growing delays after failed logins from one client
-//! address (M1 review, C). Jellyfin has no rate limit; its only defence is
-//! the per-user lockout, which anyone can trigger.
+//! address (M1 review, C), and, more gently, at one account. Jellyfin has
+//! no rate limit; its only defence is the per-user lockout, which anyone
+//! can trigger.
 //!
 //! A password check in progress counts as a failure until it ends
 //! ([`LoginThrottle::begin`]), so many at once from one address wait like
 //! failures one after another. IPv6 addresses count by their /64, which
 //! one host usually holds whole.
+//!
+//! An account's failures count from every address (guesses spread over
+//! many addresses), with more free failures and a wait of at most ten
+//! seconds: anyone can fail at an account, and its owner must still get
+//! in (audit, 2026-12-22).
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -17,16 +24,32 @@ use chrono::DateTime;
 use chrono::Duration;
 use chrono::Utc;
 
-/// Failures allowed without any wait.
-const FREE_FAILURES: u32 = 3;
-/// The longest wait between attempts.
-const MAX_DELAY_SECONDS: i64 = 60;
 /// An address's failures are forgotten this long after the last one.
 const FORGET_AFTER_MINUTES: i64 = 15;
-/// Above this many tracked addresses, forgotten ones are pruned.
+/// Above this many tracked addresses or accounts, forgotten ones are
+/// pruned, at most once a minute.
 const PRUNE_ABOVE: usize = 10_000;
 
-/// One address's recent failures.
+/// How failures turn into waits.
+#[derive(Debug, Clone, Copy)]
+struct Rules {
+    /// Failures allowed without any wait.
+    free_failures: u32,
+    /// The longest wait between attempts, seconds.
+    max_delay_seconds: i64,
+}
+
+const ADDRESS_RULES: Rules = Rules {
+    free_failures: 3,
+    max_delay_seconds: 60,
+};
+
+const ACCOUNT_RULES: Rules = Rules {
+    free_failures: 10,
+    max_delay_seconds: 10,
+};
+
+/// One address's or account's recent failures.
 #[derive(Debug, Clone, Copy)]
 struct Failures {
     count: u32,
@@ -36,15 +59,15 @@ struct Failures {
 }
 
 impl Failures {
-    /// When the next attempt is allowed: three free failures, then 1, 2,
-    /// 4 ... seconds after the last one, at most a minute.
-    fn next_allowed(self) -> DateTime<Utc> {
+    /// When the next attempt is allowed: the free failures, then 1, 2,
+    /// 4 ... seconds after the last one, up to the rules' longest wait.
+    fn next_allowed(self, rules: Rules) -> DateTime<Utc> {
         let count = self.count.saturating_add(self.pending);
-        if count < FREE_FAILURES {
+        if count < rules.free_failures {
             return self.last;
         }
-        let exponent = (count - FREE_FAILURES).min(6);
-        let seconds = (1_i64 << exponent).min(MAX_DELAY_SECONDS);
+        let exponent = (count - rules.free_failures).min(6);
+        let seconds = (1_i64 << exponent).min(rules.max_delay_seconds);
         self.last + Duration::seconds(seconds)
     }
 
@@ -59,10 +82,93 @@ pub struct RetryAfter {
     pub seconds: i64,
 }
 
-/// Failed logins per client address, in memory.
-#[derive(Debug, Default)]
+/// The failures of one kind of key.
+#[derive(Debug)]
+struct Table<K> {
+    rules: Rules,
+    failures: HashMap<K, Failures>,
+    last_prune: Option<DateTime<Utc>>,
+}
+
+impl<K: Eq + Hash> Table<K> {
+    fn new(rules: Rules) -> Self {
+        Self {
+            rules,
+            failures: HashMap::new(),
+            last_prune: None,
+        }
+    }
+
+    fn check(&self, key: &K, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+        match self.failures.get(key) {
+            Some(failures) => wait(*failures, self.rules, now),
+            None => Ok(()),
+        }
+    }
+
+    fn begin(&mut self, key: K, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+        let rules = self.rules;
+        let entry = self.entry(key, now);
+        wait(*entry, rules, now)?;
+        entry.pending = entry.pending.saturating_add(1);
+        entry.last = now;
+        Ok(())
+    }
+
+    fn record_failure(&mut self, key: K, now: DateTime<Utc>) {
+        let entry = self.entry(key, now);
+        entry.pending = entry.pending.saturating_sub(1);
+        entry.count = entry.count.saturating_add(1);
+        entry.last = now;
+    }
+
+    fn release(&mut self, key: &K) {
+        if let Some(entry) = self.failures.get_mut(key) {
+            entry.pending = entry.pending.saturating_sub(1);
+        }
+    }
+
+    /// The entry of `key`, made or restarted when forgotten (pruning the
+    /// forgotten ones when there are many, at most once a minute).
+    fn entry(&mut self, key: K, now: DateTime<Utc>) -> &mut Failures {
+        let due = self
+            .last_prune
+            .is_none_or(|last| now - last > Duration::minutes(1));
+        if self.failures.len() > PRUNE_ABOVE && due {
+            self.failures
+                .retain(|_, entry| !entry.forgotten(now) || entry.pending > 0);
+            self.last_prune = Some(now);
+        }
+        let entry = self.failures.entry(key).or_insert(Failures {
+            count: 0,
+            pending: 0,
+            last: now,
+        });
+        if entry.forgotten(now) {
+            *entry = Failures {
+                count: 0,
+                pending: 0,
+                last: now,
+            };
+        }
+        entry
+    }
+}
+
+/// Failed logins per client address and per account, in memory.
+#[derive(Debug)]
 pub struct LoginThrottle {
-    failures: Mutex<HashMap<IpAddr, Failures>>,
+    addresses: Mutex<Table<IpAddr>>,
+    accounts: Mutex<Table<String>>,
+}
+
+impl Default for LoginThrottle {
+    fn default() -> Self {
+        Self {
+            addresses: Mutex::new(Table::new(ADDRESS_RULES)),
+            accounts: Mutex::new(Table::new(ACCOUNT_RULES)),
+        }
+    }
 }
 
 impl LoginThrottle {
@@ -71,8 +177,14 @@ impl LoginThrottle {
         Self::default()
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<IpAddr, Failures>> {
-        self.failures.lock().unwrap_or_else(PoisonError::into_inner)
+    fn addresses(&self) -> MutexGuard<'_, Table<IpAddr>> {
+        self.addresses
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn accounts(&self) -> MutexGuard<'_, Table<String>> {
+        self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether `address` may try now.
@@ -80,10 +192,7 @@ impl LoginThrottle {
     /// # Errors
     /// It must wait; the error says how long.
     pub fn check(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
-        let Some(failures) = self.lock().get(&key(address)).copied() else {
-            return Ok(());
-        };
-        wait(failures, now)
+        self.addresses().check(&key(address), now)
     }
 
     /// Like [`Self::check`], and when allowed, a password check begins:
@@ -93,22 +202,13 @@ impl LoginThrottle {
     /// # Errors
     /// It must wait; the error says how long.
     pub fn begin(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
-        let mut failures = self.lock();
-        let entry = entry(&mut failures, key(address), now);
-        wait(*entry, now)?;
-        entry.pending = entry.pending.saturating_add(1);
-        entry.last = now;
-        Ok(())
+        self.addresses().begin(key(address), now)
     }
 
     /// A wrong user name or password from `address` (ending a check
     /// begun, if any).
     pub fn record_failure(&self, address: IpAddr, now: DateTime<Utc>) {
-        let mut failures = self.lock();
-        let entry = entry(&mut failures, key(address), now);
-        entry.pending = entry.pending.saturating_sub(1);
-        entry.count = entry.count.saturating_add(1);
-        entry.last = now;
+        self.addresses().record_failure(key(address), now);
     }
 
     /// A successful login from `address` ends its check. The address's
@@ -122,40 +222,32 @@ impl LoginThrottle {
     /// A check begun from `address` ended without a verdict on the
     /// password (a disabled user, a failing database).
     pub fn release(&self, address: IpAddr) {
-        if let Some(entry) = self.lock().get_mut(&key(address)) {
-            entry.pending = entry.pending.saturating_sub(1);
-        }
+        self.addresses().release(&key(address));
     }
-}
 
-/// The entry of `key`, made or restarted when forgotten (pruning the
-/// forgotten ones when there are many).
-fn entry(
-    failures: &mut HashMap<IpAddr, Failures>,
-    key: IpAddr,
-    now: DateTime<Utc>,
-) -> &mut Failures {
-    if failures.len() > PRUNE_ABOVE {
-        failures.retain(|_, entry| !entry.forgotten(now) || entry.pending > 0);
+    /// [`Self::begin`] for an account (its user name, any case).
+    ///
+    /// # Errors
+    /// It must wait; the error says how long.
+    pub fn begin_account(&self, account: &str, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+        self.accounts().begin(account.to_lowercase(), now)
     }
-    let entry = failures.entry(key).or_insert(Failures {
-        count: 0,
-        pending: 0,
-        last: now,
-    });
-    if entry.forgotten(now) {
-        *entry = Failures {
-            count: 0,
-            pending: 0,
-            last: now,
-        };
+
+    /// [`Self::record_failure`] for an account.
+    pub fn record_account_failure(&self, account: &str, now: DateTime<Utc>) {
+        self.accounts().record_failure(account.to_lowercase(), now);
     }
-    entry
+
+    /// [`Self::release`] for an account (a success, or no verdict). A
+    /// success leaves the account's failures, as for addresses.
+    pub fn release_account(&self, account: &str) {
+        self.accounts().release(&account.to_lowercase());
+    }
 }
 
 /// `Ok` when `failures` allow an attempt at `now`, else the wait.
-fn wait(failures: Failures, now: DateTime<Utc>) -> Result<(), RetryAfter> {
-    let allowed = failures.next_allowed();
+fn wait(failures: Failures, rules: Rules, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+    let allowed = failures.next_allowed(rules);
     if failures.forgotten(now) || now >= allowed {
         return Ok(());
     }
@@ -273,6 +365,33 @@ mod tests {
         throttle.release(address());
         throttle.release(address());
         assert_eq!(throttle.begin(address(), now), Ok(()), "ended checks free");
+    }
+
+    #[test]
+    fn an_account_counts_from_every_address_with_a_short_wait() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        for _ in 0..10 {
+            assert_eq!(throttle.begin_account("Admin", now), Ok(()));
+            throttle.record_account_failure("Admin", now);
+        }
+        assert_eq!(
+            throttle.begin_account("admin", now),
+            Err(RetryAfter { seconds: 1 }),
+            "any case"
+        );
+        for _ in 0..20 {
+            throttle.record_account_failure("admin", now);
+        }
+        assert_eq!(
+            throttle.begin_account("admin", now),
+            Err(RetryAfter { seconds: 10 }),
+            "capped at ten seconds"
+        );
+        assert_eq!(throttle.begin_account("erin", now), Ok(()), "per account");
+        let later = now + Duration::seconds(10);
+        assert_eq!(throttle.begin_account("admin", later), Ok(()));
+        throttle.release_account("admin");
     }
 
     #[test]

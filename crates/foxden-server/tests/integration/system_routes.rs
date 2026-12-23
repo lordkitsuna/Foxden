@@ -162,6 +162,7 @@ async fn info_is_open_only_during_the_wizard(pool: PgPool) {
             .is_some_and(Vec::is_empty)
     );
     assert!(info.get("PackageName").is_none(), "null is not written");
+    assert!(info["ProgramDataPath"].is_string(), "folders in the wizard");
 
     let mut server = (*fixture.config.server()).clone();
     server.is_startup_wizard_completed = true;
@@ -174,7 +175,13 @@ async fn info_is_open_only_during_the_wizard(pool: PgPool) {
         .header("Authorization", "MediaBrowser Token=\"token\"")
         .body(Body::empty())
         .expect("request");
-    assert_eq!(send(&fixture, authorized).await.status(), StatusCode::OK);
+    let response = send(&fixture, authorized).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let info: Value = serde_json::from_str(&text(response).await).expect("JSON");
+    assert!(
+        info.get("ProgramDataPath").is_none() && info.get("LogPath").is_none(),
+        "no folders for a user who is not an administrator: {info}"
+    );
 }
 
 #[foxden_test_database::test]

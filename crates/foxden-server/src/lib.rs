@@ -26,7 +26,9 @@ pub use import_summary::ImportSummary;
 pub use import_summary::import_installation;
 pub use known_proxies::IpFamilies;
 pub use known_proxies::KnownProxies;
+pub use serve::ServeLimits;
 pub use serve::serve;
+pub use serve::serve_with;
 #[cfg(unix)]
 pub use socket_file::SocketFile;
 pub use tcp_connection::TcpConnection;

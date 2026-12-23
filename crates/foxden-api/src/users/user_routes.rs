@@ -104,7 +104,7 @@ async fn open_session(
         local_now: Local::now().naive_local(),
         new_session: true,
     };
-    user_checks::begin_login_attempt(state, remote_ip)?;
+    user_checks::begin_login_attempt(state, remote_ip, Some(login.username))?;
     let result =
         foxden_auth::sign_in_by_name(&state.database, login.username, login.password, context)
             .await;
@@ -116,7 +116,7 @@ async fn open_session(
         activity_log::log_user_change(state, UserChange::Created, user.id, &user.username).await;
     }
     let result = result.map(|signed_in| signed_in.user);
-    user_checks::record_login_result(state, remote_ip, &result);
+    user_checks::record_login_result(state, remote_ip, Some(login.username), &result);
     if let Err(error) = &result {
         let attempt = FailedLogin::Session {
             username: login.username,

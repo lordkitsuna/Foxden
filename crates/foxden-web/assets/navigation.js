@@ -217,9 +217,12 @@
   }
   // jellyfin-web's saved sign-in, which the Jellyfin Android app reads
   // when the page reports its capabilities (assets/main.bundle.js): the
-  // signed-in user and token, gone again once signed out.
+  // signed-in user and token, gone again once signed out. Only inside the
+  // app (its `NativeInterface`, added before the page's scripts run): a
+  // browser keeps its sign-in in the cookie, out of scripts' reach.
   const CREDENTIALS = "jellyfin_credentials";
   function rememberCredentials(key) {
+    if (window.NativeInterface === undefined) return;
     const userId = document.querySelector("main#content")?.dataset.user;
     if (!userId) return;
     const server = { UserId: userId, AccessToken: key, ManualAddress: base.origin, DateLastAccessed: Date.now() };

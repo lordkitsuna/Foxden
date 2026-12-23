@@ -32,7 +32,7 @@ impl Connected<IncomingStream<'_, NoDelayListener>> for TcpConnection {
 }
 
 impl TcpConnection {
-    fn of(stream: &TcpStream, remote: SocketAddr) -> Self {
+    pub(crate) fn of(stream: &TcpStream, remote: SocketAddr) -> Self {
         Self {
             remote,
             local: stream.local_addr().ok(),

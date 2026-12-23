@@ -45,6 +45,12 @@ naming policy.
 - Plain HTTP only: HTTP/1.1 and cleartext HTTP/2 (prior knowledge), on TCP
   and the optional Unix socket (docs/deployment.md, ADR 0006). Jellyfin's
   `EnableHttps` and certificate settings round-trip but do nothing.
+- A request's headers must arrive within 60 seconds (an idle keep-alive
+  connection closes after 60 seconds too), and at most 1024 connections
+  are served at once; more wait in the listener's queue
+  (`foxden_server::serve`: `axum::serve` gives hyper no timer, so hyper's
+  own header timeout never fired). The base URL matches whole path
+  segments (`/jf` does not take `/jfx/...`), as ASP.NET's `UsePathBase`.
 - Forwarded headers (`ConfigureForwardHeaders` + ASP.NET Core 9
   `ForwardedHeadersMiddleware`, `RequireHeaderSymmetry` off, no prefix):
   - Empty `KnownProxies`: `X-Forwarded-*` are ignored on TCP. Otherwise
@@ -123,7 +129,9 @@ naming policy.
     the wizard, else admins only.
   - `RequiresElevation`: Administrator role only (no remote-access check).
   - `LocalAccessOrRequiresElevation`: LAN or admin. `AnonymousLanAccess`:
-    LAN only. Permission policies: API keys, or users with the permission.
+    LAN only. Neither is used here (the one route, `/System/Restart`,
+    needs an administrator). Permission policies: API keys, or users with
+    the permission.
 - Failure: 401 when authentication did not succeed, else 403; the status
   only, no body or extra headers (ASP.NET `AuthenticationHandler` default
   `HandleChallengeAsync`/`HandleForbiddenAsync`, via
@@ -220,7 +228,9 @@ discovery stays off.
   written). Info adds the full paths (`ProgramDataPath`, `WebPath`,
   `LogPath`, `CachePath`, `InternalMetadataPath` = `ItemsByNamePath` =
   config `MetadataPath` or `<data>/metadata`, `TranscodingTempPath` =
-  `<cache>/transcodes`), `WebSocketPortNumber` = `InternalHttpPort`,
+  `<cache>/transcodes`; administrators and the setup wizard only, left
+  out for other users, who Jellyfin shows them to),
+  `WebSocketPortNumber` = `InternalHttpPort`,
   `CompletedInstallations` [], `CastReceiverApplications` from config,
   `IsShuttingDown`, `PackageName` (`--package-name`, omitted when unset), and
   the obsolete constants `CanSelfRestart` true, `CanLaunchWebBrowser`
@@ -452,6 +462,8 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
 
 - `GET /Users` (`[Authorize]`): `isHidden`/`isDisabled` filters; ordered
   by name (culture order: ignoring case first, lower case first on ties).
+  A non-administrator gets itself and the users neither hidden nor
+  disabled (Jellyfin lists every user to anyone signed in).
 - `GET /Users/Public` (anonymous): neither hidden nor disabled; after the
   wizard also only users the signed-in device may use (`CanAccessDevice`;
   only with a valid token) and, outside the LAN, with remote access.
@@ -784,7 +796,7 @@ body is a 400 (`[FromBody]` requires one). Body errors follow MVC with
 empty → validation 400 with `""`: "A non-empty request body is required."
 and `<parameter>`: "The <parameter> field is required."; invalid JSON →
 the error under `$` (serde's text, not System.Text.Json's) plus the same
-required error.
+required error. A body over the limit is a bare 413 (it was a 500).
 
 ## Query strings
 
@@ -1707,7 +1719,9 @@ ignored). Segments come from chapter names:
   when `AllowClientLogUpload` is off, 413 with the negotiated string
   "Payload must be less than 1000000 bytes" above 1 000 000 bytes
   (Jellyfin formats the number with group separators). With the log
-  archive these files are archived like any other log.
+  archive these files are archived like any other log. Uploads together
+  keep to 100 MiB: past it the oldest are deleted (Jellyfin keeps them
+  until the log cleanup task).
 - `POST /Users/ForgotPassword` (anonymous, `ForgotPasswordDto`): Jellyfin's
   `DefaultPasswordResetProvider`. For a user found by name (ignoring
   case) and a request from the local network, a PIN (four random bytes as
@@ -1715,7 +1729,9 @@ ignored). Segments come from chapter names:
   `<data>/passwordreset<md5 of the upper-cased name, N>.json`, valid 30
   minutes; a remote request is only logged. The answer is always
   `{"Action": "PinCode", "PinExpirationDate", "PinFile"}`, so it reveals
-  nothing about the name.
+  nothing about the name. `PinFile` is the full path for the local
+  network, the file name alone for a remote request (Jellyfin names the
+  data folder to anyone).
 - `POST /Users/ForgotPassword/Pin` (anonymous): every unexpired reset
   file whose PIN matches (dashes ignored) sets its user's password to the
   PIN as entered and is deleted; expired files are deleted. No match is

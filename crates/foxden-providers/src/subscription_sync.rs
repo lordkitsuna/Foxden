@@ -457,8 +457,9 @@ async fn download(
             let fetcher = Arc::clone(fetcher);
             let folder = folder.to_path_buf();
             running.spawn(async move {
+                // rustpiped's addresses: the administrator set it up.
                 let fetched = fetcher
-                    .fetch(&url)
+                    .fetch_trusted(&url)
                     .await
                     .map_err(|error| error.to_string())?;
                 let name = fetched

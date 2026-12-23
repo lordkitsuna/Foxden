@@ -14,7 +14,6 @@ use foxden_api::ClientOrigin;
 use foxden_api::ConfigStore;
 use foxden_api::DefaultPolicy;
 use foxden_api::FirstTimeSetupOrElevated;
-use foxden_api::LocalAccessOrRequiresElevation;
 use foxden_api::RequiresElevation;
 use foxden_api::ServerEnvironment;
 use foxden_core::ServerIdentity;
@@ -28,6 +27,7 @@ use uuid::Uuid;
 struct Fixture {
     app: Router,
     config: Arc<ConfigStore>,
+    pool: PgPool,
     _dirs: TempDir,
 }
 
@@ -111,14 +111,11 @@ async fn fixture(pool: PgPool) -> Fixture {
             "/setup",
             routing::get(|_: Authorized<FirstTimeSetupOrElevated>| async { "ok" }),
         )
-        .route(
-            "/local",
-            routing::get(|_: Authorized<LocalAccessOrRequiresElevation>| async { "ok" }),
-        )
         .with_state(state);
     Fixture {
         app,
         config,
+        pool,
         _dirs: dirs,
     }
 }
@@ -219,22 +216,23 @@ async fn lan_rules_use_the_client_origin(pool: PgPool) {
     let fixture = fixture(pool).await;
     let lan = Some("192.168.1.20");
     let internet = Some("203.0.113.9");
-    assert_eq!(status(&fixture, "/local", None, lan).await, StatusCode::OK);
-    assert_eq!(
-        status(&fixture, "/local", None, internet).await,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        status(&fixture, "/local", Some("user-token"), internet).await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        status(&fixture, "/local", Some("admin-token"), internet).await,
-        StatusCode::OK
-    );
     // Users have remote access by default.
     assert_eq!(
         status(&fixture, "/default", Some("user-token"), internet).await,
         StatusCode::OK
+    );
+    sqlx::query("UPDATE users SET enable_remote_access = false WHERE username = 'user'")
+        .execute(&fixture.pool)
+        .await
+        .expect("policy");
+    assert_eq!(
+        status(&fixture, "/default", Some("user-token"), internet).await,
+        StatusCode::FORBIDDEN,
+        "not from the internet without remote access"
+    );
+    assert_eq!(
+        status(&fixture, "/default", Some("user-token"), lan).await,
+        StatusCode::OK,
+        "from the LAN"
     );
 }

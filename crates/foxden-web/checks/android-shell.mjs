@@ -34,13 +34,17 @@ const INJECTION = `
   document.currentScript.remove();
 })();`;
 
-// A stand-in for the app's native shell: no mpv bridge (window.api), so
-// the page plays in the WebView itself.
-const NATIVE_SHELL = `
+// The app's Java bridge (addJavascriptInterface), there before the
+// page's own scripts.
+const NATIVE_INTERFACE = `
 window.NativeInterface = {
   openServerSelection() { window.serverListOpened = true; },
   exitApp() { window.appExited = true; },
-};
+};`;
+
+// A stand-in for the app's native shell: no mpv bridge (window.api), so
+// the page plays in the WebView itself.
+const NATIVE_SHELL = `
 window.NativeShell = {
   AppHost: { init() {}, getDefaultLayout: () => "mobile" },
   selectServer() { window.NativeInterface.openServerSelection(); },
@@ -52,6 +56,7 @@ window.nativeShellLoaded = true;`;
 export default async function check({ browser, url, server }) {
   const page = await browser.newPage();
   const seen = { injected: 0, deferred: 0, credentials: [] };
+  await page.addInitScript(NATIVE_INTERFACE);
   await page.intercept(async (request) => {
     const address = new URL(request.url);
     const path = address.pathname.toLowerCase();

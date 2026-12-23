@@ -97,7 +97,8 @@ async fn remote_image_providers(
 /// `POST /Items/{itemId}/RemoteImages/Download?type=&imageUrl=`
 /// (`DownloadRemoteImage`). `type` is required (a 400 when missing or
 /// unknown); a missing URL or a failed or non-image download is a 500,
-/// as Jellyfin's `HttpClient` throws.
+/// as Jellyfin's `HttpClient` throws. The administrator's URL may name a
+/// local address (NFO image URLs may not).
 async fn download_remote_image(
     authorized: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -121,7 +122,7 @@ async fn download_remote_image(
     };
     let fetched = state
         .remote_images
-        .fetch(&url)
+        .fetch_trusted(&url)
         .await
         .map_err(|error| ApiError::Internal(format!("{url}: {error}")))?;
     let bytes = tokio::fs::read(&fetched.path)

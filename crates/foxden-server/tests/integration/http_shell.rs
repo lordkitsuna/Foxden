@@ -209,6 +209,7 @@ async fn base_url_prefixes_everything(pool: PgPool) {
         ("/jf", "jf/web/"),
         ("/jf/", "web/"),
         ("/Users/x", "../jf/web/"),
+        ("/jfx/Users", "../jf/web/"),
         ("/health", "/jf/health"),
     ] {
         let response = get(&shell, uri).await;

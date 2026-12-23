@@ -2383,6 +2383,24 @@ recurse without limit (a stack overflow aborts the whole server).
   (`session_sockets::QUEUE_LENGTH`, the socket is closed when full) and a
   user's sessions are capped (`MAX_SESSIONS_PER_USER`).
 
+## Outgoing requests and ffmpeg inputs (audit, 2026-12-22)
+
+- URLs from media files (NFO image links) are fetched only from public
+  addresses (`foxden_providers::public_addresses`): a resolver drops the
+  private, loopback and link-local addresses a name resolves to, address
+  literals and the scheme are checked, and so is every redirect. An
+  administrator's URL (`RemoteImages/Download`) and rustpiped's pictures
+  (a service the administrator set up, often on the same machine) may
+  name any address (`RemoteImageFetcher::fetch_trusted`). Tests against a local server use
+  `RemoteImageFetcher::reaching_local_addresses`.
+- A failed image fetch is not retried for ten minutes: a dead host would
+  otherwise hold every page showing the image for the 60 second timeout.
+- A remote ffmpeg input (rustpiped's HLS, its separate audio) gets
+  `-protocol_whitelist http,https,tcp,tls,crypto,hls,httpproxy`, and
+  `HlsMaster` refuses non-HTTP addresses: a playlist could otherwise name
+  `file:` URLs. Local files are always given as `file:<path>`; an
+  absolute path cannot be read as a protocol anyway.
+
 ## Security review (2026-12-13)
 
 - `NetworkConfiguration.EnableRemoteAccess` and `RemoteIPFilter` act in
