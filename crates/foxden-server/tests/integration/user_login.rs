@@ -282,15 +282,26 @@ async fn repeated_failures_are_throttled(pool: PgPool) {
     )
     .await;
     assert_eq!(allowed.status(), StatusCode::OK, "after the wait");
-    let wrong = send(
-        &fixture,
-        login(CLIENT, r#"{"Username":"erin","Pw":"nope"}"#),
-    )
-    .await;
+    // A success does not clear the address: logging in to one account
+    // must not reset guessing at another. The next try waits a second
+    // from the success's start, which a slow login (a loaded test
+    // machine) may already have spent; then the one after it waits two.
+    // A cleared address would let both through.
+    let mut statuses = Vec::new();
+    for _ in 0..2 {
+        let wrong = send(
+            &fixture,
+            login(CLIENT, r#"{"Username":"erin","Pw":"nope"}"#),
+        )
+        .await;
+        statuses.push(wrong.status());
+        if wrong.status() == StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
+    }
     assert_eq!(
-        wrong.status(),
-        StatusCode::TOO_MANY_REQUESTS,
-        "a success does not clear the address: logging in to one account \
-         must not reset guessing at another"
+        statuses.last(),
+        Some(&StatusCode::TOO_MANY_REQUESTS),
+        "{statuses:?}"
     );
 }

@@ -17,6 +17,7 @@ use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
 use crate::matroska::attachment::Attachment;
+use crate::matroska::attachment::AttachmentReading;
 use crate::matroska::block_keyframes;
 use crate::matroska::cluster_sizes;
 use crate::matroska::cue_points;
@@ -234,8 +235,9 @@ pub fn attachments<R: Read + Seek>(
     let mut reader = EbmlReader::new(reader, file_size);
     let layout = SegmentLayout::read(&mut reader)?;
     let mut found = Vec::new();
+    let mut reading = AttachmentReading::default();
     for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
-        found.extend(Attachment::read_all(&mut reader, &header)?);
+        found.extend(Attachment::read_all(&mut reader, &header, &mut reading)?);
     }
     Ok(found)
 }
@@ -276,14 +278,16 @@ fn read_header<R: Read + Seek>(
         }
     }
     let mut pictures = Vec::new();
+    let mut reading = AttachmentReading::default();
     for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
-        for attachment in Attachment::read_all(reader, &header)? {
+        for attachment in Attachment::read_all(reader, &header, &mut reading)? {
             if let Some(stream) = MatroskaStream::of_attachment(streams.len(), &attachment) {
                 let is_picture = stream.info.disposition.attached_pic == 1;
-                if let Some(data) = attachment.complete_image().filter(|_| is_picture) {
+                // Moved, not copied: the bytes are read once.
+                if is_picture && let Some(data) = attachment.into_complete_image() {
                     pictures.push(EmbeddedPicture {
                         stream_index: streams.len(),
-                        data: data.to_vec(),
+                        data,
                     });
                 }
                 streams.push(stream);

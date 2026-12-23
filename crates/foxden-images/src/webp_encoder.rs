@@ -1,5 +1,5 @@
 //! `encode_webp`: lossy WebP through libwebp's simple encoding API (the
-//! `image` crate writes lossless WebP only).
+//! `image` crate writes lossless WebP only; ADR 0077).
 #![expect(unsafe_code, reason = "libwebp is a C library")]
 
 use std::ffi::c_int;

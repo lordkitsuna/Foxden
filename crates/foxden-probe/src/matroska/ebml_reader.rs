@@ -42,11 +42,20 @@ impl ElementHeader {
 pub struct EbmlReader<'reader, R> {
     reader: &'reader mut R,
     file_size: u64,
+    /// Where `reader` stands after this reader's last read, so the next
+    /// read needs no `stream_position` (on a `BufReader<File>` it asks
+    /// the file: a system call per element header). `None` until the
+    /// first read, and after a failed one.
+    position: Option<u64>,
 }
 
 impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
     pub fn new(reader: &'reader mut R, file_size: u64) -> Self {
-        Self { reader, file_size }
+        Self {
+            reader,
+            file_size,
+            position: None,
+        }
     }
 
     #[must_use]
@@ -109,7 +118,10 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
         // A relative seek keeps a BufReader's buffer when `position` lies
         // in it; an absolute one always empties it, so walking a cluster's
         // blocks made one small read per block.
-        let current = self.reader.stream_position()?;
+        let current = match self.position.take() {
+            Some(current) => current,
+            None => self.reader.stream_position()?,
+        };
         match i64::try_from(i128::from(position) - i128::from(current)) {
             Ok(offset) => self.reader.seek_relative(offset)?,
             Err(_) => {
@@ -117,6 +129,7 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
             }
         }
         self.reader.read_exact(&mut buffer)?;
+        self.position = Some(position + length);
         Ok(buffer)
     }
 

@@ -7,6 +7,7 @@ use std::io::Seek;
 use std::io::SeekFrom;
 
 use crate::ProbeError;
+use crate::mp4::boxes::MP4;
 use crate::mp4::mp4_probe::Movie;
 use crate::mp4::mp4_sample::Limits;
 use crate::mp4::mp4_sample::Mp4Sample;
@@ -40,6 +41,7 @@ pub struct Mp4Demuxer<R> {
     reader: R,
     streams: Vec<DemuxStream>,
     cursors: Vec<SampleCursor>,
+    file_size: u64,
 }
 
 impl<R: Read + Seek> Mp4Demuxer<R> {
@@ -92,6 +94,7 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
             reader,
             streams,
             cursors,
+            file_size,
         })
     }
 
@@ -160,6 +163,14 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
         let cursor = &mut self.cursors[chosen];
         let sample = cursor.samples[cursor.next];
         cursor.next += 1;
+        // A sample table names sizes up to 4 GiB: one past the file's end
+        // is refused before its buffer is made.
+        if sample.offset.saturating_add(u64::from(sample.size)) > self.file_size {
+            return Err(ProbeError::invalid(
+                MP4,
+                "a sample lies past the end of the file",
+            ));
+        }
         let mut data = vec![0_u8; usize::try_from(sample.size).unwrap_or(0)];
         self.reader.seek(SeekFrom::Start(sample.offset))?;
         self.reader.read_exact(&mut data)?;

@@ -342,10 +342,38 @@ impl StyledEvent {
         if self.wrap_style == 2 {
             return;
         }
-        for index in soft_breaks.iter().rev() {
+        // Each break takes the style of the nearest run before it, else
+        // of the first after it (two passes: looking around each break
+        // was quadratic in a line of breaks).
+        let mut before: Vec<Option<usize>> = vec![None; self.items.len()];
+        let mut last_run = None;
+        for (index, item) in self.items.iter().enumerate() {
+            before[index] = last_run;
+            if matches!(item, TextItem::Run(_)) {
+                last_run = Some(index);
+            }
+        }
+        let mut after: Vec<Option<usize>> = vec![None; self.items.len()];
+        let mut next_run = None;
+        for (index, item) in self.items.iter().enumerate().rev() {
+            if matches!(item, TextItem::Run(_)) {
+                next_run = Some(index);
+            }
+            after[index] = next_run;
+        }
+        let mut styles = Vec::with_capacity(soft_breaks.len());
+        for index in soft_breaks {
+            let near = before[*index].or(after[*index]);
+            let style = match near.map(|near| &self.items[near]) {
+                Some(TextItem::Run(run)) => run.style.clone(),
+                _ => base.clone(),
+            };
+            styles.push(style);
+        }
+        for (index, style) in soft_breaks.iter().zip(styles) {
             self.items[*index] = TextItem::Run(Run {
                 text: " ".to_owned(),
-                style: self.style_near(*index).unwrap_or_else(|| base.clone()),
+                style,
             });
         }
     }
@@ -373,16 +401,6 @@ impl StyledEvent {
             text,
             style: style.clone(),
         }));
-    }
-
-    /// The style of the run before (or else after) `index`.
-    fn style_near(&self, index: usize) -> Option<RunStyle> {
-        let before = self.items[..index].iter().rev();
-        let after = self.items[index..].iter();
-        before.chain(after).find_map(|item| match item {
-            TextItem::Run(run) => Some(run.style.clone()),
-            TextItem::Break => None,
-        })
     }
 
     /// Event-wide tags: the first of each kind counts.
@@ -528,5 +546,44 @@ Style: Sign,Gelasio,40,&H00FFFFFF,&H000000FF,&H00800000,&H64000000,0,1,0,0,100,1
             ["one", " ", "two", "|", "threefour"],
             "\\n is a space outside wrap style 2; drawings are skipped"
         );
+    }
+
+    #[test]
+    fn soft_breaks_take_the_nearest_style() {
+        let event = styled("0:00:00.00", r"\n\n{\bord3}a\n\N\n{\bord5}b\n");
+        let borders: Vec<Option<f64>> = event
+            .items
+            .iter()
+            .map(|item| match item {
+                TextItem::Run(run) => Some(run.style.border_x),
+                TextItem::Break => None,
+            })
+            .collect();
+        // Leading breaks take the first run's style; the others that of
+        // the run before them, past a hard break.
+        assert_eq!(
+            borders,
+            [
+                Some(3.0),
+                Some(3.0),
+                Some(3.0),
+                Some(3.0),
+                None,
+                Some(3.0),
+                Some(5.0),
+                Some(5.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn crafted_lines_parse_in_linear_time() {
+        // Unclosed braces and a line of breaks: each was quadratic.
+        let braces = "{".repeat(1_000_000);
+        let event = styled("0:00:00.00", &braces);
+        assert_eq!(runs(&event)[0].0.len(), 1_000_000, "kept as text");
+        let breaks = r"\n".repeat(200_000);
+        let event = styled("0:00:00.00", &format!("{breaks}x"));
+        assert_eq!(event.items.len(), 200_001);
     }
 }

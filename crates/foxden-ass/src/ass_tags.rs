@@ -154,10 +154,18 @@ pub fn parse(text: &str) -> Vec<AssPiece> {
     let mut pieces = Vec::new();
     let mut plain = String::new();
     let mut rest = text;
+    // Once no `}` is left none comes back: a line of unclosed `{` would
+    // otherwise search to its end for each one.
+    let mut closes_left = true;
     while let Some(character) = rest.chars().next() {
-        if character == '{'
-            && let Some(close) = rest.find('}')
-        {
+        let close = if character == '{' && closes_left {
+            let found = rest.find('}');
+            closes_left = found.is_some();
+            found
+        } else {
+            None
+        };
+        if let Some(close) = close {
             flush(&mut plain, &mut pieces);
             for tag in parse_block(&rest[1..close]) {
                 pieces.push(AssPiece::Tag(tag));

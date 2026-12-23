@@ -2650,3 +2650,23 @@ not affected.
 - Not done: decode, render and encode each wait on the host per frame.
   Pipelining them (timeline semaphores between the stages, a frame or
   two in flight) is a redesign of the GPU path, left for its own step.
+
+## Parser costs (audit 2026-12-22)
+- Matroska: an attached file named twice (several `Attachments`
+  elements over the same bytes) is read once (`AttachmentReading`, by
+  data position), at most 128 MiB of image bytes are read per file, and
+  cover bytes are moved into the picture, not copied.
+- `EbmlReader` keeps the position of its last read: `stream_position`
+  on a `BufReader<File>` asks the file, a system call per header.
+- Ogg pages come out of the window read to find them, not read again;
+  an MP4 sample past the end of the file is refused before its buffer
+  is made.
+- `BitrateBuckets::spread` keeps the steady share of a long span as a
+  step (a difference array), with the same values per second as before;
+  a crafted file's clusters spanning 48 hours each cost minutes.
+- foxden-ass: tag parsing stops looking for `}` once none is left, and
+  `\n` styles are resolved in two passes; a `\blur` past sigma 8 is
+  three box blurs (within 8 of 255 of the Gaussian), so its cost no
+  longer grows with the radius.
+- Left: every shown event is laid out again on each redraw while one is
+  animated (caching static layouts needs its own change).

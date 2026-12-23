@@ -408,20 +408,31 @@ fn read_page<R: Read + Seek>(
             return Ok(None);
         };
         let start = position + sync as u64;
-        let head = byte_cursor::read_at(reader, start, 27)?;
+        // The page from the window when it lies inside it (a page is at
+        // most 65,307 bytes): reading it again cost a seek and three
+        // reads per page.
+        let in_window = &window[sync..];
+        let read = |reader: &mut R, offset: usize, length: usize| -> Result<Vec<u8>, ProbeError> {
+            match in_window.get(offset..offset + length) {
+                Some(bytes) => Ok(bytes.to_vec()),
+                None => byte_cursor::read_at(reader, start + offset as u64, length as u64),
+            }
+        };
+        let head = read(reader, 0, 27)?;
         if head.len() < 27 {
             return Ok(None);
         }
         let count = usize::from(head[26]);
-        let segments = byte_cursor::read_at(reader, start + 27, count as u64)?;
+        let segments = read(reader, 27, count)?;
         if segments.len() < count {
             return Ok(None);
         }
-        let size: u64 = segments.iter().map(|segment| u64::from(*segment)).sum();
-        let body = byte_cursor::read_at(reader, start + 27 + count as u64, size)?;
-        if (body.len() as u64) < size {
+        let size: usize = segments.iter().map(|segment| usize::from(*segment)).sum();
+        let body = read(reader, 27 + count, size)?;
+        if body.len() < size {
             return Ok(None);
         }
+        let size = size as u64;
         let mut checked = head.clone();
         checked[22..26].fill(0);
         checked.extend_from_slice(&segments);
