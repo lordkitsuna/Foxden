@@ -44,6 +44,11 @@ use crate::LibraryError;
 
 /// Genres and music genres use this many items.
 const GENRE_PICTURES: u32 = 4;
+/// What a genre's collage is drawn from.
+const VIDEO_GENRE_KINDS: [ItemKind; 2] = [ItemKind::Movie, ItemKind::Series];
+/// What a music genre's collage is drawn from.
+const MUSIC_GENRE_KINDS: [ItemKind; 3] =
+    [ItemKind::MusicAlbum, ItemKind::MusicVideo, ItemKind::Audio];
 
 /// One refresh at a time. A playlist's refresh after each change and the
 /// scan's pass over every item would otherwise race: the one that read
@@ -87,16 +92,60 @@ pub async fn refresh_dynamic_images(
         ..ItemQuery::default()
     };
     // One turn for the pass, and the items as the query read them (no
-    // second read of each).
+    // second read of each); their members read for all at once.
     let _turn = REFRESHING.lock().await;
     let items = database.items().query(&query).await?.items;
+    let mut members = all_members(database, &items).await?;
     let mut changed = 0;
     for item in items {
-        if refresh_item(database, data_dir, item).await? {
+        let item_members = members.remove(&item.id).unwrap_or_default();
+        if refresh_item(database, data_dir, item, Some(item_members)).await? {
             changed += 1;
         }
     }
     Ok(changed)
+}
+
+/// The members standing for each of `items` (as `members` finds them
+/// one by one), in a few queries for all.
+async fn all_members(
+    database: &Database,
+    items: &[Item],
+) -> Result<HashMap<ItemId, Vec<Item>>, LibraryError> {
+    let ids_of = |kind: ItemKind| -> Vec<ItemId> {
+        items
+            .iter()
+            .filter(|item| item.kind == kind)
+            .map(|item| item.id)
+            .collect()
+    };
+    let mut members = HashMap::new();
+    for (genre_kind, kinds) in [
+        (ItemKind::Genre, &VIDEO_GENRE_KINDS[..]),
+        (ItemKind::MusicGenre, &MUSIC_GENRE_KINDS[..]),
+    ] {
+        let genres = ids_of(genre_kind);
+        if genres.is_empty() {
+            continue;
+        }
+        let samples = database
+            .items()
+            .genre_samples(&genre_query(kinds), &genres, GENRE_PICTURES)
+            .await?;
+        members.extend(samples);
+    }
+    // Unlocked collections are left as they are (`wanted`).
+    let linked: Vec<ItemId> = items
+        .iter()
+        .filter(|item| {
+            item.kind == ItemKind::Playlist || (item.kind == ItemKind::BoxSet && item.is_locked)
+        })
+        .map(|item| item.id)
+        .collect();
+    if !linked.is_empty() {
+        members.extend(linked_pictures_of(database, &linked).await?);
+    }
+    Ok(members)
 }
 
 /// `refresh_dynamic_images` for one item (after a playlist or collection
@@ -111,18 +160,20 @@ pub async fn refresh_dynamic_image(
 ) -> Result<bool, LibraryError> {
     let _turn = REFRESHING.lock().await;
     match database.items().get(id).await? {
-        Some(item) => refresh_item(database, data_dir, item).await,
+        Some(item) => refresh_item(database, data_dir, item, None).await,
         None => Ok(false),
     }
 }
 
-/// Brings `item`'s generated image in line with what it should be.
+/// Brings `item`'s generated image in line with what it should be;
+/// `members` are those standing for its members when already read.
 async fn refresh_item(
     database: &Database,
     data_dir: &Path,
     mut item: Item,
+    members: Option<Vec<Item>>,
 ) -> Result<bool, LibraryError> {
-    let wanted = wanted(database, &item).await?;
+    let wanted = wanted(database, &item, members).await?;
     if wanted == Wanted::Untouched {
         return Ok(false);
     }
@@ -176,8 +227,13 @@ fn is_generated(image: &ItemImage) -> bool {
         && matches!(image.source, ImageSource::Child | ImageSource::Collage)
 }
 
-/// What `item`'s generated image should be.
-async fn wanted(database: &Database, item: &Item) -> Result<Wanted, LibraryError> {
+/// What `item`'s generated image should be (`members` as for
+/// `refresh_item`).
+async fn wanted(
+    database: &Database,
+    item: &Item,
+    members: Option<Vec<Item>>,
+) -> Result<Wanted, LibraryError> {
     let own = item
         .images
         .iter()
@@ -185,16 +241,20 @@ async fn wanted(database: &Database, item: &Item) -> Result<Wanted, LibraryError
     if own {
         return Ok(Wanted::Nothing);
     }
-    let members = match item.kind {
+    let members = match (item.kind, members) {
         // Only locked collections (`CollectionImageProvider.Supports`).
-        ItemKind::BoxSet if !item.is_locked => return Ok(Wanted::Untouched),
-        ItemKind::BoxSet | ItemKind::Playlist => linked_pictures(database, item.id).await?,
-        ItemKind::Genre => {
-            genre_members(database, item.id, &[ItemKind::Movie, ItemKind::Series]).await?
-        }
-        ItemKind::MusicGenre => {
-            let kinds = [ItemKind::MusicAlbum, ItemKind::MusicVideo, ItemKind::Audio];
-            genre_members(database, item.id, &kinds).await?
+        (ItemKind::BoxSet, _) if !item.is_locked => return Ok(Wanted::Untouched),
+        (
+            ItemKind::BoxSet | ItemKind::Playlist | ItemKind::Genre | ItemKind::MusicGenre,
+            Some(members),
+        ) => members,
+        (ItemKind::BoxSet | ItemKind::Playlist, None) => linked_pictures_of(database, &[item.id])
+            .await?
+            .remove(&item.id)
+            .unwrap_or_default(),
+        (ItemKind::Genre, None) => genre_members(database, item.id, &VIDEO_GENRE_KINDS).await?,
+        (ItemKind::MusicGenre, None) => {
+            genre_members(database, item.id, &MUSIC_GENRE_KINDS).await?
         }
         _ => return Ok(Wanted::Untouched),
     };
@@ -222,12 +282,18 @@ async fn wanted(database: &Database, item: &Item) -> Result<Wanted, LibraryError
     })
 }
 
-/// The items standing for a playlist's or collection's members, each
-/// once, in order: the member, else its series (episodes) or album
-/// (tracks) when that has a primary image.
-async fn linked_pictures(database: &Database, id: ItemId) -> Result<Vec<Item>, LibraryError> {
+/// For each of `parents` (playlists, collections), the items standing
+/// for its members, each once, in order: the member, else its series
+/// (episodes) or album (tracks) when that has a primary image.
+async fn linked_pictures_of(
+    database: &Database,
+    parents: &[ItemId],
+) -> Result<HashMap<ItemId, Vec<Item>>, LibraryError> {
     let items = database.items();
-    let ids = database.linked_children().children(id).await?;
+    let links = database.linked_children().links(parents).await?;
+    let mut ids: Vec<ItemId> = links.iter().map(|link| link.child).collect();
+    ids.sort_unstable_by_key(|id| id.as_uuid());
+    ids.dedup();
     let members = items.get_many(&ids).await?;
     let mut related: Vec<ItemId> = members
         .iter()
@@ -248,37 +314,45 @@ async fn linked_pictures(database: &Database, id: ItemId) -> Result<Vec<Item>, L
         .map(|item| (item.id, item))
         .collect();
     let by_id: HashMap<ItemId, &Item> = members.iter().map(|member| (member.id, member)).collect();
-    let mut chosen: Vec<Item> = Vec::new();
-    for id in ids {
-        let Some(member) = by_id.get(&id) else {
+    let mut chosen: HashMap<ItemId, Vec<Item>> = HashMap::new();
+    for link in links {
+        let Some(member) = by_id.get(&link.child) else {
             continue;
         };
-        let series = member
-            .links
-            .series_id
-            .filter(|_| member.kind == ItemKind::Episode)
-            .and_then(|series| related.get(&series))
-            .filter(|series| has_primary(series));
-        let album = member
-            .links
-            .owner_id
-            .or(member.links.parent_id)
-            .and_then(|parent| related.get(&parent))
-            .filter(|parent| parent.kind == ItemKind::MusicAlbum && has_primary(parent));
-        let picked = if let Some(series) = series {
-            series
-        } else if has_primary(member) {
-            member
-        } else if let Some(album) = album {
-            album
-        } else {
+        let Some(picked) = picture_for(member, &related) else {
             continue;
         };
-        if !chosen.iter().any(|item| item.id == picked.id) {
-            chosen.push(picked.clone());
+        let list = chosen.entry(link.parent).or_default();
+        if !list.iter().any(|item| item.id == picked.id) {
+            list.push(picked.clone());
         }
     }
     Ok(chosen)
+}
+
+/// The item standing for `member`: its series (an episode's) when that
+/// has a primary image, else the member when it has one, else its album
+/// (a track's) when that has one.
+fn picture_for<'a>(member: &'a Item, related: &'a HashMap<ItemId, Item>) -> Option<&'a Item> {
+    let series = member
+        .links
+        .series_id
+        .filter(|_| member.kind == ItemKind::Episode)
+        .and_then(|series| related.get(&series))
+        .filter(|series| has_primary(series));
+    let album = member
+        .links
+        .owner_id
+        .or(member.links.parent_id)
+        .and_then(|parent| related.get(&parent))
+        .filter(|parent| parent.kind == ItemKind::MusicAlbum && has_primary(parent));
+    if series.is_some() {
+        series
+    } else if has_primary(member) {
+        Some(member)
+    } else {
+        album
+    }
 }
 
 /// Up to four items of `kinds` with a primary image in the genre.
@@ -288,22 +362,30 @@ async fn genre_members(
     kinds: &[ItemKind],
 ) -> Result<Vec<Item>, LibraryError> {
     let query = ItemQuery {
-        include_kinds: kinds.to_vec(),
-        image_types: vec![ImageType::Primary],
-        is_virtual: Some(false),
         values: ValueFilters {
             genre_ids: vec![genre],
             ..ValueFilters::default()
         },
+        limit: Some(GENRE_PICTURES),
+        ..genre_query(kinds)
+    };
+    Ok(database.items().query(&query).await?.items)
+}
+
+/// The items of `kinds` a genre's collage is drawn from (the genre
+/// added by the caller), by sort name.
+fn genre_query(kinds: &[ItemKind]) -> ItemQuery {
+    ItemQuery {
+        include_kinds: kinds.to_vec(),
+        image_types: vec![ImageType::Primary],
+        is_virtual: Some(false),
         sort: vec![SortSpec {
             field: ItemSortField::SortName,
             direction: SortDirection::Ascending,
         }],
-        limit: Some(GENRE_PICTURES),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
-    };
-    Ok(database.items().query(&query).await?.items)
+    }
 }
 
 /// Whether `item` has a primary image of any source.

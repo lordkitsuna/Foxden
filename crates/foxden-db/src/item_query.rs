@@ -171,7 +171,7 @@ impl UsedBy {
 
 impl ItemQuery {
     /// Whether the query reads the user's data (filter or sort).
-    fn uses_user_data(&self) -> bool {
+    pub(crate) fn uses_user_data(&self) -> bool {
         let user_sort = self.sort.iter().any(|spec| spec.field.is_per_user());
         self.user_id.is_some()
             && (user_sort
@@ -313,7 +313,7 @@ impl ItemQuery {
         sql
     }
 
-    fn push_from_and_filters(&self, sql: &mut QueryBuilder<Postgres>) {
+    pub(crate) fn push_from_and_filters(&self, sql: &mut QueryBuilder<Postgres>) {
         // Jellyfin limits a query to the user's libraries only when it
         // names no parent and no items (`AddUserToQuery`); then a parent
         // must be visible, and listed items outside the user's libraries

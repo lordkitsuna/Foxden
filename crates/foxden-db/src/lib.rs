@@ -16,6 +16,7 @@ mod device_repository;
 mod display_preferences_repository;
 mod equalizer_profile_repository;
 mod error;
+mod genre_samples;
 mod hidden_resume_repository;
 mod item_ancestors;
 mod item_columns;

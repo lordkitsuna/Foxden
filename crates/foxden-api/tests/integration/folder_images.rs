@@ -274,3 +274,61 @@ async fn overlapping_refreshes_leave_one_collage(pool: PgPool) {
     assert_eq!(picture.get_pixel(150, 450).0, [255, 0, 0], "Heat alone");
     assert_eq!(collage_files(&saved.path), vec![saved.path.clone()]);
 }
+
+/// The scan's pass, which reads every playlist's and collection's
+/// members at once, draws what refreshing each alone draws.
+#[foxden_test_database::test]
+async fn the_scan_pass_draws_playlists_and_collections(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    sqlx::query("UPDATE users SET enable_collection_management = true WHERE id = $1")
+        .bind(f.users[0])
+        .execute(f.database.pool())
+        .await
+        .expect("grants");
+    let folder = tempfile::tempdir().expect("temp dir");
+    with_poster(&f, folder.path(), &f.heat, [255, 0, 0]).await;
+    with_poster(&f, folder.path(), &f.alien, [0, 0, 255]).await;
+    let body = json!({"Name": "Night", "Ids": [id(&f.heat), id(&f.alien)]});
+    let (status, text) = common::post(&f, "admin-token", "/Playlists", &body).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let created: Value = serde_json::from_str(&text).expect("JSON");
+    let playlist = ItemId::from_uuid(created["Id"].as_str().expect("id").parse().expect("GUID"));
+    let uri = format!(
+        "/Collections?name=Crime&ids={},{}&isLocked=true",
+        id(&f.alien),
+        id(&f.heat)
+    );
+    let (status, text) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let created: Value = serde_json::from_str(&text).expect("JSON");
+    let collection = ItemId::from_uuid(created["Id"].as_str().expect("id").parse().expect("GUID"));
+    // Wait for the refreshes their creation started, then forget them.
+    generated(&f, playlist, ImageSource::Collage, None).await;
+    generated(&f, collection, ImageSource::Child, None).await;
+    for id in [playlist, collection] {
+        let mut item = f
+            .database
+            .items()
+            .get(id)
+            .await
+            .expect("reads")
+            .expect("item");
+        item.images.clear();
+        f.database.items().save_images(&item).await.expect("saves");
+    }
+    let data_dir = folder.path().join("data");
+    let changed = scan::refresh_dynamic_images(&f.database, &data_dir)
+        .await
+        .expect("images");
+    assert!(changed >= 2, "{changed}");
+    let collage = generated(&f, playlist, ImageSource::Collage, None).await;
+    let picture = image::open(&collage.path).expect("decodes").into_rgb8();
+    assert_eq!(picture.get_pixel(150, 150).0, [255, 0, 0], "Heat first");
+    assert_eq!(picture.get_pixel(150, 450).0, [0, 0, 255], "then Alien");
+    let first = generated(&f, collection, ImageSource::Child, None).await;
+    assert!(
+        first.path.ends_with(&format!("{}.png", id(&f.alien))),
+        "the collection's first member: {}",
+        first.path
+    );
+}

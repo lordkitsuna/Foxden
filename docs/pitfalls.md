@@ -2647,9 +2647,27 @@ not affected.
   it.
 - Session memory prefers `DEVICE_LOCAL` types and buffers the host
   reads prefer `HOST_CACHED` (drivers list slower types first).
-- Not done: decode, render and encode each wait on the host per frame.
-  Pipelining them (timeline semaphores between the stages, a frame or
-  two in flight) is a redesign of the GPU path, left for its own step.
+- Not done: decode, render and encode each wait on the host per frame
+  (see "GPU segment costs" for what overlapping them could gain).
+
+## GPU segment costs (measured 2026-12-23)
+- `gpu_costs::segment_setup_and_frames` (ignored; run in release) on the
+  development machine's integrated GPU, 1080p H.264 to H.264, 1 s
+  segments: a segment's setup (libplacebo stage, encoder, target frame)
+  is about 1.5 ms warm, 4 ms cold, against about 230 ms for its 24
+  frames (about 105 fps). Keeping a stage per playback would save under
+  1 %: not worth its lifetime problems (seeks, size changes, device
+  loss) while the shader cache keeps compiled shaders.
+- Per frame the wall time is roughly decode 4.4 ms, render 3.8 ms,
+  encode 2.5 ms, each waited for. Two jobs at once get 2.2 times one
+  job's frames a second (three, 2.4 times): a lone job leaves the
+  engines idle while the host waits.
+- Overlapping the stages inside one job gains less than that: when the
+  decoder outputs into its DPB, the next picture's decode reads the
+  picture being rendered as a reference while libplacebo holds it in
+  its own layout, so decode(n+1) must wait for render(n). What is left
+  to overlap is the encode with the next decode (about 1.3 times), and
+  it needs decoded images used past the decoder's borrow.
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`
@@ -2698,3 +2716,14 @@ not affected.
   again and shutdown waited out the grace for it.
 - `main` ends its runtime with `shutdown_timeout`: dropping it would
   wait without end for blocking work still running.
+
+## Generated images after scans
+- `refresh_dynamic_images` reads the members of every genre, music
+  genre, playlist and locked collection before its loop: the genres'
+  first four imaged items by one windowed query per kind of genre
+  (`ItemRepository::genre_samples`, built on `ItemQuery`'s own joins,
+  filters and order, so it picks what the query for one genre picks),
+  and every playlist's links with their items by three queries. One
+  item's refresh (`refresh_dynamic_image`, after a playlist edit) still
+  reads its own. A collage is drawn only when its list of files
+  changed; nothing is written otherwise.

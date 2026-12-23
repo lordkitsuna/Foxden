@@ -2,6 +2,7 @@
 //! instead of one per file (each linked the whole dependency tree).
 
 mod explain_review;
+mod genre_samples;
 mod item_keyframes;
 mod item_lists;
 mod item_loudness;

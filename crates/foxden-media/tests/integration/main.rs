@@ -16,6 +16,7 @@ mod ffmpeg_binary;
 mod frame_samplers;
 #[cfg(feature = "gpu")]
 mod gpu_burn_in;
+mod gpu_costs;
 #[cfg(feature = "gpu")]
 mod gpu_jobs;
 #[cfg(feature = "gpu")]
