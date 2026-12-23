@@ -268,9 +268,14 @@ fn set_widths(video: &StreamInfo, widths: &[i32]) -> Vec<SetSize> {
         }
         let width = set.unsigned_abs();
         let exact = u64::from(width) * u64::from(height) / u64::from(display_width.max(1));
+        // A picture taller than 4:1 is no video's (the size is the file's
+        // word, and a sheet holds 100 thumbnails).
+        let tallest = u64::from(width) * 4;
         let size = ThumbnailSize {
             width,
-            height: u32::try_from(exact / 2 * 2).unwrap_or(u32::MAX).max(2),
+            height: u32::try_from(exact.min(tallest) / 2 * 2)
+                .unwrap_or(u32::MAX)
+                .max(2),
         };
         sets.push(SetSize { width: set, size });
     }
@@ -317,6 +322,13 @@ mod tests {
         assert_eq!(
             set_widths(&video(720, 480, "32:27"), &[320]),
             [set(320, size(320, 180))]
+        );
+        // A crafted ratio: 1920x1080 squeezed 65535 times would be
+        // 320x345600 thumbnails, 33 GB a sheet.
+        assert_eq!(
+            set_widths(&video(1920, 1080, "1:65535"), &[320]),
+            [set(320, size(320, 1280))],
+            "no taller than 4:1"
         );
     }
 }

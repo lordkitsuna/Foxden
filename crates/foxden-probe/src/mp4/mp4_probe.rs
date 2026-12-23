@@ -347,22 +347,25 @@ fn track_chapters<R: Read + Seek>(
         .as_ref()
         .and_then(|edits| edits.iter().find(|edit| edit.media_time >= 0))
         .map_or(0, |edit| edit.media_time);
+    // One more start than chapters: the last chapter ends at the next.
     let mut starts = Vec::new();
     let mut decode = 0_i64;
-    for run in &track.deltas {
+    'runs: for run in &track.deltas {
         for _ in 0..run.count {
-            starts.push(decode - shift + timing.start_pts);
-            decode += i64::from(run.delta);
+            if starts.len() > CHAPTER_LIMIT {
+                break 'runs;
+            }
+            starts.push(
+                decode
+                    .saturating_sub(shift)
+                    .saturating_add(timing.start_pts),
+            );
+            decode = decode.saturating_add(i64::from(run.delta));
         }
     }
-    let end_of_track = timing.start_pts + timing.duration_ts;
+    let end_of_track = timing.start_pts.saturating_add(timing.duration_ts);
     let mut chapters = Vec::new();
-    for (index, (offset, size)) in locations
-        .samples()
-        .into_iter()
-        .take(CHAPTER_LIMIT)
-        .enumerate()
-    {
+    for (index, (offset, size)) in locations.samples(CHAPTER_LIMIT).into_iter().enumerate() {
         let Some(&start) = starts.get(index) else {
             break;
         };

@@ -325,6 +325,8 @@ fn buckets(
             .and_then(|index| sizes.get(index))
             .map_or(0, |size| u64::from(*size)),
     };
+    // The tables can claim billions of samples a few bytes describe.
+    let count = count.min(MAX_SAMPLES);
     for run in deltas {
         for _ in 0..run.count {
             if sample >= count {
@@ -409,24 +411,36 @@ fn read_locations(stbl: &[u8], sizes: Vec<u32>) -> Result<SampleLocations, Probe
 }
 
 impl SampleLocations {
-    /// The file offset and size of each sample, in order.
+    /// The file offset and size of each sample, in order: the first
+    /// `most`.
     #[must_use]
-    pub fn samples(&self) -> Vec<(u64, u32)> {
+    pub fn samples(&self, most: usize) -> Vec<(u64, u32)> {
         let mut samples = Vec::new();
         let mut sample = 0;
+        // The stsc run of the current chunk; runs are in chunk order.
+        let mut run = 0;
         for (chunk, offset) in self.chunk_offsets.iter().enumerate() {
             let number = u32::try_from(chunk + 1).unwrap_or(u32::MAX);
+            while self
+                .chunk_runs
+                .get(run + 1)
+                .is_some_and(|(first, _)| *first <= number)
+            {
+                run += 1;
+            }
             let per_chunk = self
                 .chunk_runs
-                .iter()
-                .rev()
-                .find(|(first, _)| *first <= number)
+                .get(run)
+                .filter(|(first, _)| *first <= number)
                 .map_or(0, |(_, samples)| *samples);
             let mut position = *offset;
             for _ in 0..per_chunk {
                 let Some(size) = self.sizes.get(sample) else {
                     return samples;
                 };
+                if samples.len() >= most {
+                    return samples;
+                }
                 samples.push((position, *size));
                 position += u64::from(*size);
                 sample += 1;

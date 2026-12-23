@@ -22,15 +22,19 @@ pub struct Mp4Sample {
 }
 
 impl Mp4Sample {
-    /// The track's samples in decode order, times moved by the first edit.
+    /// The track's samples in decode order, times moved by the first edit:
+    /// the first `most`, and none past the end of the file of `file_size`
+    /// bytes (the tables can claim billions of samples a few bytes
+    /// describe).
     #[must_use]
-    pub fn list(track: &Track, movie_timescale: u32) -> Vec<Self> {
+    pub fn list(track: &Track, movie_timescale: u32, most: usize, file_size: u64) -> Vec<Self> {
         let shift = mp4_keyframes::edit_shift(track, movie_timescale);
         let by_chunk =
             &track.handler == b"soun" && matches!(track.deltas.as_slice(), [run] if run.delta == 1);
+        let limits = Limits { most, file_size };
         let mut list = match (by_chunk, track.fixed_sample_size) {
-            (true, Some(sample_size)) => chunk_packets(track, sample_size, shift),
-            _ => samples(track, shift),
+            (true, Some(sample_size)) => chunk_packets(track, sample_size, shift, limits),
+            _ => samples(track, shift, limits),
         };
         // Samples presenting after the edit ends are not played
         // (`mov_fix_index`).
@@ -38,6 +42,20 @@ impl Mp4Sample {
             list.retain(|sample| sample.pts < end);
         }
         list
+    }
+}
+
+/// How many samples a list may hold, and where the file ends.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    most: usize,
+    file_size: u64,
+}
+
+impl Limits {
+    /// Whether a sample of `size` bytes at `offset` lies in the file.
+    fn holds(self, offset: u64, size: u32) -> bool {
+        offset.saturating_add(u64::from(size)) <= self.file_size
     }
 }
 
@@ -83,12 +101,14 @@ fn chunk_samples(track: &Track) -> Vec<(u64, u32)> {
 }
 
 /// One entry per sample.
-fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
+fn samples(track: &Track, shift: i64, limits: Limits) -> Vec<Mp4Sample> {
     let sizes = track
         .locations
         .as_ref()
         .map_or(&[][..], |locations| &locations.sizes);
-    let total = usize::try_from(track.sample_count.min(track::MAX_SAMPLES)).unwrap_or(0);
+    let total = usize::try_from(track.sample_count.min(track::MAX_SAMPLES))
+        .unwrap_or(0)
+        .min(limits.most);
     let mut durations = track
         .deltas
         .iter()
@@ -112,6 +132,9 @@ fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
                 .fixed_sample_size
                 .or_else(|| sizes.get(list.len()).copied())
                 .unwrap_or(0);
+            if !limits.holds(position, size) {
+                return list;
+            }
             let number = u32::try_from(list.len() + 1).unwrap_or(u32::MAX);
             let keyframe = sync.is_none_or(|numbers| {
                 while numbers.get(next_sync).is_some_and(|found| *found < number) {
@@ -137,12 +160,14 @@ fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
 
 /// Uncompressed audio: each chunk split into packets of up to 1024
 /// samples of `sample_size` bytes.
-fn chunk_packets(track: &Track, sample_size: u32, shift: i64) -> Vec<Mp4Sample> {
+fn chunk_packets(track: &Track, sample_size: u32, shift: i64, limits: Limits) -> Vec<Mp4Sample> {
     let mut list = Vec::new();
     let mut dts = shift;
     // The chunk table may claim more samples than the track has.
     let mut unread = track.sample_count;
-    let most = usize::try_from(track::MAX_SAMPLES).unwrap_or(usize::MAX);
+    let most = usize::try_from(track::MAX_SAMPLES)
+        .unwrap_or(usize::MAX)
+        .min(limits.most);
     for (chunk_offset, count) in chunk_samples(track) {
         let mut position = chunk_offset;
         let mut left = u32::try_from(unread.min(u64::from(count))).unwrap_or(count);
@@ -150,6 +175,9 @@ fn chunk_packets(track: &Track, sample_size: u32, shift: i64) -> Vec<Mp4Sample> 
         while left > 0 && list.len() < most {
             let samples = left.min(CHUNK_PACKET_SAMPLES);
             let size = samples.saturating_mul(sample_size);
+            if !limits.holds(position, size) {
+                return list;
+            }
             list.push(Mp4Sample {
                 offset: position,
                 size,
@@ -195,10 +223,35 @@ mod tests {
 
     #[test]
     fn tables_claiming_more_samples_give_only_the_tracks() {
-        let video = Mp4Sample::list(&claiming_too_much(b"vide", 3), 1000);
+        let video = Mp4Sample::list(&claiming_too_much(b"vide", 3), 1000, usize::MAX, u64::MAX);
         assert_eq!(video.len(), 3);
-        let audio = Mp4Sample::list(&claiming_too_much(b"soun", 3000), 1000);
+        let audio = Mp4Sample::list(
+            &claiming_too_much(b"soun", 3000),
+            1000,
+            usize::MAX,
+            u64::MAX,
+        );
         let samples: i64 = audio.iter().map(|packet| packet.duration).sum();
         assert_eq!(samples, 3000, "read by chunk, but no more samples");
+    }
+
+    #[test]
+    fn lists_stop_at_the_end_of_the_file_and_the_budget() {
+        // 2^32 - 1 samples of 2 bytes claimed by a file of 100 bytes.
+        let track = claiming_too_much(b"vide", u64::from(u32::MAX));
+        assert_eq!(
+            Mp4Sample::list(&track, 1000, usize::MAX, 100).len(),
+            50,
+            "the samples that fit in the file"
+        );
+        assert_eq!(Mp4Sample::list(&track, 1000, 7, 100).len(), 7, "the budget");
+        let audio = claiming_too_much(b"soun", u64::from(u32::MAX));
+        let packets = Mp4Sample::list(&audio, 1000, usize::MAX, 4096);
+        assert!(
+            packets
+                .iter()
+                .all(|packet| packet.offset + u64::from(packet.size) <= 4096),
+            "packets in the file"
+        );
     }
 }

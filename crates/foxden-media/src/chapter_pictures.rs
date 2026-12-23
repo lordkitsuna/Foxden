@@ -238,6 +238,12 @@ fn plan(
         width: (display_width.div_ceil(2) * 2).max(2),
         height: (video.height.unwrap_or(0).div_ceil(2) * 2).max(2),
     };
+    // Coded sizes come from the file too.
+    let largest = ThumbnailSize {
+        width: sampler_backends::MAX_PICTURE_SIDE,
+        height: sampler_backends::MAX_PICTURE_SIDE,
+    };
+    let display = fit_within(display, largest);
     let size = request
         .max_size
         .map_or(display, |bounds| fit_within(display, bounds));
@@ -340,6 +346,33 @@ mod tests {
             fit_within(size(854, 480), box_720),
             size(854, 480),
             "never enlarged"
+        );
+    }
+
+    #[test]
+    fn a_crafted_aspect_ratio_gives_no_giant_picture() {
+        let probe = ProbeResult {
+            streams: vec![foxden_probe::StreamInfo {
+                index: 0,
+                width: Some(1920),
+                height: Some(1080),
+                sample_aspect_ratio: Some("2147483647:1".to_owned()),
+                ..foxden_probe::StreamInfo::default()
+            }],
+            ..ProbeResult::default()
+        };
+        let request = ChapterPictureRequest {
+            path: PathBuf::from("/media/video.mkv"),
+            stream: 0,
+            times: vec![0],
+            jpeg_quality: 90,
+            max_size: None,
+        };
+        let size = plan(&probe, &request).expect("a plan").size;
+        assert!(
+            size.width <= sampler_backends::MAX_PICTURE_SIDE
+                && size.height <= sampler_backends::MAX_PICTURE_SIDE,
+            "{size:?}"
         );
     }
 }

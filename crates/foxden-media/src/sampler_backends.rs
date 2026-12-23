@@ -48,7 +48,17 @@ pub(crate) fn is_hdr(video: &StreamInfo) -> bool {
     )
 }
 
-/// A coded width stretched by a sample aspect ratio (`num:den`).
+/// The most a sample aspect ratio stretches or squeezes a picture: real
+/// ones are near 1 (anamorphic DVD 32:27, 2:1 at most), but the ratio
+/// comes from the file, and the pictures' buffers are sized from it.
+const MAX_STRETCH: u64 = 16;
+
+/// The longest side a picture sampled from a video is made with:
+/// above 8K, a frame's buffer alone passes a quarter gigabyte.
+pub(crate) const MAX_PICTURE_SIDE: u32 = 8192;
+
+/// A coded width stretched by a sample aspect ratio (`num:den`), by no
+/// more than [`MAX_STRETCH`] either way.
 pub(crate) fn display_width(coded_width: u32, sample_aspect_ratio: Option<&str>) -> u32 {
     let ratio = sample_aspect_ratio.and_then(|text| {
         let (numerator, denominator) = text.split_once(':')?;
@@ -58,7 +68,10 @@ pub(crate) fn display_width(coded_width: u32, sample_aspect_ratio: Option<&str>)
     });
     match ratio {
         Some((numerator, denominator)) => {
-            u32::try_from(u64::from(coded_width) * numerator / denominator).unwrap_or(u32::MAX)
+            let coded = u64::from(coded_width);
+            let stretched =
+                (coded * numerator / denominator).clamp(coded / MAX_STRETCH, coded * MAX_STRETCH);
+            u32::try_from(stretched).unwrap_or(u32::MAX)
         }
         None => coded_width,
     }
@@ -86,5 +99,15 @@ mod tests {
         assert_eq!(display_width(1920, Some("1:1")), 1920);
         assert_eq!(display_width(1920, Some("0:1")), 1920, "unknown");
         assert_eq!(display_width(1920, None), 1920);
+        assert_eq!(
+            display_width(1920, Some("65535:1")),
+            1920 * 16,
+            "stretched at most 16 times"
+        );
+        assert_eq!(
+            display_width(1920, Some("1:65535")),
+            120,
+            "squeezed at most 16 times"
+        );
     }
 }

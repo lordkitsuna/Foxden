@@ -11,6 +11,12 @@ use crate::matroska::element;
 /// The container name in errors.
 pub const MATROSKA: &str = "Matroska";
 
+/// The most children [`EbmlReader::children`] lists. Its callers list
+/// block groups (a handful of children), attached files (a handful) and
+/// the attachments (one per font, hundreds at most); an empty child costs
+/// a file two bytes, so a crafted group would otherwise list millions.
+pub const MAX_CHILDREN: usize = 16_384;
+
 /// An element's place in the file. `size` is `None` for unknown-size
 /// elements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,8 +120,9 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
         Ok(buffer)
     }
 
-    /// The headers of the children of `parent`, without their data. A child
-    /// of unknown size is the last one listed.
+    /// The headers of the children of `parent`, without their data: the
+    /// first [`MAX_CHILDREN`]. A child of unknown size is the last one
+    /// listed.
     ///
     /// # Errors
     /// Reading fails or a header is invalid.
@@ -123,7 +130,9 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
         let end = parent.end(self.file_size);
         let mut position = parent.data_start;
         let mut found = Vec::new();
-        while let Some(header) = self.header_at(position, end)? {
+        while found.len() < MAX_CHILDREN
+            && let Some(header) = self.header_at(position, end)?
+        {
             found.push(header);
             match header.size {
                 Some(size) => position = header.data_start.saturating_add(size),
@@ -189,5 +198,24 @@ mod tests {
         }
         assert_eq!(count, 100);
         assert_eq!(reader.get_ref().reads, 1, "one read fills the buffer");
+    }
+
+    #[test]
+    fn children_are_listed_to_the_limit() {
+        // A BlockGroup (0xA0) of a million empty Void children.
+        let count = 1_000_000_usize;
+        let mut bytes = vec![0xA0, 0x01];
+        bytes.extend_from_slice(&((count * 2) as u64).to_be_bytes()[1..]);
+        for _ in 0..count {
+            bytes.extend_from_slice(&[0xEC, 0x80]);
+        }
+        let size = bytes.len() as u64;
+        let mut cursor = Cursor::new(bytes);
+        let mut ebml = EbmlReader::new(&mut cursor, size);
+        let group = ebml.header_at(0, size).expect("header").expect("a group");
+        assert_eq!(
+            ebml.children(&group).expect("children").len(),
+            super::MAX_CHILDREN
+        );
     }
 }

@@ -58,12 +58,22 @@ struct FilterBank {
 }
 
 impl Resampler {
+    /// The highest rate resampled (768 kHz, the highest PCM rate in use).
+    /// The filter's length grows with the ratio of the rates, and a rate
+    /// comes from the file: 2^32 - 1 Hz to 48 kHz would build gigabytes of
+    /// taps.
+    pub const MAX_RATE: u32 = 768_000;
+
     /// A resampler of `channels` channels from `input_rate` to
     /// `output_rate`; none when either rate is zero or they are equal
-    /// (ffmpeg does not resample then).
+    /// (ffmpeg does not resample then), or when either is above
+    /// [`Self::MAX_RATE`] (callers refuse such a stream first).
     #[must_use]
     pub fn try_new(channels: u16, input_rate: u32, output_rate: u32) -> Option<Self> {
         if input_rate == 0 || output_rate == 0 || input_rate == output_rate || channels == 0 {
+            return None;
+        }
+        if input_rate > Self::MAX_RATE || output_rate > Self::MAX_RATE {
             return None;
         }
         let factor = (f64::from(output_rate) * CUTOFF / f64::from(input_rate)).min(1.0);
@@ -455,6 +465,10 @@ mod tests {
             assert!((sample - 0.5).abs() < 1e-3, "{sample}");
         }
         assert!(Resampler::try_new(2, 48_000, 48_000).is_none());
+        assert!(
+            Resampler::try_new(2, u32::MAX, 48_000).is_none(),
+            "no filter for a rate no file plays"
+        );
     }
 
     #[test]

@@ -431,6 +431,13 @@ impl Mixing {
             .stages(target.down_mix.as_ref(), sample_type(target.codec))
             .ok_or_else(|| refused(format!("cannot mix {layout:?} to {channels:?}")))?;
         let output_rate = target.sample_rate.unwrap_or(decoded.sample_rate);
+        if decoded.sample_rate > Resampler::MAX_RATE || output_rate > Resampler::MAX_RATE {
+            return Err(refused(format!(
+                "sample rate {} Hz above {} Hz",
+                decoded.sample_rate.max(output_rate),
+                Resampler::MAX_RATE
+            )));
+        }
         let mixed_channels = stages.filters.as_ref().map_or(decoded.channels, |filters| {
             u16::try_from(filters.output_channels()).unwrap_or(u16::MAX)
         });

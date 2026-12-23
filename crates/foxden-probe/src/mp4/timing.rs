@@ -14,21 +14,45 @@ pub struct Timing {
 }
 
 /// The earliest presentation time and the end of the last sample's
-/// presentation (decode time + composition offset + duration).
+/// presentation (decode time + composition offset + duration). Worked out
+/// a stretch at a time (a delta run cut where the offset runs change), so
+/// tables claiming billions of samples cost no more than their runs.
 fn presentation_span(track: &Track) -> (i64, i64) {
-    let mut offsets = track
-        .offsets
-        .iter()
-        .flat_map(|run| std::iter::repeat_n(run.offset, run.count as usize));
+    let mut offsets = track.offsets.iter();
+    // The current offset run: samples left in it and its offset (0 once
+    // the runs end, as for samples past them).
+    let mut offset_left = 0_u32;
+    let mut offset = 0_i64;
     let mut decode = 0_i64;
     let mut first = i64::MAX;
     let mut end = 0_i64;
     for run in &track.deltas {
-        for _ in 0..run.count {
-            let presentation = decode + offsets.next().unwrap_or(0);
+        let delta = i64::from(run.delta);
+        let mut left = run.count;
+        while left > 0 {
+            if offset_left == 0 {
+                match offsets.next() {
+                    Some(next) => {
+                        offset_left = next.count;
+                        offset = next.offset;
+                        continue;
+                    }
+                    None => {
+                        offset_left = u32::MAX;
+                        offset = 0;
+                    }
+                }
+            }
+            let count = left.min(offset_left);
+            // The stretch's samples present at `decode + offset`, then one
+            // `delta` apart; the last one ends `count` deltas on.
+            let presentation = decode.saturating_add(offset);
+            let span = i64::from(count).saturating_mul(delta);
             first = first.min(presentation);
-            end = end.max(presentation + i64::from(run.delta));
-            decode += i64::from(run.delta);
+            end = end.max(presentation.saturating_add(span));
+            decode = decode.saturating_add(span);
+            left -= count;
+            offset_left -= count;
         }
     }
     (if first == i64::MAX { 0 } else { first }, end.max(decode))
@@ -77,8 +101,8 @@ pub fn decode_duration(track: &Track) -> i64 {
     track
         .deltas
         .iter()
-        .map(|run| i64::from(run.count) * i64::from(run.delta))
-        .sum()
+        .map(|run| i64::from(run.count).saturating_mul(i64::from(run.delta)))
+        .fold(0_i64, i64::saturating_add)
 }
 
 #[cfg(test)]
@@ -180,5 +204,70 @@ mod tests {
                 duration_ts: 24_576
             }
         );
+    }
+
+    /// `presentation_span` sample by sample, as it was written first.
+    fn span_by_sample(track: &Track) -> (i64, i64) {
+        let mut offsets = track
+            .offsets
+            .iter()
+            .flat_map(|run| std::iter::repeat_n(run.offset, run.count as usize));
+        let mut decode = 0_i64;
+        let mut first = i64::MAX;
+        let mut end = 0_i64;
+        for run in &track.deltas {
+            for _ in 0..run.count {
+                let presentation = decode + offsets.next().unwrap_or(0);
+                first = first.min(presentation);
+                end = end.max(presentation + i64::from(run.delta));
+                decode += i64::from(run.delta);
+            }
+        }
+        (if first == i64::MAX { 0 } else { first }, end.max(decode))
+    }
+
+    #[test]
+    fn the_span_is_worked_out_by_stretch() {
+        let delta = |count, delta| DeltaRun { count, delta };
+        let offset = |count, offset| OffsetRun { count, offset };
+        for (deltas, offsets) in [
+            (vec![delta(5, 10), delta(3, 7)], vec![]),
+            (
+                vec![delta(5, 10), delta(3, 7), delta(4, 0)],
+                vec![offset(2, 20), offset(0, 99), offset(3, -5), offset(1, 40)],
+            ),
+            (vec![delta(2, 10)], vec![offset(5, 30), offset(2, 0)]),
+            (vec![delta(6, 1)], vec![offset(1, 100), offset(5, 0)]),
+        ] {
+            let track = Track {
+                deltas,
+                offsets,
+                ..Track::default()
+            };
+            assert_eq!(
+                presentation_span(&track),
+                span_by_sample(&track),
+                "{track:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tables_claiming_billions_of_samples_cost_their_runs() {
+        // A thousand runs of 2^32 - 1 samples each: 8 bytes a run in the
+        // file, 4 * 10^12 samples sample by sample.
+        let track = Track {
+            deltas: vec![
+                DeltaRun {
+                    count: u32::MAX,
+                    delta: u32::MAX,
+                };
+                1000
+            ],
+            ..Track::default()
+        };
+        let (first, end) = presentation_span(&track);
+        assert_eq!((first, end), (0, i64::MAX), "saturates");
+        assert_eq!(decode_duration(&track), i64::MAX, "saturates");
     }
 }

@@ -10,9 +10,10 @@ use crate::matroska::element;
 use crate::matroska::element::Element;
 use crate::matroska::ids;
 
-/// The most bytes inflated from zlib for one block, all its laced frames
-/// together (a block may lace 256 frames; a zlib frame of a few bytes
-/// may inflate to gigabytes).
+/// The most bytes inflated from zlib, or added by header stripping, for
+/// one block, all its laced frames together (a block may lace 256 frames;
+/// a zlib frame of a few bytes may inflate to gigabytes, and a stripped
+/// header may be as long as the track header, added to every frame).
 pub const INFLATED_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// A track's frame encoding.
@@ -78,17 +79,21 @@ impl ContentEncoding {
         })
     }
 
-    /// The frame as the codec sees it, inflating no more than `budget`
-    /// bytes (what is left of [`INFLATED_LIMIT`] for the block), which it
-    /// takes from.
+    /// The frame as the codec sees it, inflating or adding no more than
+    /// `budget` bytes (what is left of [`INFLATED_LIMIT`] for the block),
+    /// which it takes from.
     ///
     /// # Errors
-    /// The encoding is unsupported, the zlib stream is invalid, or it
-    /// inflates past the budget.
+    /// The encoding is unsupported, the zlib stream is invalid, or the
+    /// frame grows past the budget.
     pub fn decode(&self, frame: Vec<u8>, budget: &mut u64) -> Result<Vec<u8>, ProbeError> {
         match self {
             Self::Plain => Ok(frame),
             Self::HeaderStripping { prefix } => {
+                let added = u64::try_from(prefix.len()).unwrap_or(u64::MAX);
+                *budget = budget.checked_sub(added).ok_or_else(|| {
+                    ProbeError::invalid(MATROSKA, "stripped headers past 64 MiB in one block")
+                })?;
                 let mut decoded = Vec::with_capacity(prefix.len() + frame.len());
                 decoded.extend_from_slice(prefix);
                 decoded.extend_from_slice(&frame);
@@ -178,6 +183,24 @@ mod tests {
         assert!(
             ContentEncoding::Zlib.decode(frame, &mut budget).is_err(),
             "past the budget"
+        );
+    }
+
+    #[test]
+    fn stripped_headers_share_the_blocks_budget() {
+        let stripping = ContentEncoding::HeaderStripping {
+            prefix: vec![0; 1 << 20],
+        };
+        let mut budget = 3 << 20;
+        for _ in 0..3 {
+            let decoded = stripping
+                .decode(vec![1], &mut budget)
+                .expect("within the budget");
+            assert_eq!(decoded.len(), (1 << 20) + 1);
+        }
+        assert!(
+            stripping.decode(vec![1], &mut budget).is_err(),
+            "a 256-frame lace of a long prefix is refused"
         );
     }
 }

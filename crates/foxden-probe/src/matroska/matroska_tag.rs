@@ -7,6 +7,13 @@ use crate::ProbeError;
 use crate::matroska::element;
 use crate::matroska::ids;
 
+/// How deep `SimpleTag`s nest at most: ffmpeg's `EBML_MAX_DEPTH` (16
+/// levels) less `Segment`, `Tags`, `Tag` and the outer `SimpleTag`.
+/// Deeper ones are dropped: each level costs a file only a few bytes, so
+/// without a limit a small file would overflow the stack (and abort the
+/// server) while it is probed.
+const MAX_NESTING: usize = 12;
+
 /// What a tag applies to; all zero/`None` is the whole file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TagTarget {
@@ -65,7 +72,7 @@ impl MatroskaTag {
             let simple = children
                 .iter()
                 .filter(|found| found.id == ids::SIMPLE_TAG)
-                .map(|found| SimpleTag::parse(found.data))
+                .map(|found| SimpleTag::parse(found.data, 0))
                 .collect::<Result<_, _>>()?;
             tags.push(Self { target, simple });
         }
@@ -74,7 +81,9 @@ impl MatroskaTag {
 }
 
 impl SimpleTag {
-    fn parse(data: &[u8]) -> Result<Self, ProbeError> {
+    /// A `SimpleTag` `depth` levels inside another; its nested tags are
+    /// dropped at [`MAX_NESTING`].
+    fn parse(data: &[u8], depth: usize) -> Result<Self, ProbeError> {
         let children = element::elements(data)?;
         let default = element::last(&children, ids::TAG_DEFAULT)
             .or_else(|| element::last(&children, ids::TAG_DEFAULT_BUG))
@@ -85,11 +94,15 @@ impl SimpleTag {
             language: element::last(&children, ids::TAG_LANGUAGE)
                 .map_or_else(|| "und".to_owned(), element::text),
             default,
-            nested: children
-                .iter()
-                .filter(|found| found.id == ids::SIMPLE_TAG)
-                .map(|found| Self::parse(found.data))
-                .collect::<Result<_, _>>()?,
+            nested: if depth < MAX_NESTING {
+                children
+                    .iter()
+                    .filter(|found| found.id == ids::SIMPLE_TAG)
+                    .map(|found| Self::parse(found.data, depth + 1))
+                    .collect::<Result<_, _>>()?
+            } else {
+                Vec::new()
+            },
         })
     }
 }
@@ -191,5 +204,25 @@ mod tests {
             metadata.get("performer").map(String::as_str),
             Some("Someone")
         );
+    }
+
+    #[test]
+    fn deep_nesting_is_cut_not_followed() {
+        // A Tag holding SimpleTags nested 100 000 deep, each of unknown
+        // size (runs to its parent's end): 3 bytes a level.
+        let levels = 100_000;
+        let mut data = vec![0x73, 0x73, 0xFF];
+        for _ in 0..levels {
+            data.extend_from_slice(&[0x67, 0xC8, 0xFF]);
+        }
+        data.extend_from_slice(&[0x45, 0xA3, 0x81, b'X']);
+        let tags = MatroskaTag::parse_all(&data).expect("parses");
+        let mut depth = 0;
+        let mut tag = &tags[0].simple[0];
+        while let Some(inner) = tag.nested.first() {
+            depth += 1;
+            tag = inner;
+        }
+        assert_eq!(depth, MAX_NESTING, "nested tags are kept to the limit");
     }
 }

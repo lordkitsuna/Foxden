@@ -555,6 +555,24 @@ SQL were never affected.
 - Only the first `stsd` entry and single edit lists are handled;
   fragmented files (`moof`) have no samples here.
 
+## Untrusted media (foxden-probe, foxden-audio, sampling)
+Every count, size and ratio in a file is the file's word, and a few
+bytes can claim billions: the server probes in its own process, so one
+crafted file must not cost more than a bounded amount, nor panic or
+recurse without limit (a stack overflow aborts the whole server).
+- Recursion is bounded (`SimpleTag` nesting at 12, ffmpeg's EBML depth).
+- Loops over a table's claimed samples run per run, not per sample
+  (`presentation_span`), or stop at `MAX_SAMPLES`; listed samples also
+  stop at the end of the file, and the demuxer's lists share one budget
+  (no more samples than bytes).
+- Lists of children stop at `MAX_CHILDREN`; bytes a block grows by
+  (zlib, stripped headers) share `INFLATED_LIMIT`.
+- Values that size buffers are clamped: sample rates
+  (`Resampler::MAX_RATE`), aspect ratios (16 either way), picture sides
+  (`MAX_PICTURE_SIDE`; trickplay thumbnails at most 4:1 tall).
+- Arithmetic on file values saturates or is checked: release builds
+  wrap silently, test builds panic.
+
 ## fMP4 sample entries (foxden-media `VideoSampleEntry`)
 
 - Built from Matroska streams as ffmpeg's mov muxer writes them

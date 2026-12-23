@@ -9,6 +9,7 @@ use std::io::SeekFrom;
 use crate::ProbeError;
 use crate::mp4::mp4_probe::Movie;
 use crate::mp4::mp4_sample::Mp4Sample;
+use crate::mp4::track;
 use crate::packet::DemuxStream;
 use crate::packet::Packet;
 use crate::rational;
@@ -50,6 +51,12 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
         let chapter_ids = movie.chapter_track_ids();
         let mut streams = Vec::new();
         let mut cursors = Vec::new();
+        // Samples listed for all tracks: a file holds no more non-empty
+        // samples than bytes, and no real one twice a day of 120 fps.
+        let mut budget = usize::try_from(file_size)
+            .unwrap_or(usize::MAX)
+            .saturating_add(1 << 16)
+            .min(usize::try_from(2 * track::MAX_SAMPLES).unwrap_or(usize::MAX));
         for (index, track) in movie.tracks.iter().enumerate() {
             let is_text = matches!(&track.handler, b"text" | b"sbtl" | b"subt");
             let is_media = matches!(&track.handler, b"vide" | b"soun");
@@ -67,10 +74,12 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
                     .map(|entry| entry.raw.clone())
                     .unwrap_or_default(),
             });
+            let samples = Mp4Sample::list(track, movie.timescale, budget, file_size);
+            budget -= samples.len();
             cursors.push(SampleCursor {
                 stream: index,
                 timescale: i64::from(track.timescale),
-                samples: Mp4Sample::list(track, movie.timescale),
+                samples,
                 next: 0,
             });
         }
