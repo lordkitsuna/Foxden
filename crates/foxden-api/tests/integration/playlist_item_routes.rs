@@ -1,11 +1,16 @@
 //! `/Playlists/{playlistId}/Items` and moves, through the API router.
 
+use std::path::Path;
+
 use crate::common;
 
 use axum::http::Method;
 use axum::http::StatusCode;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_core::ItemPerson;
+use foxden_core::PathCase;
+use foxden_core::PersonKind;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -178,4 +183,39 @@ async fn shared_users_see_what_they_may(pool: PgPool) {
         .get(ItemId::from_uuid(mix.parse().expect("GUID")))
         .await;
     assert!(stored.expect("reads").is_some());
+}
+
+#[foxden_test_database::test]
+async fn entries_read_credits_only_for_people(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut heat = f.heat.clone();
+    heat.people = vec![ItemPerson {
+        id: foxden_core::person_id("Al Pacino", Path::new("/data"), PathCase::Insensitive),
+        name: "Al Pacino".to_owned(),
+        kind: PersonKind::Actor,
+        role: None,
+        sort_order: None,
+        image_url: None,
+    }];
+    f.database.items().save(&heat).await.expect("saves");
+    let mix = create(&f, "admin-token", &[&heat]).await;
+    let plain = format!("/Playlists/{mix}/Items");
+    let with_people = format!("{plain}?fields=People");
+    let entry = |body: &str| -> Value {
+        let result: Value = serde_json::from_str(body).expect("JSON");
+        result["Items"][0].clone()
+    };
+    let ((status, body), without) =
+        common::query_counter::count_queries(common::get(&f, "admin-token", &plain)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(entry(&body).get("People").is_none(), "{body}");
+    let ((status, body), with) =
+        common::query_counter::count_queries(common::get(&f, "admin-token", &with_people)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(entry(&body)["People"][0]["Name"], "Al Pacino");
+    assert_eq!(
+        with,
+        without + 1,
+        "the credits are read only for People: {without} and {with} statements"
+    );
 }

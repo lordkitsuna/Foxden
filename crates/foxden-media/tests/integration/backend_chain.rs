@@ -110,6 +110,15 @@ fn transcodes_fall_back_to_ffmpeg() {
     );
 }
 
+#[test]
+fn ffmpeg_takes_only_when_it_is_in_the_chain() {
+    let job = job("truehd", "aac");
+    let ffmpeg = || Some(PathBuf::from("/usr/bin/ffmpeg"));
+    assert!(BackendChain::new(FallbackPolicy::Ffmpeg, no_gpu(), ffmpeg()).ffmpeg_takes(&job));
+    assert!(!BackendChain::new(FallbackPolicy::Ffmpeg, no_gpu(), None).ffmpeg_takes(&job));
+    assert!(!BackendChain::new(FallbackPolicy::Fail, no_gpu(), ffmpeg()).ffmpeg_takes(&job));
+}
+
 /// A device that decodes and encodes H.264 High from 128x128 to
 /// `max` square; it encodes on queue family `encode`, when given.
 fn test_gpu(max: u32, encode: Option<u32>) -> GpuAvailability {

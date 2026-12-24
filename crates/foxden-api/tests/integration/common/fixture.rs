@@ -205,6 +205,14 @@ pub async fn fixture_with_gpu_only(pool: PgPool) -> Option<Fixture> {
     fixture.gpu_found.then_some(fixture)
 }
 
+/// The fixture of a server with the real jellyfin-ffmpeg and a Vulkan
+/// Video device; `None` without either.
+pub async fn fixture_with_gpu_and_ffmpeg(pool: PgPool) -> Option<Fixture> {
+    let binary = real_ffmpeg()?;
+    let fixture = Box::pin(build_fixture(pool, FfmpegSetup::RealWithGpu(binary))).await;
+    fixture.gpu_found.then_some(fixture)
+}
+
 /// jellyfin-ffmpeg from `JELLYFIN_FFMPEG_DIR` or the tools folder.
 pub fn real_ffmpeg() -> Option<foxden_media::ffmpeg_binary::FfmpegBinary> {
     let dir = std::path::PathBuf::from(std::env::var_os("JELLYFIN_FFMPEG_DIR")?);
@@ -226,6 +234,8 @@ enum FfmpegSetup {
     /// None, and the GPU probed as at startup.
     MissingWithGpu,
     Real(foxden_media::ffmpeg_binary::FfmpegBinary),
+    /// The real one, and the GPU probed as at startup.
+    RealWithGpu(foxden_media::ffmpeg_binary::FfmpegBinary),
 }
 
 async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
@@ -251,7 +261,10 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         environment,
     );
-    let gpu_found = matches!(ffmpeg, FfmpegSetup::MissingWithGpu) && probe_gpu(&mut state);
+    let gpu_found = matches!(
+        ffmpeg,
+        FfmpegSetup::MissingWithGpu | FfmpegSetup::RealWithGpu(_)
+    ) && probe_gpu(&mut state);
     set_up_ffmpeg(&mut state, ffmpeg);
     let transcodes = Arc::clone(&state.media.transcodes);
     let encoder_speeds = Arc::clone(&state.media.encoder_speeds);
@@ -303,7 +316,7 @@ fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
     match ffmpeg {
         FfmpegSetup::Pretend => with_ffmpeg_found(state),
         FfmpegSetup::Missing | FfmpegSetup::MissingWithGpu => {}
-        FfmpegSetup::Real(binary) => {
+        FfmpegSetup::Real(binary) | FfmpegSetup::RealWithGpu(binary) => {
             state.media.ffmpeg = Some(binary);
             let timings = foxden_media::transcode_manager::TranscodeTimings {
                 progressive_ping: std::time::Duration::from_millis(1500),

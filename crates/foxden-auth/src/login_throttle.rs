@@ -408,6 +408,24 @@ impl LoginThrottle {
         }
     }
 
+    /// The account's password changed: the addresses that signed in with
+    /// the old one wait like any other, except `kept` (the client that
+    /// changed it, knowing both).
+    pub fn forget_trusted(&self, account: &str, kept: Option<IpAddr>) {
+        let mut accounts = self.accounts();
+        let Some(account) = accounts.key(account) else {
+            return;
+        };
+        let kept = kept.map(address_key);
+        let Some(addresses) = accounts.trusted.get_mut(&account) else {
+            return;
+        };
+        addresses.retain(|trusted| Some(trusted.address) == kept);
+        if addresses.is_empty() {
+            accounts.trusted.remove(&account);
+        }
+    }
+
     /// [`Self::release`] for an account: its check ended without a
     /// verdict on the password.
     pub fn release_account(&self, account: &str) {
@@ -657,6 +675,39 @@ mod tests {
             throttle.begin_account("erin", owner, remote, expired),
             Err(RetryAfter { seconds: 10 }),
             "trust ends after 30 days"
+        );
+    }
+
+    #[test]
+    fn a_password_change_ends_the_old_passwords_trust() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        let remote = ClientNetwork::Remote;
+        let phone = IpAddr::from([203, 0, 113, 7]);
+        let laptop: IpAddr = "2001:db8:1:2::5".parse().expect("an address");
+        for address in [phone, laptop] {
+            assert_eq!(throttle.begin_account("erin", address, remote, now), Ok(()));
+            throttle.record_account_success("erin", address, now);
+        }
+        throttle_account(&throttle, "erin", now);
+        let laptop_network: IpAddr = "2001:db8:1:2::77".parse().expect("an address");
+        throttle.forget_trusted("Erin", Some(laptop_network));
+        assert_eq!(
+            throttle.begin_account("erin", phone, remote, now),
+            Err(RetryAfter { seconds: 10 }),
+            "signed in with the old password only"
+        );
+        assert_eq!(
+            throttle.begin_account("erin", laptop, remote, now),
+            Ok(()),
+            "the client that changed it stays trusted"
+        );
+        throttle.release_account("erin");
+        throttle.forget_trusted("erin", None);
+        assert_eq!(
+            throttle.begin_account("erin", laptop, remote, now),
+            Err(RetryAfter { seconds: 10 }),
+            "an administrator's reset keeps no one"
         );
     }
 

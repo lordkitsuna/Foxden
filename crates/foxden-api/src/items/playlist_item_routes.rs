@@ -11,6 +11,7 @@ use axum::routing;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
@@ -85,11 +86,12 @@ async fn get_items(
             Err(response) => return Ok(response),
         };
     let user = find_user(&state, user_id).await?;
-    let items = accessible_children(&state, playlist.item.id, user.as_ref()).await?;
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
+    let lists = options.item_lists();
+    let items = accessible_children(&state, playlist.item.id, user.as_ref(), lists).await?;
     let total = items.len();
     let start = params.optional::<i32>("startIndex")?;
     let items = items_request::page(items, start, params.optional("limit")?);
-    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let mut dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
     for (dto, item) in dtos.iter_mut().zip(&items) {
         dto.playlist_item_id = Some(item.id.as_uuid().simple().to_string());
@@ -109,11 +111,12 @@ async fn find_user(state: &AppState, id: Uuid) -> Result<Option<UserDetails>, Ap
 }
 
 /// The playlist's children that exist and `user` may see (all for no
-/// user), in playlist order.
+/// user), in playlist order, with `lists` loaded.
 async fn accessible_children(
     state: &AppState,
     playlist: ItemId,
     user: Option<&UserDetails>,
+    lists: ItemLists,
 ) -> Result<Vec<Item>, ApiError> {
     let children = state.database.linked_children().children(playlist).await?;
     if children.is_empty() {
@@ -123,6 +126,7 @@ async fn accessible_children(
         ids: children.clone(),
         restrictions: Some(ContentRestrictions::for_viewer(user)),
         total_count: TotalCount::Skip,
+        lists,
         ..ItemQuery::default()
     };
     let mut items = state.database.items().query(&query).await?.items;
@@ -234,11 +238,12 @@ async fn move_item(
         return Err(ApiError::Bare(StatusCode::FORBIDDEN));
     }
     let user = find_user(&state, caller).await?;
-    let accessible: Vec<ItemId> = accessible_children(&state, playlist.item.id, user.as_ref())
-        .await?
-        .into_iter()
-        .map(|item| item.id)
-        .collect();
+    let accessible: Vec<ItemId> =
+        accessible_children(&state, playlist.item.id, user.as_ref(), ItemLists::BASIC)
+            .await?
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
     let repository = state.database.linked_children();
     let mut children = repository.children(playlist.item.id).await?;
     if moved(&mut children, &accessible, entry, new_index) {

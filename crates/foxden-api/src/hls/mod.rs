@@ -1,6 +1,7 @@
 //! HLS playback: playlists, segments and the jobs that make them.
 
 pub mod dynamic_hls_routes;
+pub mod gpu_fallbacks;
 pub mod hls_call;
 pub mod hls_files;
 pub mod hls_jobs;

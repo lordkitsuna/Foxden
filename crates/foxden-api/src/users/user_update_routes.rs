@@ -239,7 +239,8 @@ async fn change_password(
     // out `userId`, even for their own account; we always ask for it when
     // the target is the caller (M1 review, F).
     let caller = user_checks::principal_user_id(&target.principal);
-    if (!user_checks::is_admin(&target.principal) || user.id == caller)
+    let checks_current = !user_checks::is_admin(&target.principal) || user.id == caller;
+    if checks_current
         && let Some(refusal) =
             check_current_password(state, origin, negotiation, user, request).await?
     {
@@ -253,6 +254,10 @@ async fn change_password(
     foxden_auth::change_password(&state.database, user.id, new_password)
         .await
         .map_err(user_admin_routes::password_error)?;
+    // The caller who proved the old password knows the new one.
+    let kept = checks_current.then(|| origin.remote_ip.to_canonical());
+    let throttle = &state.sign_in.login_throttle;
+    throttle.forget_trusted(&user.username, kept);
     let change = UserChange::PasswordChanged;
     activity_log::log_user_change(state, change, user.id, &user.username).await;
     let revoked = state

@@ -15,6 +15,7 @@ use foxden_media::transcode_manager::TranscodeManager;
 use crate::HlsJobs;
 use crate::KeyGates;
 use crate::SubtitleExtractions;
+use crate::hls::gpu_fallbacks::GpuFallbacks;
 use crate::playback::stream_limit::StreamReservations;
 use crate::playback::transcode_summaries::TranscodeSummaries;
 
@@ -38,6 +39,8 @@ pub struct MediaState {
     pub encoder_speeds: Arc<EncoderSpeeds>,
     /// The open remux sources of HLS playbacks.
     pub hls_jobs: Arc<HlsJobs>,
+    /// The HLS playbacks the GPU opened, and those it handed to ffmpeg.
+    pub gpu_fallbacks: Arc<GpuFallbacks>,
     /// Streams let through the user limit whose jobs are starting.
     pub stream_reservations: Arc<StreamReservations>,
     /// The subtitle cache and its extractions (ADR 0021).
@@ -62,6 +65,7 @@ impl MediaState {
             transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             hls_jobs: Arc::new(HlsJobs::new()),
+            gpu_fallbacks: Arc::new(GpuFallbacks::new()),
             stream_reservations: Arc::new(StreamReservations::default()),
             subtitle_extractions,
             attachment_extractions: Arc::new(KeyGates::default()),

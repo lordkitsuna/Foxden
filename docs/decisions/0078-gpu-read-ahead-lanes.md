@@ -67,6 +67,13 @@ stop. Several GPU playbacks at once use one lane each, as before.
   the same segment share one result, a segment some request waits for
   is not dropped by another's seek, and taking a segment made ahead
   starts the next ahead.
+- 2026-12-23: a playback whose first lane does not open is tried once
+  more after half a second, and then made by ffmpeg (when the fallback
+  policy and an ffmpeg allow it), if the GPU made none of it yet: its
+  fMP4 init segment would not fit ffmpeg's segments, and an MPEG-TS
+  stream would change encoder mid-way. `GpuFallbacks` keeps, per
+  playback, whether the GPU opened it or handed it on, for six hours,
+  so every later request of a handed-on playback goes to ffmpeg.
 - 2026-12-23: a request not alone on the GPU gives its segment to an
   idle lane first and only then closes the idle lanes past one, rather
   than closing one and waiting for the busy one.

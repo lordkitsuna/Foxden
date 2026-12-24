@@ -114,6 +114,16 @@ impl BackendChain {
         }
     }
 
+    /// Whether ffmpeg is in the chain and takes `job`: where a GPU
+    /// playback goes when the GPU cannot open it.
+    #[must_use]
+    pub fn ffmpeg_takes(&self, job: &EncodingJob) -> bool {
+        self.backends.iter().any(|backend| {
+            backend.kind() == BackendKind::Ffmpeg
+                && backend.can_handle(job) == BackendVerdict::Accept
+        })
+    }
+
     /// `job`, or the same playback in a later video codec of the client's
     /// that the GPU pipeline takes when it does not take the first: the
     /// client's order among the codecs the GPU encodes for this source,

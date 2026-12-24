@@ -12,6 +12,7 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::ParentFilter;
@@ -112,7 +113,8 @@ async fn mix_from_genre_name(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
-    let songs = mix_from_genres(&state, user.as_ref(), vec![name]).await?;
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
+    let songs = mix_from_genres(&state, user.as_ref(), vec![name], options.item_lists()).await?;
     respond(
         &state,
         &authorized,
@@ -139,7 +141,8 @@ async fn respond_for_item(
     let Some(item) = item else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    let songs = mix_from(state, user.as_ref(), &item).await?;
+    let options = DtoOptions::from_query(params, authorized.auth.info.client.as_deref())?;
+    let songs = mix_from(state, user.as_ref(), &item, options.item_lists()).await?;
     respond(state, authorized, negotiation, params, user.as_ref(), songs).await
 }
 
@@ -163,7 +166,8 @@ async fn respond(
     })
 }
 
-/// `MusicManager.GetInstantMixFromItem`.
+/// `MusicManager.GetInstantMixFromItem`: the songs with `lists` loaded
+/// (`item` itself, a song, as it was loaded).
 ///
 /// # Errors
 /// A query fails.
@@ -171,14 +175,17 @@ pub async fn mix_from(
     state: &AppState,
     user: Option<&UserDetails>,
     item: &Item,
+    lists: ItemLists,
 ) -> Result<Vec<Item>, ApiError> {
     match item.kind {
-        ItemKind::MusicGenre => mix_from_genres(state, user, vec![item.names.name.clone()]).await,
+        ItemKind::MusicGenre => {
+            mix_from_genres(state, user, vec![item.names.name.clone()], lists).await
+        }
         ItemKind::Playlist | ItemKind::MusicAlbum | ItemKind::MusicArtist => {
-            mix_from_genres(state, user, item.values.genres.clone()).await
+            mix_from_genres(state, user, item.values.genres.clone(), lists).await
         }
         ItemKind::Audio => {
-            let mix = mix_from_genres(state, user, item.values.genres.clone()).await?;
+            let mix = mix_from_genres(state, user, item.values.genres.clone(), lists).await?;
             let mut songs = vec![item.clone()];
             songs.extend(mix.into_iter().filter(|song| song.id != item.id));
             Ok(songs)
@@ -194,7 +201,7 @@ pub async fn mix_from(
                 .distinct_values(&query, "Genre")
                 .await?;
             genres.extend(item.values.genres.iter().cloned());
-            mix_from_genres(state, user, genres).await
+            mix_from_genres(state, user, genres, lists).await
         }
         _ => Ok(Vec::new()),
     }
@@ -207,6 +214,7 @@ async fn mix_from_genres(
     state: &AppState,
     user: Option<&UserDetails>,
     mut genres: Vec<String>,
+    lists: ItemLists,
 ) -> Result<Vec<Item>, ApiError> {
     genres.retain(|name| !name.trim().is_empty());
     let query = ItemQuery {
@@ -219,6 +227,7 @@ async fn mix_from_genres(
             direction: SortDirection::Ascending,
         }],
         limit: Some(200),
+        lists,
         ..songs_query(user)
     };
     Ok(state.database.items().query(&query).await?.items)

@@ -6,6 +6,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use std::time::Instant;
 
 use axum::http::StatusCode;
@@ -34,6 +35,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::HlsCall;
 use crate::config::encoding_settings::EncodingSettings;
+use crate::hls::gpu_fallbacks::GpuOutcome;
 use crate::hls::hls_jobs::HlsJobKey;
 use crate::hls::hls_jobs::OpenPlayback;
 use crate::hls::hls_jobs::PlaybackSlot;
@@ -53,6 +55,8 @@ use crate::subtitles::burn_in_files;
 
 /// The init segment's number.
 const INIT_SEGMENT: i32 = -1;
+/// How long a GPU playback that did not open waits before its one retry.
+const GPU_RETRY_DELAY: Duration = Duration::from_millis(500);
 
 /// The route's `{segmentId}.{container}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,30 +94,41 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         keyframes: keyframes.as_ref(),
         user_agent: call.user_agent(),
     };
+    let fmp4 = variant.is_fmp4();
+    let extension = if fmp4 { ".mp4" } else { ".ts" };
+    let key = job_key(&job, extension, &variant);
+    let fallbacks = &state.media.gpu_fallbacks;
+    let backend = match backend {
+        BackendKind::Gpu
+            if fallbacks.outcome(&key, Instant::now()) == Some(GpuOutcome::FellBack) =>
+        {
+            BackendKind::Ffmpeg
+        }
+        chosen => chosen,
+    };
     let segment_ticks = i64::from(variant.segment_length_seconds()) * ticks::PER_SECOND;
     state.media.transcode_summaries.record(&ServedRequest {
         job: &job,
         backend,
-        container: if variant.is_fmp4() { "mp4" } else { "ts" },
+        container: if fmp4 { "mp4" } else { "ts" },
         position_ticks: Some(i64::from(name.segment_id.max(0)) * segment_ticks),
     });
+    let request = SegmentRequest {
+        segment_id: name.segment_id,
+        segment_length: variant.segment_length_seconds(),
+        extension: extension.to_owned(),
+    };
     if backend == BackendKind::Ffmpeg {
-        let request = SegmentRequest {
-            segment_id: name.segment_id,
-            segment_length: variant.segment_length_seconds(),
-            extension: if variant.is_fmp4() { ".mp4" } else { ".ts" }.to_owned(),
-        };
-        return hls_transcode::segment(call, job, request).await;
+        return Box::pin(hls_transcode::segment(call, job, request)).await;
     }
     let plan = variant
         .plan()
         .ok_or(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;
-    let fmp4 = variant.is_fmp4();
-    let extension = if fmp4 { ".mp4" } else { ".ts" };
-    let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
-    let _reservation = stream_limit::check(state, &job.request)?;
+    let reservation = stream_limit::check(state, &job.request)?;
     let slot = state.media.hls_jobs.slot(&key, Instant::now());
+    // ffmpeg finds a burnt-in subtitle's file itself.
+    let unprepared = (backend == BackendKind::Gpu).then(|| job.clone());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
     let worker_slot = Arc::clone(&slot);
@@ -122,6 +137,9 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         // A panic poisons the slot: drop the playback with it, so the
         // next request opens it again rather than failing on the lock.
         .unwrap_or_else(|error| Err(SegmentFailure::Broken(error.to_string())));
+    if backend == BackendKind::Gpu && !matches!(made, Err(SegmentFailure::GpuUnavailable(_))) {
+        fallbacks.record(&key, GpuOutcome::Opened, Instant::now());
+    }
     let made = match made {
         Ok(made) => made.finish().await,
         Err(failure) => Err(failure),
@@ -133,6 +151,22 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
             state.media.hls_jobs.remove(&key, &slot);
             tracing::warn!("an HLS segment could not be made: {reason}");
             return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
+        }
+        Err(SegmentFailure::GpuUnavailable(reason)) => {
+            state.media.hls_jobs.remove(&key, &slot);
+            let now = Instant::now();
+            let untouched = fallbacks.outcome(&key, now).is_none();
+            let job = unprepared.filter(|job| untouched && state.backends().ffmpeg_takes(job));
+            let Some(job) = job else {
+                tracing::warn!("the GPU could not open an HLS playback: {reason}");
+                return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
+            };
+            tracing::warn!(
+                "the GPU could not open an HLS playback twice, ffmpeg makes it: {reason}"
+            );
+            fallbacks.record(&key, GpuOutcome::FellBack, now);
+            drop(reservation);
+            return Box::pin(hls_transcode::segment(call, job, request)).await;
         }
     };
     let content_type = mime_types::mime_type_or_octet_stream(&format!("segment{extension}"));
@@ -234,6 +268,8 @@ enum SegmentFailure {
     Missing,
     /// The source cannot be packaged; the playback is dropped.
     Broken(String),
+    /// The GPU failed twice to open the playback: ffmpeg may make it.
+    GpuUnavailable(String),
 }
 
 impl From<RemuxError> for SegmentFailure {
@@ -318,9 +354,7 @@ impl SegmentMaker {
             .lock()
             .map_err(|_| SegmentFailure::Broken("an earlier segment failed".to_owned()))?;
         if guard.is_none() {
-            let source = self
-                .open(&plan)
-                .map_err(|error| SegmentFailure::Broken(error.to_string()))?;
+            let source = self.open_once_more(&plan)?;
             *guard = Some(OpenPlayback { source, plan });
         }
         let Some(open) = guard.as_mut() else {
@@ -350,6 +384,23 @@ impl SegmentMaker {
                 index,
             }),
         }
+    }
+
+    /// The source of the backend chosen; a GPU playback that does not
+    /// open is tried once more after a moment (the device or an encode
+    /// session may be busy), and then left to ffmpeg.
+    fn open_once_more(&self, plan: &SegmentPlan) -> Result<SegmentSource, SegmentFailure> {
+        let first = match self.open(plan) {
+            Ok(source) => return Ok(source),
+            Err(error) => error,
+        };
+        if self.backend != BackendKind::Gpu {
+            return Err(SegmentFailure::Broken(first.to_string()));
+        }
+        tracing::info!("the GPU could not open an HLS playback, trying once more: {first}");
+        std::thread::sleep(GPU_RETRY_DELAY);
+        self.open(plan)
+            .map_err(|error| SegmentFailure::GpuUnavailable(error.to_string()))
     }
 
     /// The source of the backend chosen.

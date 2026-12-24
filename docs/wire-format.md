@@ -469,9 +469,9 @@ Sources: `UserController.AuthenticateUserByName`,
   failures from every address: ten free, then 1, 2, 4 … (at most 10)
   seconds, the same `429` (audit, 2026-12-22). That wait never holds back
   the local network (`LocalNetworkSubnets`, or the private ranges) or an
-  address (by its /64) that signed in to the account in the last 30 days,
-  so guesses from elsewhere cannot lock the owner out (audit,
-  2026-12-23). Lockout (`LoginAttemptsBeforeLockout`) never disables an
+  address (by its /64) that signed in to the account in the last 30 days
+  (until the password changes), so guesses from elsewhere cannot lock the
+  owner out (audit, 2026-12-23). Lockout (`LoginAttemptsBeforeLockout`) never disables an
   administrator; the count still rises and a warning is logged. An unknown
   name costs a password check against a fixed hash, so timing does not
   reveal which names exist; so does a name longer than 1024 bytes, which

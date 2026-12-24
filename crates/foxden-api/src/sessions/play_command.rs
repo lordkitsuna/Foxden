@@ -12,6 +12,7 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::ParentFilter;
@@ -114,7 +115,7 @@ async fn expand(
             continue;
         };
         if command == PlayCommand::PlayInstantMix {
-            items.extend(instant_mix_routes::mix_from(state, user, &item).await?);
+            items.extend(instant_mix_routes::mix_from(state, user, &item, ItemLists::ALL).await?);
         } else {
             items.extend(playable(state, user, item).await?);
         }

@@ -424,6 +424,50 @@ async fn gpu_transcodes_serve_ts_segments(pool: PgPool) {
 }
 
 /// The luma planes of the 256x192 video in `path`, decoded by ffmpeg.
+/// A GPU playback whose source the GPU cannot open (the file became
+/// MPEG-4 Part 2 after it was stored as H.264) is tried once more, then
+/// made by ffmpeg from its first segment on: every segment is served
+/// and the stream decodes cleanly.
+#[cfg(feature = "gpu")]
+#[foxden_test_database::test]
+async fn gpu_playbacks_that_cannot_open_fall_back_to_ffmpeg(pool: PgPool) {
+    let Some(f) = common::fixture_with_gpu_and_ffmpeg(pool).await else {
+        return;
+    };
+    let tools = ffmpeg_dir().expect("jellyfin-ffmpeg is installed");
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gpu_fallback_source.mp4");
+    std::fs::copy(media("gpu_h264_aac.mp4"), &path).expect("copies the clip");
+    store_as_heat(&f, &path, MediaType::Video).await;
+    let converted = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gpu_fallback_mpeg4.mp4");
+    let status = Command::new(tools.join("ffmpeg"))
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&path)
+        .args(["-c:v", "mpeg4", "-q:v", "4", "-c:a", "copy"])
+        .arg(&converted)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "the clip converts");
+    std::fs::rename(&converted, &path).expect("replaces the source");
+    let extra = "&SegmentContainer=mp4&MaxWidth=256&VideoBitRate=1000000";
+    let uris = segment_uris(&f, extra).await;
+    let joined = fetch_all(&f, &uris, "video/mp4").await;
+    let output = write("gpu_fallback.mp4", &joined);
+    let probe = Command::new(tools.join("ffprobe"))
+        .args(["-v", "error", "-select_streams", "v:0", "-count_frames"])
+        .args(["-show_entries", "stream=codec_name,width,nb_read_frames"])
+        .args(["-of", "csv=p=0"])
+        .arg(&output)
+        .output()
+        .expect("ffprobe runs");
+    let errors = String::from_utf8_lossy(&probe.stderr);
+    assert!(errors.trim().is_empty(), "{errors}");
+    assert_eq!(
+        String::from_utf8_lossy(&probe.stdout).trim(),
+        "h264,256,96",
+        "ffmpeg's H.264 at the size asked for, every picture of the four seconds"
+    );
+}
+
 #[cfg(feature = "gpu")]
 fn luma_frames(tools: &Path, path: &Path) -> Vec<Vec<u8>> {
     let output = Command::new(tools.join("ffmpeg"))

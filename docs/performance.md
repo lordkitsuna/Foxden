@@ -500,13 +500,16 @@ people's items) were loaded the same way only for their names and
 images: a home row or a grid of 100 read thousands of credit rows nobody
 was shown. `ItemQuery::lists` and `ItemRepository::get_many_with` take
 an `ItemLists`: the item list routes (`/Items`, resume, latest, next up,
-upcoming, a series' seasons and episodes, similar items) load it from
+upcoming, a series' seasons and episodes, similar items, and since a
+follow-up the same day instant mixes, playlist entries, the genre,
+studio and artist lists, and years) load it from
 `DtoOptions::item_lists` (credits for `People`, provider ids for
 `ProviderIds`, genres, studios and tags for theirs; artists, which every
 music DTO shows, and images always), and related items without credits
 or provider ids (studios only for `SeriesStudio`). A page without those
 fields runs two statements fewer, its related items two fewer again.
-Everything else loads every list: an item loaded without one must never
+Everything else (a play command's instant mix, single items) loads every
+list: an item loaded without one must never
 be saved, as saving makes the stored lists match the item's.
 
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)

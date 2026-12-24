@@ -12,6 +12,7 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ParentFilter;
 use foxden_db::TotalCount;
@@ -98,8 +99,8 @@ async fn get_years(
     let total = years.len();
     let start_index = params.optional::<i32>("startIndex")?;
     let page = items_request::page(years, start_index, params.optional("limit")?);
-    let items = year_items(&state, &page).await?;
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
+    let items = year_items(&state, &page, options.item_lists()).await?;
     let dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),
@@ -128,22 +129,26 @@ async fn get_year(
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
     let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
-    let items = year_items(&state, &[year]).await?;
+    let items = year_items(&state, &[year], ItemLists::ALL).await?;
     let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
     let mut dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
     negotiation.json(&dtos.pop())
 }
 
-/// The `Year` items for `years`, in order: stored ones, else what
-/// `GetYear` would create (unsaved).
-async fn year_items(state: &AppState, years: &[i32]) -> Result<Vec<Item>, ApiError> {
+/// The `Year` items for `years`, in order, with `lists` loaded: stored
+/// ones, else what `GetYear` would create (unsaved).
+async fn year_items(
+    state: &AppState,
+    years: &[i32],
+    lists: ItemLists,
+) -> Result<Vec<Item>, ApiError> {
     let data_dir = state.environment.paths.data_dir.clone();
     let case = state.config.by_name_path_case();
     let ids: Vec<ItemId> = years
         .iter()
         .map(|year| foxden_core::year_id(*year, &data_dir, case))
         .collect();
-    let stored = state.database.items().get_many(&ids).await?;
+    let stored = state.database.items().get_many_with(&ids, lists).await?;
     let mut items = Vec::with_capacity(years.len());
     for (year, id) in years.iter().zip(ids) {
         let item = match stored.iter().find(|item| item.id == id) {

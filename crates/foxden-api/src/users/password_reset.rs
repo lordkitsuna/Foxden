@@ -142,6 +142,10 @@ impl PasswordReset {
             foxden_auth::change_password(&state.database, user.id, pin)
                 .await
                 .map_err(user_admin_routes::password_error)?;
+            state
+                .sign_in
+                .login_throttle
+                .forget_trusted(&user.username, None);
             let revoked = state
                 .database
                 .devices()

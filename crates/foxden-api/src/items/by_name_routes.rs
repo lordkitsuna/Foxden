@@ -267,6 +267,7 @@ async fn by_name_list(
         value_kinds: value_kinds.clone(),
     };
     let mut query = list_query(params, user.as_ref(), kind, used_by)?;
+    query.lists = options.item_lists();
     if list.is_artists() {
         add_artist_filters(state, params, &mut query)?;
     }

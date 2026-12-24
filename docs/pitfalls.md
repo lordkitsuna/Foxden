@@ -2533,7 +2533,9 @@ recurse without limit (a stack overflow aborts the whole server).
   those still wait as addresses. Only an `Ok` sign-in or password check
   adds trust (`record_login_result`), never a refusal for a disabled
   user or a schedule, which are answered before the password verdict
-  counts.
+  counts. A password change or PIN reset ends the trust
+  (`LoginThrottle::forget_trusted`), keeping only the client that changed
+  its own password (it proved the old one and chose the new).
 - Behind a reverse proxy not in `KnownProxies`, every client has the
   proxy's address: local, so the account's wait never applies, and one
   address throttle holds everybody back. Proxies must be listed.
@@ -2864,6 +2866,14 @@ not affected.
 - `SharedGpu` keeps a failed device open for 30 s, then tries again:
   without a device there is nothing to lose, so waiting for a device
   loss to retry left GPU transcoding off until a restart.
+- A GPU playback falls back to ffmpeg only before the GPU made any of
+  it (`GpuFallbacks`, ADR 0078 notes): a client holds the GPU's fMP4
+  init segment, whose parameter sets ffmpeg's segments do not match, and
+  players need not follow an encoder change inside MPEG-TS. Remembered
+  six hours, longer than `HlsJobs` keeps the source, as a paused client
+  still holds that init segment. The failing request itself is answered
+  by ffmpeg, so an init segment and segment 0 fetched together both end
+  up with ffmpeg.
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`
