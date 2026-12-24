@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "example-notifier"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -1615,7 +1615,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1667,7 +1667,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-ass"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cosmic-text",
  "fontconfig-parser",
@@ -1678,7 +1678,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-audio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "flacenc",
  "opus-pure",
@@ -1692,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-auth"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "md-5 0.11.0",
@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-db"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "foxden-core",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-gpu"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cros-codecs",
  "foxden-placebo-sys",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-images"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fast_image_resize",
  "foxden-core",
@@ -1781,7 +1781,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-import"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "foxden-core",
@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-library"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "criterion",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-media"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chardetng",
  "chrono",
@@ -1852,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "schemars",
@@ -1864,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-naming"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "foxden-core",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-os"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "landlock",
  "rustix",
@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-placebo-sys"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bindgen",
  "pkg-config",
@@ -1894,7 +1894,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-probe"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "flate2",
@@ -1908,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-providers"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-sync-play"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "foxden-core",
@@ -1982,7 +1982,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-test-database"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "foxden-test-database-macros",
  "sqlx",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-test-database-macros"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-test-ldap"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "ldap3_proto",
@@ -2010,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-test-oidc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2024,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "foxden-web"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -6341,7 +6341,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",

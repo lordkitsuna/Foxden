@@ -8,8 +8,9 @@ Behind the API it is its own design: a Linux server for a library that
 an *arr manager (Sonarr, Radarr, Lidarr) keeps, behind a reverse proxy,
 with PostgreSQL for its data.
 
-> **Status: alpha (0.4).** It runs a real library day to day, but expect
-> rough edges, and keep your Jellyfin installation until you are happy.
+> **Status: beta (0.5).** It runs real libraries day to day and its
+> features are in place; expect some rough edges still, and keep your
+> Jellyfin installation until you are happy.
 > Importing one leaves it untouched.
 
 | | |
@@ -108,7 +109,7 @@ The reasons behind each choice are in [docs/decisions](docs/decisions).
 
 ### The release build
 
-The latest alpha release on the
+The latest release on the
 [releases page](https://github.com/lordkitsuna/Foxden/releases) has a
 tarball with the server (`foxden`) and the web client (`web/`). It is
 built on a current rolling distribution (Arch Linux) and needs a glibc
@@ -118,10 +119,10 @@ distributions, build from source (below) until the portable builds
 planned for the next releases.
 
 ```sh
-tar xf foxden-0.4.0-alpha-x86_64-linux.tar.gz
-sudo install -m 755 foxden-0.4.0-alpha/foxden /usr/local/bin/foxden
+tar xf foxden-0.5.0-beta-x86_64-linux.tar.gz
+sudo install -m 755 foxden-0.5.0-beta/foxden /usr/local/bin/foxden
 sudo mkdir -p /usr/local/share/foxden
-sudo cp -r foxden-0.4.0-alpha/web /usr/local/share/foxden/web
+sudo cp -r foxden-0.5.0-beta/web /usr/local/share/foxden/web
 ```
 
 On Arch Linux, `packaging/arch` builds a package from a checkout

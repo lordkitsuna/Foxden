@@ -6,7 +6,7 @@
 # container (docs/postgresql.md).
 
 pkgname=foxden
-pkgver=0.4.0alpha
+pkgver=0.5.0beta
 pkgrel=1
 pkgdesc="Jellyfin-compatible media server in Rust, with its web client"
 arch=('x86_64')
@@ -34,8 +34,8 @@ _checkout() {
 
 pkgver() {
   cd "$(_checkout)"
-  # v0.1.0-alpha-12-g18017b5e: 0.1.0alpha.r12.g18017b5e
-  git describe --tags --long | sed 's/^v//; s/-alpha/alpha/; s/-\([0-9]*\)-g/.r\1.g/'
+  # v0.5.0-beta-12-g18017b5e: 0.5.0beta.r12.g18017b5e
+  git describe --tags --long | sed 's/^v//; s/-\(alpha\|beta\)/\1/; s/-\([0-9]*\)-g/.r\1.g/'
 }
 
 build() {
