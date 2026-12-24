@@ -200,7 +200,7 @@ pub fn encode(
     {
         return Ok(Some(jxl));
     }
-    let mut resized = resize(&image, target)?;
+    let mut resized = resize(image, target)?;
     if !options.overlays.is_empty() {
         resized = draw_overlays(resized, &options.overlays)?;
     }
@@ -222,8 +222,9 @@ fn recompress_jpeg(path: &Path) -> Option<Vec<u8>> {
 /// The largest image side decoded, in pixels.
 const MAX_SIDE: u32 = 16_384;
 /// The most memory a decoder may take: a 64-megapixel image in RGBA.
-/// `image`'s default is 512 MiB, and the pixels are then copied for
-/// resizing: an image in a media folder could ask for gigabytes.
+/// `image`'s default is 512 MiB, and pixels in another layout are
+/// converted for resizing: an image in a media folder could ask for
+/// gigabytes.
 const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Decodes the image at `path` (format from its content), turned as its
@@ -257,15 +258,19 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
-pub(crate) fn resize(image: &DynamicImage, target: ImageSize) -> Result<Pixels, ProcessError> {
+/// `image` scaled to `target`. Taken by value: an image decoded as RGB8
+/// or RGBA8 (most JPEGs and PNGs) is resized from its own pixels, not a
+/// copy of them (18 to 25 MB for large fanart).
+pub(crate) fn resize(image: DynamicImage, target: ImageSize) -> Result<Pixels, ProcessError> {
     let has_alpha = image.color().has_alpha();
+    let (width, height) = (image.width(), image.height());
     let (data, pixel_type) = if has_alpha {
-        (image.to_rgba8().into_raw(), PixelType::U8x4)
+        (image.into_rgba8().into_raw(), PixelType::U8x4)
     } else {
-        (image.to_rgb8().into_raw(), PixelType::U8x3)
+        (image.into_rgb8().into_raw(), PixelType::U8x3)
     };
-    let source = Image::from_vec_u8(image.width(), image.height(), data, pixel_type)
-        .map_err(|_| ProcessError::Resize)?;
+    let source =
+        Image::from_vec_u8(width, height, data, pixel_type).map_err(|_| ProcessError::Resize)?;
     let mut resized = Image::new(target.width, target.height, pixel_type);
     Resizer::new()
         .resize(&source, &mut resized, None)

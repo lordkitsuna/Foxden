@@ -16,8 +16,10 @@ pub struct ItemAncestors {
 
 /// Makes each item's own ancestor rows match its list: rows that are no
 /// longer wanted are deleted, new ones inserted, changed depths updated,
-/// and rows already right are not touched. Descendants of the items are
-/// not changed. Returns how many rows were written.
+/// and rows already right are not touched, not even locked (they never
+/// reach `ON CONFLICT DO UPDATE`, which locks every row it meets, its
+/// `WHERE` false or not). Descendants of the items are not changed.
+/// Returns how many rows were written.
 pub(crate) async fn save_ancestor_rows<'e, E: PgExecutor<'e>>(
     executor: E,
     batch: &[ItemAncestors],
@@ -48,6 +50,10 @@ pub(crate) async fn save_ancestor_rows<'e, E: PgExecutor<'e>>(
            ), saved AS (
                INSERT INTO item_ancestors (item_id, ancestor_id, depth)
                SELECT item_id, ancestor_id, depth FROM wanted
+               WHERE NOT EXISTS (SELECT 1 FROM item_ancestors kept
+                   WHERE kept.item_id = wanted.item_id
+                       AND kept.ancestor_id = wanted.ancestor_id
+                       AND kept.depth = wanted.depth)
                ON CONFLICT (item_id, ancestor_id) DO UPDATE SET depth = EXCLUDED.depth
                WHERE item_ancestors.depth <> EXCLUDED.depth
                RETURNING 1
@@ -66,7 +72,8 @@ pub(crate) async fn save_ancestor_rows<'e, E: PgExecutor<'e>>(
 /// Gives `root` the ancestors `ancestors` (direct parent first) and moves
 /// its whole subtree with it in one statement: every descendant keeps its
 /// ancestors up to `root` and takes `root`'s new ones above. Rows already
-/// right are not touched. Returns how many rows were written.
+/// right are not touched (nor locked, as in `save_ancestor_rows`).
+/// Returns how many rows were written.
 pub(crate) async fn move_subtree_rows<'e, E: PgExecutor<'e>>(
     executor: E,
     root: ItemId,
@@ -98,6 +105,10 @@ pub(crate) async fn move_subtree_rows<'e, E: PgExecutor<'e>>(
            ), saved AS (
                INSERT INTO item_ancestors (item_id, ancestor_id, depth)
                SELECT item_id, ancestor_id, depth FROM wanted
+               WHERE NOT EXISTS (SELECT 1 FROM item_ancestors kept
+                   WHERE kept.item_id = wanted.item_id
+                       AND kept.ancestor_id = wanted.ancestor_id
+                       AND kept.depth = wanted.depth)
                ON CONFLICT (item_id, ancestor_id) DO UPDATE SET depth = EXCLUDED.depth
                WHERE item_ancestors.depth <> EXCLUDED.depth
                RETURNING 1

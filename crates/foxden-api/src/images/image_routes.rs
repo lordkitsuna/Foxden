@@ -9,6 +9,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
@@ -43,7 +44,6 @@ use crate::QueryError;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::dto::image_tags;
-use crate::http::file_response;
 use crate::images::image_request;
 use crate::images::image_request::ImageRequest;
 use crate::images::image_service::ImageSource;
@@ -425,24 +425,40 @@ pub async fn send_image(
         size: copy.size,
     };
     let processed = state.images.process(source, options).await;
-    let file = match processed {
+    let (content_type, path, modified) = match processed {
         // An image path can come from an NFO in a library, naming any
         // file; one that is not an image is never sent.
         ProcessedImage::Original if !mime_type(&copy.path).starts_with("image/") => {
             return Err(ApiError::Status(StatusCode::NOT_FOUND));
         }
-        ProcessedImage::Original => ServedFile {
-            content_type: mime_type(&copy.path),
-            modified: modified.unwrap_or_else(foxden_core::dotnet_date::min_value),
-            path: copy.path,
-        },
-        ProcessedImage::Encoded { path, format } => ServedFile {
-            content_type: format.mime_type(),
-            modified: file_time(&path).await.unwrap_or_else(Utc::now),
-            path,
-        },
+        ProcessedImage::Original => (
+            mime_type(&copy.path),
+            copy.path,
+            Some(modified.unwrap_or_else(foxden_core::dotnet_date::min_value)),
+        ),
+        // An encoded file is dated by its own time.
+        ProcessedImage::Encoded { path, format } => (format.mime_type(), path, None),
     };
-    respond(call, &file).await
+    let body = if is_conditional(call.headers) {
+        BodyRead::Later
+    } else {
+        BodyRead::Now
+    };
+    let read_path = path.clone();
+    let opened = tokio::task::spawn_blocking(move || OpenedFile::open(&read_path, body))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let Ok(opened) = opened else {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    };
+    let file = ServedFile {
+        modified: modified
+            .unwrap_or_else(|| opened.written.map_or_else(Utc::now, DateTime::<Utc>::from)),
+        content_type,
+        path,
+        opened,
+    };
+    respond(call, file)
 }
 
 /// The image's file on this machine.
@@ -512,11 +528,85 @@ struct ServedFile {
     path: PathBuf,
     content_type: &'static str,
     modified: DateTime<Utc>,
+    opened: OpenedFile,
 }
 
-async fn file_time(path: &Path) -> Option<DateTime<Utc>> {
-    let modified = tokio::fs::metadata(path).await.ok()?.modified().ok()?;
-    Some(DateTime::<Utc>::from(modified))
+/// Files up to this size are read whole on the one trip to the blocking
+/// pool that opens them: thumbnails and posters, most of a library
+/// grid's 50 to 100 requests at once. Larger ones (fanart, photos) are
+/// streamed, not held whole in memory per request.
+const WHOLE_FILE_BYTES: u64 = 1024 * 1024;
+
+/// The most a streamed image reads at a time (as `file_response`'s
+/// files); never more than the file.
+const STREAM_CHUNK_BYTES: u64 = 256 * 1024;
+
+/// When to read a small file's bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BodyRead {
+    /// On opening it.
+    Now,
+    /// Only once it is sent: a conditional request may be answered 304.
+    Later,
+}
+
+/// An image file opened and stated once: its size, time and content.
+struct OpenedFile {
+    length: u64,
+    /// Its modification time, when the file system keeps one.
+    written: Option<SystemTime>,
+    content: FileContent,
+}
+
+enum FileContent {
+    Read(Vec<u8>),
+    Open(std::fs::File),
+}
+
+impl OpenedFile {
+    /// Opens and stats `path`, reading a small file whole when `body`
+    /// says now (blocking).
+    fn open(path: &Path, body: BodyRead) -> std::io::Result<Self> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(path)?;
+        let metadata = file.metadata()?;
+        let length = metadata.len();
+        let content = if body == BodyRead::Now && length <= WHOLE_FILE_BYTES {
+            let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+            file.read_to_end(&mut bytes)?;
+            FileContent::Read(bytes)
+        } else {
+            FileContent::Open(file)
+        };
+        Ok(Self {
+            length,
+            written: metadata.modified().ok(),
+            content,
+        })
+    }
+
+    /// The response body and its length.
+    fn into_body(self) -> (axum::body::Body, u64) {
+        match self.content {
+            FileContent::Read(bytes) => {
+                let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                (axum::body::Body::from(bytes), length)
+            }
+            FileContent::Open(file) => {
+                let chunk = usize::try_from(self.length.clamp(1, STREAM_CHUNK_BYTES))
+                    .expect("a chunk is at most 256 KiB");
+                let reader = tokio::fs::File::from_std(file);
+                let stream = tokio_util::io::ReaderStream::with_capacity(reader, chunk);
+                (axum::body::Body::from_stream(stream), self.length)
+            }
+        }
+    }
+}
+
+/// Whether the request may be answered 304 (`If-None-Match` or
+/// `If-Modified-Since` sent).
+fn is_conditional(request: &HeaderMap) -> bool {
+    request.contains_key(header::IF_NONE_MATCH) || request.contains_key(header::IF_MODIFIED_SINCE)
 }
 
 /// `MimeTypes.GetMimeType` for image files.
@@ -546,7 +636,7 @@ const TAGGED_CACHE_SECONDS: i64 = 365 * 24 * 60 * 60;
 
 /// `GetImageResult`: Jellyfin's headers, a 304 in its narrow case, then
 /// the file.
-async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response, ApiError> {
+fn respond(call: &ImageCallRef<'_>, file: ServedFile) -> Result<Response, ApiError> {
     let now = Utc::now();
     let mut builder = Response::builder();
     if call.dlna_headers {
@@ -559,9 +649,9 @@ async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response,
         .header(header::AGE, (now - file.modified).num_seconds().to_string())
         .header(header::VARY, "Accept")
         .header(header::CONTENT_DISPOSITION, "attachment");
-    let caching = caching(call, file, now);
+    let caching = caching(call, &file, now);
     let entity_tag = if caching.cacheable {
-        entity_tag(&file.path).await
+        entity_tag(&file.path, &file.opened)
     } else {
         None
     };
@@ -585,18 +675,11 @@ async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response,
             .body(axum::body::Body::empty())
             .map_err(|error| ApiError::Internal(error.to_string()));
     }
-    // Streamed: an original (a large photo or fanart) is not held whole
-    // in memory per request.
-    let Ok(opened) = tokio::fs::File::open(&file.path).await else {
-        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
-    };
-    let Ok(metadata) = opened.metadata().await else {
-        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
-    };
+    let (body, length) = file.opened.into_body();
     // axum drops the body of a `HEAD` response, keeping the length.
-    builder = builder.header(header::CONTENT_LENGTH, metadata.len());
+    builder = builder.header(header::CONTENT_LENGTH, length);
     builder
-        .body(file_response::body_from_reader(opened))
+        .body(body)
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
 
@@ -660,18 +743,13 @@ fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Ca
 /// from its path, size and modification time. Weak: two encodings of one
 /// picture are different files with different tags anyway, and weak tags
 /// are all `If-None-Match` compares.
-async fn entity_tag(path: &Path) -> Option<String> {
+fn entity_tag(path: &Path, opened: &OpenedFile) -> Option<String> {
     use std::hash::Hash;
     use std::hash::Hasher;
-    let metadata = tokio::fs::metadata(path).await.ok()?;
-    let modified = metadata
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?;
+    let modified = opened.written?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
-    metadata.len().hash(&mut hasher);
+    opened.length.hash(&mut hasher);
     modified.hash(&mut hasher);
     Some(format!("W/\"{:016x}\"", hasher.finish()))
 }

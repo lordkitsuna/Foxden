@@ -46,6 +46,7 @@ use crate::hls::hls_parallel_plan;
 use crate::hls::hls_parallel_plan::Group;
 use crate::http::file_response;
 use crate::http::file_response::ServedFile;
+use crate::http::file_response::ServedTypes;
 use crate::playback::stream_limit;
 use crate::playback::stream_routes;
 use crate::playback::worker_logs::WorkerLogs;
@@ -473,7 +474,10 @@ async fn serve(
         tracing::warn!(path = %path.display(), "cannot serve an HLS segment that was never written");
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
-    let content_type = mime_types::mime_type_or_octet_stream(&path.to_string_lossy());
+    let content_type = file_response::served_type(
+        mime_types::mime_type_or_octet_stream(&path.to_string_lossy()),
+        ServedTypes::Media,
+    );
     let file = ServedFile {
         path: &path,
         content_type: &content_type,

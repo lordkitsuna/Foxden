@@ -31,6 +31,24 @@ their lists and lets PostgreSQL compare every row; that is most of its
 time. Candidates if a real library needs it: skip building and loading
 folders whose mtime did not change, compare in Rust before sending rows.
 
+"Writes no rows" was not "touches no rows": `ON CONFLICT DO UPDATE ...
+WHERE` locks every conflicting row even when its `WHERE` skips the
+update, so each unchanged rescan locked every row of the item tables,
+dirtying their pages and writing WAL (docs/pitfalls.md). Since
+2026-12-23 the scan compares in Rust and sends only items that are new
+or differ from their stored copy, and the ancestor statements filter out
+rows already right before `ON CONFLICT`. WAL written by the benchmark's
+three libraries' unchanged rescan (40,112 rows in the upserted tables),
+summed over the scan's connections (`pg_stat_get_backend_wal`) after a
+`CHECKPOINT`, four rescans each, on a laptop shared with other builds:
+
+| | WAL per rescan | WAL records | full-page images | time |
+|---|---:|---:|---:|---:|
+| before | 2.2-6.7 MB | 13,190-40,688 | 189-558 | 2.2-6.8 s |
+| after | 0 (24 kB on the first, 4 records) | 0 | 0 | 0.67-1.7 s |
+
+The times are noisy (other builds ran alongside); the WAL is not.
+
 ## A large library end to end (Phase 24)
 
 `scripts/measure-large-library.py --work DIR` (P24.1) writes a synthetic
@@ -291,6 +309,16 @@ A 5 Mbit/s stream now costs the server about a third of a millisecond
 of CPU a second. What is left is mostly the kernel copying the file
 in and out (1.98 of the 2.22 s).
 
+Item images (2026-12-23, not measured) are the most frequent request
+(a library grid asks 50 to 100 at once, most 20 to 60 KB). Each took
+about six trips to the blocking pool (the cache lookup, two `stat`s for
+the date and the `ETag`, the open, another `stat`, the reads) and a
+256 KiB read buffer. Now the lookup and one trip that opens and stats
+the file and reads it whole when it is at most 1 MiB and the request is
+not conditional (a 304 reads nothing); larger files stream with a
+buffer of at most 256 KiB and never more than the file
+(`image_routes::OpenedFile`).
+
 ## Background work at low priority (P26.2)
 
 Scans, scheduled tasks and the picture queue run on a second tokio
@@ -404,7 +432,8 @@ visibility subqueries are never executed for other kinds. Candidates if
 a much larger library shows the need, with a plan as evidence: a
 `pg_trgm` index for search (today a scan of the item names), and
 resume driven from the user's resumable `user_data` rows instead of a
-scan of items.
+scan of items (done: "User data filters" and "Pages read in index
+order" below).
 
 ## User data filters (2026-12-19)
 
@@ -430,6 +459,55 @@ the id-only queries (`query_ids`, outlines). The 16 newest items of a
 kind, on the Phase 24 database, warm: episodes (48k) 244 to 1.5 ms,
 tracks (36k) 79 to 2.4 ms, movies (10k) 8.3 to 0.2 ms. The counted
 queries of the P8.x2 review are unchanged.
+
+## Pages read in index order (2026-12-23)
+
+Three things kept a sorted page from walking an index and stopping at
+its end; `explain_resume_and_kind_wide_sorts` in
+`crates/foxden-db/tests/integration/explain_review.rs` (ignored, run as
+the P8.x2 review) shows each, on the scan benchmark's library with one
+user who started every movie and episode (4000 resumable rows, a
+twentieth without a date played) beside 20 users who played everything
+(113k user data rows):
+
+- PostgreSQL uses an index's order only when the `NULLS` placement is
+  the same, whatever the column's constraint. Continue Watching sorts
+  `last_played_date DESC NULLS LAST`, and `user_data_resume` was
+  `DESC` (nulls first): migration 0047 builds it `DESC NULLS LAST`.
+- Keys that are never NULL (sort name, name, date added, the folder
+  flag, the coalesced per-user keys) are sorted with the plain
+  direction, which the default-order `items_kind_sort_name` and
+  `items_kind_date_created` match; `ASC NULLS FIRST` did not.
+- One item kind is written `i.kind = $n`: with `i.kind = ANY($n)` the
+  planner never takes those indexes in order, even for one kind.
+
+| Query (warm, `EXPLAIN ANALYZE`) | Before | After |
+|---|---:|---|
+| resume, 12 by date played | 132 ms: every resumable row joined, top-N sort | 0.8 ms: `user_data_resume` in order, 13 rows read |
+| movies of every library by name, 100 | 25 ms: `items_library_kind`, top-N sort of 2000 | 2.7 ms: `items_kind_sort_name` in order, 101 rows read |
+| latest episodes of every library, 16 | 25 ms: `items_library_kind`, top-N sort of 2000 | 0.5 ms: `items_kind_date_created` in order, 17 rows read |
+
+The sort-name and date fixes need both changes: with `i.kind = $n` and
+`NULLS FIRST` the plans stayed as before. Pages under one library
+(`top_parent_id`) and counted pages read every match as before.
+
+## Lists loaded for the fields asked (2026-12-23)
+
+Every item load read the item's credits, provider ids, genres, studios,
+tags and images, whatever the request's `Fields`, and the related items
+of a page (series, seasons, albums, display parents, the credited
+people's items) were loaded the same way only for their names and
+images: a home row or a grid of 100 read thousands of credit rows nobody
+was shown. `ItemQuery::lists` and `ItemRepository::get_many_with` take
+an `ItemLists`: the item list routes (`/Items`, resume, latest, next up,
+upcoming, a series' seasons and episodes, similar items) load it from
+`DtoOptions::item_lists` (credits for `People`, provider ids for
+`ProviderIds`, genres, studios and tags for theirs; artists, which every
+music DTO shows, and images always), and related items without credits
+or provider ids (studios only for `SeriesStudio`). A page without those
+fields runs two statements fewer, its related items two fewer again.
+Everything else loads every list: an item loaded without one must never
+be saved, as saving makes the stored lists match the item's.
 
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 

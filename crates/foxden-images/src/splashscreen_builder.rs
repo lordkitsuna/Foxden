@@ -179,7 +179,7 @@ fn load(path: &Path) -> Tile {
         height: TILE_HEIGHT,
     };
     let opaque = DynamicImage::ImageRgb8(on_black(image));
-    let Ok(pixels) = image_processor::resize(&opaque, target) else {
+    let Ok(pixels) = image_processor::resize(opaque, target) else {
         tracing::debug!(path = %path.display(), "cannot scale a splashscreen image");
         return Tile::Unusable;
     };

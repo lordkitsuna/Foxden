@@ -431,7 +431,8 @@ async fn set_shuffle_mode(
     Ok(call.send(Request::SetShuffleMode(mode)))
 }
 
-/// `Ping`: the member's round trip in milliseconds.
+/// `Ping`: the member's round trip in milliseconds (the group clamps it;
+/// `i64::MIN`, which no `TimeDelta` holds, counts as none).
 async fn ping(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
@@ -440,5 +441,6 @@ async fn ping(
 ) -> Result<Response, ApiError> {
     let call = Call::new(state, &authorized, &origin).await?;
     let request = body(request)?;
-    Ok(call.send(Request::Ping(TimeDelta::milliseconds(request.ping))))
+    let round_trip = TimeDelta::try_milliseconds(request.ping).unwrap_or_else(TimeDelta::zero);
+    Ok(call.send(Request::Ping(round_trip)))
 }

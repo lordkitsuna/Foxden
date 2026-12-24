@@ -116,7 +116,10 @@ impl RemoteImageFetcher {
         let failed = |error: reqwest::Error| FetchError::Failed(error.to_string());
         let any_address = builder().build().map_err(failed)?;
         let client = match reach {
+            // A proxy from the environment (`HTTP_PROXY`, `ALL_PROXY`)
+            // would resolve the name itself, past `PublicResolver`.
             Reach::Public => builder()
+                .no_proxy()
                 .dns_resolver(PublicResolver)
                 .redirect(public_addresses::redirect_policy())
                 .build()

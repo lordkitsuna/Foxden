@@ -24,6 +24,14 @@ struct Subscriber<V> {
     last_sent: Option<Instant>,
 }
 
+impl<V> Subscriber<V> {
+    /// Whether its interval has passed since its last message at `now`.
+    fn is_due(&self, now: Instant) -> bool {
+        self.last_sent
+            .is_none_or(|sent| now.duration_since(sent) >= self.interval)
+    }
+}
+
 /// Whether an event sends to every subscriber (`SendData(true)`) or only
 /// to those due.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +92,18 @@ impl<V: Copy> PeriodicSubscribers<V> {
         self.lock().is_empty()
     }
 
+    /// Whether `delivery` now reaches any subscriber: a message that
+    /// costs much to make is made only then.
+    #[must_use]
+    pub fn reaches_any(&self, delivery: Delivery) -> bool {
+        let now = Instant::now();
+        let subscribers = self.lock();
+        match delivery {
+            Delivery::Forced => !subscribers.is_empty(),
+            Delivery::WhenDue => subscribers.iter().any(|subscriber| subscriber.is_due(now)),
+        }
+    }
+
     /// Sends what `message` gives for each subscriber's viewer (none:
     /// nothing) to the subscribers `delivery` reaches.
     pub fn send(
@@ -95,10 +115,7 @@ impl<V: Copy> PeriodicSubscribers<V> {
         let now = Instant::now();
         let mut subscribers = self.lock();
         for subscriber in subscribers.iter_mut() {
-            let due = subscriber
-                .last_sent
-                .is_none_or(|sent| now.duration_since(sent) >= subscriber.interval);
-            if delivery == Delivery::WhenDue && !due {
+            if delivery == Delivery::WhenDue && !subscriber.is_due(now) {
                 continue;
             }
             let Some(text) = message(subscriber.viewer) else {
@@ -138,6 +155,27 @@ mod tests {
         assert_eq!(subscribers.lock().len(), 1);
         subscribers.stop(&socket);
         assert!(subscribers.is_empty());
+    }
+
+    #[test]
+    fn only_due_subscribers_are_reached_unless_forced() {
+        let subscribers = PeriodicSubscribers::default();
+        assert!(!subscribers.reaches_any(Delivery::Forced), "no subscriber");
+        let socket = SocketKey {
+            session_id: "s".to_owned(),
+            id: 1,
+        };
+        assert!(subscribers.start(socket, (), Some("0,60000")));
+        assert!(
+            subscribers.reaches_any(Delivery::WhenDue),
+            "due before its first message"
+        );
+        subscribers.lock()[0].last_sent = Some(Instant::now());
+        assert!(
+            !subscribers.reaches_any(Delivery::WhenDue),
+            "not again within its interval"
+        );
+        assert!(subscribers.reaches_any(Delivery::Forced));
     }
 
     #[test]

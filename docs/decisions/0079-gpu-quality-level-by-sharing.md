@@ -38,3 +38,16 @@ of real time; nothing changes while several share the GPU. A playback's
 segments may differ in level as others start and stop. Levels were
 measured on RADV only: on other drivers level 2 means whatever they
 make it.
+
+## Notes
+
+- 2026-12-23: only segments made ahead take level 2. A segment a
+  request waits for (a start, a seek: neither made nor being made) is
+  made at level 0: at level 2 each frame's stages wait on each other
+  longer, so such a segment comes about 10 % later, while nobody waits
+  for one made ahead. A playback with one lane (picture subtitles burnt
+  in, or a lane that failed) therefore stays at level 0.
+- 2026-12-23: an encoder that cannot be made at level 2 (an error, not
+  only other parameter sets) also holds the playback back at level 0,
+  instead of failing the segment. The hold-back is shared by the
+  playback's lanes, so it is found out and logged once.

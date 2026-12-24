@@ -38,6 +38,7 @@ pub use login::authenticate_by_name;
 pub use login::authentication_provider_id;
 pub use login::sign_in_by_name;
 pub use login::uses_local_password;
+pub use login_throttle::ClientNetwork;
 pub use login_throttle::LoginThrottle;
 pub use login_throttle::RetryAfter;
 pub use oidc_client::OidcCallback;

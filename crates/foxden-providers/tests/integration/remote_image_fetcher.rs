@@ -172,3 +172,52 @@ async fn local_addresses_are_not_fetched() {
         );
     }
 }
+
+/// A proxy from the environment would resolve names itself, past the
+/// public-address check: the public client uses none. Proxy settings are
+/// the process's, so the fetch runs in a child test program given them.
+#[tokio::test]
+async fn environment_proxies_are_not_used() {
+    const CHILD: &str = "FOXDEN_TEST_PROXY_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let cache = tempfile::tempdir().expect("temp dir");
+        let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
+        let fetched = fetcher.fetch("http://localhost/poster.png").await;
+        assert!(
+            matches!(fetched, Err(FetchError::Failed(_))),
+            "not fetched through the proxy: {fetched:?}"
+        );
+        return;
+    }
+    // The test server answers a proxy's request too (the path is the same).
+    let proxy = server().await;
+    let program = std::env::current_exe().expect("the test program");
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(program)
+            .args([
+                "remote_image_fetcher::environment_proxies_are_not_used",
+                "--exact",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("HTTP_PROXY", &proxy)
+            .env("ALL_PROXY", &proxy)
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("REQUEST_METHOD")
+            .output()
+            .expect("the child runs")
+    })
+    .await
+    .expect("joins");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "the child failed: {stdout}{stderr}"
+    );
+    assert!(
+        stdout.contains("1 passed"),
+        "the child ran the test: {stdout}"
+    );
+}

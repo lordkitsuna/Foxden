@@ -1,8 +1,10 @@
 //! Server wiring (L5): the HTTP service around the API and web client.
 
 mod app;
+mod client_connections;
 mod client_origin_layer;
 mod compression;
+mod connection_activity;
 mod cors;
 mod forwarded_headers;
 mod import_summary;
@@ -21,6 +23,7 @@ mod unix_socket_peer;
 mod unix_socket_settings;
 
 pub use app::app;
+pub use client_connections::CappedClients;
 pub use forwarded_headers::Forwarded;
 pub use import_summary::ImportSummary;
 pub use import_summary::import_installation;

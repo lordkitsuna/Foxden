@@ -4,6 +4,10 @@
 
 use std::borrow::Cow;
 use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use foxden_ass::RasterFrame;
 use foxden_core::MediaStream;
@@ -31,6 +35,7 @@ use crate::audio_arguments::AudioEncodingSettings;
 use crate::audio_segments::AudioPlan;
 use crate::burnt_subtitles;
 use crate::burnt_subtitles::BurntSubtitles;
+use crate::burnt_subtitles::LoadedBurnIn;
 use crate::burnt_subtitles::PictureSubtitles;
 use crate::burnt_subtitles::SubtitleBurnIn;
 use crate::colour_codes::ColourCodes;
@@ -87,16 +92,178 @@ pub struct GpuTranscode {
     quality: QualityLevel,
 }
 
+/// What opening a job's transcode reads and makes once, kept so that
+/// more transcodes of the job (a playback's lanes, ADR 0078) open
+/// without doing it again: the source probed, the encode, the subtitle
+/// with its fonts loaded, and the parameter sets the init segment
+/// holds. Cheap to clone (the probe and the font data are shared).
+#[derive(Debug, Clone)]
+pub struct TranscodeParts {
+    path: PathBuf,
+    probe: Arc<ProbeResult>,
+    streams: Vec<usize>,
+    encode: GpuEncode,
+    burn_in: Option<LoadedBurnIn>,
+    audio: Option<AudioPlan>,
+    /// The video's codec configuration record, as the init segment
+    /// holds it: every segment's encoder must write the same.
+    config: Vec<u8>,
+    /// The encode quality levels the device offers.
+    levels: u32,
+    /// Shared by the job's transcodes (`QualityLevel::held_back`).
+    held_back: Arc<AtomicBool>,
+}
+
+impl TranscodeParts {
+    /// The parts of `job`'s transcode (`check` it first): its source
+    /// probed, the encode its output asks for (HDR tone mapped as
+    /// `tone_mapping` says), its subtitle's fonts loaded, and an
+    /// encoder made on `device` for the parameter sets. Blocking.
+    ///
+    /// # Errors
+    /// The source cannot be read, or the GPU does not take the encode.
+    pub fn for_job(
+        job: &EncodingJob,
+        device: &VideoDevice,
+        tone_mapping: &ToneMapping,
+        audio_settings: &AudioEncodingSettings,
+    ) -> Result<Self, RemuxError> {
+        let source = JobStreams::from_job(job)?;
+        let video = source
+            .probe
+            .streams
+            .get(source.streams[0])
+            .ok_or(RemuxError::NoStreams)?;
+        let frame_rate = video
+            .r_frame_rate
+            .as_deref()
+            .and_then(gpu_encode_settings::frame_rate)
+            .ok_or_else(|| RemuxError::Gpu("the video has no frame rate".to_owned()))?;
+        let colour = gpu_encode_settings::video_colour(ColourCodes::from_stream(video));
+        let encode = gpu_encode_settings::gpu_encode(job, frame_rate, colour, tone_mapping)
+            .map_err(RemuxError::Gpu)?;
+        let burn_in = match (job.burnt_picture_subtitle(), &job.video_stream) {
+            (Some(subtitle), Some(video)) => {
+                let streams = &job.media_source.streams;
+                let stream = file_position::file_position(streams, subtitle.index)
+                    .ok_or_else(|| RemuxError::read(format!("stream index {}", subtitle.index)))?;
+                let scaling = SubtitleScaling::for_job(job, video, subtitle)
+                    .ok_or_else(|| RemuxError::Gpu("no subtitle scaling".to_owned()))?;
+                Some(SubtitleBurnIn::Picture { stream, scaling })
+            }
+            _ => text_burn_in(job)?,
+        };
+        let audio = AudioPlan::for_job(job, audio_settings);
+        Self::new(
+            source.path,
+            Arc::new(source.probe),
+            source.streams,
+            Transcoding {
+                encode,
+                burn_in,
+                audio: audio.as_ref(),
+            },
+            device,
+        )
+    }
+
+    /// The parts of transcoding `streams` of `path` as `transcoding`
+    /// says, an encoder made on `device` for the parameter sets.
+    fn new(
+        path: PathBuf,
+        probe: Arc<ProbeResult>,
+        streams: Vec<usize>,
+        transcoding: Transcoding<'_>,
+        device: &VideoDevice,
+    ) -> Result<Self, RemuxError> {
+        let Transcoding {
+            encode,
+            burn_in,
+            audio,
+        } = transcoding;
+        let encoder = GpuEncoder::new(device, encode.codec, &encode.settings).map_err(gpu_error)?;
+        let config = encoder
+            .codec_config()
+            .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
+        let levels = encoder.quality_levels();
+        Ok(Self {
+            path,
+            probe,
+            streams,
+            encode,
+            burn_in: burn_in.map(LoadedBurnIn::load),
+            audio: audio.cloned(),
+            config,
+            levels,
+            held_back: Arc::default(),
+        })
+    }
+}
+
 /// The encode quality level of the next segments.
 #[derive(Debug)]
 struct QualityLevel {
+    /// The init segment's level: the encode's own.
+    default: u32,
     /// The level asked for (`set_alone`), below `levels`.
     wanted: u32,
     /// The levels the device offers.
     levels: u32,
-    /// An encoder at `wanted` wrote other parameter sets than the init
-    /// segment holds: segments stay at level 0.
-    held_back: bool,
+    /// Set once an encoder at `wanted` could not be made or wrote other
+    /// parameter sets than the init segment holds: the job's segments
+    /// stay at `default` from then on. Shared by its transcodes, so that
+    /// a playback's lanes find this out (and warn) once.
+    held_back: Arc<AtomicBool>,
+}
+
+impl QualityLevel {
+    /// The level the next segment is made at.
+    fn level(&self) -> u32 {
+        if self.held_back.load(Ordering::Relaxed) {
+            self.default
+        } else {
+            self.wanted
+        }
+    }
+
+    /// The segment's encoder, made by `make` at the level wanted; at the
+    /// default level instead when that fails or `record` (its parameter
+    /// sets) differs from `config`, the init segment's (samples carry
+    /// none of their own), holding the job back there.
+    ///
+    /// # Errors
+    /// The encoder at the default level cannot be made, or writes other
+    /// parameter sets than `config` (another device after a loss).
+    fn encoder<E>(
+        &self,
+        config: &[u8],
+        mut make: impl FnMut(u32) -> Result<E, RemuxError>,
+        record: impl Fn(&E) -> Option<Vec<u8>>,
+    ) -> Result<E, RemuxError> {
+        let level = self.level();
+        if level != self.default {
+            let reason = match make(level) {
+                Ok(encoder) if record(&encoder).as_deref() == Some(config) => return Ok(encoder),
+                Ok(_) => "it writes other parameter sets".to_owned(),
+                Err(error) => error.to_string(),
+            };
+            if !self.held_back.swap(true, Ordering::Relaxed) {
+                tracing::warn!(
+                    level,
+                    %reason,
+                    "the GPU encoder cannot be used at this quality level; \
+                     the playback stays at the default"
+                );
+            }
+        }
+        let encoder = make(self.default)?;
+        if record(&encoder).as_deref() != Some(config) {
+            return Err(RemuxError::Gpu(
+                "the encoder writes other parameter sets than the init segment holds".to_owned(),
+            ));
+        }
+        Ok(encoder)
+    }
 }
 
 impl GpuTranscode {
@@ -195,43 +362,8 @@ impl GpuTranscode {
         tone_mapping: &ToneMapping,
         audio_settings: &AudioEncodingSettings,
     ) -> Result<Self, RemuxError> {
-        let source = JobStreams::from_job(job)?;
-        let video = source
-            .probe
-            .streams
-            .get(source.streams[0])
-            .ok_or(RemuxError::NoStreams)?;
-        let frame_rate = video
-            .r_frame_rate
-            .as_deref()
-            .and_then(gpu_encode_settings::frame_rate)
-            .ok_or_else(|| RemuxError::Gpu("the video has no frame rate".to_owned()))?;
-        let colour = gpu_encode_settings::video_colour(ColourCodes::from_stream(video));
-        let encode = gpu_encode_settings::gpu_encode(job, frame_rate, colour, tone_mapping)
-            .map_err(RemuxError::Gpu)?;
-        let burn_in = match (job.burnt_picture_subtitle(), &job.video_stream) {
-            (Some(subtitle), Some(video)) => {
-                let streams = &job.media_source.streams;
-                let stream = file_position::file_position(streams, subtitle.index)
-                    .ok_or_else(|| RemuxError::read(format!("stream index {}", subtitle.index)))?;
-                let scaling = SubtitleScaling::for_job(job, video, subtitle)
-                    .ok_or_else(|| RemuxError::Gpu("no subtitle scaling".to_owned()))?;
-                Some(SubtitleBurnIn::Picture { stream, scaling })
-            }
-            _ => text_burn_in(job)?,
-        };
-        let audio = AudioPlan::for_job(job, audio_settings);
-        Self::open(
-            &source.path,
-            &source.probe,
-            &source.streams,
-            Transcoding {
-                encode,
-                burn_in,
-                audio: audio.as_ref(),
-            },
-            device,
-        )
+        let parts = TranscodeParts::for_job(job, device, tone_mapping, audio_settings)?;
+        Self::from_parts(&parts)
     }
 
     /// Opens `path` to transcode `streams[0]` (H.264, HEVC, AV1 or VP9
@@ -248,16 +380,38 @@ impl GpuTranscode {
         transcoding: Transcoding<'_>,
         device: &VideoDevice,
     ) -> Result<Self, RemuxError> {
-        let Transcoding {
-            encode,
-            burn_in,
-            audio,
-        } = transcoding;
-        let settings = encode.settings;
-        let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop, audio)?;
-        let subtitles = match burn_in {
+        let parts = TranscodeParts::new(
+            path.to_path_buf(),
+            Arc::new(probe.clone()),
+            streams.to_vec(),
+            transcoding,
+            device,
+        )?;
+        Self::from_parts(&parts)
+    }
+
+    /// Opens another transcode of the job `parts` came from: the source
+    /// is opened again, nothing else read or made again; its segments
+    /// fit the same init segment. Blocking.
+    ///
+    /// # Errors
+    /// The file cannot be read or a stream cannot be packaged.
+    pub fn from_parts(parts: &TranscodeParts) -> Result<Self, RemuxError> {
+        let settings = parts.encode.settings;
+        let source = RemuxSource::open(
+            &parts.path,
+            &parts.probe,
+            &parts.streams,
+            DolbyVisionSignal::Drop,
+            parts.audio.as_ref(),
+        )?;
+        let subtitles = match &parts.burn_in {
             Some(burn_in) => Some(BurntSubtitles::open(
-                burn_in, &source, probe, streams[0], &settings,
+                burn_in,
+                &source,
+                &parts.probe,
+                parts.streams[0],
+                &settings,
             )?),
             None => None,
         };
@@ -265,23 +419,20 @@ impl GpuTranscode {
         if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc" | "av1" | "vp9") {
             return Err(RemuxError::UnsupportedCodec(input.codec));
         }
-        let encoder = GpuEncoder::new(device, encode.codec, &settings).map_err(gpu_error)?;
-        let config = encoder
-            .codec_config()
-            .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
         let quality = QualityLevel {
+            default: settings.quality_level,
             wanted: settings.quality_level,
-            levels: encoder.quality_levels(),
-            held_back: false,
+            levels: parts.levels,
+            held_back: Arc::clone(&parts.held_back),
         };
-        let output = encoded_track(&input, encode.codec, &settings, config);
+        let output = encoded_track(&input, parts.encode.codec, &settings, parts.config.clone());
         let mut tracks = source.tracks().to_vec();
         tracks[0] = output;
         Ok(Self {
             source,
             input,
             tracks,
-            encode,
+            encode: parts.encode,
             subtitles,
             quality,
         })
@@ -290,11 +441,7 @@ impl GpuTranscode {
     /// The encode quality level the next segment is made at.
     #[must_use]
     pub fn quality_level(&self) -> u32 {
-        if self.quality.held_back {
-            0
-        } else {
-            self.quality.wanted
-        }
+        self.quality.level()
     }
 
     /// Whether the playback has the GPU to itself: its next segments are
@@ -399,7 +546,7 @@ impl GpuTranscode {
             encode: &self.encode,
             subtitles: self.subtitles.as_mut(),
             window,
-            quality: &mut self.quality,
+            quality: &self.quality,
             config: &self.tracks[0].codec_config,
         };
         samples.push(encoding.run(device, video.packets())?);
@@ -474,7 +621,7 @@ struct Encoding<'job> {
     encode: &'job GpuEncode,
     subtitles: Option<&'job mut BurntSubtitles>,
     window: SegmentWindow,
-    quality: &'job mut QualityLevel,
+    quality: &'job QualityLevel,
     /// The codec configuration record the init segment holds.
     config: &'job [u8],
 }
@@ -652,31 +799,24 @@ impl Encoding<'_> {
     }
 
     /// The segment's encoder, at the quality level wanted unless an
-    /// encoder there writes other parameter sets than the init segment
-    /// holds (its samples carry none of their own).
+    /// encoder there cannot be made or writes other parameter sets than
+    /// the init segment holds (`QualityLevel::encoder`).
     fn encoder<'device>(
-        &mut self,
+        &self,
         device: &'device VideoDevice,
     ) -> Result<GpuEncoder<'device>, RemuxError> {
         let settings = self.encode.settings;
-        if self.quality.wanted != 0 && !self.quality.held_back {
-            let leveled = EncodeSettings {
-                quality_level: self.quality.wanted,
-                ..settings
-            };
-            let encoder =
-                GpuEncoder::new(device, self.encode.codec, &leveled).map_err(gpu_error)?;
-            if encoder.codec_config().as_deref() == Some(self.config) {
-                return Ok(encoder);
-            }
-            tracing::warn!(
-                level = self.quality.wanted,
-                "the GPU encoder writes other parameter sets at this quality level; \
-                 the playback stays at the default"
-            );
-            self.quality.held_back = true;
-        }
-        GpuEncoder::new(device, self.encode.codec, &settings).map_err(gpu_error)
+        self.quality.encoder(
+            self.config,
+            |level| {
+                let leveled = EncodeSettings {
+                    quality_level: level,
+                    ..settings
+                };
+                GpuEncoder::new(device, self.encode.codec, &leveled).map_err(gpu_error)
+            },
+            GpuEncoder::codec_config,
+        )
     }
 
     /// Draws the subtitle showing at video time `pts` from now on.
@@ -910,4 +1050,84 @@ fn text_burn_in(job: &EncodingJob) -> Result<Option<SubtitleBurnIn>, RemuxError>
 
 pub(crate) fn gpu_error(error: GpuError) -> RemuxError {
     RemuxError::Gpu(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    use super::QualityLevel;
+    use crate::remux_error::RemuxError;
+
+    /// The init segment's parameter sets.
+    const CONFIG: &[u8] = b"level 0";
+
+    /// Level 2 wanted of four, held back as `held_back` says.
+    fn wanting_level_2(held_back: &Arc<AtomicBool>) -> QualityLevel {
+        QualityLevel {
+            default: 0,
+            wanted: 2,
+            levels: 4,
+            held_back: Arc::clone(held_back),
+        }
+    }
+
+    /// An encoder is its level and the parameter sets it writes.
+    fn record(encoder: &(u32, Vec<u8>)) -> Option<Vec<u8>> {
+        Some(encoder.1.clone())
+    }
+
+    #[test]
+    fn a_gpu_encoder_that_cannot_be_made_at_the_level_falls_back() {
+        let held_back = Arc::default();
+        let quality = wanting_level_2(&held_back);
+        let tried = RefCell::new(Vec::new());
+        let make = |level| {
+            tried.borrow_mut().push(level);
+            if level == 2 {
+                Err(RemuxError::Gpu("out of memory".to_owned()))
+            } else {
+                Ok((level, CONFIG.to_vec()))
+            }
+        };
+        let encoder = quality.encoder(CONFIG, make, record).expect("level 0");
+        assert_eq!(encoder.0, 0, "made at the default");
+        assert_eq!(quality.level(), 0, "held back");
+        // Another lane of the playback goes to level 0 at once.
+        let other = wanting_level_2(&held_back);
+        other.encoder(CONFIG, make, record).expect("level 0");
+        assert_eq!(*tried.borrow(), vec![2, 0, 0], "level 2 tried once");
+    }
+
+    #[test]
+    fn a_gpu_encoder_writing_other_parameter_sets_is_held_back_or_fails() {
+        let held_back = Arc::default();
+        let quality = wanting_level_2(&held_back);
+        let other_sets = |level| {
+            Ok((
+                level,
+                if level == 2 {
+                    b"other".to_vec()
+                } else {
+                    CONFIG.to_vec()
+                },
+            ))
+        };
+        let encoder = quality
+            .encoder(CONFIG, other_sets, record)
+            .expect("level 0");
+        assert_eq!((encoder.0, quality.level()), (0, 0), "held back");
+        let same = |level| Ok((level, CONFIG.to_vec()));
+        let kept = wanting_level_2(&Arc::default());
+        assert_eq!(kept.encoder(CONFIG, same, record).expect("level 2").0, 2);
+        // At the default level the parameter sets must be the init
+        // segment's: samples carry none.
+        let changed = |level| Ok((level, b"another device".to_vec()));
+        assert!(matches!(
+            kept.encoder(CONFIG, changed, record),
+            Err(RemuxError::Gpu(_))
+        ));
+    }
 }

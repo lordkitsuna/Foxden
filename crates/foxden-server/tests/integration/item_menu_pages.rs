@@ -2,8 +2,14 @@
 //! and the pages it leads to: delete (`/web/delete`), refresh metadata
 //! (`/web/refresh`) and download (`/web/item/{id}/download`).
 
+use axum::body;
+use axum::body::Body;
+use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use crate::metadata_editor_pages;
 use crate::web_pages;
@@ -175,23 +181,65 @@ async fn administrators_queue_a_refresh(pool: PgPool) {
     assert_eq!(unknown_mode.status(), StatusCode::BAD_REQUEST);
 }
 
+/// `GET uri` with the session `cookie` and, when given, a `range`.
+async fn fetch(f: &web_pages::Fixture, uri: &str, cookie: &str, range: Option<&str>) -> Response {
+    let mut request = Request::builder().uri(uri).header(header::COOKIE, cookie);
+    if let Some(range) = range {
+        request = request.header(header::RANGE, range);
+    }
+    let request = request.body(Body::empty()).expect("request");
+    f.app.clone().oneshot(request).await.expect("infallible")
+}
+
 #[foxden_test_database::test]
-async fn downloads_go_on_to_the_api(pool: PgPool) {
+async fn downloads_come_from_the_web_route(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
     let cookie = metadata_editor_pages::signed_in(&f, &pool, false).await;
-    let heat = f.heat.as_uuid().simple().to_string();
-    let response = web_pages::send(
-        &f,
-        "GET",
-        &format!("/web/item/{heat}/download"),
-        Some(&cookie),
-        None,
-    )
-    .await;
-    let location = web_pages::location(&response);
+    let folder = tempfile::tempdir().expect("temp dir");
+    let file = folder.path().join("Heat.mkv");
+    std::fs::write(&file, b"0123456789").expect("the file");
+    let items = f.database.items();
+    let mut heat = items.get(f.heat).await.expect("query").expect("Heat");
+    heat.path = Some(file.to_string_lossy().into_owned());
+    items.save(&heat).await.expect("saved");
+    let uri = format!("/web/item/{}/download", f.heat.as_uuid().simple());
+
+    // The file itself, not a redirect carrying the session's token.
+    let response = fetch(&f, &uri, &cookie, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!response.headers().contains_key(header::LOCATION));
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .expect("ASCII")
+        .to_owned();
     assert!(
-        location.starts_with(&format!("/Items/{heat}/Download?api_key=")),
-        "{location}"
+        disposition.starts_with("attachment") && disposition.contains("Heat.mkv"),
+        "{disposition}"
+    );
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    assert_eq!(&bytes[..], b"0123456789");
+
+    // A resumed download asks for a range.
+    let response = fetch(&f, &uri, &cookie, Some("bytes=2-5")).await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    assert_eq!(&bytes[..], b"2345");
+
+    allow(&pool, Permission::Download, false).await;
+    let refused = fetch(&f, &uri, &cookie, None).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::FORBIDDEN,
+        "the API's answer to a user who may not download (its Download policy)"
+    );
+    let signed_out = web_pages::send(&f, "GET", &uri, None, None).await;
+    assert!(
+        web_pages::location(&signed_out).starts_with("/web/login"),
+        "to the sign-in page"
     );
 }
 

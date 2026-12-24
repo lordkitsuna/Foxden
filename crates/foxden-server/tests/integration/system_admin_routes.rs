@@ -154,6 +154,14 @@ async fn logs_list_and_download(pool: PgPool) {
         response.headers()[header::CONTENT_TYPE],
         "text/plain; charset=utf-8"
     );
+    assert_eq!(
+        response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+        "nosniff"
+    );
+    assert_eq!(
+        response.headers()[header::CONTENT_SECURITY_POLICY],
+        "sandbox"
+    );
     assert_eq!(text(response).await, "line one\n");
 
     let missing = send(

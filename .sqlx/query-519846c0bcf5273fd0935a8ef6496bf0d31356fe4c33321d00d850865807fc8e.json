@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT item_id, provider, value FROM item_provider_ids\n         WHERE item_id = ANY($1) ORDER BY item_id, provider",
+  "query": "SELECT item_id, provider, value FROM item_provider_ids\n             WHERE item_id = ANY($1) ORDER BY item_id, provider",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "5afd6cb90c75352f794de32ffbbb4b06d7f8935422949b140dd0056d0afe58ba"
+  "hash": "519846c0bcf5273fd0935a8ef6496bf0d31356fe4c33321d00d850865807fc8e"
 }

@@ -20,6 +20,7 @@ use crate::Download;
 use crate::Playback;
 use crate::UserItemTarget;
 use crate::http::file_response;
+use crate::http::file_response::ServedTypes;
 use crate::items::item_access;
 use crate::playback::media_info_routes;
 
@@ -39,7 +40,9 @@ pub const ITEM_FILE_ROUTES: &[ApiRoute] = &[
 
 /// `GET /Items/{itemId}/File` (`GetFile`): the item's file with ranges,
 /// for any item the caller can see (404 otherwise). An item without a
-/// path is a 400 (Jellyfin's `ArgumentNullException`).
+/// path is a 400 (Jellyfin's `ArgumentNullException`). Sent inline, so
+/// only audio, video and image types other than SVG are kept; anything
+/// else (a book, a `.html` file) is `application/octet-stream`.
 async fn file(
     authorized: Authorized<Playback>,
     State(state): State<AppState>,
@@ -53,14 +56,18 @@ async fn file(
         .path
         .as_deref()
         .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))?;
-    let content_type = mime_types::mime_type_or_octet_stream(path);
+    let content_type = file_response::served_type(
+        mime_types::mime_type_or_octet_stream(path),
+        ServedTypes::MediaAndImages,
+    );
     file_response::physical_file(&method, &headers, Path::new(path), &content_type, None).await
 }
 
 /// `GET /Items/{itemId}/Download` (`GetDownload`): the file as an
 /// attachment named after it, when the item can be downloaded (400
 /// otherwise, Jellyfin's `ArgumentException`). A symbolic link is
-/// followed to its target, whose name gives the content type.
+/// followed to its target, whose name gives the content type (an
+/// attachment, and inert as every physical file).
 async fn download(
     authorized: Authorized<Download>,
     State(state): State<AppState>,

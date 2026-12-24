@@ -12,6 +12,7 @@ use std::process::Command;
 use axum::body;
 use axum::body::Body;
 use axum::http::HeaderMap;
+use axum::http::HeaderValue;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -200,6 +201,11 @@ async fn fetch_all(f: &Fixture, uris: &[String], content_type: &str) -> Vec<u8> 
         assert_eq!(
             answer.headers.get(header::CONTENT_TYPE).expect("type"),
             content_type,
+            "{uri}"
+        );
+        assert_eq!(
+            answer.headers.get(header::CONTENT_SECURITY_POLICY),
+            Some(&HeaderValue::from_static("sandbox")),
             "{uri}"
         );
         assert!(!answer.body.is_empty(), "{uri}");

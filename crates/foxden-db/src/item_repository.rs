@@ -17,6 +17,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::ItemLists;
 use crate::ItemPage;
 use crate::ItemQuery;
 use crate::TotalCount;
@@ -60,11 +61,25 @@ impl<'pool> ItemRepository<'pool> {
     /// # Errors
     /// The query fails or a stored value is not valid.
     pub async fn get_many(&self, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
-        let mut connection = self.pool.acquire().await?;
-        fetch_items(&mut connection, ids).await
+        self.get_many_with(ids, ItemLists::ALL).await
     }
 
-    /// One page of items matching `query`, with the total when asked for.
+    /// [`Self::get_many`] with only the lists `lists` asks for: for
+    /// items that are shown, never for items to be saved.
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn get_many_with(
+        &self,
+        ids: &[ItemId],
+        lists: ItemLists,
+    ) -> Result<Vec<Item>, Error> {
+        let mut connection = self.pool.acquire().await?;
+        fetch_items(&mut connection, ids, lists).await
+    }
+
+    /// One page of items matching `query` (with the lists
+    /// `query.lists` asks for), with the total when asked for.
     /// Two queries regardless of page size (ids, then the items), plus a
     /// count only for a page past the end, all in one read-only snapshot so
     /// a concurrent scan cannot make the page and the total disagree.
@@ -103,7 +118,7 @@ impl<'pool> ItemRepository<'pool> {
                 Some(row.try_get::<i64, _>(0)?)
             }
         };
-        let items = fetch_items(&mut snapshot, &ids).await?;
+        let items = fetch_items(&mut snapshot, &ids, query.lists).await?;
         snapshot.commit().await?;
         Ok(ItemPage {
             items,
@@ -531,10 +546,11 @@ impl<'pool> ItemRepository<'pool> {
 }
 
 /// The items with these ids, in the order given (`queries/item_get.sql`),
-/// with their provider ids, values and people.
+/// with the provider ids, values and people `lists` asks for.
 pub(crate) async fn fetch_items(
     connection: &mut PgConnection,
     ids: &[ItemId],
+    lists: ItemLists,
 ) -> Result<Vec<Item>, Error> {
     // Each item once (the query joins the ids, so a repeated id would
     // repeat its row), in the order given.
@@ -553,6 +569,6 @@ pub(crate) async fn fetch_items(
     for row in rows {
         items.push(Item::try_from(row)?);
     }
-    item_lists::load_item_lists(connection, &mut items).await?;
+    item_lists::load_item_lists(connection, &mut items, lists).await?;
     Ok(items)
 }

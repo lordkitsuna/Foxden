@@ -212,10 +212,12 @@ impl HlsJobs {
         streams
     }
 
-    /// Forgets the playback `key` (its source failed).
-    pub fn remove(&self, key: &HlsJobKey) {
+    /// Forgets the playback `key` whose source in `slot` failed; not a
+    /// newer one opened for the same key meanwhile (a client retrying
+    /// while a GPU segment was still failing).
+    pub fn remove(&self, key: &HlsJobKey, slot: &PlaybackSlot) {
         let mut entries = self.lock();
-        entries.retain(|entry| entry.key != *key);
+        entries.retain(|entry| entry.key != *key || !Arc::ptr_eq(&entry.slot, slot));
     }
 
     /// How many playbacks are open.
@@ -272,9 +274,9 @@ mod tests {
         let switched = jobs.slot(&key("a", 2), start + Duration::from_secs(20));
         assert!(!Arc::ptr_eq(&first, &switched), "a new audio track");
         assert_eq!(jobs.len(), 2, "the session's old playback went");
-        let _late = jobs.slot(&key("c", 1), start + IDLE_LIMIT + Duration::from_secs(15));
+        let late = jobs.slot(&key("c", 1), start + IDLE_LIMIT + Duration::from_secs(15));
         assert_eq!(jobs.len(), 2, "b idled out; a (used at 20 s) stays");
-        jobs.remove(&key("c", 1));
+        jobs.remove(&key("c", 1), &late);
         assert_eq!(jobs.len(), 1, "removed");
         jobs.stop(Some("other"), Some("A"));
         assert_eq!(jobs.len(), 1, "not from another device");
@@ -283,5 +285,21 @@ mod tests {
         let _again = jobs.slot(&key("a", 1), start + IDLE_LIMIT);
         jobs.stop(Some("D"), None);
         assert!(jobs.is_empty(), "the device without a session");
+    }
+
+    #[test]
+    fn a_failed_playback_does_not_take_a_newer_one_along() {
+        let jobs = HlsJobs::new();
+        let start = Instant::now();
+        let failed = jobs.slot(&key("a", 1), start);
+        // The failure removed it, a retry opened another, and then a
+        // request still on the failed one fails too.
+        jobs.remove(&key("a", 1), &failed);
+        let retried = jobs.slot(&key("a", 1), start + Duration::from_secs(1));
+        assert!(!Arc::ptr_eq(&failed, &retried), "a new playback");
+        jobs.remove(&key("a", 1), &failed);
+        assert_eq!(jobs.len(), 1, "the newer playback stays");
+        let again = jobs.slot(&key("a", 1), start + Duration::from_secs(2));
+        assert!(Arc::ptr_eq(&retried, &again), "and is used");
     }
 }

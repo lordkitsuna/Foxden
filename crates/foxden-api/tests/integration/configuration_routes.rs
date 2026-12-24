@@ -53,6 +53,50 @@ async fn the_server_configuration_is_replaced_whole(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn metadata_and_cache_paths_stay_out_of_the_media(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let media = tempfile::tempdir().expect("temp dir");
+    let season = media.path().join("Season 1");
+    std::fs::create_dir(&season).expect("a folder");
+    let mut movies = f
+        .database
+        .libraries()
+        .get(f.movies.id)
+        .await
+        .expect("query")
+        .expect("the library");
+    movies.options.path_infos = vec![foxden_core::MediaPathInfo::new(
+        &media.path().to_string_lossy(),
+    )];
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("a media folder");
+    for field in ["MetadataPath", "CachePath"] {
+        for folder in [media.path(), season.as_path()] {
+            let body = json!({ field: folder });
+            let (status, answer) =
+                common::post(&f, "admin-token", "/System/Configuration", &body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{field} {body}: {answer}");
+            assert!(answer.contains(field), "{answer}");
+        }
+    }
+    let left: Vec<_> = std::fs::read_dir(media.path()).expect("lists").collect();
+    assert_eq!(left.len(), 1, "no probe file was written into the media");
+    assert_eq!(f.config.server().metadata_path, "", "nothing saved");
+
+    let own = tempfile::tempdir().expect("temp dir");
+    let body = json!({ "MetadataPath": own.path() });
+    let (status, answer) = common::post(&f, "admin-token", "/System/Configuration", &body).await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "a folder of its own: {answer}"
+    );
+}
+
+#[foxden_test_database::test]
 async fn named_configurations(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "erin-token", "/System/Configuration/encoding").await;

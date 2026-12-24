@@ -1946,6 +1946,7 @@ dependencies = [
  "foxden-import",
  "foxden-library",
  "foxden-os",
+ "foxden-providers",
  "foxden-sync-play",
  "foxden-test-database",
  "foxden-test-ldap",

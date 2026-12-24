@@ -142,6 +142,21 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `date_last_saved`/`date_last_refreshed` (or any value) on every save
   defeats this: change them only when something else changed. Tests check
   rows were not rewritten by comparing `xmin`.
+- Not rewriting a row is not leaving it alone: `ON CONFLICT DO UPDATE
+  ... WHERE` locks every conflicting row, its `WHERE` false or not, and
+  the lock dirties the page, writes WAL and clears the page's all-frozen
+  bit (the next vacuum reads it again); `xmin` does not show it. So the
+  scan sends `save_many` only the items that are new or differ from
+  their stored copy (`library_scan::is_new_or_changed`: the whole item
+  as `get_many` reads it, lists and images included), and the ancestor
+  statements leave out rows already right before `ON CONFLICT`
+  (`WHERE NOT EXISTS`). A test proves a write path locks nothing by
+  holding `SELECT ... FOR SHARE` on the rows in another transaction and
+  running it under a timeout (`an_unchanged_rescan_locks_no_rows...`).
+  Columns derived on save and not read back (`items.clean_name`,
+  `item_values.clean_value`) are thereby rewritten only with a changed
+  item: a change to `foxden_core::clean_name` needs the stored values
+  recomputed once (a migration or a one-off rewrite).
 - Batches bind one array per column through `unnest`; Postgres arrays
   cannot be ragged, so `text[]` columns travel as `jsonb[]` and come back
   with `ARRAY(SELECT jsonb_array_elements_text(...))`.
@@ -211,6 +226,14 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - A substring search (`/Persons?searchTerm=`) is `upper(name) LIKE
   upper($1)` over a trigram index on `upper(name)`; `strpos` uses no
   index.
+- An index serves an `ORDER BY` only with the same `NULLS` placement,
+  even on a `NOT NULL` column (`DESC` is nulls first, `ASC` nulls
+  last), and a btree's leading column filtered by `= ANY($n)` gives no
+  order even for one value. Sort never-null keys with the plain
+  direction, write one value as `=`, and build an index for a nullable
+  sort key in the query's order (`user_data_resume`, migration 0047).
+- An item loaded with `ItemLists` short of `ALL` (pages of DTOs) has
+  empty lists where it skipped them; saving it would delete those rows.
 - Migrations: adding a CHECK or foreign key locks the table while every
   row is checked. Add it `NOT VALID`, then `VALIDATE CONSTRAINT` (a
   weaker lock). Changing a column's type rewrites the table.
@@ -294,6 +317,18 @@ less than 5 GB free; the tests' folders are in the system's temporary
 folder. Where that is a small tmpfs, old build output there makes
 `backup_routes` and `web_pages::dashboard_backups` fail with 500
 ("Error processing request"): free space, not a code fault.
+
+## Fixture file times come from the checkout
+
+git keeps no file modification times: in a fresh clone or worktree every
+file under `testdata/` carries the checkout's time. The Jellyfin fixture's
+database records the times Jellyfin saw, so a scan after the import took
+every file for modified, probed it again and refreshed its NFO
+(`imported_installation::a_scan_after_the_import_changes_nothing` passed
+only in the checkout the fixture was made in). The test now sets the
+media files to the recorded times and every other file to the oldest of
+them before scanning. A test comparing stored file times with the files
+on disk has to do the same.
 
 ## Counting SQL statements in tests
 
@@ -668,6 +703,12 @@ recurse without limit (a stack overflow aborts the whole server).
   last sample's duration, and for Matroska video its pts joins the guess
   so the next segment's first decode times continue exactly (closed
   GOPs, constant frame rate).
+- A segment's window is read whole into memory (`read_window`), so its
+  length bounds the memory of a request: the request's `SegmentLength`
+  is clamped into `hls_variant::SEGMENT_LENGTHS` (1 to 30 s) in
+  `HlsVariant::segment_length_seconds`, the one place every playlist and
+  segment takes it from. A keyframe plan still follows the source: a
+  file with keyframes minutes apart makes segments that long.
 
 ## MPEG-TS segments (foxden-media `TsPackager`, `TsWriter`)
 
@@ -1161,7 +1202,11 @@ recurse without limit (a stack overflow aborts the whole server).
   timer. Do not end requests before the body is sent.
 - `encoding.toml` is read per job through `EncodingSettings` (missing
   keys take Jellyfin's defaults and Dave750); the pacing source reads it
-  on every tick.
+  on every tick. `ConfigStore` keeps the file's last reading (its keys as
+  a TOML table) and reads it again only after `save_named("encoding")`
+  or when the file's modification time or length changes, so an edit by
+  hand while the server runs is still seen at the next use; a use costs
+  one `stat`.
 - Test fixtures: `common::fixture` has a "found" ffmpeg at a path that
   does not exist, so nothing depends on the ffmpeg 6.1 that happens to be
   on this container's `$PATH`; `fixture_with_real_ffmpeg` uses
@@ -2406,11 +2451,21 @@ recurse without limit (a stack overflow aborts the whole server).
   header value would let one user act as another user's device. Code that
   reads a `deviceId` from the query to pick jobs or sessions must do the
   same for non-administrators (`hls_call::own_device`,
-  `DELETE /Videos/ActiveEncodings`).
+  `DELETE /Videos/ActiveEncodings`). The universal audio route builds
+  its requests itself (`universal_transcode::encoding_request`) and was
+  missed until 2026-12-23: a new route that fills an `EncodingRequest`
+  by hand needs the call too.
 - Anything a client can repeat must not add up: a `<Name>Start` replaces
   the socket's subscription, a socket's queue is bounded
   (`session_sockets::QUEUE_LENGTH`, the socket is closed when full) and a
   user's sessions are capped (`MAX_SESSIONS_PER_USER`).
+- The web client's session token lives in an HttpOnly cookie; a server
+  route must not send the browser on to an `?api_key=` URL (proxy logs,
+  history). A file the browser downloads comes through the web route,
+  which calls the API in process and passes its answer on unread
+  (`ApiClient::get_streamed`, with the browser's `Range` and cache
+  validators): `/web/item/{id}/download`. Only "Copy stream URL" shows
+  a token URL, because the user asks for one.
 
 ## Bugs fixed in the audit (2026-12-22)
 
@@ -2446,6 +2501,12 @@ recurse without limit (a stack overflow aborts the whole server).
   (a service the administrator set up, often on the same machine) may
   name any address (`RemoteImageFetcher::fetch_trusted`). Tests against a local server use
   `RemoteImageFetcher::reaching_local_addresses`.
+- reqwest reads `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` unless the
+  builder says `.no_proxy()`; through a proxy the proxy resolves the
+  name and the public resolver is never asked. A client with
+  `PublicResolver` must say `.no_proxy()` (the fetcher's test runs
+  itself as a child with a proxy set, since the environment is the
+  process's).
 - A failed image fetch is not retried for ten minutes: a dead host would
   otherwise hold every page showing the image for the 60 second timeout.
 - A remote ffmpeg input (rustpiped's HLS, its separate audio) gets
@@ -2453,6 +2514,29 @@ recurse without limit (a stack overflow aborts the whole server).
   `HlsMaster` refuses non-HTTP addresses: a playlist could otherwise name
   `file:` URLs. Local files are always given as `file:<path>`; an
   absolute path cannot be read as a protocol anyway.
+
+## Login throttle (foxden-auth `LoginThrottle`, audit 2026-12-23)
+
+- The throttle's tables fill from anonymous requests (any JSON string as
+  a user name, before the password check). Nothing in them may grow with
+  the input: names over `foxden_core::MAX_USERNAME_BYTES` (1024) are
+  never kept (the sign-in refuses them as unknown names, after the same
+  fixed-hash check, counted against the address), accounts are kept as
+  keyed hashes, forgotten entries are pruned at most once a minute
+  whatever the size, and each table stops at `MAX_TRACKED` keys (the
+  stalest tenth goes). A failed login's log entry keeps at most that
+  many bytes of the name tried.
+- A throttle checked before the password must not let strangers lock
+  the owner out. The account's wait (ten free failures, then at most
+  10 s) skips the local network and addresses (by /64) that signed in
+  to the account in the last 30 days, at most eight per account;
+  those still wait as addresses. Only an `Ok` sign-in or password check
+  adds trust (`record_login_result`), never a refusal for a disabled
+  user or a schedule, which are answered before the password verdict
+  counts.
+- Behind a reverse proxy not in `KnownProxies`, every client has the
+  proxy's address: local, so the account's wait never applies, and one
+  address throttle holds everybody back. Proxies must be listed.
 
 ## Security review (2026-12-13)
 
@@ -2507,6 +2591,15 @@ recurse without limit (a stack overflow aborts the whole server).
 - MKV attachments carry their own MIME type: active types (HTML, XML,
   SVG, scripts) are sent as `application/octet-stream`, always with
   `nosniff` and `Content-Security-Policy: sandbox`.
+- A response made of a media file's bytes is typed only as audio or
+  video (`file_response::served_type`; `/Items/{id}/File` also images
+  other than SVG), else `application/octet-stream`: the client picks a
+  stream's container (`stream.html?static=true`) and a library names
+  its files, and Jellyfin's `MimeTypes` maps `.html`, `.svg` or `.mpp`
+  to types a browser opens as a page of the server's origin.
+  `physical_file`, `memory_file`, progressive transcodes and
+  `/System/Logs/Log` always add `make_inert`; a new route sending file
+  bytes must do both.
 - Deleting a playlist is for its owner or an administrator
   (`Playlist.CanDelete`), not for content deletion permissions.
 - Jellyfin leaves several session routes open to any user: remote
@@ -2582,6 +2675,33 @@ collides with ours for `TcpConnection` (coherence cannot rule out
 `SocketAddr` being `TcpConnection`): foxden-server wraps the listener
 in `NoDelayListener` instead, with its own `Connected` impl.
 
+## Connection limits (foxden-server `serve`, audit 2026-12-23)
+
+- hyper-util's `auto` builder reads the first bytes (HTTP/1 or HTTP/2?)
+  before HTTP/1's `header_read_timeout` starts, and hyper has no idle
+  limit for HTTP/2 (keep-alive pings only find dead peers): a client
+  sending nothing held a connection, and its share of the 1024, for
+  ever. `serve` watches each connection's activity
+  (`ConnectionActivity`): a request counts from the service call until
+  its response body is sent or dropped (`TrackedBody`), and a
+  connection idle for `IDLE_TIMEOUT` is closed gracefully, then dropped
+  when still idle as long again (a GOAWAY's ping the peer never
+  answers).
+- A response with 101, or a successful extended CONNECT (WebSockets over
+  HTTP/2), marks its connection upgraded: never idle, as the socket
+  runs on it without a request of ours open.
+- hyper-util's `GracefulShutdown` takes only its own sealed connection
+  types, so `serve` stops connections itself (`drive`: the shutdown
+  token, then `graceful_shutdown`) and waits for the semaphore to fill
+  up again rather than for a watcher count.
+- Request bodies are wrapped in tower-http's `TimeoutBody`, which times
+  each frame (reset after every one), not the whole body.
+- The per-client cap keys IPv6 by /64: a single host can use any
+  address of its network. Peers that are not public
+  (`foxden_providers::public_addresses::is_public`) and the Unix socket
+  are not counted, as proxies connect from there; tests count them
+  with `CappedClients::All`.
+
 ## The server's own lock (ADR 0070)
 
 The release server can write only below its own folders and start
@@ -2600,6 +2720,18 @@ not affected.
   encode speed (ADR 0025) is therefore learned by the reader at the end of
   the log, not when ffmpeg exits; on a busy host the exit-time sample was
   often still empty.
+- A folder a setting names joins the write set only when the server
+  writes there, and the setting is checked against the library folders
+  when it is saved (`transcode_folder::problems`, storage's
+  `folder_problems`): a setting naming a media folder would make it
+  writable for the whole process. `MetadataPath` is not in the set
+  (metadata always goes to `<data>/metadata`).
+- A write check (a probe file written and deleted) never goes into a
+  library folder (`library::media_folders::holding`): `CachePath` and
+  `MetadataPath` on save refuse library folders first (400), and
+  `POST /Environment/ValidatePath` answers such a folder as not
+  writable (500) without writing. An unlocked test server would
+  otherwise leave a stray file in the media for the *arr manager to see.
 
 ## Per-request work (audit 2026-12-22)
 - Users and item visibility are read from the database on every
@@ -2684,8 +2816,8 @@ not affected.
   memory, and the skipped ones go on a seek. Picture subtitle burn-in
   keeps one lane (its timeline is fed in segment order). Only a
   playback alone on the GPU reads ahead (`GpuPlaybacks`, 30 s window);
-  a spare lane that fails to open lowers the playback's limit instead
-  of failing the segment.
+  a spare lane that fails to open, or fails a segment, lowers the
+  playback's limit instead of failing the segment (ADR 0078 notes).
 - The hardware encoder's output is byte-for-byte repeatable only while
   the GPU does nothing else: with other GPU tests running at once, the
   same segment came out with different sample sizes (same samples and
@@ -2705,10 +2837,33 @@ not affected.
   invalid. On RADV levels 0 and 1 make identical HEVC and AV1, and 2
   and 3 identical H.264.
 - A playback alone on the GPU encodes H.264 and AV1 at level 2 (ADR
-  0079), chosen per segment. The init segment holds the level-0
-  encoder's parameter sets and samples carry none, so a level whose
-  parameter sets differ is dropped for level 0 (`GpuTranscode`'s
-  `QualityLevel::held_back`).
+  0079), chosen per segment, but only for segments made ahead: a
+  segment a request waits for (a start, a seek) is made at level 0,
+  since level 2 makes it about 10 % later. The init segment holds the
+  level-0 encoder's parameter sets and samples carry none, so a level
+  whose encoder fails or whose parameter sets differ is dropped for
+  level 0 (`QualityLevel::held_back`, shared by the playback's lanes),
+  and a level-0 encoder writing other parameter sets than the init
+  segment's fails its segment.
+- A `GpuTranscode` keeps no GPU objects between segments, so an idle
+  lane holds no GPU memory or encode session; GPU memory, session caps
+  and device loss fail inside making a segment, never when a lane
+  opens. Lane failures must be handled where segments are made
+  (`LaneState::fail`), not only where a lane opens.
+- Opening a lane from scratch re-probes the file (for Matroska that
+  walks every cluster header for the peak bit rate) and, with a text
+  subtitle burnt in, reads the system's fonts and up to 256 MiB of
+  attachments again. Spare lanes open from the first lane's
+  `TranscodeParts` instead (probe and `FontFaces` shared through `Arc`;
+  fontdb keeps attachment data in an `Arc`, so cloning the database
+  copies no font bytes).
+- Segment failures now arrive after the request that opened the
+  playback, so a client retry can open a new `HlsJobs` entry for the
+  same key before the failing request removes "its" entry:
+  `HlsJobs::remove` takes the slot and removes only that one.
+- `SharedGpu` keeps a failed device open for 30 s, then tries again:
+  without a device there is nothing to lose, so waiting for a device
+  loss to retry left GPU transcoding off until a restart.
 
 ## Parser costs (audit 2026-12-22)
 - Matroska: an attached file named twice (several `Attachments`

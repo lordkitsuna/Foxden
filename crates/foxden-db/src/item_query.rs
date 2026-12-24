@@ -15,6 +15,7 @@ use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use crate::ContentRestrictions;
+use crate::ItemLists;
 use crate::ItemSortField;
 use crate::PresenceFilters;
 use crate::RatingFilters;
@@ -124,6 +125,8 @@ pub struct ItemQuery {
     pub start_index: u32,
     pub limit: Option<u32>,
     pub total_count: TotalCount,
+    /// The lists the page's items are loaded with (all by default).
+    pub lists: ItemLists,
 }
 
 /// Items whose values name by-name items: the genres, studios or artists
@@ -449,7 +452,12 @@ impl ItemQuery {
 
     /// Item kinds, media types and series.
     fn push_kind_filters(&self, sql: &mut QueryBuilder<Postgres>) {
-        if !self.include_kinds.is_empty() {
+        if let [kind] = self.include_kinds.as_slice() {
+            // An equality, not `= ANY` of one: only then may PostgreSQL
+            // read `items_kind_sort_name` or `items_kind_date_created` in
+            // order and stop at the end of the page.
+            sql.push(" AND i.kind = ").push_bind(kind.as_str());
+        } else if !self.include_kinds.is_empty() {
             let kinds: Vec<&str> = self
                 .include_kinds
                 .iter()

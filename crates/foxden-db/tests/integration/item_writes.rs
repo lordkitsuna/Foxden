@@ -201,6 +201,34 @@ async fn an_unchanged_rescan_writes_no_rows(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn unchanged_ancestor_rows_are_not_locked(pool: PgPool) {
+    let (db, library) = saved_library(&pool).await;
+    // `ON CONFLICT DO UPDATE ... WHERE` would lock these rows, its `WHERE`
+    // false or not, and wait for this share lock.
+    let mut locks = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM item_ancestors FOR SHARE")
+        .execute(&mut *locks)
+        .await
+        .unwrap();
+    let items = db.items();
+    let saves = async {
+        let saved = items.save_ancestors(&library.ancestors()).await.unwrap();
+        let moved = items
+            .set_ancestors(library.series.id, &[library.shows.id])
+            .await
+            .unwrap();
+        (saved, moved)
+    };
+    let written = tokio::time::timeout(std::time::Duration::from_secs(30), saves).await;
+    locks.rollback().await.unwrap();
+    assert_eq!(
+        written.expect("the saves waited for no row lock"),
+        (0, 0),
+        "nothing written"
+    );
+}
+
+#[foxden_test_database::test]
 async fn a_change_rewrites_only_the_changed_rows(pool: PgPool) {
     let (db, library) = saved_library(&pool).await;
     let before = row_versions(&pool).await;

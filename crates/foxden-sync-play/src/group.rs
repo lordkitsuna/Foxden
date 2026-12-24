@@ -57,12 +57,17 @@ pub(crate) const MIN_NOTICE: TimeDelta = TimeDelta::milliseconds(100);
 const MIN_START_DELAY: TimeDelta = TimeDelta::milliseconds(500);
 const MAX_START_DELAY: TimeDelta = TimeDelta::seconds(2);
 
+/// The most characters of a group's name kept: the name goes to every
+/// member and is listed to others (Jellyfin keeps any length).
+pub const MAX_GROUP_NAME_CHARACTERS: usize = 256;
+
 impl Group {
+    /// A group named `name`, cut to [`MAX_GROUP_NAME_CHARACTERS`].
     #[must_use]
     pub fn new(id: GroupId, name: &str, settings: SyncPlaySettings) -> Self {
         Self {
             id,
-            name: name.to_owned(),
+            name: name.chars().take(MAX_GROUP_NAME_CHARACTERS).collect(),
             queue: PlayQueue::default(),
             members: Vec::new(),
             playback: Playback::Idle {

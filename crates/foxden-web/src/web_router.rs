@@ -668,7 +668,7 @@ fn user_data_routes() -> Router<WebState> {
         )
         .route(
             &format!("{ROOT}/item/{{id}}/download"),
-            routing::get(item_download::redirect),
+            routing::get(item_download::download),
         )
         .route(
             &format!("{ROOT}/delete"),

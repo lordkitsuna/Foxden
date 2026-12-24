@@ -172,6 +172,17 @@ async fn listing_and_reading_users(pool: PgPool) {
     assert_eq!(names(&seen), ["erin"]);
     let seen = json(send(&fixture, "GET", "/Users", Some("Admin-a"), None).await).await;
     assert_eq!(names(&seen), ["Admin", "erin"]);
+    // Reading one by id follows the list: another user's hidden account is
+    // not found, as an unknown one.
+    let hidden = format!("/Users/{}", fixture.admin);
+    let refused = send(&fixture, "GET", &hidden, Some("erin-a"), None).await;
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND, "hidden from erin");
+    assert_eq!(text(refused).await, "\"User not found\"");
+    let own = json(send(&fixture, "GET", &hidden, Some("Admin-a"), None).await).await;
+    assert_eq!(own["Name"], "Admin", "administrators read hidden users");
+    let erin = format!("/Users/{}", fixture.erin);
+    let visible = json(send(&fixture, "GET", &erin, Some("erin-a"), None).await).await;
+    assert_eq!(visible["Name"], "erin");
     sqlx::query("UPDATE users SET is_hidden = false WHERE username = 'Admin'")
         .execute(&fixture.pool)
         .await

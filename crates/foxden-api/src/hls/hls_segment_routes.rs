@@ -33,6 +33,7 @@ use crate::hls::hls_transcode::SegmentServed;
 use crate::http::api_route;
 use crate::http::file_response;
 use crate::http::file_response::ServedFile;
+use crate::http::file_response::ServedTypes;
 use crate::users::user_checks;
 
 /// The routes.
@@ -79,7 +80,10 @@ async fn legacy_audio_segment(
     let Some(file) = inside(&folder, &format!("{segment_id}{extension}")) else {
         return invalid_segment(&negotiation);
     };
-    let content_type = mime_types::mime_type_or_octet_stream(&file.to_string_lossy());
+    let content_type = file_response::served_type(
+        mime_types::mime_type_or_octet_stream(&file.to_string_lossy()),
+        ServedTypes::Media,
+    );
     file_response::physical_file(
         &request.method,
         &request.headers,
@@ -134,7 +138,10 @@ async fn legacy_video_segment(
             Some(job) => Box::new(SegmentServed::without_position(Arc::clone(&manager), job)),
             None => Box::new(()),
         };
-    let content_type = mime_types::mime_type_or_octet_stream(&file.to_string_lossy());
+    let content_type = file_response::served_type(
+        mime_types::mime_type_or_octet_stream(&file.to_string_lossy()),
+        ServedTypes::Media,
+    );
     let served = ServedFile {
         path: &file,
         content_type: &content_type,

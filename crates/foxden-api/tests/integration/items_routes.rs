@@ -3,6 +3,8 @@
 
 use crate::common;
 
+use std::path::Path;
+
 use axum::http::Method;
 use axum::http::StatusCode;
 use common::Fixture;
@@ -11,9 +13,11 @@ use foxden_core::FileData;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use foxden_core::ItemPerson;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_core::PathCase;
+use foxden_core::PersonKind;
 use foxden_db::ItemMedia;
 use serde_json::json;
 use sqlx::PgPool;
@@ -381,6 +385,67 @@ async fn requested_fields_come_through(pool: PgPool) {
     assert!(heat["DateCreated"].is_string(), "a date");
     let plain = common::list(&f, "admin-token", &format!("/Items?ids={}", f.heat.id)).await;
     assert!(plain["Items"][0].get("Overview").is_none(), "not asked for");
+}
+
+/// The cast, provider ids, genres, studios and tags come only with their
+/// fields, and a page that shows no cast does not read it.
+#[foxden_test_database::test]
+async fn lists_are_read_only_for_their_fields(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut heat = f.heat.clone();
+    heat.people = vec![ItemPerson {
+        id: foxden_core::person_id("Al Pacino", Path::new("/data"), PathCase::Insensitive),
+        name: "Al Pacino".to_owned(),
+        kind: PersonKind::Actor,
+        role: Some("Vincent Hanna".to_owned()),
+        sort_order: None,
+        image_url: None,
+    }];
+    heat.provider_ids.set("Imdb", "tt0113277");
+    heat.values.studios = vec!["Warner Bros.".to_owned()];
+    heat.values.tags = vec!["heist".to_owned()];
+    f.database.items().save(&heat).await.expect("saves");
+    let plain = format!("/Items?ids={}", heat.id);
+    let listed = common::list(&f, "admin-token", &plain).await;
+    let item = &listed["Items"][0];
+    for field in [
+        "People",
+        "ProviderIds",
+        "Genres",
+        "GenreItems",
+        "Studios",
+        "Tags",
+    ] {
+        assert!(item.get(field).is_none(), "{field} not asked for: {item}");
+    }
+    let fields = format!("{plain}&fields=People,ProviderIds,Genres,Studios,Tags");
+    let listed = common::list(&f, "admin-token", &fields).await;
+    let item = &listed["Items"][0];
+    assert_eq!(item["People"][0]["Name"], "Al Pacino");
+    assert_eq!(item["People"][0]["Role"], "Vincent Hanna");
+    assert_eq!(item["ProviderIds"], json!({"Imdb": "tt0113277"}));
+    assert_eq!(item["Genres"], json!(["Crime"]));
+    assert_eq!(item["Studios"][0]["Name"], "Warner Bros.");
+    assert_eq!(item["Tags"], json!(["heist"]));
+    let statements = async |uri: &str| {
+        let ((status, _), count) = common::query_counter::count_queries(common::send(
+            &f,
+            Method::GET,
+            "admin-token",
+            uri,
+            None,
+        ))
+        .await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        count
+    };
+    let without = statements(&plain).await;
+    let with_people = statements(&format!("{plain}&fields=People")).await;
+    assert_eq!(
+        with_people,
+        without + 1,
+        "the credits are read only for People: {without} and {with_people} statements"
+    );
 }
 
 #[foxden_test_database::test]

@@ -43,3 +43,30 @@ fast (`gpu_costs::read_ahead_lanes`, ignored). A lone GPU playback
 uses twice the GPU memory and two encode sessions while both lanes are
 open, and the work of one segment ahead may be wasted on a seek or a
 stop. Several GPU playbacks at once use one lane each, as before.
+
+## Notes
+
+- 2026-12-23: an open lane holds no GPU memory and no encode session
+  while idle: a `GpuTranscode` keeps no GPU objects between segments
+  (each segment makes its own libplacebo stage, decoder, encoder and
+  frame). A second lane costs a second session and its memory only
+  while both make segments, that is while reading ahead; idle, it holds
+  its open source file and buffers. So GPU memory, an encode session
+  cap and a device loss show while making a segment, not when a lane
+  opens. A segment failing on a lane while another is left closes that
+  lane, lowers the playback's lane limit and is made again on the lanes
+  left; only a failure on the last lane reaches the client. The limit
+  comes back a minute after the failure, at the next request made
+  alone.
+- 2026-12-23: a spare lane opens from what the first one read
+  (`TranscodeParts`): the probe, the burnt-in subtitle with its fonts
+  loaded (shared, not read again) and the init segment's parameter
+  sets, which every segment's encoder must write (one writing others
+  at level 0, as another device after a loss might, fails its segment,
+  and a spare lane then goes). Requests waiting for
+  the same segment share one result, a segment some request waits for
+  is not dropped by another's seek, and taking a segment made ahead
+  starts the next ahead.
+- 2026-12-23: a request not alone on the GPU gives its segment to an
+  idle lane first and only then closes the idle lanes past one, rather
+  than closing one and waiting for the busy one.

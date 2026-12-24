@@ -8,6 +8,7 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -21,12 +22,14 @@ use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
+use crate::AppState;
 use crate::Authorized;
 use crate::FirstTimeSetupOrElevated;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::library::media_folders;
 use crate::system::drive_type_table;
 
 /// The Environment routes.
@@ -262,9 +265,13 @@ fn directory_name(path: &str) -> Option<String> {
 /// kind asked for (either kind without `IsFile`); `ValidateWritable`
 /// (only without `IsFile`) writes and deletes a probe file in it, a
 /// failure being Jellyfin's exception (404 for a missing folder, else
-/// 500).
+/// 500). A library folder, or one inside it, is not written to and
+/// answers as one the server cannot write to (500): the media are the
+/// *arr manager's (ADR 0070), and a locked server could not write there
+/// anyway.
 async fn validate_path(
     _: Authorized<FirstTimeSetupOrElevated>,
+    State(state): State<AppState>,
     body: Result<JsonBody<ValidatePathDto>, JsonBodyRejection>,
 ) -> Result<StatusCode, ApiError> {
     let JsonBody(dto) = body.map_err(|rejection| rejection.for_parameter("validatePathDto"))?;
@@ -282,6 +289,13 @@ async fn validate_path(
         && dto.validate_writable
         && let Some(path) = path
     {
+        let locations = media_folders::locations(&state).await?;
+        if let Some(location) = media_folders::holding(&path, &locations) {
+            return Err(ApiError::Internal(format!(
+                "{} is in the library folder {location}, which the server only reads",
+                path.display()
+            )));
+        }
         let probe = path.join(Uuid::new_v4().to_string());
         let written = fs::write(&probe, "");
         if probe.exists() {

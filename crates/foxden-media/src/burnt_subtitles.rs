@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 
 use foxden_ass::AssRasterizer;
 use foxden_ass::AssScript;
+use foxden_ass::FontFaces;
 use foxden_ass::RasterFonts;
 use foxden_core::MediaStream;
 use foxden_gpu::EncodeSettings;
@@ -42,6 +43,40 @@ pub enum SubtitleBurnIn {
     },
 }
 
+/// A subtitle to burn in with what drawing it needs loaded: a text
+/// subtitle's fonts, read once for all the transcodes of a playback
+/// (cloning shares the font data).
+#[derive(Debug, Clone)]
+pub enum LoadedBurnIn {
+    /// A picture subtitle stream of the source.
+    Picture {
+        /// Its ffprobe index.
+        stream: usize,
+        /// How its canvas is scaled to the output.
+        scaling: SubtitleScaling,
+    },
+    /// A text subtitle and the faces it is drawn with.
+    Text {
+        script: BurnInScript,
+        faces: FontFaces,
+    },
+}
+
+impl LoadedBurnIn {
+    /// `burn_in` with its fonts loaded: the system's and every font file
+    /// in its folder (slow: each font file's tables are read).
+    #[must_use]
+    pub fn load(burn_in: SubtitleBurnIn) -> Self {
+        match burn_in {
+            SubtitleBurnIn::Picture { stream, scaling } => Self::Picture { stream, scaling },
+            SubtitleBurnIn::Text { script, fonts } => Self::Text {
+                script,
+                faces: load_fonts(&fonts),
+            },
+        }
+    }
+}
+
 /// The subtitle burnt in.
 #[derive(Debug)]
 pub enum BurntSubtitles {
@@ -58,19 +93,19 @@ impl BurntSubtitles {
     /// # Errors
     /// As `PictureSubtitles::open` and `TextSubtitles::open`.
     pub fn open(
-        burn_in: SubtitleBurnIn,
+        burn_in: &LoadedBurnIn,
         source: &RemuxSource,
         probe: &ProbeResult,
         video: usize,
         settings: &EncodeSettings,
     ) -> Result<Self, RemuxError> {
         Ok(match burn_in {
-            SubtitleBurnIn::Picture { stream, scaling } => Self::Pictures(Box::new(
-                PictureSubtitles::open(source, probe, video, stream, scaling)?,
+            LoadedBurnIn::Picture { stream, scaling } => Self::Pictures(Box::new(
+                PictureSubtitles::open(source, probe, video, *stream, *scaling)?,
             )),
-            SubtitleBurnIn::Text { script, fonts } => Self::Text(Box::new(TextSubtitles::open(
-                &script,
-                &fonts,
+            LoadedBurnIn::Text { script, faces } => Self::Text(Box::new(TextSubtitles::open(
+                script,
+                faces.clone(),
                 settings.width,
                 settings.height,
             )?)),
@@ -147,15 +182,13 @@ impl PictureSubtitles {
 }
 
 impl TextSubtitles {
-    /// `script` drawn over a `width` by `height` output with the
-    /// system's fonts and the font files in `fonts` (the media's
-    /// attachments, `fontsdir`).
+    /// `script` drawn over a `width` by `height` output with `faces`.
     ///
     /// # Errors
     /// The output has no size.
     pub fn open(
         script: &BurnInScript,
-        fonts: &Path,
+        faces: FontFaces,
         width: u32,
         height: u32,
     ) -> Result<Self, RemuxError> {
@@ -164,40 +197,47 @@ impl TextSubtitles {
                 "the subtitle has no frame to be drawn on".to_owned(),
             ));
         }
-        let mut faces = RasterFonts::new();
-        // Like libass's `fontsdir`, every file the folder holds; those
-        // that are not fonts are skipped, as are unfinished extractions.
-        // Each playback holds its fonts: up to `MAX_FONT_BYTES` of them.
-        let mut loaded: u64 = 0;
-        if let Ok(entries) = std::fs::read_dir(fonts) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path
-                    .extension()
-                    .is_some_and(|extension| extension == "partial")
-                {
-                    continue;
-                }
-                let Ok(metadata) = entry.metadata() else {
-                    continue;
-                };
-                if !metadata.is_file() || loaded + metadata.len() > MAX_FONT_BYTES {
-                    if metadata.is_file() {
-                        tracing::warn!(font = %path.display(), "fonts past the burn-in limit are left out");
-                    }
-                    continue;
-                }
-                if let Ok(data) = std::fs::read(&path) {
-                    loaded += u64::try_from(data.len()).unwrap_or(u64::MAX);
-                    faces.add_font(data);
-                }
-            }
-        }
         let script = AssScript::parse(script.as_str());
         Ok(Self {
-            rasterizer: AssRasterizer::new(&script, width, height, faces),
+            rasterizer: AssRasterizer::new(&script, width, height, RasterFonts::from_faces(faces)),
         })
     }
+}
+
+/// The system's fonts and the font files in `fonts` (the media's
+/// attachments, `fontsdir`).
+fn load_fonts(fonts: &Path) -> FontFaces {
+    let mut faces = FontFaces::system();
+    // Like libass's `fontsdir`, every file the folder holds; those that
+    // are not fonts are skipped, as are unfinished extractions. Each
+    // playback holds its fonts (once, shared by its lanes): up to
+    // `MAX_FONT_BYTES` of them.
+    let mut loaded: u64 = 0;
+    if let Ok(entries) = std::fs::read_dir(fonts) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "partial")
+            {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if !metadata.is_file() || loaded + metadata.len() > MAX_FONT_BYTES {
+                if metadata.is_file() {
+                    tracing::warn!(font = %path.display(), "fonts past the burn-in limit are left out");
+                }
+                continue;
+            }
+            if let Ok(data) = std::fs::read(&path) {
+                loaded += u64::try_from(data.len()).unwrap_or(u64::MAX);
+                faces.add_font(data);
+            }
+        }
+    }
+    faces
 }
 
 /// The most font data one burn-in loads (an anime release's attached CJK

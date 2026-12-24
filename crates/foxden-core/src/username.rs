@@ -7,6 +7,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 use uuid::Uuid;
 
+/// The longest user name a sign-in accepts, in UTF-8 bytes; a longer one
+/// is a wrong name (audit, 2026-12-23). Jellyfin's column allows 255 UTF-16
+/// units, at most 765 bytes, so no Jellyfin user name is longer.
+pub const MAX_USERNAME_BYTES: usize = 1024;
+
 /// .NET `string.ToUpperInvariant`: each character upper-cased on its own; a
 /// character whose upper case is several characters (e.g. `ß`) stays as is.
 #[must_use]

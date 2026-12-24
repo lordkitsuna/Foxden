@@ -8,6 +8,8 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+use std::time::UNIX_EPOCH;
 
 use axum::Router;
 use axum::body;
@@ -482,9 +484,51 @@ async fn digest(database: &Database) -> Vec<String> {
     digests
 }
 
+/// Gives the fixture's media files the modification times Jellyfin
+/// recorded, and its other files (NFOs, pictures) the oldest of those.
+/// git keeps no file times, so in a fresh checkout every file looks
+/// modified since Jellyfin read it, and a scan would read it again.
+async fn restore_file_times(database: &Database) {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT i.path, (extract(epoch FROM coalesce(f.file_modified, i.date_modified)) \
+         * 1000000)::bigint \
+         FROM items i LEFT JOIN item_files f ON f.item_id = i.id \
+         WHERE NOT i.is_folder AND i.path IS NOT NULL",
+    )
+    .fetch_all(database.pool())
+    .await
+    .expect("file times");
+    let mut times = HashMap::new();
+    for (path, micros) in rows {
+        let micros = u64::try_from(micros).expect("a time after 1970");
+        times.insert(
+            PathBuf::from(path),
+            UNIX_EPOCH + Duration::from_micros(micros),
+        );
+    }
+    let oldest = *times.values().min().expect("the fixture has media files");
+    let mut folders = vec![fixture_dir().join("media")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a fixture folder") {
+            let path = entry.expect("a fixture entry").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let time = times.get(&path).copied().unwrap_or(oldest);
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(time))
+                .expect("sets a fixture file's time");
+        }
+    }
+}
+
 #[foxden_test_database::test]
 async fn a_scan_after_the_import_changes_nothing(pool: PgPool) {
     let server = imported(pool).await;
+    restore_file_times(&server.database).await;
     let before = digest(&server.database).await;
     let shutdown = CancellationToken::new();
     let scans = Arc::clone(&server.scans);

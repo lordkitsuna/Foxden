@@ -16,6 +16,8 @@ use crate::ApiError;
 use crate::AppState;
 use crate::MediaBatch;
 use crate::StreamRequest;
+use crate::http::file_response;
+use crate::http::file_response::ServedTypes;
 use crate::playback::playback_info;
 use crate::rustpiped::remote_playback;
 use crate::rustpiped::remote_playback::VariantLimits;
@@ -116,11 +118,15 @@ pub fn output_container(request: &StreamRequest, source: &MediaSource) -> String
 }
 
 /// The static content type: the output container's type, else the
-/// file's (`application/octet-stream` when unknown).
+/// file's (`application/octet-stream` when unknown), and
+/// `application/octet-stream` for anything but audio and video: the
+/// client names the container, and `stream.html` must not make the
+/// file a page (`file_response::served_type`).
 #[must_use]
 pub fn content_type(container: &str, path: &str) -> Cow<'static, str> {
-    mime_types::mime_type(&format!(".{container}"))
-        .unwrap_or_else(|| mime_types::mime_type_or_octet_stream(path))
+    let content_type = mime_types::mime_type(&format!(".{container}"))
+        .unwrap_or_else(|| mime_types::mime_type_or_octet_stream(path));
+    file_response::served_type(content_type, ServedTypes::Media)
 }
 
 #[cfg(test)]
@@ -215,5 +221,20 @@ mod tests {
             "application/octet-stream"
         );
         assert_eq!(super::content_type("mp3", "/m/a.flac"), "audio/mpeg");
+        assert_eq!(super::content_type("ts", "/m/a.mkv"), "video/mp2t");
+        assert_eq!(super::content_type("webm", "/m/a.mkv"), "video/webm");
+        assert_eq!(super::content_type("flac", "/m/a.flac"), "audio/flac");
+        for active in ["html", "htm", "svg", "xml", "js", "mpp", "xhtml"] {
+            assert_eq!(
+                super::content_type(active, "/m/a.mkv"),
+                "application/octet-stream",
+                "{active}"
+            );
+        }
+        assert_eq!(
+            super::content_type("", "/m/a.html"),
+            "application/octet-stream",
+            "a library file named .html"
+        );
     }
 }

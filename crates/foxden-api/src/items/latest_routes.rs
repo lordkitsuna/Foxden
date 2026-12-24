@@ -13,6 +13,7 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::LatestGroup;
@@ -96,8 +97,9 @@ async fn get_latest_media(
     };
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = latest_items(&state, &user, &request).await?;
+    let lists = options.item_lists();
     let containers = if request.group_items {
-        containers(&state, &items).await?
+        containers(&state, &items, lists).await?
     } else {
         HashMap::new()
     };
@@ -114,7 +116,12 @@ async fn get_latest_media(
         }
     }
     let mut loaded: HashMap<ItemId, Item> = HashMap::new();
-    for item in state.database.items().get_many(&standalone).await? {
+    for item in state
+        .database
+        .items()
+        .get_many_with(&standalone, lists)
+        .await?
+    {
         loaded.insert(item.id, item);
     }
     let mut shown = Vec::with_capacity(groups.len());
@@ -339,7 +346,11 @@ fn container_id(item: &Item) -> Option<ItemId> {
 }
 
 /// The containers of `items` that are of the right kind, by id.
-async fn containers(state: &AppState, items: &[Item]) -> Result<HashMap<ItemId, Item>, ApiError> {
+async fn containers(
+    state: &AppState,
+    items: &[Item],
+    lists: ItemLists,
+) -> Result<HashMap<ItemId, Item>, ApiError> {
     let mut ids: Vec<ItemId> = items.iter().filter_map(container_id).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -347,7 +358,7 @@ async fn containers(state: &AppState, items: &[Item]) -> Result<HashMap<ItemId, 
         return Ok(HashMap::new());
     }
     let mut containers = HashMap::new();
-    for container in state.database.items().get_many(&ids).await? {
+    for container in state.database.items().get_many_with(&ids, lists).await? {
         if matches!(
             container.kind,
             ItemKind::Series | ItemKind::MusicAlbum | ItemKind::PhotoAlbum

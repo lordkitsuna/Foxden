@@ -20,7 +20,9 @@ paths in advance.
   ioctls) and executing. Reading is not handled, so it stays open:
   libraries added later need nothing.
 - Writes are allowed below the data, configuration, cache and log
-  folders, `TranscodingTempPath` and `MetadataPath` when set, the
+  folders, `TranscodingTempPath` when set (not `MetadataPath`, which
+  nothing writes to: metadata always goes to `<data>/metadata`; it was
+  in the set until the audit of 2026-12-23), the
   trickplay folder (ADR 0071, and the previous one while sets move
   out), the Unix socket's folder, the temporary folder and `/dev` (the
   GPU). Programs may start from the system's folders (`/usr`, `/bin`,

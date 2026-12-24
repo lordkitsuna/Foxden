@@ -204,6 +204,7 @@ pub use user_item_data::MIN_LIKE_VALUE;
 pub use user_item_data::RatingOutOfRange;
 pub use user_item_data::UserItemData;
 pub use user_item_data::UserRating;
+pub use username::MAX_USERNAME_BYTES;
 pub use username::default_username;
 pub use username::is_valid_username;
 pub use username::normalize_username;

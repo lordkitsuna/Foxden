@@ -12,6 +12,7 @@ pub mod library_routes;
 pub mod library_settings_routes;
 pub mod library_structure_routes;
 pub mod library_update_routes;
+pub mod media_folders;
 pub mod metadata_editor;
 pub mod segment_detection;
 pub mod unmatched_report_routes;

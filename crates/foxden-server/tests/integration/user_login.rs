@@ -305,3 +305,36 @@ async fn repeated_failures_are_throttled(pool: PgPool) {
         "{statuses:?}"
     );
 }
+
+/// Audit, 2026-12-23: a name longer than any user's is a wrong name (401,
+/// counted against the address), and the failure's log entry keeps only
+/// as much of it as a name can be.
+#[foxden_test_database::test]
+async fn an_overlong_name_is_a_counted_failure(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let name = "erin".repeat(25_000);
+    let body = serde_json::json!({"Username": name, "Pw": "secret"}).to_string();
+    for _ in 0..3 {
+        let refused = send(&fixture, login(CLIENT, &body)).await;
+        assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    }
+    let throttled = send(
+        &fixture,
+        login(CLIENT, r#"{"Username":"erin","Pw":"secret"}"#),
+    )
+    .await;
+    assert_eq!(
+        throttled.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "the failures counted for the address"
+    );
+    let longest: Option<i32> = sqlx::query_scalar(
+        "SELECT max(octet_length(name)) FROM activity_log WHERE type = 'AuthenticationFailed'",
+    )
+    .fetch_one(&fixture.pool)
+    .await
+    .expect("activity log");
+    let longest = longest.expect("failures are logged");
+    let bound = i32::try_from(foxden_core::MAX_USERNAME_BYTES).expect("small");
+    assert!(longest < 2 * bound, "{longest} bytes");
+}

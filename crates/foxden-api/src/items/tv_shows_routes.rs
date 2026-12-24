@@ -14,6 +14,7 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::SortDirection;
@@ -77,11 +78,12 @@ async fn get_seasons(
     {
         is_missing = Some(false);
     }
-    let mut seasons = seasons(&state, user.as_ref(), &series, is_missing).await?;
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
+    let lists = options.item_lists();
+    let mut seasons = seasons(&state, user.as_ref(), &series, is_missing, lists).await?;
     if let Some(special) = params.optional_bool("isSpecialSeason")? {
         seasons.retain(|season| (season.index_number == Some(0)) == special);
     }
-    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &seasons, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: 0,
@@ -106,11 +108,13 @@ async fn get_episodes(
         || user
             .as_ref()
             .is_some_and(|user| user.display_missing_episodes);
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let lookup = EpisodeLookup {
         state: &state,
         user: user.as_ref(),
         include_missing,
         specials_in_seasons: state.config.server().display_specials_within_seasons,
+        lists: options.item_lists(),
     };
     let episodes = match find_episodes(&lookup, series_id, &params).await? {
         Ok(episodes) => episodes,
@@ -121,7 +125,6 @@ async fn get_episodes(
     let limit = params.optional::<i32>("limit")?;
     let total = episodes.len();
     let page = items_request::page(episodes, start_index, limit);
-    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &page, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),
@@ -137,6 +140,8 @@ struct EpisodeLookup<'a> {
     include_missing: bool,
     /// `DisplaySpecialsWithinSeasons`.
     specials_in_seasons: bool,
+    /// The lists the episodes are loaded with.
+    lists: ItemLists,
 }
 
 /// The episodes asked for, or the text of a 404.
@@ -169,7 +174,8 @@ async fn find_episodes(
             .user
             .is_some_and(|user| !user.display_missing_episodes)
             .then_some(false);
-        let seasons = seasons(state, lookup.user, &series, is_missing).await?;
+        // Only to find the season: not shown.
+        let seasons = seasons(state, lookup.user, &series, is_missing, ItemLists::BASIC).await?;
         return Ok(Ok(
             match seasons
                 .iter()
@@ -197,6 +203,7 @@ pub async fn user_series_episodes(
         user: Some(user),
         include_missing: user.display_missing_episodes,
         specials_in_seasons: state.config.server().display_specials_within_seasons,
+        lists: ItemLists::ALL,
     };
     series_list(&lookup, series).await
 }
@@ -206,7 +213,15 @@ pub async fn user_series_episodes(
 /// only in the later of the two.
 async fn series_list(lookup: &EpisodeLookup<'_>, series: &Item) -> Result<Vec<Item>, ApiError> {
     let is_missing = (!lookup.include_missing).then_some(false);
-    let seasons = seasons(lookup.state, lookup.user, series, is_missing).await?;
+    // Only to order the episodes: not shown.
+    let seasons = seasons(
+        lookup.state,
+        lookup.user,
+        series,
+        is_missing,
+        ItemLists::BASIC,
+    )
+    .await?;
     let episodes = series_episodes(lookup, series).await?;
     let mut ordered: Vec<&Item> = Vec::new();
     for season in &seasons {
@@ -249,22 +264,25 @@ async fn series_episodes(lookup: &EpisodeLookup<'_>, series: &Item) -> Result<Ve
         include_kinds: vec![ItemKind::Episode],
         series_id: Some(series.id),
         is_virtual: (!lookup.include_missing).then_some(false),
+        lists: lookup.lists,
         ..scoped_query(lookup.user)
     };
     Ok(lookup.state.database.items().query(&query).await?.items)
 }
 
-/// The series' seasons the user may see, by sort name.
+/// The series' seasons the user may see, by sort name, with `lists`.
 async fn seasons(
     state: &AppState,
     user: Option<&UserDetails>,
     series: &Item,
     is_missing: Option<bool>,
+    lists: ItemLists,
 ) -> Result<Vec<Item>, ApiError> {
     let query = ItemQuery {
         include_kinds: vec![ItemKind::Season],
         series_id: Some(series.id),
         is_virtual: is_missing,
+        lists,
         ..scoped_query(user)
     };
     Ok(state.database.items().query(&query).await?.items)

@@ -5,7 +5,6 @@
 //! files; these need no process.
 
 use std::path::Path;
-#[cfg(feature = "gpu")]
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -117,7 +116,8 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let slot = state.media.hls_jobs.slot(&key, Instant::now());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
-    let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
+    let worker_slot = Arc::clone(&slot);
+    let made = tokio::task::spawn_blocking(move || maker.make(&worker_slot, plan))
         .await
         // A panic poisons the slot: drop the playback with it, so the
         // next request opens it again rather than failing on the lock.
@@ -130,7 +130,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         Ok(bytes) => bytes,
         Err(SegmentFailure::Missing) => return Err(ApiError::Exception(StatusCode::NOT_FOUND)),
         Err(SegmentFailure::Broken(reason)) => {
-            state.media.hls_jobs.remove(&key);
+            state.media.hls_jobs.remove(&key, &slot);
             tracing::warn!("an HLS segment could not be made: {reason}");
             return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
         }

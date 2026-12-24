@@ -4,6 +4,8 @@
 //! requests are cut by. The playlist and the segments come from the same
 //! inputs, so they line up.
 
+use std::ops::RangeInclusive;
+
 use foxden_core::KeyframeData;
 
 use crate::encoding_job::EncodingJob;
@@ -14,6 +16,14 @@ use crate::segment_plan::SegmentPlan;
 
 /// User agents of Apple devices, which get 6 second segments.
 const APPLE_AGENTS: [&str; 5] = ["AppleTV", "cfnetwork", "ipad", "iphone", "ipod"];
+
+/// The segment lengths a request may ask for, in seconds; others are
+/// clamped into the range. Jellyfin takes any length, but segments are
+/// cut in memory (`RemuxSource::read_window`): `segmentLength=2147483647`
+/// would make the whole file one segment, held at once. jellyfin-web
+/// asks 1 (its "limit segment length" setting), the defaults are 3 and 6,
+/// and our subtitle playlists use 30.
+pub const SEGMENT_LENGTHS: RangeInclusive<i32> = 1..=30;
 
 /// The prefix of segment URLs in the main playlist.
 pub const SEGMENT_PREFIX: &str = "hls1/main/";
@@ -29,14 +39,14 @@ pub struct HlsVariant<'job> {
 }
 
 impl<'job> HlsVariant<'job> {
-    /// `StreamState.SegmentLength` in seconds: the request's, else 6 for
-    /// copied video (3 for a source without a runtime, but 6 on Apple
-    /// devices), else 3.
+    /// `StreamState.SegmentLength` in seconds: the request's (clamped into
+    /// [`SEGMENT_LENGTHS`]), else 6 for copied video (3 for a source
+    /// without a runtime, but 6 on Apple devices), else 3.
     #[must_use]
     pub fn segment_length_seconds(&self) -> i32 {
         let job = self.job;
         if let Some(length) = job.request.segment_length {
-            return length;
+            return length.clamp(*SEGMENT_LENGTHS.start(), *SEGMENT_LENGTHS.end());
         }
         if !job.copies_video() {
             return 3;
@@ -154,6 +164,28 @@ mod tests {
         assert_eq!(length(&encode, "Mozilla/5.0"), 3);
         let asked = job("h264", Some(600_000_000), Some(4));
         assert_eq!(length(&asked, "AppleTV"), 4, "the request's");
+        for (asked, used) in [
+            (1, 1),
+            (3, 3),
+            (6, 6),
+            (30, 30),
+            (31, 30),
+            (i32::MAX, 30),
+            (0, 1),
+            (-5, 1),
+            (i32::MIN, 1),
+        ] {
+            let job = job("h264", Some(600_000_000), Some(asked));
+            assert_eq!(length(&job, "Mozilla/5.0"), used, "segmentLength={asked}");
+        }
+        let huge = job("h264", Some(600_000_000), Some(i32::MAX));
+        let variant = HlsVariant {
+            job: &huge,
+            keyframes: None,
+            user_agent: "",
+        };
+        let plan = variant.plan().expect("a runtime");
+        assert_eq!(plan.lengths().len(), 2, "60 s in 30 s segments, not one");
         let variant = HlsVariant {
             job: &copy,
             keyframes: None,

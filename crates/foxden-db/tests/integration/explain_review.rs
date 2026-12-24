@@ -362,3 +362,95 @@ async fn explain_list_search_and_descendant_queries(pool: PgPool) {
         .expect("explains");
     println!("\n=== descendant counts of 50 series\n{plan}");
 }
+
+/// Continue Watching and kind-wide sorted pages for a user with every
+/// movie and episode started (4000 resumable rows, a twentieth without a
+/// date played) beside twenty users who played everything: whether a
+/// page is read in index order and stops at its end (2026-12-23,
+/// `docs/performance.md`).
+#[foxden_test_database::test]
+#[ignore = "a review, not a check: prints query plans"]
+async fn explain_resume_and_kind_wide_sorts(pool: PgPool) {
+    let user = add_user(&pool, "admin").await;
+    let database = Database::from_pool(pool.clone()).await.expect("migrates");
+    let mut tree = Tree::default();
+    build_library(&mut tree);
+    let items = database.items();
+    for chunk in tree.items.chunks(500) {
+        items.save_many(chunk).await.expect("saves");
+    }
+    items
+        .save_ancestors(&tree.ancestors)
+        .await
+        .expect("ancestors");
+    sqlx::query(
+        "INSERT INTO user_data (user_id, data_key, playback_position_ticks, last_played_date)
+         SELECT $1, user_data_key, 6000000000, CASE WHEN number % 20 <> 0
+             THEN now() - number * interval '1 minute' END
+         FROM (SELECT user_data_key, row_number() OVER (ORDER BY id) AS number
+               FROM items WHERE kind IN ('Movie', 'Episode')) started",
+    )
+    .bind(user)
+    .execute(&pool)
+    .await
+    .expect("resumable rows");
+    for number in 0..20 {
+        let other = add_user(&pool, &format!("viewer {number}")).await;
+        sqlx::query(
+            "INSERT INTO user_data (user_id, data_key, played, play_count, last_played_date)
+             SELECT $1, user_data_key, true, 1, now() FROM items",
+        )
+        .bind(other)
+        .execute(&pool)
+        .await
+        .expect("played rows");
+    }
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("analyzes");
+    let base = ItemQuery {
+        user_id: Some(user),
+        restrictions: Some(ContentRestrictions {
+            user_id: Some(user),
+            ..ContentRestrictions::default()
+        }),
+        total_count: foxden_db::TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let queries = [
+        (
+            "resume, 12 by date played",
+            ItemQuery {
+                include_kinds: vec![ItemKind::Movie, ItemKind::Episode],
+                is_virtual: Some(false),
+                is_resumable: Some(true),
+                sort: sorted(ItemSortField::DatePlayed, SortDirection::Descending),
+                limit: Some(12),
+                ..base.clone()
+            },
+        ),
+        (
+            "movies of every library by name, first 100",
+            ItemQuery {
+                include_kinds: vec![ItemKind::Movie],
+                sort: sorted(ItemSortField::SortName, SortDirection::Ascending),
+                limit: Some(100),
+                ..base.clone()
+            },
+        ),
+        (
+            "latest episodes of every library, 16",
+            ItemQuery {
+                include_kinds: vec![ItemKind::Episode],
+                sort: sorted(ItemSortField::DateCreated, SortDirection::Descending),
+                limit: Some(16),
+                ..base.clone()
+            },
+        ),
+    ];
+    for (name, query) in &queries {
+        let plan = items.explain(query).await.expect("explains");
+        println!("\n=== {name}\n{plan}");
+    }
+}

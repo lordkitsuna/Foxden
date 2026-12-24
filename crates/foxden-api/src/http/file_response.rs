@@ -4,6 +4,7 @@
 //! conditional requests, single byte ranges, `HEAD`.
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::io;
 use std::io::SeekFrom;
 use std::path::Path;
@@ -293,7 +294,8 @@ fn http_date(date: DateTime<Utc>) -> String {
     date.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
-/// Sends `path` as `PhysicalFileResult` does.
+/// Sends `path` as `PhysicalFileResult` does, inert (`make_inert`): the
+/// files sent are media, images and fonts, never pages.
 ///
 /// # Errors
 /// The file is missing (Jellyfin's `FileNotFoundException`: 404) or
@@ -387,6 +389,7 @@ pub async fn physical_file_keeping(
             HeaderValue::from_str(&value).map_err(|error| ApiError::Internal(error.to_string()))?;
         response.headers_mut().insert(name, value);
     }
+    make_inert(response.headers_mut());
     Ok(response)
 }
 
@@ -421,9 +424,49 @@ pub fn content(bytes: Vec<u8>, content_type: &str) -> Result<Response, ApiError>
     Ok(response)
 }
 
-/// Marks an answer whose bytes come from media files (subtitles,
-/// attachments) as never a page of the server's origin: no type
-/// sniffing, and a sandbox without scripts if a browser opens it.
+/// What a response made of a media file's bytes may be typed as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServedTypes {
+    /// Audio and video (streams, segments).
+    Media,
+    /// Audio, video and images other than SVG (an item's file).
+    MediaAndImages,
+}
+
+/// `content_type` when it is one of `allowed`, else
+/// `application/octet-stream`. A client chooses a stream's container
+/// (`stream.html`) and a library names its files: any other type (HTML,
+/// XML, SVG, scripts) would let a browser open a media file's bytes as
+/// a page of the server's origin. Players need only the audio and video
+/// types, which stay as Jellyfin sends them.
+#[must_use]
+pub fn served_type(content_type: Cow<'static, str>, allowed: ServedTypes) -> Cow<'static, str> {
+    let essence = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let is_media = essence.starts_with("audio/") || essence.starts_with("video/");
+    let is_image = essence.starts_with("image/") && essence != "image/svg+xml";
+    let keep = match allowed {
+        ServedTypes::Media => is_media,
+        ServedTypes::MediaAndImages => is_media || is_image,
+    };
+    if keep {
+        content_type
+    } else {
+        Cow::Borrowed(OCTET_STREAM)
+    }
+}
+
+/// The type of bytes whose type is not known or not allowed.
+const OCTET_STREAM: &str = "application/octet-stream";
+
+/// Marks an answer whose bytes come from media files (streams, segments,
+/// subtitles, attachments, uploaded logs) as never a page of the
+/// server's origin: no type sniffing, and a sandbox without scripts if a
+/// browser opens it. Players and `<img>` ignore both.
 pub fn make_inert(headers: &mut HeaderMap) {
     headers.insert(
         axum::http::header::X_CONTENT_TYPE_OPTIONS,
@@ -436,7 +479,7 @@ pub fn make_inert(headers: &mut HeaderMap) {
 }
 
 /// Sends `bytes` made on request as `PhysicalFileResult` sends a file
-/// with those bytes, modified at `modified`.
+/// with those bytes, modified at `modified` (inert, as `physical_file`).
 ///
 /// # Errors
 /// A header value is not valid (never for the types and dates used).
@@ -469,6 +512,7 @@ pub fn memory_file(
             HeaderValue::from_str(&value).map_err(|error| ApiError::Internal(error.to_string()))?;
         response.headers_mut().insert(name, value);
     }
+    make_inert(response.headers_mut());
     Ok(response)
 }
 
@@ -542,6 +586,48 @@ mod tests {
 
     fn range(first: u64, last: u64) -> Option<ByteRange> {
         Some(ByteRange { first, last })
+    }
+
+    #[test]
+    fn served_types() {
+        use std::borrow::Cow;
+
+        use super::ServedTypes;
+
+        let served = |content_type: &'static str, allowed| {
+            super::served_type(Cow::Borrowed(content_type), allowed)
+        };
+        for kept in ["video/x-matroska", "video/mp2t", "audio/flac", "Audio/MPEG"] {
+            assert_eq!(served(kept, ServedTypes::Media), kept);
+            assert_eq!(served(kept, ServedTypes::MediaAndImages), kept);
+        }
+        for active in [
+            "text/html; charset=UTF-8",
+            "application/xhtml+xml",
+            "application/dash-patch+xml",
+            "image/svg+xml",
+            "text/javascript",
+            "text/plain",
+            "application/pdf",
+        ] {
+            assert_eq!(
+                served(active, ServedTypes::MediaAndImages),
+                "application/octet-stream",
+                "{active}"
+            );
+        }
+        assert_eq!(
+            served("image/jpeg", ServedTypes::Media),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            served("image/jpeg", ServedTypes::MediaAndImages),
+            "image/jpeg"
+        );
+        assert_eq!(
+            served("IMAGE/SVG+XML ; x=y", ServedTypes::MediaAndImages),
+            "application/octet-stream"
+        );
     }
 
     #[test]

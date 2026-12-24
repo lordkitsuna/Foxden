@@ -276,6 +276,59 @@ async fn entity_tags_revalidate_images(pool: PgPool) {
     let webp = request(&f, Method::GET, &format!("{uri}?format=Webp"), &[]).await;
     assert_eq!(header_text(&webp, "content-type"), "image/webp");
     assert_ne!(header_text(&webp, "etag"), tag, "another file, another tag");
+    let webp_tag = header_text(&webp, "etag").to_owned();
+    let encoded = request(
+        &f,
+        Method::GET,
+        &format!("{uri}?format=Webp"),
+        &[("If-None-Match", webp_tag.as_str())],
+    )
+    .await;
+    assert_eq!(encoded.status, StatusCode::NOT_MODIFIED, "an encoded file");
+    assert_eq!(
+        header_text(&encoded, "last-modified"),
+        header_text(&webp, "last-modified"),
+        "dated by the cache file"
+    );
+}
+
+/// Small files are sent read whole, large ones streamed: the same bytes
+/// and length either way.
+#[foxden_test_database::test]
+async fn small_and_large_files_are_sent_whole(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (mut heat, dir) = with_artwork(&f).await;
+    let large = dir.path().join("large.png");
+    let mut seed: u32 = 1;
+    RgbImage::from_fn(900, 600, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [red, green, blue, _] = seed.to_be_bytes();
+        image::Rgb([red, green, blue])
+    })
+    .save(&large)
+    .expect("noise");
+    let large_bytes = std::fs::read(&large).expect("file");
+    assert!(large_bytes.len() > 1024 * 1024, "{}", large_bytes.len());
+    heat.images.push(ItemImage::new(
+        ImageType::Thumb,
+        large.to_string_lossy().into_owned(),
+        None,
+    ));
+    f.database.items().save(&heat).await.expect("saves");
+    let small_bytes = std::fs::read(dir.path().join("fanart.jpg")).expect("file");
+    for (kind, bytes) in [("Thumb", &large_bytes), ("Backdrop/0", &small_bytes)] {
+        let uri = format!("/Items/{}/Images/{kind}", id(&heat));
+        let answer = request(&f, Method::GET, &uri, &[]).await;
+        assert_eq!(answer.status, StatusCode::OK, "{kind}");
+        assert_eq!(answer.body, *bytes, "{kind}");
+        assert_eq!(
+            header_text(&answer, "content-length"),
+            bytes.len().to_string(),
+            "{kind}"
+        );
+        let stale = request(&f, Method::GET, &uri, &[("If-None-Match", "W/\"0\"")]).await;
+        assert_eq!(stale.body, *bytes, "{kind}, asked conditionally");
+    }
 }
 
 #[foxden_test_database::test]

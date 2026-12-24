@@ -94,6 +94,7 @@ async fn resume_items(
     let options = DtoOptions::from_query(params, info.client.as_deref())?;
     let start_index = params.optional::<i32>("startIndex")?;
     let mut query = resume_query(params, &user)?;
+    query.lists = options.item_lists();
     if let Some(ParentFilter::Descendants(id)) = query.parent {
         let id = item_list::ancestor_id(state, Some(&user), Some(id)).await?;
         query.parent = id.map(ParentFilter::Descendants);

@@ -246,3 +246,30 @@ async fn the_settings_apply_to_groups(pool: PgPool) {
     let (_, text) = common::get(&f, "admin-token", "/foxden/SyncPlay/Settings").await;
     assert!(text.contains("true"), "{text}");
 }
+
+#[foxden_test_database::test]
+async fn long_names_and_odd_pings_are_tamed(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let admin = member(&f, "admin", "admin-token").await;
+    let name = "ä".repeat(1000);
+    let (status, text) = common::post(
+        &f,
+        "admin-token",
+        "/SyncPlay/New",
+        &json!({"GroupName": name}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let info: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        info["GroupName"].as_str().map(|name| name.chars().count()),
+        Some(256),
+        "cut to 256 characters"
+    );
+    for ping in [i64::MIN, -1, i64::MAX] {
+        let status = admin
+            .post(&f, "/SyncPlay/Ping", &json!({"Ping": ping}))
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{ping}");
+    }
+}

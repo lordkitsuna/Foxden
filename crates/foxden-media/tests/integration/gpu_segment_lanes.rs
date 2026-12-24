@@ -297,6 +297,13 @@ async fn the_next_segment_is_made_ahead_and_seeks_are_served() {
     // Back to the start, then past the end.
     let again = lanes.segment(0).await.expect("segment 0 again");
     assert_eq!(timing(&again), timing(&expected[0]), "segment 0 made again");
+    // Two requests for one segment at once share it.
+    let (first, second) = tokio::join!(lanes.segment(2), lanes.segment(2));
+    assert_eq!(
+        first.expect("segment 2"),
+        second.expect("segment 2 again"),
+        "the same segment"
+    );
     assert!(
         matches!(
             lanes.segment(4).await,
@@ -369,6 +376,40 @@ async fn a_spare_lane_that_cannot_open_leaves_one() {
         assert_eq!(timing(&made), timing(wanted), "segment {index}");
     }
     assert_eq!(lanes.open_lanes(), 1, "it kept the lane it had");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_segment_failing_on_a_spare_lane_is_made_again_on_the_other() {
+    if !has_device() {
+        return;
+    }
+    let folder = tempfile::tempdir().expect("temp dir");
+    let copy = folder.path().join("clip.mp4");
+    std::fs::copy(clip(), &copy).expect("copied");
+    let clip = Clip {
+        path: copy.clone(),
+        ..test_clip()
+    };
+    let lanes = open_lanes(&new_device(), job(&clip, 256, 1_000_000), plan(&clip)).await;
+    lanes.segment(0).await.expect("segment 0");
+    made_ahead(&lanes, 1).await;
+    assert_eq!(lanes.open_lanes(), 2, "both lanes open");
+    // Cut short (its last eighth), the file's last segment cannot be
+    // read by either lane; the first can.
+    let length = std::fs::metadata(&copy).expect("the copy").len();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&copy)
+        .and_then(|file| file.set_len(length * 7 / 8))
+        .expect("cut short");
+    let failed = lanes.segment(3).await;
+    assert!(
+        failed.is_err(),
+        "failing on the last lane too, the request fails: {failed:?}"
+    );
+    assert_eq!(lanes.open_lanes(), 1, "the lane that failed first closed");
+    lanes.segment(0).await.expect("segment 0, on the lane left");
+    assert_eq!(lanes.open_lanes(), 1, "no lane opened again for now");
 }
 
 #[test]

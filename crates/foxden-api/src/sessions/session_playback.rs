@@ -76,6 +76,15 @@ const LEFT_OUT: &[ItemFields] = &[
     ItemFields::ExtraIds,
 ];
 
+/// What a report keeps of the session before it.
+struct Current {
+    /// The item playing, when the report names it again and its DTO is
+    /// built from the library item.
+    playing: Option<BaseItemDto>,
+    /// The report sends a queue other than the session's.
+    queue_changed: bool,
+}
+
 /// `UpdateNowPlayingItem` for a start or progress report (or an
 /// automatic one) on `session_id`, for `item` (the library item, if
 /// found); the item now playing.
@@ -89,22 +98,33 @@ pub async fn update_now_playing(
     item: Option<&Item>,
     check_in: CheckIn,
 ) -> Result<Option<BaseItemDto>, ApiError> {
-    let current = state
-        .sessions
-        .get(session_id)
-        .ok_or_else(|| session_error(&SessionError::NotFound(session_id.to_owned())))?;
+    let builds_item = item.is_some() && !info.item_id.is_nil() && info.item.is_none();
+    let sent_queue = info
+        .now_playing_queue
+        .as_ref()
+        .filter(|queue| !queue.is_empty());
+    // Only what the report depends on is copied out of the session (1/s
+    // per playing session with automatic progress).
+    let current = state.sessions.with_session(session_id, |session| Current {
+        playing: session
+            .now_playing_item
+            .as_ref()
+            .filter(|playing| builds_item && playing.id == info.item_id)
+            .cloned(),
+        queue_changed: sent_queue
+            .is_some_and(|queue| session.now_playing_queue.as_deref() != Some(queue.as_slice())),
+    });
+    let current = current.map_err(|error| session_error(&error))?;
     let media_source_id = normalized_source_id(info.media_source_id.as_deref(), info.item_id);
     let now_playing = match item {
-        Some(item) if !info.item_id.is_nil() && info.item.is_none() => {
-            match &current.now_playing_item {
-                Some(playing) if playing.id == info.item_id => Some(playing.clone()),
-                _ => Some(item_info(state, item, Some(&media_source_id)).await?),
-            }
-        }
+        Some(item) if builds_item => match current.playing {
+            Some(playing) => Some(playing),
+            None => Some(item_info(state, item, Some(&media_source_id)).await?),
+        },
         _ => info.item.clone(),
     };
-    let queue = match &info.now_playing_queue {
-        Some(queue) if !queue.is_empty() && current.now_playing_queue.as_ref() != Some(queue) => {
+    let queue = match sent_queue {
+        Some(queue) if current.queue_changed => {
             Some((queue.clone(), queue_items(state, queue).await?))
         }
         _ => None,
@@ -252,7 +272,7 @@ pub async fn report_automatic(
     session_id: &str,
     info: &PlaybackProgressInfo,
 ) -> Result<bool, ApiError> {
-    if state.sessions.get(session_id).is_none() {
+    if !state.sessions.contains(session_id) {
         return Ok(false);
     }
     update_now_playing(state, session_id, info, None, CheckIn::No).await?;

@@ -2,6 +2,7 @@
 //! (`MediaBrowser.Controller.Dto.DtoOptions` and the API's
 //! `AddClientFields`/`AddAdditionalDtoOptions`).
 
+use foxden_db::ItemLists;
 use foxden_model::generated::enums::ImageType;
 use foxden_model::generated::enums::ItemFields;
 
@@ -104,6 +105,36 @@ impl DtoOptions {
     pub fn add_field(&mut self, field: ItemFields) {
         if !self.contains_field(field) {
             self.fields.push(field);
+        }
+    }
+
+    /// The lists the DTOs of a page show, to load its items with: the
+    /// credits only for `People`, the provider ids for `ProviderIds`, and
+    /// genres, studios and tags for theirs (artists, which every music
+    /// DTO shows, and images always come). Items loaded so are only shown,
+    /// never saved.
+    #[must_use]
+    pub fn item_lists(&self) -> ItemLists {
+        let wants = |fields: &[ItemFields]| fields.iter().any(|field| self.contains_field(*field));
+        ItemLists {
+            provider_ids: wants(&[ItemFields::ProviderIds]),
+            genres_studios_tags: wants(&[
+                ItemFields::Genres,
+                ItemFields::Studios,
+                ItemFields::Tags,
+            ]),
+            people: wants(&[ItemFields::People]),
+        }
+    }
+
+    /// The lists of the related items a page's DTOs read
+    /// ([`RelatedItems`](crate::RelatedItems)): names and images, and a
+    /// series' studios for `SeriesStudio`.
+    #[must_use]
+    pub fn related_item_lists(&self) -> ItemLists {
+        ItemLists {
+            genres_studios_tags: self.contains_field(ItemFields::SeriesStudio),
+            ..ItemLists::BASIC
         }
     }
 

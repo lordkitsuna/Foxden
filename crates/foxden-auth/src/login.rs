@@ -73,7 +73,9 @@ pub struct LoginContext {
 /// outdated hash on success), then disabled, remote access and schedule,
 /// whatever the password's result; only then does a wrong password count
 /// as a failed attempt (disabling the user at its lockout limit, except an
-/// administrator). An unknown name costs a password check too.
+/// administrator). An unknown name costs a password check too, as does
+/// one longer than [`foxden_core::MAX_USERNAME_BYTES`], which is not
+/// looked up.
 ///
 /// # Errors
 /// See [`LoginError`].
@@ -110,6 +112,12 @@ pub async fn sign_in_by_name(
 ) -> Result<SignedIn, LoginError> {
     if username.trim().is_empty() {
         return Err(LoginError::BlankUsername);
+    }
+    if username.len() > foxden_core::MAX_USERNAME_BYTES {
+        // Nobody's name: refused as an unknown one is, without looking
+        // it up (audit, 2026-12-23).
+        spend_a_password_check(password).await?;
+        return Err(LoginError::InvalidCredentials);
     }
     let Checked {
         user,

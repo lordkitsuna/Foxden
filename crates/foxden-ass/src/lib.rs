@@ -71,4 +71,6 @@ pub use ass_track::ShownEvent;
 pub use ass_transform::Affine;
 pub use ass_transform::Rotation;
 #[cfg(feature = "raster")]
+pub use raster_fonts::FontFaces;
+#[cfg(feature = "raster")]
 pub use raster_fonts::RasterFonts;

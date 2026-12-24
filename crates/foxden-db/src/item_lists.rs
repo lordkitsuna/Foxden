@@ -1,7 +1,7 @@
 //! An item's provider ids, values (genres, studios, tags, artists, album
 //! artists), people and images: loaded for a batch of items with one query per
-//! table, saved for a batch with set-based statements that leave rows
-//! already right untouched.
+//! table (the lists [`ItemLists`] asks for), saved for a batch with set-based
+//! statements that leave rows already right untouched.
 
 use std::collections::HashMap;
 
@@ -18,10 +18,50 @@ use crate::item_images;
 /// The `item_values.kind` of each list, in `ItemValues` field order.
 const VALUE_KINDS: [&str; 5] = ["Genre", "Studio", "Tag", "Artist", "AlbumArtist"];
 
-/// Fills the provider ids, values and people of `items` from the database.
+/// The value kinds loaded whatever [`ItemLists`] says.
+const ARTIST_KINDS: [&str; 2] = ["Artist", "AlbumArtist"];
+
+/// Which of the items' lists a load fills: a page of DTOs that shows no
+/// cast need not read thousands of credits. The item's columns, side rows,
+/// images, artists and album artists always come. An item loaded without
+/// some list must never be saved: saving makes the stored lists match the
+/// item's, so the skipped ones would be deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemLists {
+    pub provider_ids: bool,
+    /// Genres, studios and tags.
+    pub genres_studios_tags: bool,
+    pub people: bool,
+}
+
+impl ItemLists {
+    /// Every list: what an item to be changed and saved needs.
+    pub const ALL: Self = Self {
+        provider_ids: true,
+        genres_studios_tags: true,
+        people: true,
+    };
+
+    /// No optional list: the columns, side rows, images and artists.
+    pub const BASIC: Self = Self {
+        provider_ids: false,
+        genres_studios_tags: false,
+        people: false,
+    };
+}
+
+impl Default for ItemLists {
+    /// [`Self::ALL`].
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+/// Fills the lists of `items` that `lists` asks for from the database.
 pub(crate) async fn load_item_lists(
     connection: &mut PgConnection,
     items: &mut [Item],
+    lists: ItemLists,
 ) -> Result<(), Error> {
     let ids: Vec<Uuid> = items.iter().map(|item| item.id.as_uuid()).collect();
     let index: HashMap<Uuid, usize> = ids
@@ -29,23 +69,31 @@ pub(crate) async fn load_item_lists(
         .enumerate()
         .map(|(position, id)| (*id, position))
         .collect();
-    let provider_rows = sqlx::query!(
-        "SELECT item_id, provider, value FROM item_provider_ids
-         WHERE item_id = ANY($1) ORDER BY item_id, provider",
-        &ids,
-    )
-    .fetch_all(&mut *connection)
-    .await?;
-    for row in provider_rows {
-        items[index[&row.item_id]]
-            .provider_ids
-            .set(&row.provider, &row.value);
+    if lists.provider_ids {
+        let provider_rows = sqlx::query!(
+            "SELECT item_id, provider, value FROM item_provider_ids
+             WHERE item_id = ANY($1) ORDER BY item_id, provider",
+            &ids,
+        )
+        .fetch_all(&mut *connection)
+        .await?;
+        for row in provider_rows {
+            items[index[&row.item_id]]
+                .provider_ids
+                .set(&row.provider, &row.value);
+        }
     }
+    let value_kinds: &[&str] = if lists.genres_studios_tags {
+        &VALUE_KINDS
+    } else {
+        &ARTIST_KINDS
+    };
     let value_rows = sqlx::query!(
         "SELECT l.item_id, v.kind, v.value FROM item_value_links l
          JOIN item_values v ON v.id = l.value_id
-         WHERE l.item_id = ANY($1) ORDER BY l.item_id, l.position",
+         WHERE l.item_id = ANY($1) AND v.kind = ANY($2) ORDER BY l.item_id, l.position",
         &ids,
+        value_kinds as &[&str],
     )
     .fetch_all(&mut *connection)
     .await?;
@@ -61,11 +109,23 @@ pub(crate) async fn load_item_lists(
         };
         list.push(row.value);
     }
+    if lists.people {
+        load_people(connection, items, &ids, &index).await?;
+    }
+    item_images::load_images(connection, items, &index).await
+}
+
+async fn load_people(
+    connection: &mut PgConnection,
+    items: &mut [Item],
+    ids: &[Uuid],
+    index: &HashMap<Uuid, usize>,
+) -> Result<(), Error> {
     let people_rows = sqlx::query!(
         "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order, ip.image_url
          FROM item_people ip JOIN people p ON p.id = ip.person_id
          WHERE ip.item_id = ANY($1) ORDER BY ip.item_id, ip.list_order",
-        &ids,
+        ids,
     )
     .fetch_all(&mut *connection)
     .await?;
@@ -79,7 +139,7 @@ pub(crate) async fn load_item_lists(
             image_url: row.image_url,
         });
     }
-    item_images::load_images(connection, items, &index).await
+    Ok(())
 }
 
 /// Saves the provider ids, values and people of a batch. Returns how many

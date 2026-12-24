@@ -44,10 +44,9 @@ pub fn lock(options: &StartupOptions, paths: &ServerPaths) -> anyhow::Result<Loc
     {
         lock = lock.write(Path::new(folder));
     }
-    let metadata = config.server().metadata_path.clone();
-    if !metadata.trim().is_empty() {
-        lock = lock.write(Path::new(&metadata));
-    }
+    // Not `MetadataPath`: metadata always goes to `<data>/metadata`
+    // (`ServerPaths::metadata_dir`), and the setting naming a media
+    // folder would make that folder writable.
     #[cfg(unix)]
     if let Some(settings) = options.unix_socket()?
         && let Some(folder) = settings.socket_path(&paths.config_dir).parent()

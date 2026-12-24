@@ -5,10 +5,13 @@
 use axum::Router;
 use axum::body::Body;
 use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::HeaderName;
 use axum::http::Method;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
+use axum::response::Response;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,6 +20,17 @@ use crate::caller::Caller;
 
 /// The largest API answer a page reads.
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+/// The browser's request headers [`ApiClient::get_streamed`] passes on:
+/// those a file answer depends on (a resumed download's range).
+const CONDITIONAL_HEADERS: [HeaderName; 6] = [
+    header::RANGE,
+    header::IF_RANGE,
+    header::IF_MATCH,
+    header::IF_NONE_MATCH,
+    header::IF_MODIFIED_SINCE,
+    header::IF_UNMODIFIED_SINCE,
+];
 
 /// Why an API call gave no usable answer.
 #[derive(Debug, thiserror::Error)]
@@ -177,6 +191,41 @@ impl ApiClient {
             return Err(ApiFailure::Status(status));
         }
         Ok(())
+    }
+
+    /// `GET path_and_query` with the `CONDITIONAL_HEADERS` of the
+    /// browser's request `headers` (ranges, cache validators): the API's
+    /// answer whole and unread, for the browser (a file's bytes, its
+    /// headers). 401 is [`ApiFailure::Unauthorized`].
+    pub async fn get_streamed(
+        &self,
+        caller: &Caller,
+        path_and_query: &str,
+        headers: &HeaderMap,
+    ) -> Result<Response, ApiFailure> {
+        use tower::ServiceExt;
+
+        let mut builder = Request::builder()
+            .method(Method::GET)
+            .uri(path_and_query)
+            .header(header::AUTHORIZATION, caller.authorization());
+        for name in CONDITIONAL_HEADERS {
+            for value in headers.get_all(&name) {
+                builder = builder.header(&name, value);
+            }
+        }
+        let mut request = builder
+            .body(Body::empty())
+            .map_err(|error| ApiFailure::Body(error.to_string()))?;
+        request.extensions_mut().extend(caller.extensions().clone());
+        let response = match self.router.clone().oneshot(request).await {
+            Ok(response) => response,
+            Err(never) => match never {},
+        };
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return Err(ApiFailure::Unauthorized);
+        }
+        Ok(response)
     }
 
     async fn send(

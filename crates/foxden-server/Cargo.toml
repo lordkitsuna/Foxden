@@ -35,6 +35,7 @@ foxden-gpu = { path = "../foxden-gpu", default-features = false }
 foxden-images = { path = "../foxden-images" }
 foxden-import = { path = "../foxden-import" }
 foxden-library = { path = "../foxden-library" }
+foxden-providers = { path = "../foxden-providers" }
 foxden-web = { path = "../foxden-web", features = ["ssr"] }
 hyper = { version = "1.12.0", features = ["server", "http1", "http2"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server-auto", "server-graceful", "http1", "http2"] }

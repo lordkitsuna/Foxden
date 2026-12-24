@@ -118,6 +118,30 @@ async fn original_file(pool: PgPool) {
         call(&f, "GET", &uri, "key-token", &[]).await.status,
         StatusCode::OK
     );
+    assert_eq!(
+        file.header(&header::X_CONTENT_TYPE_OPTIONS),
+        Some("nosniff")
+    );
+    assert_eq!(
+        file.header(&header::CONTENT_SECURITY_POLICY),
+        Some("sandbox")
+    );
+    for (name, served) in [
+        ("Heat.html", "application/octet-stream"),
+        ("Heat.svg", "application/octet-stream"),
+        ("Heat.mpp", "application/octet-stream"),
+        ("Heat.jpg", "image/jpeg"),
+        ("Heat.flac", "audio/flac"),
+    ] {
+        let named = heat_at(&f, &folder, name).await;
+        let answer = admin(&f, &format!("/Items/{}/File", named.id)).await;
+        assert_eq!(
+            (answer.status, answer.header(&header::CONTENT_TYPE)),
+            (StatusCode::OK, Some(served)),
+            "{name}"
+        );
+    }
+    heat_at(&f, &folder, "Heat.mkv").await;
     let folder_file = admin(&f, &format!("/Items/{}/File", f.movies.id)).await;
     assert_eq!(
         folder_file.status,
@@ -160,6 +184,14 @@ async fn downloads(pool: PgPool) {
         download.header(&header::CONTENT_TYPE),
         Some("video/x-matroska"),
         "the target's type"
+    );
+    assert_eq!(
+        download.header(&header::X_CONTENT_TYPE_OPTIONS),
+        Some("nosniff")
+    );
+    assert_eq!(
+        download.header(&header::CONTENT_SECURITY_POLICY),
+        Some("sandbox")
     );
     let file = admin(&f, &format!("/Items/{}/File", heat.id)).await;
     assert_eq!(

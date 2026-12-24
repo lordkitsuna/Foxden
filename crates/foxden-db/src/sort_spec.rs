@@ -80,7 +80,11 @@ pub struct SortSpec {
 /// `ORDER BY` as Jellyfin's `ApplyOrder`: when searching, match quality
 /// first (exact, prefix + space, prefix, contains) and sort name next; a
 /// leading sort-name key is followed by the name; NULLs first ascending
-/// and last descending (SQLite's order); the id last.
+/// and last descending (SQLite's order); the id last. Keys that are never
+/// NULL get the plain direction: PostgreSQL matches an index's order only
+/// with the same NULLS placement, whatever the column's constraint, and
+/// the default-order indexes (`items_kind_sort_name`,
+/// `items_kind_date_created`) put NULLs the other way.
 pub(crate) fn push_order(query: &ItemQuery, user_data: bool, sql: &mut QueryBuilder<Postgres>) {
     sql.push(" ORDER BY ");
     let cleaned = name_filters::cleaned_search_term(query);
@@ -107,16 +111,35 @@ pub(crate) fn push_order(query: &ItemQuery, user_data: bool, sql: &mut QueryBuil
         let Some(expression) = sort_expression(spec.field, user_data) else {
             continue;
         };
-        let direction = match spec.direction {
-            SortDirection::Ascending => " ASC NULLS FIRST, ",
-            SortDirection::Descending => " DESC NULLS LAST, ",
+        let direction = match (spec.direction, is_never_null(spec.field)) {
+            (SortDirection::Ascending, false) => " ASC NULLS FIRST, ",
+            (SortDirection::Descending, false) => " DESC NULLS LAST, ",
+            (SortDirection::Ascending, true) => " ASC, ",
+            (SortDirection::Descending, true) => " DESC, ",
         };
         sql.push(expression).push(direction);
         if index == 0 && spec.field == ItemSortField::SortName {
+            // `i.name` is never NULL either.
             sql.push("i.name").push(direction);
         }
     }
     sql.push("i.id");
+}
+
+/// Whether the key's expression is never NULL (a `NOT NULL` column of
+/// `items`, or a `coalesce` to a value).
+const fn is_never_null(field: ItemSortField) -> bool {
+    matches!(
+        field,
+        ItemSortField::SortName
+            | ItemSortField::Name
+            | ItemSortField::DateCreated
+            | ItemSortField::IsFolder
+            | ItemSortField::PlayCount
+            | ItemSortField::IsPlayed
+            | ItemSortField::IsUnplayed
+            | ItemSortField::IsFavoriteOrLiked
+    )
 }
 
 /// The first linked value of a kind, by list position.

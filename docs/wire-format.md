@@ -45,11 +45,25 @@ naming policy.
 - Plain HTTP only: HTTP/1.1 and cleartext HTTP/2 (prior knowledge), on TCP
   and the optional Unix socket (docs/deployment.md, ADR 0006). Jellyfin's
   `EnableHttps` and certificate settings round-trip but do nothing.
-- A request's headers must arrive within 60 seconds (an idle keep-alive
-  connection closes after 60 seconds too), and at most 1024 connections
-  are served at once; more wait in the listener's queue
-  (`foxden_server::serve`: `axum::serve` gives hyper no timer, so hyper's
-  own header timeout never fired). The base URL matches whole path
+- At most 1024 connections are served at once; more wait in the
+  listener's queue (`foxden_server::serve`: `axum::serve` gives hyper no
+  timer, so hyper's own header timeout never fired). None may hold one
+  for nothing: a request's headers must arrive within 60 seconds; a
+  connection with no request in progress closes after 60 seconds (one
+  that never sends a byte, an idle keep-alive, an HTTP/2 connection
+  without streams; a response counts until its body is sent, so a
+  paused player's stream stays, and a WebSocket's connection never
+  closes for this); a request body must deliver its next bytes within
+  60 seconds (each read, so large uploads are fine); HTTP/2 peers are
+  pinged every 30 seconds and dropped after 20 without an answer. One
+  client (an IPv4 address, or an IPv6 /64) holds at most 64
+  connections; past that its connections are closed at once, unanswered.
+  Clients on loopback, private, shared (carrier NAT, VPN) and link-local
+  networks and the Unix socket are not counted: reverse proxies connect
+  from there and carry many clients. A proxy on a public address is
+  counted as one client (the first refusal is logged as a warning).
+  The 1024 are shared by every listener, so a proxy on the Unix socket
+  waits too while they are all taken. The base URL matches whole path
   segments (`/jf` does not take `/jfx/...`), as ASP.NET's `UsePathBase`.
 - Forwarded headers (`ConfigureForwardHeaders` + ASP.NET Core 9
   `ForwardedHeadersMiddleware`, `RequireHeaderSymmetry` off, no prefix):
@@ -298,7 +312,9 @@ P14.4a (`foxden_api::configuration_routes`, `named_configuration`).
   not fit the type is 400 (`ArgumentException`).
 - `POST /System/Configuration` (`ReplaceConfiguration`): a changed
   non-blank `CachePath` or `MetadataPath` must be a folder (404,
-  `DirectoryNotFoundException`) the server can write to (500); nothing is
+  `DirectoryNotFoundException`) apart from every library folder (400
+  with the field's reason, stricter than Jellyfin: the write check would
+  put a file into the media) the server can write to (500); nothing is
   saved otherwise. Settings read only at start (ports, log retention,
   the folders) apply after a restart.
 - Named configurations, keys ignoring case, stored as `<key>.toml` in the
@@ -344,7 +360,11 @@ P14.4b (`foxden_api::environment_routes`), the dashboard's folder browser.
 - `POST ValidatePath` (`ValidatePathDto`): 404 unless the path exists as
   a file (`IsFile` true), a folder (false) or either (absent);
   `ValidateWritable` (only without `IsFile`) writes and deletes a probe
-  file, a missing folder giving 404 and other failures 500.
+  file, a missing folder giving 404 and other failures 500. A library
+  folder or a folder inside one is not written to and answers 500, as a
+  folder the server cannot write to (stricter than Jellyfin; ADR 0070).
+  jellyfin-web 10.11.11 sends `ValidateWriteable`, which neither server
+  reads, so its folder pickers never ask for the write check.
 - `NetworkShares` (obsolete) `[]`; `DefaultDirectoryBrowser` `{}`.
 
 ## Localization (`FirstTimeSetupOrDefault`)
@@ -445,10 +465,18 @@ Sources: `UserController.AuthenticateUserByName`,
   clear the address, or logging in to one account would reset guessing at
   another's). A check in progress counts as a failure until it ends, so parallel
   attempts wait as if made one after another; IPv6 addresses count by
-  their /64 (security review, 2026-12-13). Lockout (`LoginAttemptsBeforeLockout`) never disables an
+  their /64 (security review, 2026-12-13). Each account also counts its
+  failures from every address: ten free, then 1, 2, 4 … (at most 10)
+  seconds, the same `429` (audit, 2026-12-22). That wait never holds back
+  the local network (`LocalNetworkSubnets`, or the private ranges) or an
+  address (by its /64) that signed in to the account in the last 30 days,
+  so guesses from elsewhere cannot lock the owner out (audit,
+  2026-12-23). Lockout (`LoginAttemptsBeforeLockout`) never disables an
   administrator; the count still rises and a warning is logged. An unknown
   name costs a password check against a fixed hash, so timing does not
-  reveal which names exist.
+  reveal which names exist; so does a name longer than 1024 bytes, which
+  is refused as unknown without being looked up or remembered (Jellyfin's
+  names are at most 255 UTF-16 units, 765 bytes).
 
 ## User management (`UserController`)
 
@@ -467,7 +495,10 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
 - `GET /Users/Public` (anonymous): neither hidden nor disabled; after the
   wizard also only users the signed-in device may use (`CanAccessDevice`;
   only with a valid token) and, outside the LAN, with remote access.
-- `GET /Users/{userId}` (`IgnoreParentalControl`): 404 "User not found".
+- `GET /Users/{userId}` (`IgnoreParentalControl`): 404 "User not found",
+  also for a user `GET /Users` would not list to the caller (another
+  user's hidden or disabled account; Jellyfin shows it to anyone signed
+  in, policy included).
   `GET /Users/Me` (`[Authorize]`): `BadRequest()` for an API key (empty
   user id) or a missing user.
 - `POST /Users/New` (`RequiresElevation`): invalid or taken name (ignoring
@@ -2261,7 +2292,17 @@ GetStreamingState` and ASP.NET's `PhysicalFileResult`
 - `Content-Type`: the type of the route's or `container` query's
   container, else the source container's, else the file's
   (`MimeTypes`: e.g. `video/x-matroska`, `audio/mpeg` for mp3,
-  `video/m2ts`, `model/vnd.mts` for `.mts`).
+  `video/m2ts`), but only an `audio/` or `video/` type: anything else is
+  `application/octet-stream` (`file_response::served_type`). Jellyfin
+  sends any type, so `stream.html?static=true` served a media file as
+  a page of the server's origin (a script in a tag could read the
+  token the web client keeps). Of real containers only `.mts`
+  (`model/vnd.mts`) and RealMedia change; players do not read the type.
+- Every physical file (streams, segments, item files, fonts, trickplay
+  tiles), progressive transcodes and the uploaded logs of
+  `/System/Logs/Log` carry `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: sandbox` (`file_response::make_inert`;
+  players and `<img>` ignore both).
 - The file as `PhysicalFileResult` sends it: `Last-Modified` (whole
   seconds), no `ETag`, `Accept-Ranges: bytes`, `If-Modified-Since` (304)
   and `If-Unmodified-Since` (412; future dates ignored), one byte range
@@ -2274,8 +2315,10 @@ GetStreamingState` and ASP.NET's `PhysicalFileResult`
 `LibraryController.GetFile`/`GetDownload` (`foxden_api::item_file_routes`),
 answered like static streams (ranges, conditional requests).
 - `File`: any item the caller can see (404 otherwise); the type by the
-  path's extension (`application/octet-stream` when unknown); no path:
-  400; a folder or a missing file: 404.
+  path's extension (`application/octet-stream` when unknown, and for
+  anything but audio, video and images other than SVG: the file is sent
+  inline, and a `.html` or `.mpp` (`application/dash-patch+xml`) file
+  would open as a page); no path: 400; a folder or a missing file: 404.
 - `Download` (policy `Download`): the item must be downloadable
   (`CanDownload`: a video, audio, book or photo file, and the user's
   download right), else 400. `Content-Disposition` as ASP.NET's
@@ -2422,7 +2465,10 @@ limits), then the first source:
 - `main.m3u8` (GET only, no `Expires`) binds as `master.m3u8` but needs
   no `mediaSourceId` (the first source then). Its text is the main
   playlist above (`foxden_media::HlsVariant::main_playlist`): segment length
-  the request's `SegmentLength`, else 6 s for copied video (3 for a
+  the request's `SegmentLength` clamped into 1 to 30 s
+  (`foxden_media::hls_variant::SEGMENT_LENGTHS`; Jellyfin takes any, and
+  fails dividing by 0; jellyfin-web asks 1 with "limit segment length"),
+  else 6 s for copied video (3 for a
   source without a runtime unless the `User-Agent` names an Apple
   device), else 3; cut at the stored keyframes when the video is copied.
 - Segments require `runtimeTicks` and `actualSegmentLengthTicks` (400
@@ -2788,6 +2834,11 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   wait for them for a minute). Jellyfin lists them.
 - A member that catches up slightly late (within its tolerance) is
   started with the group's position at the start time, not its own.
+- `New` keeps the first 256 characters of `GroupName`
+  (`MAX_GROUP_NAME_CHARACTERS`; Jellyfin keeps any length): the name
+  goes to every member and is listed to others. `Ping` is clamped as the
+  group uses it (Jellyfin keeps any value); `i64::MIN`, which no
+  `TimeDelta` holds, counts as no delay.
 
 ## Extensions (`/foxden/`, ADR 0005)
 

@@ -2,13 +2,15 @@
 //! keys, batch saves and removals (Jellyfin's `ValidateMediaLibrary` for
 //! one library, with `Folder.ValidateChildren`'s child diff).
 //!
-//! Items found are saved parent first in batches; rows that did not
-//! change are not rewritten, so an unchanged rescan writes nothing. Stored
-//! items no longer found are deleted, but only when every media folder
-//! and every folder below them could be read, and no media folder is
-//! empty: an offline drive, or a share not mounted over its empty mount
-//! point, must not empty the library (Jellyfin's `IsLibraryFolderAccessible`
-//! also takes an empty media folder for an inaccessible one).
+//! Items found are saved parent first in batches; only items new or
+//! different from their stored copy are sent, so an unchanged rescan
+//! writes and locks no item rows (ancestor rows already right are left
+//! alone by the database). Stored items no longer found are deleted,
+//! but only when every media folder and every folder below them could
+//! be read, and no media folder is empty: an offline drive, or a share
+//! not mounted over its empty mount point, must not empty the library
+//! (Jellyfin's `IsLibraryFolderAccessible` also takes an empty media
+//! folder for an inaccessible one).
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -119,7 +121,7 @@ pub async fn scan_library(
         .count();
     report.unmatched = unmatched(&items);
     report.changes = changes(&stored, &items);
-    report.rows_written = save(database, &items).await?;
+    report.rows_written = save(database, &stored, &items).await?;
     let location = trickplay_placement::location(&library.options);
     extracted_data::prune_changed(
         database,
@@ -356,12 +358,35 @@ fn unmatched(items: &[ScannedItem]) -> usize {
         .count()
 }
 
-/// Saves items and their ancestors parent first, in batches.
-async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, LibraryError> {
+/// Saves the items that are new or differ from their stored copy, the
+/// media and keyframes of those probed, and every item's ancestors,
+/// parent first, in batches. An item equal to its stored copy is not
+/// sent: `ON CONFLICT DO UPDATE ... WHERE` would still lock its rows
+/// (docs/pitfalls.md). Ancestor rows already right are left alone by
+/// the database.
+async fn save(
+    database: &Database,
+    stored: &HashMap<ItemId, Item>,
+    items: &[ScannedItem],
+) -> Result<u64, LibraryError> {
+    let to_save: Vec<&ScannedItem> = items
+        .iter()
+        .filter(|scanned| {
+            is_new_or_changed(stored, &scanned.item)
+                || scanned.media.is_some()
+                || scanned.keyframes.is_some()
+        })
+        .collect();
     let mut written = 0;
-    for batch in items.chunks(SAVE_BATCH) {
-        let built: Vec<Item> = batch.iter().map(|scanned| scanned.item.clone()).collect();
-        written += database.items().save_many(&built).await?;
+    for batch in to_save.chunks(SAVE_BATCH) {
+        let built: Vec<Item> = batch
+            .iter()
+            .filter(|scanned| is_new_or_changed(stored, &scanned.item))
+            .map(|scanned| scanned.item.clone())
+            .collect();
+        if !built.is_empty() {
+            written += database.items().save_many(&built).await?;
+        }
         let probed: Vec<&ItemMedia> = batch
             .iter()
             .filter_map(|scanned| scanned.media.as_ref())
@@ -388,6 +413,13 @@ async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, Library
         written += database.items().save_ancestors(&ancestors).await?;
     }
     Ok(written)
+}
+
+/// Whether `item` is not stored or differs from its stored copy (the
+/// whole item as `get_many` reads it: columns, side rows, provider ids,
+/// values, people and images).
+fn is_new_or_changed(stored: &HashMap<ItemId, Item>, item: &Item) -> bool {
+    stored.get(&item.id) != Some(item)
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ mod ticks;
 
 pub use group::CreatorPlayback;
 pub use group::Group;
+pub use group::MAX_GROUP_NAME_CHARACTERS;
 pub use group_id::GroupId;
 pub use guest_links::GuestLink;
 pub use guest_links::GuestLinkOptions;

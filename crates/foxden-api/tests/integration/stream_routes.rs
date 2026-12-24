@@ -145,6 +145,31 @@ async fn static_video(pool: PgPool) {
     );
     let source = format!("{uri}&mediaSourceId={}", heat.id.as_uuid().simple());
     assert_eq!(admin(&f, &source).await.status, StatusCode::OK);
+    assert_eq!(
+        full.header(&header::X_CONTENT_TYPE_OPTIONS),
+        Some("nosniff")
+    );
+    assert_eq!(
+        full.header(&header::CONTENT_SECURITY_POLICY),
+        Some("sandbox")
+    );
+    for active in ["html", "svg", "xml", "xhtml"] {
+        let page = admin(
+            &f,
+            &format!("/Videos/{}/stream.{active}?static=true", heat.id),
+        )
+        .await;
+        assert_eq!(
+            (page.status, page.header(&header::CONTENT_TYPE)),
+            (StatusCode::OK, Some("application/octet-stream")),
+            "stream.{active} is no page"
+        );
+        assert_eq!(
+            page.header(&header::CONTENT_SECURITY_POLICY),
+            Some("sandbox"),
+            "{active}"
+        );
+    }
     std::fs::remove_file(folder.path().join("Heat.mkv")).expect("removed");
     assert_eq!(
         admin(&f, &uri).await.status,

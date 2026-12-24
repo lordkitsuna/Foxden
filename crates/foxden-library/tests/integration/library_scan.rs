@@ -272,6 +272,64 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     assert_eq!(after, before, "no row rewritten");
 }
 
+/// Holds a share lock on every row of every table until the transaction
+/// ends: a statement that would lock or change one of them waits.
+async fn lock_every_row(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut transaction = pool.begin().await.expect("transaction");
+    sqlx::query(
+        "DO $$
+         DECLARE name text;
+         BEGIN
+             FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+                 EXECUTE format('SELECT 1 FROM %I FOR SHARE', name);
+             END LOOP;
+         END $$",
+    )
+    .execute(&mut *transaction)
+    .await
+    .expect("locks");
+    transaction
+}
+
+#[foxden_test_database::test]
+async fn an_unchanged_rescan_locks_no_rows_and_a_changed_nfo_is_saved(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    // `ON CONFLICT DO UPDATE ... WHERE` locks a row it leaves alone: an
+    // unchanged rescan must not send such rows at all.
+    let locks = lock_every_row(&fixture.pool).await;
+    let rescan = tokio::time::timeout(Duration::from_secs(30), fixture.scan(100)).await;
+    locks.rollback().await.expect("rollback");
+    let rescan = rescan.expect("the unchanged rescan waited for no row lock");
+    assert_eq!(rescan.rows_written, 0, "unchanged rescan: {rescan:?}");
+    assert!(rescan.changes.is_empty(), "no change: {:?}", rescan.changes);
+
+    let before = fixture.row_versions().await;
+    fs::write(
+        fixture.media().join("Heat (1995)/movie.nfo"),
+        "<movie><title>Heat Again</title><mpaa>R</mpaa><uniqueid type=\"tmdb\">949</uniqueid></movie>",
+    )
+    .expect("nfo");
+    let changed = fixture.scan(200).await;
+    let after = fixture.row_versions().await;
+    assert!(changed.rows_written > 0, "saved: {changed:?}");
+    let updated: Vec<&str> = changed
+        .changes
+        .updated
+        .iter()
+        .map(|item| item.name.as_str())
+        .collect();
+    assert_eq!(updated, ["Heat Again"], "only the movie changed");
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    assert_eq!(heat.names.name, "Heat Again", "the new title is stored");
+    let rewritten: Vec<&String> = after.iter().filter(|row| !before.contains(row)).collect();
+    let heat_row = format!("item {} ", heat.id.as_uuid());
+    assert!(
+        rewritten.len() == 1 && rewritten[0].starts_with(&heat_row),
+        "only the movie's row is rewritten: {rewritten:?}"
+    );
+}
+
 #[foxden_test_database::test]
 async fn home_videos_are_stored_with_their_folders(pool: PgPool) {
     let fixture = Fixture::of_type(pool, LibraryType::HomeVideos).await;

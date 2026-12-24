@@ -68,9 +68,6 @@ impl SessionsListener {
         sockets: &SessionSockets,
         event: SessionEvent,
     ) {
-        if self.subscribers.is_empty() {
-            return;
-        }
         // `SendData(false)` for activity and automatic progress.
         let delivery = if matches!(
             event,
@@ -80,6 +77,11 @@ impl SessionsListener {
         } else {
             Delivery::Forced
         };
+        // Copying every session (each playing one with its queue's items)
+        // on every automatic progress tick costs; most ticks reach no one.
+        if !self.subscribers.reaches_any(delivery) {
+            return;
+        }
         let all = sessions.all();
         self.subscribers
             .send(sockets, delivery, |viewer| sessions_text(&all, viewer));

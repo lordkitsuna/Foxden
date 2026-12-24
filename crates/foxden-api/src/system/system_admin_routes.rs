@@ -137,6 +137,9 @@ async fn log_file(
     if let Some(length) = length {
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     }
+    // Client logs are uploaded by any signed-in device: never let a
+    // browser sniff one into a page of the server's origin.
+    file_response::make_inert(headers);
     Ok(response)
 }
 

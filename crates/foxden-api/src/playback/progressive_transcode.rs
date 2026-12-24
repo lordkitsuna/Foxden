@@ -51,6 +51,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::config::encoding_settings::EncodingSettings;
 use crate::http::file_response;
+use crate::http::file_response::ServedTypes;
 use crate::playback::stream_limit;
 use crate::playback::stream_routes;
 use crate::playback::transcode_summaries::ServedRequest;
@@ -142,8 +143,11 @@ pub(crate) async fn transcode(
 ) -> Result<Response, ApiError> {
     let state = call.state;
     let output = output_path(state, job, call.user_agent, container);
-    let content_type =
-        mime_types::mime_type_or_octet_stream(&output.to_string_lossy()).into_owned();
+    let content_type = file_response::served_type(
+        mime_types::mime_type_or_octet_stream(&output.to_string_lossy()),
+        ServedTypes::Media,
+    )
+    .into_owned();
     if *call.method == Method::HEAD {
         return response(Body::empty(), &content_type);
     }
@@ -224,7 +228,8 @@ async fn start_job(
         })
 }
 
-/// `FileStreamResult`: 200 with the type and `Accept-Ranges: none`.
+/// `FileStreamResult`: 200 with the type and `Accept-Ranges: none`,
+/// inert (`file_response::make_inert`).
 fn response(body: Body, content_type: &str) -> Result<Response, ApiError> {
     let mut response = Response::new(body);
     let headers = response.headers_mut();
@@ -232,6 +237,7 @@ fn response(body: Body, content_type: &str) -> Result<Response, ApiError> {
     let value = HeaderValue::from_str(content_type)
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     headers.insert(header::CONTENT_TYPE, value);
+    file_response::make_inert(headers);
     Ok(response)
 }
 

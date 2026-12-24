@@ -12,6 +12,7 @@ use foxden_core::ItemKind;
 use foxden_core::UserItemData;
 use foxden_db::ContentRestrictions;
 use foxden_db::Database;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
@@ -45,7 +46,7 @@ struct Candidate<'a> {
 /// as a user may have watched hundreds of series of hundreds of episodes
 /// and a page shows a few dozen (most watched series have a next
 /// episode). A few queries per batch: the series' episodes as outlines
-/// and the user's data for them; then the chosen episodes in full.
+/// and the user's data for them; then the chosen episodes, with `lists`.
 ///
 /// # Errors
 /// A query fails.
@@ -55,6 +56,7 @@ pub async fn next_up_episodes(
     series: &[ItemId],
     settings: NextUpSettings,
     wanted: Option<usize>,
+    lists: ItemLists,
 ) -> Result<Vec<Item>, LibraryError> {
     let wanted = wanted.filter(|_| !settings.include_rewatching);
     let mut batch = wanted.unwrap_or(series.len()).max(1);
@@ -69,7 +71,7 @@ pub async fn next_up_episodes(
         rest = left;
         batch = batch.saturating_mul(2);
     }
-    Ok(database.items().get_many(&chosen).await?)
+    Ok(database.items().get_many_with(&chosen, lists).await?)
 }
 
 /// The ids of [`next_up_episodes`] among `series`, as the per-series

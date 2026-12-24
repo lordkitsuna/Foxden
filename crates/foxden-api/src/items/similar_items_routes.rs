@@ -101,6 +101,7 @@ async fn get_similar_items(
         }],
         limit: items_request::page_limit(params.optional("limit")?),
         total_count: TotalCount::Skip,
+        lists: options.item_lists(),
         ..ItemQuery::default()
     };
     let items = state.database.items().query(&query).await?.items;

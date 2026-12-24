@@ -15,8 +15,11 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::PoisonError;
 use std::sync::RwLock;
+use std::time::SystemTime;
 
 use foxden_core::LocalNetwork;
 use foxden_core::PathCase;
@@ -41,8 +44,10 @@ const BRANDING_FILE: &str = "branding.toml";
 const EXTENSIONS_FILE: &str = "extensions.toml";
 const TRANSCODING_FILE: &str = "transcoding.toml";
 const STORAGE_FILE: &str = "storage.toml";
-/// The `encoding` named configuration; read on each use, written by
-/// `POST /System/Configuration/encoding` (`named`).
+/// The `encoding` named configuration, written by `POST
+/// /System/Configuration/encoding` (`save_named`). Its last reading is
+/// kept until a save or the file's time or length changes (an edit by
+/// hand is seen at the next use, as when it was read on each use).
 const ENCODING_FILE: &str = "encoding.toml";
 
 /// A configuration file could not be read or written.
@@ -78,6 +83,41 @@ pub struct ConfigStore {
     extensions: Arc<ExtensionOptions>,
     transcoding: RwLock<Arc<TranscodingOptions>>,
     storage: RwLock<Arc<StorageOptions>>,
+    /// `encoding.toml` as last read: every transcode, and each pacing
+    /// tick of every job, reads it.
+    encoding: Mutex<EncodingCache>,
+}
+
+/// The encoding file's last reading.
+#[derive(Debug, Default)]
+struct EncodingCache {
+    /// Counts saves: a reading begun before one is not kept.
+    saves: u64,
+    file: Option<EncodingFile>,
+}
+
+/// `encoding.toml`'s keys as read, and the file's stamp then.
+#[derive(Debug)]
+struct EncodingFile {
+    stamp: FileStamp,
+    table: Table,
+}
+
+/// What tells that a file changed without reading it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    modified: SystemTime,
+    length: u64,
+}
+
+impl FileStamp {
+    /// `None` where the file system keeps no modification time.
+    fn from_metadata(metadata: &fs::Metadata) -> Option<Self> {
+        Some(Self {
+            modified: metadata.modified().ok()?,
+            length: metadata.len(),
+        })
+    }
 }
 
 /// The network configuration and the LAN it names, replaced together.
@@ -135,6 +175,7 @@ impl ConfigStore {
             extensions: Arc::new(extensions),
             transcoding: RwLock::new(Arc::new(transcoding)),
             storage: RwLock::new(Arc::new(storage)),
+            encoding: Mutex::default(),
         })
     }
 
@@ -154,12 +195,57 @@ impl ConfigStore {
     /// The file cannot be read or parsed.
     pub fn encoding_as<T: DeserializeOwned + Default>(&self) -> Result<T, ConfigError> {
         let path = self.config_dir.join(ENCODING_FILE);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
-            Err(source) => return Err(ConfigError::Io { path, source }),
+        let Some(table) = self.encoding_table(&path)? else {
+            return Ok(T::default());
         };
-        toml::from_str(&text).map_err(|source| ConfigError::Parse { path, source })
+        Value::Table(table)
+            .try_into::<T>()
+            .map_err(|source| ConfigError::Parse { path, source })
+    }
+
+    /// `encoding.toml`'s keys (`None` without the file): the last reading
+    /// while the file's stamp is the same, else read again.
+    fn encoding_table(&self, path: &Path) -> Result<Option<Table>, ConfigError> {
+        let io_error = |source| ConfigError::Io {
+            path: path.to_path_buf(),
+            source,
+        };
+        let saves = self.encoding_cache().saves;
+        let stamp = match fs::metadata(path) {
+            Ok(metadata) => FileStamp::from_metadata(&metadata),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => return Err(io_error(source)),
+        };
+        if let Some(cached) = self.encoding_cache().file.as_ref()
+            && stamp == Some(cached.stamp)
+        {
+            return Ok(Some(cached.table.clone()));
+        }
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => return Err(io_error(source)),
+        };
+        let table: Table = text.parse::<Table>().map_err(|source| ConfigError::Parse {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        // A file replaced by hand since the stamp was taken has another
+        // stamp at the next use; one saved meanwhile is read again.
+        let mut cache = self.encoding_cache();
+        if cache.saves == saves {
+            cache.file = stamp.map(|stamp| EncodingFile {
+                stamp,
+                table: table.clone(),
+            });
+        }
+        Ok(Some(table))
+    }
+
+    /// The encoding file's last reading. Its fields are only ever
+    /// replaced whole, so a poisoned lock still holds a whole value.
+    fn encoding_cache(&self) -> MutexGuard<'_, EncodingCache> {
+        self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// How item ids read paths (`EnableCaseSensitiveItemIds`).
@@ -257,7 +343,16 @@ impl ConfigStore {
     /// # Errors
     /// The file cannot be written.
     pub fn save_named<T: Serialize>(&self, key: &str, value: &T) -> Result<(), ConfigError> {
-        save(&self.config_dir.join(format!("{key}.toml")), value)
+        let path = self.config_dir.join(format!("{key}.toml"));
+        let saved = save(&path, value);
+        if path == self.config_dir.join(ENCODING_FILE) {
+            // Within the file time's granularity a save can keep the
+            // stamp (the same length).
+            let mut cache = self.encoding_cache();
+            cache.saves += 1;
+            cache.file = None;
+        }
+        saved
     }
 
     /// Saves and applies new branding options.
@@ -434,6 +529,31 @@ mod tests {
                 .server()
                 .is_startup_wizard_completed
         );
+    }
+
+    #[test]
+    fn encoding_reads_see_saves_and_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        assert_eq!(store.encoding().unwrap().h264_crf, 0, "no file: defaults");
+        for crf in [21, 22, 23] {
+            // The same length each time, saved within one file time tick.
+            let mut options = store.encoding().unwrap();
+            options.h264_crf = crf;
+            store.save_named("encoding", &options).unwrap();
+            assert_eq!(store.encoding().unwrap().h264_crf, crf, "saved");
+        }
+        let path = dir.path().join(ENCODING_FILE);
+        fs::write(&path, "H264Crf = 30\nH265Crf = 31\n").unwrap();
+        let edited = store.encoding().unwrap();
+        assert_eq!(
+            (edited.h264_crf, edited.h265_crf),
+            (30, 31),
+            "edited by hand"
+        );
+        assert_eq!(store.encoding().unwrap().h264_crf, 30, "kept");
+        fs::remove_file(&path).unwrap();
+        assert_eq!(store.encoding().unwrap().h264_crf, 0, "removed");
     }
 
     #[test]

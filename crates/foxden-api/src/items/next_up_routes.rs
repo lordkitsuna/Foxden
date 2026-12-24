@@ -77,11 +77,12 @@ async fn get_next_up(
         let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
         skip.saturating_add(usize::try_from(limit).unwrap_or(0))
     });
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
+    let lists = options.item_lists();
     let episodes =
-        next_up::next_up_episodes(&state.database, &user, &series, settings, wanted).await?;
+        next_up::next_up_episodes(&state.database, &user, &series, settings, wanted, lists).await?;
     let total = if counted { episodes.len() } else { 0 };
     let page = items_request::page(episodes, start_index, limit);
-    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &page, &options, Some(&user)).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),
@@ -170,6 +171,7 @@ async fn get_upcoming_episodes(
         .and_hms_opt(0, 0, 0)
         .map(|midnight| midnight.and_utc());
     let start_index = params.optional::<i32>("startIndex")?;
+    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
         restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
@@ -191,10 +193,10 @@ async fn get_upcoming_episodes(
         start_index: items_request::page_start(start_index),
         limit: items_request::page_limit(params.optional("limit")?),
         total_count: TotalCount::Skip,
+        lists: options.item_lists(),
         ..ItemQuery::default()
     };
     let episodes = state.database.items().query(&query).await?.items;
-    let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let items = item_list::item_dtos(&state, &episodes, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),

@@ -4,13 +4,19 @@ use std::path::Path;
 
 use chrono::TimeZone;
 use chrono::Utc;
+use foxden_core::ImageSource;
+use foxden_core::ImageType;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_core::ItemImage;
 use foxden_core::ItemKind;
 use foxden_core::ItemPerson;
 use foxden_core::PathCase;
 use foxden_core::PersonKind;
+use foxden_core::ProviderIds;
 use foxden_db::Database;
+use foxden_db::ItemLists;
+use foxden_db::ItemQuery;
 use sqlx::PgPool;
 
 fn person(name: &str, kind: PersonKind, role: Option<&str>) -> ItemPerson {
@@ -262,4 +268,55 @@ async fn query_ids_names_the_page_query_loads(pool: PgPool) {
         .collect();
     assert_eq!(loaded.len(), 2);
     assert_eq!(items.query_ids(&query).await.unwrap(), loaded);
+}
+
+/// A load asking for no optional list leaves out the credits, provider
+/// ids, genres, studios and tags, and still has the artists and images;
+/// the default load has everything.
+#[foxden_test_database::test]
+async fn loads_fill_only_the_lists_asked_for(pool: PgPool) {
+    let db = Database::from_pool(pool.clone()).await.expect("database");
+    let items = db.items();
+    let mut heat = movie("/movies/Heat.mkv");
+    heat.values.artists = strings(&["Moby"]);
+    heat.values.album_artists = strings(&["Various Artists"]);
+    heat.images = vec![ItemImage {
+        kind: ImageType::Primary,
+        path: "/movies/Heat-poster.jpg".to_owned(),
+        date_modified: Some(heat.dates.date_created),
+        width: 0,
+        height: 0,
+        blurhash: None,
+        source: ImageSource::Folder,
+    }];
+    items.save(&heat).await.unwrap();
+    let mut basic = heat.clone();
+    basic.people.clear();
+    basic.provider_ids = ProviderIds::default();
+    basic.values.genres.clear();
+    basic.values.studios.clear();
+    basic.values.tags.clear();
+    let shown = items
+        .get_many_with(&[heat.id], ItemLists::BASIC)
+        .await
+        .unwrap();
+    assert_eq!(shown, [basic.clone()], "artists and images only");
+    let query = ItemQuery {
+        ids: vec![heat.id],
+        ..ItemQuery::default()
+    };
+    assert_eq!(
+        items.query(&query).await.unwrap().items,
+        [heat.clone()],
+        "every list by default"
+    );
+    let people_only = ItemQuery {
+        lists: ItemLists {
+            people: true,
+            ..ItemLists::BASIC
+        },
+        ..query
+    };
+    basic.people.clone_from(&heat.people);
+    assert_eq!(items.query(&people_only).await.unwrap().items, [basic]);
 }

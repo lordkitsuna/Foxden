@@ -132,6 +132,7 @@ async fn list_items(
     let restrictions = Some(ContentRestrictions::for_viewer(user.as_ref()));
     request.query.user_id = user.as_ref().map(|user| user.id);
     request.query.restrictions = restrictions;
+    request.query.lists = options.item_lists();
     let page = match find_items(state, user.as_ref(), &mut request).await? {
         Listing::Items(page) => page,
         Listing::NotPermitted { user, library } => {
@@ -212,6 +213,7 @@ async fn find_items(
             user_id: query.user_id,
             restrictions: query.restrictions.take(),
             parent: Some(ParentFilter::Children(parent.id)),
+            lists: query.lists,
             ..ItemQuery::default()
         };
         return Ok(Listing::Items(
@@ -422,6 +424,7 @@ async fn collapsed_page(
         restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: vec![ItemKind::BoxSet],
         total_count: foxden_db::TotalCount::Skip,
+        lists: query.lists,
         ..ItemQuery::default()
     };
     let collections = repository.query(&collections).await?.items;

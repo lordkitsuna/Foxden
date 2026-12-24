@@ -29,6 +29,7 @@ use crate::config::config_defaults;
 use crate::config::named_configuration;
 use crate::config::named_configuration::NamedConfiguration;
 use crate::config::transcode_folder;
+use crate::library::media_folders;
 use crate::users::user_checks;
 
 /// The Configuration routes.
@@ -88,7 +89,8 @@ async fn configuration(
 
 /// `POST /System/Configuration` (`ReplaceConfiguration`): the whole
 /// configuration, properties left out taking their defaults; a changed
-/// cache or metadata path must exist (404) and be writable.
+/// cache or metadata path must exist (404), be apart from the library
+/// folders (400, Jellyfin has no such check) and be writable.
 async fn update_configuration(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -98,8 +100,22 @@ async fn update_configuration(
     let new: ServerConfiguration =
         named_configuration::parse(&config_defaults::server_configuration(), body)?;
     let current = state.config.server();
-    check_folder(current.cache_path.as_deref(), new.cache_path.as_deref())?;
-    check_folder(Some(&current.metadata_path), Some(&new.metadata_path))?;
+    let locations = media_folders::locations(&state).await?;
+    let changes = [
+        FolderChange {
+            field: "CachePath",
+            current: current.cache_path.as_deref(),
+            new: new.cache_path.as_deref(),
+        },
+        FolderChange {
+            field: "MetadataPath",
+            current: Some(&current.metadata_path),
+            new: Some(&new.metadata_path),
+        },
+    ];
+    for change in &changes {
+        check_folder(change, &locations)?;
+    }
     state
         .config
         .save_server(new)
@@ -252,19 +268,36 @@ async fn update_branding(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A folder setting in a configuration being saved.
+struct FolderChange<'a> {
+    field: &'static str,
+    current: Option<&'a str>,
+    new: Option<&'a str>,
+}
+
 /// `ValidateCachePath` / `ValidateMetadataPath`: a new non-blank path
-/// must be a folder (`DirectoryNotFoundException`, 404) this server can
-/// write to (`EnsureWriteAccess`, 500 otherwise).
-fn check_folder(current: Option<&str>, new: Option<&str>) -> Result<(), ApiError> {
-    let Some(new) = new.filter(|path| !path.trim().is_empty()) else {
+/// must be a folder (`DirectoryNotFoundException`, 404) apart from every
+/// library folder in `locations` (400: the probe below would write into
+/// the media) that this server can write to (`EnsureWriteAccess`, 500
+/// otherwise).
+fn check_folder(change: &FolderChange<'_>, locations: &[String]) -> Result<(), ApiError> {
+    let Some(new) = change.new.filter(|path| !path.trim().is_empty()) else {
         return Ok(());
     };
-    if current.unwrap_or_default() == new {
+    if change.current.unwrap_or_default() == new {
         return Ok(());
     }
     let folder = Path::new(new);
     if !folder.is_dir() {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    if let Some(location) = media_folders::overlapping(folder, locations) {
+        return Err(ApiError::Validation(vec![(
+            change.field.to_owned(),
+            vec![format!(
+                "The folder overlaps the library folder {location}, which the server only reads."
+            )],
+        )]));
     }
     let probe = folder.join(Uuid::new_v4().to_string());
     fs::write(&probe, "")

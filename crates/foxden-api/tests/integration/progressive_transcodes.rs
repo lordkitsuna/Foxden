@@ -97,6 +97,8 @@ async fn whole_transcodes(pool: PgPool) {
         assert_eq!(status, StatusCode::OK, "{uri}");
         assert_eq!(headers[header::ACCEPT_RANGES], "none");
         assert_eq!(headers[header::CONTENT_TYPE], content_type);
+        assert_eq!(headers[header::CONTENT_SECURITY_POLICY], "sandbox");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         let name = format!("out.{container}");
         assert_eq!(
             probe(&bytes, temp.path(), &name),

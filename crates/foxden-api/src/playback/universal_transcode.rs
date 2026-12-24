@@ -73,14 +73,8 @@ pub(crate) async fn transcode(
     source: &MediaSourceInfo,
     play_session_id: &str,
 ) -> Result<Response, ApiError> {
-    let reasons = transcode_reasons(source);
     let hls = source.transcoding_sub_protocol == MediaStreamProtocol::Hls;
-    let mut request = if hls {
-        hls_request(item, ask, source, play_session_id, reasons)
-    } else {
-        progressive_request(item, ask, source, play_session_id, reasons)
-    };
-    request.user_id = http.info.user_id;
+    let request = encoding_request(http.info, item, ask, source, play_session_id);
     let choice = SourceChoice {
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: None,
@@ -128,6 +122,27 @@ pub(crate) async fn transcode(
         video: false,
     };
     progressive_transcode::transcode(call, &job, &container).await
+}
+
+/// The caller's request for `source`: HLS when the decision says so,
+/// else progressive, carrying the caller's own device (a non-administrator's
+/// `deviceId` naming another device would reach that device's jobs).
+fn encoding_request(
+    info: &AuthorizationInfo,
+    item: &Item,
+    ask: &UniversalAsk,
+    source: &MediaSourceInfo,
+    play_session_id: &str,
+) -> EncodingRequest {
+    let reasons = transcode_reasons(source);
+    let mut request = if source.transcoding_sub_protocol == MediaStreamProtocol::Hls {
+        hls_request(item, ask, source, play_session_id, reasons)
+    } else {
+        progressive_request(item, ask, source, play_session_id, reasons)
+    };
+    request.user_id = info.user_id;
+    hls_call::own_device(&mut request, info);
+    request
 }
 
 /// `MediaSourceInfo.TranscodeReasons` (not serialized): the
@@ -246,7 +261,44 @@ fn progressive_request(
 
 #[cfg(test)]
 mod tests {
+    use foxden_auth::AuthorizationInfo;
+    use foxden_core::Item;
+    use foxden_core::ItemId;
+    use foxden_core::ItemKind;
+    use foxden_model::generated::enums::MediaStreamProtocol;
     use foxden_model::generated::objects::MediaSourceInfo;
+
+    use super::UniversalAsk;
+
+    #[test]
+    fn transcodes_carry_the_callers_own_device() {
+        let item = Item::new(
+            ItemId::from_uuid(uuid::Uuid::nil()),
+            ItemKind::Audio,
+            "Song",
+        );
+        let ask = UniversalAsk {
+            device_id: Some("someone-else".to_owned()),
+            ..UniversalAsk::default()
+        };
+        let caller = AuthorizationInfo {
+            device_id: Some("mine".to_owned()),
+            is_authenticated: true,
+            ..AuthorizationInfo::default()
+        };
+        for protocol in [MediaStreamProtocol::Http, MediaStreamProtocol::Hls] {
+            let source = MediaSourceInfo {
+                transcoding_sub_protocol: protocol,
+                ..MediaSourceInfo::default()
+            };
+            let request = super::encoding_request(&caller, &item, &ask, &source, "session");
+            assert_eq!(
+                request.device_id.as_deref(),
+                Some("mine"),
+                "{protocol:?}: the caller's device, not the query's"
+            );
+        }
+    }
 
     #[test]
     fn segment_containers() {

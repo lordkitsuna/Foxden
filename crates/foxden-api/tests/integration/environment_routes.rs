@@ -155,3 +155,44 @@ async fn parents_drives_and_defaults(pool: PgPool) {
     let (_, body) = common::get(&f, "admin-token", "/Environment/DefaultDirectoryBrowser").await;
     assert_eq!(body, "{}");
 }
+
+#[foxden_test_database::test]
+async fn write_checks_stay_out_of_the_media(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let media = tempfile::tempdir().expect("dir");
+    let season = media.path().join("Season 1");
+    std::fs::create_dir(&season).expect("folder");
+    let mut movies = f
+        .database
+        .libraries()
+        .get(f.movies.id)
+        .await
+        .expect("query")
+        .expect("the library");
+    movies.options.path_infos = vec![foxden_core::MediaPathInfo::new(
+        &media.path().to_string_lossy(),
+    )];
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("a media folder");
+    for folder in [media.path(), season.as_path()] {
+        let body = json!({"Path": folder, "ValidateWritable": true});
+        let (status, _) = common::post(&f, "admin-token", "/Environment/ValidatePath", &body).await;
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "not writable: {body}"
+        );
+        let body = json!({"Path": folder});
+        let (status, _) = common::post(&f, "admin-token", "/Environment/ValidatePath", &body).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "it exists: {body}");
+    }
+    assert!(
+        std::fs::read_dir(&season).expect("lists").next().is_none(),
+        "no probe file was written into the media"
+    );
+    let left: Vec<_> = std::fs::read_dir(media.path()).expect("lists").collect();
+    assert_eq!(left.len(), 1, "only the season folder");
+}

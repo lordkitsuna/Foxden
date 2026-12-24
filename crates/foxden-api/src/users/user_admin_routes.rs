@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_auth::AuthorizationInfo;
 use foxden_auth::DEFAULT_AUTHENTICATION_PROVIDER;
 use foxden_auth::DEFAULT_PASSWORD_RESET_PROVIDER;
 use foxden_auth::PasswordChangeError;
@@ -90,18 +91,24 @@ async fn users(
     let is_hidden = query.optional_bool("isHidden")?;
     let is_disabled = query.optional_bool("isDisabled")?;
     let principal = &authorized.auth.info;
-    let sees_all = user_checks::is_admin(principal);
-    let caller = user_checks::principal_user_id(principal);
     let mut users = user_checks::all_users(&state).await?;
     users.retain(|user| {
         let hidden = user.has_permission(PermissionKind::IsHidden);
         let disabled = user.has_permission(PermissionKind::IsDisabled);
-        let listed = sees_all || user.id == caller || !(hidden || disabled);
-        listed
+        visible_to(principal, user)
             && is_disabled.is_none_or(|wanted| disabled == wanted)
             && is_hidden.is_none_or(|wanted| hidden == wanted)
     });
     negotiation.json(&dtos(&state, &users))
+}
+
+/// Whether `principal` may see `user`: administrators (and API keys) see
+/// everyone, a user itself and the users neither hidden nor disabled.
+fn visible_to(principal: &AuthorizationInfo, user: &UserDetails) -> bool {
+    user_checks::is_admin(principal)
+        || user.id == user_checks::principal_user_id(principal)
+        || !(user.has_permission(PermissionKind::IsHidden)
+            || user.has_permission(PermissionKind::IsDisabled))
 }
 
 /// `GET /Users/Public` (anonymous): users neither hidden nor disabled; once
@@ -133,15 +140,20 @@ async fn public_users(
     negotiation.json(&dtos(&state, &users))
 }
 
-/// `GET /Users/{userId}` (`IgnoreParentalControl`).
+/// `GET /Users/{userId}` (`IgnoreParentalControl`): a user `GET /Users`
+/// would not list to the caller (hidden or disabled) is not found, as an
+/// unknown one (Jellyfin answers any signed-in user).
 async fn user_by_id(
-    _: Authorized<IgnoreParentalControl>,
+    authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
     Path(user_id): Path<String>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let user_id = user_checks::route_guid("userId", &user_id)?;
-    let Some(user) = user_checks::find_user(&state, user_id).await? else {
+    let found = user_checks::find_user(&state, user_id)
+        .await?
+        .filter(|user| visible_to(&authorized.auth.info, user));
+    let Some(user) = found else {
         return user_checks::status_text(&negotiation, StatusCode::NOT_FOUND, "User not found");
     };
     negotiation.json(&user_dto(&user, &state.config.server(), &state.identity.id))

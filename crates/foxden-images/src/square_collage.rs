@@ -99,7 +99,7 @@ fn scaled(path: &Path, cell: ImageSize) -> Option<RgbImage> {
         }
     };
     let opaque = DynamicImage::ImageRgb8(splashscreen_builder::on_black(image));
-    let pixels = image_processor::resize(&opaque, cell).ok()?;
+    let pixels = image_processor::resize(opaque, cell).ok()?;
     RgbImage::from_raw(pixels.size.width, pixels.size.height, pixels.data)
 }
 

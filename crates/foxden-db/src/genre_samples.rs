@@ -52,11 +52,12 @@ impl ItemRepository<'_> {
             ));
         }
         let ids: Vec<ItemId> = chosen.iter().map(|(_, id)| *id).collect();
-        let items: HashMap<ItemId, Item> = item_repository::fetch_items(&mut snapshot, &ids)
-            .await?
-            .into_iter()
-            .map(|item| (item.id, item))
-            .collect();
+        let items: HashMap<ItemId, Item> =
+            item_repository::fetch_items(&mut snapshot, &ids, query.lists)
+                .await?
+                .into_iter()
+                .map(|item| (item.id, item))
+                .collect();
         snapshot.commit().await?;
         let mut samples: HashMap<ItemId, Vec<Item>> = HashMap::new();
         for (genre, id) in chosen {

@@ -95,6 +95,7 @@ pub use hidden_resume_repository::HiddenItem;
 pub use hidden_resume_repository::HiddenResumeRepository;
 pub use item_ancestors::ItemAncestors;
 pub use item_keyframes::ItemKeyframes;
+pub use item_lists::ItemLists;
 pub use item_media::ItemMedia;
 pub use item_query::ItemPage;
 pub use item_query::ItemQuery;

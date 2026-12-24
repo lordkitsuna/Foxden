@@ -69,7 +69,9 @@ impl RelatedItems {
             ids = with_people.into_iter().collect();
         }
         if !ids.is_empty() {
-            for item in repository.get_many(&ids).await? {
+            // Names, links and images: not their casts.
+            let lists = options.related_item_lists();
+            for item in repository.get_many_with(&ids, lists).await? {
                 related.items.insert(item.id, item);
             }
         }

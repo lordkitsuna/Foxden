@@ -237,6 +237,27 @@ impl SessionRegistry {
         find(&mut state, session_id).ok().cloned()
     }
 
+    /// Whether the session `session_id` exists.
+    #[must_use]
+    pub fn contains(&self, session_id: &str) -> bool {
+        let mut state = self.lock();
+        find(&mut state, session_id).is_ok()
+    }
+
+    /// What `read` takes from the session `session_id`, without copying
+    /// the whole session (its queue's items can be a megabyte).
+    ///
+    /// # Errors
+    /// The session does not exist.
+    pub fn with_session<T>(
+        &self,
+        session_id: &str,
+        read: impl FnOnce(&SessionInfoDto) -> T,
+    ) -> Result<T, SessionError> {
+        let mut state = self.lock();
+        Ok(read(find(&mut state, session_id)?))
+    }
+
     /// Runs `change` on the session `session_id` (`GetSession`: 404 when
     /// it is gone).
     ///

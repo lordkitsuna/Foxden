@@ -62,20 +62,58 @@ const PLAIN_METRICS: FaceMetrics = FaceMetrics {
     ascent_ratio: 0.8,
 };
 
+/// Faces to draw with, before a font system is made of them: cheap to
+/// clone, the font files' data shared rather than copied, so that the
+/// burn-ins of one playback load their fonts once.
+#[derive(Debug, Clone)]
+pub struct FontFaces {
+    database: Database,
+    aliases: FontAliases,
+}
+
+impl FontFaces {
+    /// The system's fonts (slow: reads every font file's tables once).
+    #[must_use]
+    pub fn system() -> Self {
+        let mut database = Database::new();
+        database.load_system_fonts();
+        Self {
+            database,
+            aliases: FontAliases::from_system(),
+        }
+    }
+
+    /// No fonts but those added (for tests).
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            database: Database::new(),
+            aliases: FontAliases::default(),
+        }
+    }
+
+    /// Adds a font file's faces (an attachment); they win over system
+    /// faces of the same family.
+    pub fn add_font(&mut self, data: Vec<u8>) {
+        self.database.load_font_data(data);
+    }
+}
+
 impl RasterFonts {
     /// The system's fonts (slow: reads every font file's tables once).
     pub fn new() -> Self {
-        let mut database = Database::new();
-        database.load_system_fonts();
-        Self::with_database(database, FontAliases::from_system())
+        Self::from_faces(FontFaces::system())
     }
 
     /// No fonts but those added (for tests).
     pub fn empty() -> Self {
-        Self::with_database(Database::new(), FontAliases::default())
+        Self::from_faces(FontFaces::empty())
     }
 
-    fn with_database(database: Database, aliases: FontAliases) -> Self {
+    /// A font system drawing with `faces`.
+    #[must_use]
+    pub fn from_faces(faces: FontFaces) -> Self {
+        let FontFaces { database, aliases } = faces;
         Self {
             system: FontSystem::new_with_locale_and_db("en-US".to_owned(), database),
             glyphs: SwashCache::new(),
