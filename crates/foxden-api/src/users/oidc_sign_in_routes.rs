@@ -311,7 +311,7 @@ async fn check_own_password(
     let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
         return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
     };
-    user_checks::begin_login_attempt(state, address, Some(&user.username))?;
+    let attempt = user_checks::begin_login_attempt(state, address, Some(&user.username))?;
     let context = LoginContext {
         is_local: state.is_in_local_network(address),
         now: Utc::now(),
@@ -320,7 +320,7 @@ async fn check_own_password(
     };
     let result =
         foxden_auth::authenticate_by_name(&state.database, &user.username, password, context).await;
-    user_checks::record_login_result(state, address, Some(&user.username), &result);
+    user_checks::record_login_result(attempt, &result);
     match result {
         Ok(_) => Ok(()),
         Err(error @ (LoginError::InvalidCredentials | LoginError::LockedOut { .. })) => {
@@ -572,7 +572,7 @@ async fn record_refusal(state: &AppState, error: &OidcSignInError, remote_ip: Ip
     state
         .sign_in
         .login_throttle
-        .record_failure(remote_ip, Utc::now());
+        .record_refusal(remote_ip, Utc::now());
     let attempt = FailedLogin::Session {
         username: person,
         remote: &remote_ip.to_string(),

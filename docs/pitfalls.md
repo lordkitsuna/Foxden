@@ -2541,8 +2541,18 @@ recurse without limit (a stack overflow aborts the whole server).
   fixed-hash check, counted against the address), accounts are kept as
   keyed hashes, forgotten entries are pruned at most once a minute
   whatever the size, and each table stops at `MAX_TRACKED` keys (the
-  stalest tenth goes). A failed login's log entry keeps at most that
+  stalest tenth goes; when every key has a check under way, a new key
+  gets 429 for a second). A failed login's log entry keeps at most that
   many bytes of the name tried.
+- A check begun must end however the request does. Axum drops a
+  handler's future when its client goes, at any `.await` (waiting for a
+  hashing slot, a query), so a check is a `LoginAttempt` (from
+  `user_checks::begin_login_attempt`) that releases it on drop. Ended by
+  hand, a dropped request left its check counted, and its entry kept
+  past pruning and eviction, for good (outside review, 2026-12-24).
+  Quick Connect's wrong codes and wrong reset PINs are failed attempts
+  too; a refusal without a check (an identity provider's) is
+  `LoginThrottle::record_refusal`, which ends no other check.
 - A throttle checked before the password must not let strangers lock
   the owner out. The account's wait (ten free failures, then at most
   10 s) skips the local network and addresses (by /64) that signed in

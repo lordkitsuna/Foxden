@@ -4,9 +4,12 @@
 //! can trigger.
 //!
 //! A password check in progress counts as a failure until it ends
-//! ([`LoginThrottle::begin`]), so many at once from one address wait like
-//! failures one after another. IPv6 addresses count by their /64, which
-//! one host usually holds whole.
+//! ([`LoginThrottle::begin_attempt`]), so many at once from one address
+//! wait like failures one after another. A check ends when its
+//! [`LoginAttempt`] does, dropped with its request too, so a client gone
+//! while it waits for a hashing slot leaves nothing counted, or kept, for
+//! good (outside review, 2026-12-24). IPv6 addresses count by their /64,
+//! which one host usually holds whole.
 //!
 //! An account's failures count from every address (guesses spread over
 //! many addresses), with more free failures and a wait of at most ten
@@ -23,7 +26,8 @@
 //! [`MAX_USERNAME_BYTES`] is never kept, accounts are kept as keyed hashes
 //! of their names, forgotten entries are pruned at most once a minute
 //! however few there are, and each table holds at most [`MAX_TRACKED`]
-//! keys (the stalest go first).
+//! keys (the stalest go first; when every key has a check under way, a
+//! new key waits a second instead).
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;
@@ -39,6 +43,8 @@ use chrono::Duration;
 use chrono::Utc;
 use foxden_core::MAX_USERNAME_BYTES;
 
+use crate::LoginAttempt;
+
 /// An address's failures are forgotten this long after the last one.
 const FORGET_AFTER_MINUTES: i64 = 15;
 /// Forgotten entries are pruned at most this often, seconds.
@@ -51,6 +57,8 @@ const MAX_TRACKED: usize = 100_000;
 const TRUST_DAYS: i64 = 30;
 /// The most addresses an account trusts at once; the stalest goes.
 const MAX_TRUSTED_ADDRESSES: usize = 8;
+/// The wait for a new key when a table is full of checks under way.
+const FULL_RETRY: RetryAfter = RetryAfter { seconds: 1 };
 
 /// How failures turn into waits.
 #[derive(Debug, Clone, Copy)]
@@ -153,7 +161,7 @@ impl<K: Eq + Hash> Table<K> {
 
     fn begin(&mut self, key: K, now: DateTime<Utc>) -> Result<(), RetryAfter> {
         let rules = self.rules;
-        let entry = self.entry(key, now);
+        let entry = self.entry(key, now).ok_or(FULL_RETRY)?;
         wait(*entry, rules, now)?;
         entry.begin_check(now);
         Ok(())
@@ -161,13 +169,21 @@ impl<K: Eq + Hash> Table<K> {
 
     /// [`Self::begin`] without the wait, for a client the wait does not
     /// hold back: its check still counts for the others.
-    fn begin_exempt(&mut self, key: K, now: DateTime<Utc>) {
-        self.entry(key, now).begin_check(now);
+    fn begin_exempt(&mut self, key: K, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+        self.entry(key, now).ok_or(FULL_RETRY)?.begin_check(now);
+        Ok(())
     }
 
-    fn record_failure(&mut self, key: K, now: DateTime<Utc>) {
-        let entry = self.entry(key, now);
-        entry.pending = entry.pending.saturating_sub(1);
+    /// A failure, ending a check begun if `ends_check`.
+    fn record_failure(&mut self, key: K, now: DateTime<Utc>, ends_check: bool) {
+        // A key with a check under way is kept, so only a failure
+        // without one can find the table full, and it is not counted.
+        let Some(entry) = self.entry(key, now) else {
+            return;
+        };
+        if ends_check {
+            entry.pending = entry.pending.saturating_sub(1);
+        }
         entry.count = entry.count.saturating_add(1);
         entry.last = now;
     }
@@ -180,8 +196,9 @@ impl<K: Eq + Hash> Table<K> {
 
     /// The entry of `key`, made or restarted when forgotten. Forgotten
     /// entries are pruned first (at most once a minute), and a new key
-    /// makes room at [`MAX_TRACKED`].
-    fn entry(&mut self, key: K, now: DateTime<Utc>) -> &mut Failures {
+    /// makes room at [`MAX_TRACKED`]; `None` when there is none to make,
+    /// every key having a check under way.
+    fn entry(&mut self, key: K, now: DateTime<Utc>) -> Option<&mut Failures> {
         if prune_due(self.last_prune, now) {
             self.failures
                 .retain(|_, entry| !entry.forgotten(now) || entry.pending > 0);
@@ -189,15 +206,18 @@ impl<K: Eq + Hash> Table<K> {
         }
         if !self.failures.contains_key(&key) {
             // Checks under way stay: their ends must find them.
-            make_room(&mut self.failures, |entry| {
+            let room = make_room(&mut self.failures, |entry| {
                 (entry.pending == 0).then_some(entry.last)
             });
+            if !room {
+                return None;
+            }
         }
         let entry = self.failures.entry(key).or_insert(Failures::new(now));
-        if entry.forgotten(now) {
+        if entry.forgotten(now) && entry.pending == 0 {
             *entry = Failures::new(now);
         }
-        entry
+        Some(entry)
     }
 }
 
@@ -266,6 +286,7 @@ impl Accounts {
             });
             self.last_trust_prune = Some(now);
         }
+        // Every entry has a date, so there is always room.
         if !self.trusted.contains_key(&account) {
             make_room(&mut self.trusted, |addresses| {
                 addresses.iter().map(|trusted| trusted.last_success).max()
@@ -332,33 +353,61 @@ impl LoginThrottle {
         self.addresses().check(&address_key(address), now)
     }
 
+    /// A password check from `address`, for `account` (its user name, any
+    /// case) when the check has one, when both may try now: it counts as
+    /// a failure of both until the attempt ends ([`LoginAttempt`]).
+    ///
+    /// # Errors
+    /// The address or the account must wait; the error says how long.
+    pub fn begin_attempt(
+        &self,
+        address: IpAddr,
+        account: Option<&str>,
+        network: ClientNetwork,
+        now: DateTime<Utc>,
+    ) -> Result<LoginAttempt<'_>, RetryAfter> {
+        self.begin(address, now)?;
+        if let Some(account) = account
+            && let Err(retry) = self.begin_account(account, address, network, now)
+        {
+            self.release(address);
+            return Err(retry);
+        }
+        Ok(LoginAttempt::new(self, address, account))
+    }
+
+    /// A refused sign-in from `address` that began no password check (an
+    /// identity provider's refusal): a failure all the same.
+    pub fn record_refusal(&self, address: IpAddr, now: DateTime<Utc>) {
+        self.addresses()
+            .record_failure(address_key(address), now, false);
+    }
+
     /// Like [`Self::check`], and when allowed, a password check begins:
     /// it counts as a failure until [`Self::record_failure`],
     /// [`Self::record_success`] or [`Self::release`] ends it.
-    ///
-    /// # Errors
-    /// It must wait; the error says how long.
-    pub fn begin(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+    pub(crate) fn begin(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
         self.addresses().begin(address_key(address), now)
     }
 
     /// A wrong user name or password from `address` (ending a check
     /// begun, if any).
-    pub fn record_failure(&self, address: IpAddr, now: DateTime<Utc>) {
-        self.addresses().record_failure(address_key(address), now);
+    pub(crate) fn record_failure(&self, address: IpAddr, now: DateTime<Utc>) {
+        self.addresses()
+            .record_failure(address_key(address), now, true);
     }
 
     /// A successful login from `address` ends its check. The address's
     /// failures stay until they are forgotten: clearing them would let
     /// one account's logins reset guessing at another's (and end the
     /// other checks running from it).
-    pub fn record_success(&self, address: IpAddr) {
+    pub(crate) fn record_success(&self, address: IpAddr) {
         self.release(address);
     }
 
     /// A check begun from `address` ended without a verdict on the
     /// password (a disabled user, a failing database).
-    pub fn release(&self, address: IpAddr) {
+    pub(crate) fn release(&self, address: IpAddr) {
         self.addresses().release(&address_key(address));
     }
 
@@ -371,7 +420,7 @@ impl LoginThrottle {
     ///
     /// # Errors
     /// It must wait; the error says how long.
-    pub fn begin_account(
+    pub(crate) fn begin_account(
         &self,
         account: &str,
         address: IpAddr,
@@ -383,24 +432,28 @@ impl LoginThrottle {
             return Ok(());
         };
         if network == ClientNetwork::Local || accounts.trusts(account, address_key(address), now) {
-            accounts.failures.begin_exempt(account, now);
-            return Ok(());
+            return accounts.failures.begin_exempt(account, now);
         }
         accounts.failures.begin(account, now)
     }
 
     /// [`Self::record_failure`] for an account.
-    pub fn record_account_failure(&self, account: &str, now: DateTime<Utc>) {
+    pub(crate) fn record_account_failure(&self, account: &str, now: DateTime<Utc>) {
         let mut accounts = self.accounts();
         if let Some(account) = accounts.key(account) {
-            accounts.failures.record_failure(account, now);
+            accounts.failures.record_failure(account, now, true);
         }
     }
 
     /// A successful sign-in to an account from `address`: ends its check
     /// and exempts the address from the account's wait for 30 days. The
     /// account's failures stay, as an address's do.
-    pub fn record_account_success(&self, account: &str, address: IpAddr, now: DateTime<Utc>) {
+    pub(crate) fn record_account_success(
+        &self,
+        account: &str,
+        address: IpAddr,
+        now: DateTime<Utc>,
+    ) {
         let mut accounts = self.accounts();
         if let Some(account) = accounts.key(account) {
             accounts.failures.release(&account);
@@ -428,7 +481,7 @@ impl LoginThrottle {
 
     /// [`Self::release`] for an account: its check ended without a
     /// verdict on the password.
-    pub fn release_account(&self, account: &str) {
+    pub(crate) fn release_account(&self, account: &str) {
         let mut accounts = self.accounts();
         if let Some(account) = accounts.key(account) {
             accounts.failures.release(&account);
@@ -454,20 +507,25 @@ fn prune_due(last_prune: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
 }
 
 /// At [`MAX_TRACKED`] keys, drops the stalest tenth of `map`, as
-/// `last_used` dates its values (a value it gives no date stays). Only a
-/// flood of new keys within the forgetting time gets here.
-fn make_room<K, V>(map: &mut HashMap<K, V>, last_used: impl Fn(&V) -> Option<DateTime<Utc>>) {
+/// `last_used` dates its values (a value it gives no date stays); whether
+/// a new key fits now. Only a flood of new keys within the forgetting
+/// time gets here.
+fn make_room<K, V>(
+    map: &mut HashMap<K, V>,
+    last_used: impl Fn(&V) -> Option<DateTime<Utc>>,
+) -> bool {
     if map.len() < MAX_TRACKED {
-        return;
+        return true;
     }
     let mut dates: Vec<DateTime<Utc>> = map.values().filter_map(&last_used).collect();
     if dates.is_empty() {
-        return;
+        return false;
     }
     let index = (MAX_TRACKED / 10).min(dates.len() - 1);
     let (_, cutoff, _) = dates.select_nth_unstable(index);
     let cutoff = *cutoff;
     map.retain(|_, value| last_used(value).is_none_or(|last| last > cutoff));
+    true
 }
 
 /// The address failures count under: IPv4 as it is, IPv6 by its /64.
@@ -796,12 +854,12 @@ mod tests {
         );
 
         let mut table = Table::new(ADDRESS_RULES);
-        table.record_failure(address(), start);
+        table.record_failure(address(), start, true);
         table.begin(attacker(), start).expect("free");
         let soon = start + Duration::seconds(30);
-        table.record_failure(IpAddr::from([192, 0, 2, 1]), soon);
+        table.record_failure(IpAddr::from([192, 0, 2, 1]), soon, true);
         let much_later = start + Duration::minutes(20);
-        table.record_failure(IpAddr::from([192, 0, 2, 2]), much_later);
+        table.record_failure(IpAddr::from([192, 0, 2, 2]), much_later, true);
         assert!(
             table.failures.contains_key(&attacker()),
             "a check under way stays"
@@ -816,12 +874,12 @@ mod tests {
         let start = Utc::now();
         for index in 0..u32::try_from(MAX_TRACKED).expect("fits") {
             let at = start + Duration::microseconds(i64::from(index));
-            table.record_failure(IpAddr::from(index.to_be_bytes()), at);
+            table.record_failure(IpAddr::from(index.to_be_bytes()), at, true);
         }
         assert_eq!(table.failures.len(), MAX_TRACKED);
         let newest = IpAddr::from((u32::try_from(MAX_TRACKED).expect("fits") - 1).to_be_bytes());
         let next = start + Duration::seconds(1);
-        table.record_failure(attacker(), next);
+        table.record_failure(attacker(), next, true);
         assert!(
             table.failures.len() <= MAX_TRACKED,
             "{} entries",
@@ -852,5 +910,93 @@ mod tests {
         }
         assert!(throttle.check(other, now).is_err(), "the same /64");
         assert_eq!(throttle.check(elsewhere, now), Ok(()), "another /64");
+    }
+    #[test]
+    fn a_dropped_attempt_ends_its_check() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        for _ in 0..10 {
+            let attempt = throttle
+                .begin_attempt(address(), Some("gail"), ClientNetwork::Remote, now)
+                .expect("no failures yet");
+            // The request is dropped, its client gone, before the check ends.
+            drop(attempt);
+        }
+        let addresses = throttle.addresses();
+        assert_eq!(addresses.failures[&address_key(address())].pending, 0);
+        assert_eq!(addresses.failures[&address_key(address())].count, 0);
+        drop(addresses);
+        let accounts = throttle.accounts();
+        let account = accounts.key("gail").expect("a short name");
+        assert_eq!(accounts.failures.failures[&account].pending, 0);
+        drop(accounts);
+        assert_eq!(
+            throttle.check(address(), now),
+            Ok(()),
+            "nothing to wait for"
+        );
+    }
+
+    #[test]
+    fn an_attempt_ends_as_its_verdict() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        for _ in 0..3 {
+            throttle
+                .begin_attempt(address(), Some("gail"), ClientNetwork::Remote, now)
+                .expect("free failures")
+                .fail(now);
+        }
+        assert_eq!(
+            throttle.check(address(), now),
+            Err(RetryAfter { seconds: 1 })
+        );
+        let later = now + Duration::seconds(2);
+        throttle
+            .begin_attempt(address(), Some("gail"), ClientNetwork::Remote, later)
+            .expect("waited")
+            .succeed(later);
+        let addresses = throttle.addresses();
+        let entry = addresses.failures[&address_key(address())];
+        assert_eq!((entry.pending, entry.count), (0, 3), "failures stay");
+        drop(addresses);
+        let accounts = throttle.accounts();
+        let account = accounts.key("gail").expect("a short name");
+        assert!(accounts.trusts(account, address_key(address()), later));
+    }
+
+    #[test]
+    fn a_table_full_of_checks_under_way_refuses_new_keys() {
+        let mut table = Table::new(ADDRESS_RULES);
+        let now = Utc::now();
+        for index in 0..u32::try_from(MAX_TRACKED).expect("fits") {
+            table
+                .begin(IpAddr::from(index.to_be_bytes()), now)
+                .expect("room");
+        }
+        assert_eq!(table.begin(attacker(), now), Err(FULL_RETRY));
+        assert_eq!(table.begin_exempt(attacker(), now), Err(FULL_RETRY));
+        table.record_failure(attacker(), now, false);
+        assert_eq!(table.failures.len(), MAX_TRACKED, "no key past the limit");
+        // A key already there still counts.
+        let first = IpAddr::from([0, 0, 0, 0]);
+        table.record_failure(first, now, true);
+        assert_eq!(table.failures[&first].count, 1);
+        // Once a check ends, its key can make room.
+        assert_eq!(table.begin(attacker(), now), Ok(()));
+        assert!(table.failures.len() <= MAX_TRACKED);
+    }
+
+    #[test]
+    fn a_refusal_ends_no_other_check() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        let attempt = throttle
+            .begin_attempt(address(), None, ClientNetwork::Remote, now)
+            .expect("no failures yet");
+        throttle.record_refusal(address(), now);
+        let entry = throttle.addresses().failures[&address_key(address())];
+        assert_eq!((entry.pending, entry.count), (1, 1));
+        drop(attempt);
     }
 }

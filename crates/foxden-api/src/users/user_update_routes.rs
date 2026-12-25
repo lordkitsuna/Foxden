@@ -186,7 +186,7 @@ async fn check_current_password(
     request: &UpdateUserPassword,
 ) -> Result<Option<Response>, ApiError> {
     let address = origin.remote_ip.to_canonical();
-    user_checks::begin_login_attempt(state, address, Some(&user.username))?;
+    let attempt = user_checks::begin_login_attempt(state, address, Some(&user.username))?;
     let context = LoginContext {
         is_local: state.is_in_local_network(address),
         now: Utc::now(),
@@ -196,7 +196,7 @@ async fn check_current_password(
     let current = request.current_pw.as_deref().unwrap_or_default();
     let result =
         foxden_auth::authenticate_by_name(&state.database, &user.username, current, context).await;
-    user_checks::record_login_result(state, address, Some(&user.username), &result);
+    user_checks::record_login_result(attempt, &result);
     if let Err(error) = &result {
         user_checks::log_failed_login(state, error, FailedLogin::PasswordCheck).await;
     }

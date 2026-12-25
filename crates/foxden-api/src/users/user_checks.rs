@@ -8,6 +8,7 @@ use axum::response::Response;
 use chrono::Utc;
 use foxden_auth::AuthorizationInfo;
 use foxden_auth::ClientNetwork;
+use foxden_auth::LoginAttempt;
 use foxden_auth::LoginError;
 use foxden_auth::RetryAfter;
 use foxden_core::MAX_USERNAME_BYTES;
@@ -230,68 +231,43 @@ pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), Api
 }
 
 /// Begins a password check from `address` for `account` (the user name,
-/// when the check has one), counted as a failure of both until its
-/// result is recorded, or the 429 to wait. The account's wait spares the
-/// local network and addresses that signed in to the account lately.
+/// when the check has one), counted as a failure of both until the
+/// attempt ends (dropped with the request, too), or the 429 to wait. The
+/// account's wait spares the local network and addresses that signed in
+/// to the account lately.
 ///
 /// # Errors
 /// The address or the account must wait.
-pub fn begin_login_attempt(
-    state: &AppState,
+pub fn begin_login_attempt<'a>(
+    state: &'a AppState,
     address: IpAddr,
     account: Option<&str>,
-) -> Result<(), ApiError> {
-    let throttle = &state.sign_in.login_throttle;
-    let now = Utc::now();
-    let too_many = |retry: RetryAfter| ApiError::TooManyRequests {
-        retry_after_seconds: retry.seconds,
-    };
-    throttle.begin(address, now).map_err(too_many)?;
+) -> Result<LoginAttempt<'a>, ApiError> {
     let network = if state.is_in_local_network(address) {
         ClientNetwork::Local
     } else {
         ClientNetwork::Remote
     };
-    if let Some(account) = account
-        && let Err(retry) = throttle.begin_account(account, address, network, now)
-    {
-        throttle.release(address);
-        return Err(too_many(retry));
-    }
-    Ok(())
+    state
+        .sign_in
+        .login_throttle
+        .begin_attempt(address, account, network, Utc::now())
+        .map_err(|retry: RetryAfter| ApiError::TooManyRequests {
+            retry_after_seconds: retry.seconds,
+        })
 }
 
-/// Counts a login's result for its address and account (ending the
-/// check [`begin_login_attempt`] began): a wrong name or password is a
-/// failure; a success ends the check and spares the address the
-/// account's wait from then on.
-pub fn record_login_result<T>(
-    state: &AppState,
-    address: IpAddr,
-    account: Option<&str>,
-    result: &Result<T, LoginError>,
-) {
-    let throttle = &state.sign_in.login_throttle;
+/// Ends the attempt [`begin_login_attempt`] began with the login's
+/// result: a wrong name or password is a failure; a success spares the
+/// address the account's wait from then on; anything else ends it
+/// without a verdict.
+pub fn record_login_result<T>(attempt: LoginAttempt<'_>, result: &Result<T, LoginError>) {
     match result {
         Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
-            let now = Utc::now();
-            throttle.record_failure(address, now);
-            if let Some(account) = account {
-                throttle.record_account_failure(account, now);
-            }
+            attempt.fail(Utc::now());
         }
-        Ok(_) => {
-            throttle.record_success(address);
-            if let Some(account) = account {
-                throttle.record_account_success(account, address, Utc::now());
-            }
-        }
-        Err(_) => {
-            throttle.release(address);
-            if let Some(account) = account {
-                throttle.release_account(account);
-            }
-        }
+        Ok(_) => attempt.succeed(Utc::now()),
+        Err(_) => drop(attempt),
     }
 }
 

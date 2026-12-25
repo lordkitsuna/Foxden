@@ -71,21 +71,16 @@ async fn forgot_password_pin(
     let JsonBody(dto) =
         body.map_err(|rejection| rejection.for_parameter("forgotPasswordPinRequest"))?;
     let address = origin.remote_ip.to_canonical();
-    user_checks::begin_login_attempt(&state, address, None)?;
+    let attempt = user_checks::begin_login_attempt(&state, address, None)?;
     let reset = PasswordReset::in_folder(&state.environment.paths.data_dir);
     match reset.redeem(&state, &dto.pin).await {
         Ok(result) => {
-            state.sign_in.login_throttle.record_success(address);
+            attempt.succeed(Utc::now());
             negotiation.json(&result)
         }
         Err(error) => {
             if matches!(error, ApiError::Exception(StatusCode::NOT_FOUND)) {
-                state
-                    .sign_in
-                    .login_throttle
-                    .record_failure(address, Utc::now());
-            } else {
-                state.sign_in.login_throttle.release(address);
+                attempt.fail(Utc::now());
             }
             Err(error)
         }
