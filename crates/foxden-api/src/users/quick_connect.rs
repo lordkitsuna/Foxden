@@ -2,6 +2,7 @@
 //! (Jellyfin `QuickConnectManager`).
 
 use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -22,6 +23,11 @@ const TIMEOUT_MINUTES: i64 = 10;
 /// typed wrong could match another's; this keeps that chance under one in
 /// 900 and memory bounded (Jellyfin has no limit).
 const MAX_REQUESTS: usize = 1_000;
+/// Wrong codes the server takes in a minute, from anyone; past them every
+/// code waits (outside review, 2026-12-24). The login throttle holds back
+/// one address; this bounds guessing from many: at most 200 guesses of
+/// 900 000 codes in a code's ten minutes (Jellyfin has no limit).
+const MAX_WRONG_CODES_PER_MINUTE: usize = 20;
 
 /// Why a QuickConnect operation failed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -35,6 +41,10 @@ pub enum QuickConnectError {
     /// [`MAX_REQUESTS`] are pending: 503 (ours).
     #[error("Too many Quick Connect requests are pending")]
     Busy,
+    /// [`MAX_WRONG_CODES_PER_MINUTE`] wrong codes in the last minute: 429
+    /// (ours) until the oldest is a minute old.
+    #[error("Too many wrong Quick Connect codes")]
+    WrongCodes { retry_after_seconds: i64 },
 }
 
 /// An authorized request's login, kept until it expires.
@@ -50,6 +60,8 @@ struct Requests {
     current: HashMap<String, QuickConnectResult>,
     /// Logins by secret.
     authorized: HashMap<String, AuthorizedSecret>,
+    /// When the wrong codes of the last minute were tried, oldest first.
+    wrong_codes: VecDeque<DateTime<Utc>>,
 }
 
 impl Requests {
@@ -61,6 +73,28 @@ impl Requests {
             .retain(|_, request| request.date_added.into_datetime() >= minimum);
         self.authorized
             .retain(|_, secret| secret.authorized_at >= minimum);
+    }
+
+    /// `Err` while [`MAX_WRONG_CODES_PER_MINUTE`] wrong codes were tried
+    /// in the minute before `now`.
+    fn check_wrong_codes(&mut self, now: DateTime<Utc>) -> Result<(), QuickConnectError> {
+        let minute = Duration::minutes(1);
+        while self
+            .wrong_codes
+            .front()
+            .is_some_and(|&tried| now - tried >= minute)
+        {
+            self.wrong_codes.pop_front();
+        }
+        match self.wrong_codes.front() {
+            Some(&oldest) if self.wrong_codes.len() >= MAX_WRONG_CODES_PER_MINUTE => {
+                let wait = oldest + minute - now;
+                Err(QuickConnectError::WrongCodes {
+                    retry_after_seconds: (wait.num_milliseconds() + 999) / 1000,
+                })
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -175,8 +209,12 @@ impl QuickConnect {
     /// code, now set to expire a minute later than ten minutes from `now`
     /// (so clients can still see it authorized).
     ///
+    /// A wrong code counts towards [`MAX_WRONG_CODES_PER_MINUTE`], past
+    /// which no code is looked up.
+    ///
     /// # Errors
-    /// No such request, or it is already authorized.
+    /// Too many wrong codes lately, no such request, or it is already
+    /// authorized.
     pub fn begin_authorize(
         &self,
         code: &str,
@@ -184,10 +222,12 @@ impl QuickConnect {
     ) -> Result<QuickConnectResult, QuickConnectError> {
         let mut requests = self.lock();
         requests.expire(now);
-        let request = requests
-            .current
-            .get_mut(code)
-            .ok_or(QuickConnectError::NotFound)?;
+        requests.check_wrong_codes(now)?;
+        let requests = &mut *requests;
+        let Some(request) = requests.current.get_mut(code) else {
+            requests.wrong_codes.push_back(now);
+            return Err(QuickConnectError::NotFound);
+        };
         if request.authenticated {
             return Err(QuickConnectError::AlreadyAuthorized);
         }
@@ -331,5 +371,34 @@ mod tests {
             quick_connect.initiate(&client(), later).is_ok(),
             "room again once they expire"
         );
+    }
+    #[test]
+    fn wrong_codes_from_anyone_hold_back_every_code() {
+        let quick_connect = QuickConnect::new();
+        let now = Utc::now();
+        let request = quick_connect.initiate(&client(), now).expect("room");
+        let wrong = if request.code == "100000" {
+            "100001"
+        } else {
+            "100000"
+        };
+        for _ in 0..MAX_WRONG_CODES_PER_MINUTE {
+            assert_eq!(
+                quick_connect.begin_authorize(wrong, now),
+                Err(QuickConnectError::NotFound)
+            );
+        }
+        assert_eq!(
+            quick_connect.begin_authorize(&request.code, now + Duration::seconds(10)),
+            Err(QuickConnectError::WrongCodes {
+                retry_after_seconds: 50
+            }),
+            "even the right code waits"
+        );
+        let later = now + Duration::minutes(1);
+        let authorized = quick_connect
+            .begin_authorize(&request.code, later)
+            .expect("a minute on");
+        assert_eq!(authorized.code, request.code);
     }
 }

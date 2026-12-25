@@ -308,3 +308,28 @@ async fn disabled_users_are_refused(pool: PgPool) {
     let response = send(&fixture, "POST", &authorize, &token("admin"), None).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+/// Outside review (2026-12-24): wrong codes are failed logins of the
+/// caller's address, so guessing waits like guessing a password.
+#[foxden_test_database::test]
+async fn wrong_codes_wait_like_failed_logins(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let request = json(send(&fixture, "POST", "/QuickConnect/Initiate", TV, None).await).await;
+    let code = request["Code"].as_str().expect("code");
+    let wrong = if code == "100000" { "100001" } else { "100000" };
+    let guess = format!("/QuickConnect/Authorize?code={wrong}");
+    for _ in 0..3 {
+        let response = send(&fixture, "POST", &guess, &token("erin"), None).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let held = send(&fixture, "POST", &guess, &token("erin"), None).await;
+    assert_eq!(held.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(held.headers().contains_key(header::RETRY_AFTER));
+    let right = format!("/QuickConnect/Authorize?code={code}");
+    let response = send(&fixture, "POST", &right, &token("erin"), None).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "the address waits, whatever the code"
+    );
+}

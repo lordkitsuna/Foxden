@@ -753,7 +753,12 @@ In memory; `QuickConnectAvailable` (server configuration) switches it.
   password, remote or schedule check, but `CanAccessDevice` and
   `MaxActiveSessions` (403); a disabled user → 403 (**deviation, M1 review
   G:** Jellyfin authorizes it and the token is then refused); a new token for the requesting device, its
-  session without `RemoteEndPoint`. Returns `true`.
+  session without `RemoteEndPoint`. Returns `true`. **Deviation (outside
+  review, 2026-12-24):** a wrong code is a failed login of the caller's
+  address and account (429 with `Retry-After` after three), and after 20
+  wrong codes in a minute from anyone every code gets 429 until the
+  oldest is a minute old; Jellyfin lets any signed-in user try all
+  900,000 codes.
 - `POST /Users/AuthenticateWithQuickConnect` (anonymous, body `request`
   `{Secret}`): disabled → `AuthenticationException` 401 (text/plain);
   unknown or expired → 404; else the stored `AuthenticationResult` (the

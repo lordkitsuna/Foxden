@@ -19,6 +19,7 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
 use crate::ClientFields;
+use crate::ClientOrigin;
 use crate::DefaultPolicy;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
@@ -84,6 +85,11 @@ fn quick_connect_error(error: &QuickConnectError) -> ApiError {
         // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
         QuickConnectError::AlreadyAuthorized => ApiError::Exception(StatusCode::CONFLICT),
         QuickConnectError::Busy => ApiError::Exception(StatusCode::SERVICE_UNAVAILABLE),
+        QuickConnectError::WrongCodes {
+            retry_after_seconds,
+        } => ApiError::TooManyRequests {
+            retry_after_seconds: *retry_after_seconds,
+        },
     }
 }
 
@@ -137,10 +143,16 @@ async fn connect(
 /// administrator) through `AuthenticateDirect` — no password, remote-access
 /// or schedule check, but a disabled user is refused (403) and device
 /// access and the session limit apply.
+///
+/// Ours (outside review, 2026-12-24): a wrong code is a failed login of
+/// the caller's address and account, and the server takes few a minute
+/// from anyone (`QuickConnect::begin_authorize`), so six digits cannot be
+/// guessed to pair someone's device with the guesser's account.
 async fn authorize(
     _: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     auth: RequestAuth,
+    origin: ClientOrigin,
     negotiation: Negotiation,
     query: QueryParams,
 ) -> Result<Response, ApiError> {
@@ -153,12 +165,21 @@ async fn authorize(
     if !enabled_flag(&state) {
         return disabled(&negotiation);
     }
+    let caller = principal.user.as_ref().map(|user| user.username.as_str());
+    let address = origin.remote_ip.to_canonical();
+    let attempt = user_checks::begin_login_attempt(&state, address, caller)?;
     let now = Utc::now();
-    let request = state
-        .sign_in
-        .quick_connect
-        .begin_authorize(&code, now)
-        .map_err(|error| quick_connect_error(&error))?;
+    let request = match state.sign_in.quick_connect.begin_authorize(&code, now) {
+        Ok(request) => request,
+        Err(error) => {
+            if error == QuickConnectError::NotFound {
+                attempt.fail(now);
+            }
+            return Err(quick_connect_error(&error));
+        }
+    };
+    // The code was right: the check ends without a verdict on a password.
+    drop(attempt);
     let user = direct_user(&state, user_id).await?;
     // Jellyfin's `AuthenticateDirect` skips this; the token would be refused
     // anyway, so say so now (M1 review, G).
