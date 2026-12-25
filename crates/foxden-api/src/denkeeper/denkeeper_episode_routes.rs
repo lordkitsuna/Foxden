@@ -64,8 +64,8 @@ pub const DENKEEPER_EPISODE_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     answers: &[
         AnswerDoc::json(
             200,
-            "The episodes Denkeeper lists in the range, without a file in the library.",
-            foxden_openapi::schema::<Vec<GapEpisodeDto>>,
+            "The episodes Denkeeper lists in the range, and whether the caller may ask it to search.",
+            foxden_openapi::schema::<GapDto>,
         ),
         AnswerDoc::status(
             404,
@@ -81,6 +81,16 @@ pub const DENKEEPER_EPISODE_ROUTES: &[ApiRoute] = &[ApiRoute {
     path: "/foxden/Denkeeper/Episodes",
     endpoint: |filter| routing::on(filter, episodes),
 }];
+
+/// What Denkeeper lists in a gap.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+struct GapDto {
+    episodes: Vec<GapEpisodeDto>,
+    /// Whether the caller may ask Denkeeper to search
+    /// (`/foxden/Denkeeper/Search`, administrators).
+    can_search: bool,
+}
 
 /// An episode Denkeeper lists.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -188,5 +198,9 @@ async fn episodes(
         }
     }
     answer.sort_by_key(|episode| episode.episode_number);
-    Ok(Json(answer).into_response())
+    let gap = GapDto {
+        episodes: answer,
+        can_search: user_checks::is_admin(&authorized.auth.info),
+    };
+    Ok(Json(gap).into_response())
 }

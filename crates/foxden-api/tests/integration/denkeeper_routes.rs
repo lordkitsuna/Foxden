@@ -1,10 +1,12 @@
 //! `/foxden/Denkeeper/Settings` (ADR 0081): naming the Denkeeper instance
-//! against a fake one, the key kept and never answered.
+//! against a fake one, the key kept and never answered;
+//! `/foxden/Denkeeper/Search` and `Commands/{id}` (P33.3).
 
 use crate::common;
 
 use axum::Json;
 use axum::Router;
+use axum::extract::Path;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -13,23 +15,48 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 
-/// A Denkeeper whose status route takes the key `good-key`; its
-/// address, below a path.
+/// A Denkeeper whose status route takes the key `good-key`, and that
+/// searches for episode 412 as command 31 (completed: nothing found);
+/// its address, below a path.
 async fn fake_denkeeper() -> String {
-    let app = Router::new().route(
-        "/denkeeper/api/v5/system/status",
-        routing::get(|headers: HeaderMap| async move {
-            let key = headers
-                .get("x-api-key")
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or_default();
-            if key == "good-key" {
-                Json(json!({"appName": "Denkeeper", "version": "1.0.0"})).into_response()
-            } else {
-                StatusCode::UNAUTHORIZED.into_response()
-            }
-        }),
-    );
+    let app = Router::new()
+        .route(
+            "/denkeeper/api/v5/command",
+            routing::post(|Json(body): Json<Value>| async move {
+                if body != json!({"name": "EpisodeSearch", "episodeIds": [412]}) {
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+                (
+                    StatusCode::CREATED,
+                    Json(json!({"id": 31, "status": "queued"})),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/denkeeper/api/v5/command/{id}",
+            routing::get(|Path(id): Path<i64>| async move {
+                if id != 31 {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                Json(json!({"id": 31, "status": "completed", "message": "0 episode(s) grabbed"}))
+                    .into_response()
+            }),
+        )
+        .route(
+            "/denkeeper/api/v5/system/status",
+            routing::get(|headers: HeaderMap| async move {
+                let key = headers
+                    .get("x-api-key")
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default();
+                if key == "good-key" {
+                    Json(json!({"appName": "Denkeeper", "version": "1.0.0"})).into_response()
+                } else {
+                    StatusCode::UNAUTHORIZED.into_response()
+                }
+            }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("binds");
@@ -112,4 +139,51 @@ async fn administrators_connect_denkeeper(pool: PgPool) {
         json!({"Address": "", "HasApiKey": false}),
         "no address removes the key too"
     );
+}
+
+#[foxden_test_database::test]
+async fn administrators_start_and_follow_searches(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let search = json!({"EpisodeIds": [412]});
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Denkeeper/Search", &search).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no connection");
+
+    let address = fake_denkeeper().await;
+    let connect = json!({"Address": address, "ApiKey": "good-key"});
+    let (status, body) = common::post(&f, "admin-token", SETTINGS, &connect).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _) = common::post(&f, "erin-token", "/foxden/Denkeeper/Search", &search).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "administrators only");
+    for refused in [
+        json!({"EpisodeIds": []}),
+        json!({"EpisodeIds": (1..=101).collect::<Vec<i64>>()}),
+    ] {
+        let (status, body) =
+            common::post(&f, "admin-token", "/foxden/Denkeeper/Search", &refused).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    let (status, body) = common::post(&f, "admin-token", "/foxden/Denkeeper/Search", &search).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json_body(&body),
+        json!({"CommandId": 31, "Progress": "Searching"})
+    );
+    let (status, body) = common::get(&f, "admin-token", "/foxden/Denkeeper/Commands/31").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json_body(&body),
+        json!({"CommandId": 31, "Progress": "NothingFound"})
+    );
+    for unknown in ["32", "nonsense"] {
+        let (status, _) = common::get(
+            &f,
+            "admin-token",
+            &format!("/foxden/Denkeeper/Commands/{unknown}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+    }
+    let (status, _) = common::get(&f, "erin-token", "/foxden/Denkeeper/Commands/31").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "administrators only");
 }

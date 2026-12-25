@@ -372,6 +372,9 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .up-next-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .up-next-countdown { margin: 0; font-size: 0.8rem; opacity: 0.75; }
 .up-next-missing { margin: 0; color: #f5b14c; font-size: 0.85rem; font-weight: 600; }
+.up-next-search { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.up-next-search:empty { display: none; }
+.up-next-search-button { align-self: flex-start; }
 .up-next-title { margin: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up-next-actions { display: flex; gap: 8px; margin-top: auto; }
 .up-next-actions .button { padding: 7px 14px; font-size: 0.85rem; }

@@ -2,6 +2,7 @@
 
 mod body_limit;
 mod denkeeper_client;
+mod denkeeper_command;
 mod denkeeper_episode;
 mod denkeeper_episodes;
 mod denkeeper_error;
@@ -37,6 +38,8 @@ pub use body_limit::BodyLimit;
 pub use denkeeper_client::DenkeeperClient;
 pub use denkeeper_client::DenkeeperKey;
 pub use denkeeper_client::DenkeeperStatus;
+pub use denkeeper_command::DenkeeperCommand;
+pub use denkeeper_command::SearchProgress;
 pub use denkeeper_episode::DenkeeperEpisode;
 pub use denkeeper_episode::DenkeeperSeries;
 pub use denkeeper_episode::EpisodeStatus;

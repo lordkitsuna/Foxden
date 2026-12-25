@@ -21,6 +21,7 @@ use foxden_providers::DenkeeperEpisodes;
 use foxden_providers::DenkeeperError;
 use foxden_providers::DenkeeperKey;
 use foxden_providers::RustpipedClient;
+use foxden_providers::SearchProgress;
 use foxden_providers::SeriesLookup;
 use serde_json::json;
 
@@ -103,6 +104,35 @@ async fn fake_denkeeper(asked: Asked) -> String {
                     Json(answer).into_response()
                 },
             ),
+        )
+        .route(
+            "/api/v5/command",
+            routing::post(|headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                if !key_is_right(&headers) {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                let asked_for = (&body["name"], &body["episodeIds"]);
+                if asked_for != (&json!("EpisodeSearch"), &json!([412])) {
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+                (
+                    StatusCode::CREATED,
+                    Json(json!({"id": 31, "name": "EpisodeSearch", "status": "queued",
+                        "queued": "2026-01-01T00:00:00Z", "body": body})),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/api/v5/command/{id}",
+            routing::get(|Path(id): Path<i64>| async move {
+                if id != 31 {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                Json(json!({"id": 31, "name": "EpisodeSearch", "status": "completed",
+                    "message": "1 episode(s) grabbed"}))
+                .into_response()
+            }),
         )
         .with_state(asked);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -219,5 +249,27 @@ async fn seasons_are_kept_briefly() {
         episodes.season(&forbidden, other, 1).await,
         Err(DenkeeperError::Unauthorized),
         "a refused key is an error, not an unknown series"
+    );
+}
+
+#[tokio::test]
+async fn searches_are_started_and_followed() {
+    let address = fake_denkeeper(Asked::default()).await;
+    let denkeeper = client(&address, KEY);
+    let started = denkeeper.search_episodes(&[412]).await.expect("a search");
+    assert_eq!(
+        (started.id, started.progress()),
+        (31, SearchProgress::Searching)
+    );
+    let ended = denkeeper.command(31).await.expect("the search");
+    assert_eq!(ended.progress(), SearchProgress::Found);
+    assert_eq!(denkeeper.command(32).await, Err(DenkeeperError::NotFound));
+    let refused = client(&address, "forbidden-key")
+        .search_episodes(&[412])
+        .await;
+    assert_eq!(
+        refused,
+        Err(DenkeeperError::Forbidden),
+        "the key may not search"
     );
 }

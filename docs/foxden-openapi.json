@@ -316,6 +316,26 @@
         ],
         "type": "object"
       },
+      "GapDto": {
+        "description": "What Denkeeper lists in a gap.",
+        "properties": {
+          "CanSearch": {
+            "description": "Whether the caller may ask Denkeeper to search\n(`/foxden/Denkeeper/Search`, administrators).",
+            "type": "boolean"
+          },
+          "Episodes": {
+            "items": {
+              "$ref": "#/components/schemas/GapEpisodeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "Episodes",
+          "CanSearch"
+        ],
+        "type": "object"
+      },
       "GapEpisodeDto": {
         "description": "An episode Denkeeper lists.",
         "properties": {
@@ -910,6 +930,46 @@
         ],
         "type": "object"
       },
+      "ProgressDto": {
+        "description": "`SearchProgress` on the wire.",
+        "oneOf": [
+          {
+            "description": "Queued or running.",
+            "enum": [
+              "Searching"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It grabbed something; Denkeeper downloads it.",
+            "enum": [
+              "Found"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It ended without grabbing anything.",
+            "enum": [
+              "NothingFound"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It ended without saying what it grabbed.",
+            "enum": [
+              "Finished"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It failed or was stopped.",
+            "enum": [
+              "Failed"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "ProviderBody": {
         "description": "A provider as posted; in an update, an absent field is kept (the\nsecret left out of `Debug`).",
         "properties": {
@@ -1043,6 +1103,38 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SearchBody": {
+        "description": "The episodes to search for.",
+        "properties": {
+          "EpisodeIds": {
+            "default": [],
+            "description": "Denkeeper's episode ids (`/foxden/Denkeeper/Episodes`).",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SearchDto": {
+        "description": "A search on the wire.",
+        "properties": {
+          "CommandId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "Progress": {
+            "$ref": "#/components/schemas/ProgressDto"
+          }
+        },
+        "required": [
+          "CommandId",
+          "Progress"
+        ],
         "type": "object"
       },
       "SettingsBody": {
@@ -1746,6 +1838,54 @@
         "summary": "Tries a sign-in provider's settings."
       }
     },
+    "/foxden/Denkeeper/Commands/{commandId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "commandId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchDto"
+                }
+              }
+            },
+            "description": "The search."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No Denkeeper connection, or no such command."
+          },
+          "502": {
+            "description": "Denkeeper refused or cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "How far a search Denkeeper runs got."
+      }
+    },
     "/foxden/Denkeeper/Episodes": {
       "get": {
         "parameters": [
@@ -1795,14 +1935,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/GapEpisodeDto"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/GapDto"
                 }
               }
             },
-            "description": "The episodes Denkeeper lists in the range, without a file in the library."
+            "description": "The episodes Denkeeper lists in the range, and whether the caller may ask it to search."
           },
           "400": {
             "description": "A malformed request: an id, a parameter or the body."
@@ -1823,6 +1960,53 @@
           }
         ],
         "summary": "What Denkeeper says of the episodes of a season the library lacks, in the series of an episode the caller may see."
+      }
+    },
+    "/foxden/Denkeeper/Search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchDto"
+                }
+              }
+            },
+            "description": "The search."
+          },
+          "400": {
+            "description": "No episodes, or more than 100."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No Denkeeper connection."
+          },
+          "502": {
+            "description": "Denkeeper refused or cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Asks Denkeeper to search for episodes (its EpisodeSearch)."
       }
     },
     "/foxden/Denkeeper/Settings": {

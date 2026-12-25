@@ -108,7 +108,7 @@ what is only guessed.
   drawing also runs `cargo xtask web-check`: browser checks in
   `crates/foxden-web/checks/` (the desktop apps' player bridge and the
   Android app's shell emulated, navigation keeping playback, ASS drawn
-  like libass) against a server of their own on a fresh database. It
+  like libass, the "Up next" card's Denkeeper search) against a server of their own on a fresh database. It
   needs node 22 or newer, Chromium or Chrome (`CHROME` names another),
   jellyfin-ffmpeg and `DATABASE_URL`; it rebuilds the web client as a
   dev build. Name checks to run only those; a new check is a module

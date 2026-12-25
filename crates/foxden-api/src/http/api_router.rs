@@ -20,6 +20,8 @@ use crate::denkeeper::denkeeper_episode_routes::DENKEEPER_EPISODE_DOCS;
 use crate::denkeeper::denkeeper_episode_routes::DENKEEPER_EPISODE_ROUTES;
 use crate::denkeeper::denkeeper_routes::DENKEEPER_DOCS;
 use crate::denkeeper::denkeeper_routes::DENKEEPER_ROUTES;
+use crate::denkeeper::denkeeper_search_routes::DENKEEPER_SEARCH_DOCS;
+use crate::denkeeper::denkeeper_search_routes::DENKEEPER_SEARCH_ROUTES;
 use crate::events::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::events::event_feed_routes::EVENT_FEED_DOCS;
 use crate::events::event_feed_routes::EVENT_FEED_ROUTES;
@@ -282,6 +284,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     RUSTPIPED_ROUTES,
     DENKEEPER_ROUTES,
     DENKEEPER_EPISODE_ROUTES,
+    DENKEEPER_SEARCH_ROUTES,
     SYNC_PLAY_SETTINGS_ROUTES,
     LIBRARY_SETTINGS_ROUTES,
     STREAM_LIMIT_ROUTES,
@@ -310,6 +313,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     RUSTPIPED_DOCS,
     DENKEEPER_DOCS,
     DENKEEPER_EPISODE_DOCS,
+    DENKEEPER_SEARCH_DOCS,
     SYNC_PLAY_SETTINGS_DOCS,
     LIBRARY_SETTINGS_DOCS,
     STREAM_LIMIT_DOCS,

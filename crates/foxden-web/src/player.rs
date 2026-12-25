@@ -141,6 +141,23 @@ pub struct NextEpisode {
     /// What seems to be missing before it (P23.8o): the card says so and
     /// it does not play by itself.
     pub missing: Option<String>,
+    /// A search for the missing episodes, offered to administrators when
+    /// Denkeeper says they are missing (ADR 0081).
+    pub search: Option<EpisodeSearch>,
+}
+
+/// A search Denkeeper can run for missing episodes, and its words.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EpisodeSearch {
+    /// Denkeeper's ids of the episodes.
+    pub episode_ids: Vec<i64>,
+    /// "Search for it".
+    pub start: String,
+    pub searching: String,
+    pub found: String,
+    pub nothing_found: String,
+    pub finished: String,
+    pub failed: String,
 }
 
 impl NextEpisode {

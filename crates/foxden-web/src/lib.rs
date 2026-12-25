@@ -120,6 +120,7 @@ mod episode_credits;
 mod episode_gap;
 #[cfg(feature = "ssr")]
 mod episode_list;
+mod episode_search_run;
 mod equalizer_chain;
 #[cfg(feature = "ssr")]
 mod equalizer_settings_page;

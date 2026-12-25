@@ -200,6 +200,11 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
         shown.contains(&warning("Not in the library: S1:E2")),
         "3 has not aired: {shown}"
     );
+    let offer = "&quot;search&quot;:{&quot;episode_ids&quot;:[102]";
+    assert!(
+        shown.contains(offer),
+        "an administrator may search for 2: {shown}"
+    );
 
     let season = json!([listed(2, true, false, false), listed(3, true, true, true)]);
     connect(fake_series(season, true).await).await;
@@ -207,6 +212,10 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
     assert!(
         shown.contains(&warning("Not scanned yet: S1:E3")),
         "a file not scanned yet comes before one not wanted: {shown}"
+    );
+    assert!(
+        shown.contains("&quot;search&quot;:null"),
+        "nothing to search for: {shown}"
     );
 
     let season = json!([listed(2, true, false, false)]);
@@ -221,6 +230,23 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
         shown.contains("&quot;missing&quot;:null"),
         "not aired, 3 not listed: plays on: {shown}"
     );
+
+    let season = json!([listed(2, true, false, true)]);
+    connect(fake_series(season, true).await).await;
+    sqlx::query("UPDATE users SET is_administrator = false WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("not an administrator");
+    let shown = page_text(&f, &erin, &page).await;
+    assert!(
+        shown.contains(&warning("Not in the library: S1:E2"))
+            && shown.contains("&quot;search&quot;:null"),
+        "others see the warning without the search: {shown}"
+    );
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
 
     connect(fake_series(json!([]), false).await).await;
     let shown = page_text(&f, &erin, &page).await;

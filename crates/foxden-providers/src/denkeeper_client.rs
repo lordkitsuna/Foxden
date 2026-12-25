@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 
 use crate::BodyError;
 use crate::BodyLimit;
+use crate::DenkeeperCommand;
 use crate::DenkeeperEpisode;
 use crate::DenkeeperError;
 use crate::DenkeeperSeries;
@@ -159,6 +160,29 @@ impl DenkeeperClient {
             ("seasonNumber", season.to_string()),
         ];
         self.get("api/v5/episode", &query).await
+    }
+
+    /// `POST /api/v5/command` with `EpisodeSearch`: Denkeeper searches
+    /// its indexers for the episodes `ids`. A search already queued or
+    /// running for them is answered instead of a new one.
+    ///
+    /// # Errors
+    /// See `DenkeeperError`.
+    pub async fn search_episodes(&self, ids: &[i64]) -> Result<DenkeeperCommand, DenkeeperError> {
+        let body = serde_json::json!({"name": "EpisodeSearch", "episodeIds": ids});
+        let answer = self
+            .send(Method::POST, "api/v5/command", &[], Some(&body))
+            .await?;
+        serde_json::from_slice(&answer)
+            .map_err(|error| DenkeeperError::InvalidAnswer(format!("api/v5/command: {error}")))
+    }
+
+    /// `GET /api/v5/command/{id}`: how far a command got.
+    ///
+    /// # Errors
+    /// See `DenkeeperError`; `NotFound` for no such command.
+    pub async fn command(&self, id: i64) -> Result<DenkeeperCommand, DenkeeperError> {
+        self.get(&format!("api/v5/command/{id}"), &[]).await
     }
 
     /// The Denkeeper series of a library series: the one holding its

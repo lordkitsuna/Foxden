@@ -2552,6 +2552,12 @@ recurse without limit (a stack overflow aborts the whole server).
   (`/foxden/Denkeeper/Episodes`), and only when the numbers show a gap;
   answers are kept a minute (series ten, an unknown series one) and
   forgotten when the settings are saved.
+- A search (`EpisodeSearch`) answers 201 with the command, or the same
+  command when one for those episodes is already queued or running. It
+  ends `completed` also when it grabbed nothing: only its message says
+  how many it grabbed ("0 episode(s) grabbed"), so the count is read
+  from the message's first word, and a message without one is just
+  "ended". The card follows a search every 2 s for up to 3 minutes.
 - `denkeeper.toml` holds the key. `/System/Configuration/{key}` serves
   only the named configurations it lists, so the file is not readable
   through it.

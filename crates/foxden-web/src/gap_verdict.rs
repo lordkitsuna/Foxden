@@ -23,12 +23,22 @@ pub struct GapEpisode {
     pub denkeeper_id: i64,
 }
 
+/// `/foxden/Denkeeper/Episodes`'s answer.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct GapAnswer {
+    episodes: Vec<GapEpisode>,
+    /// Whether the caller may ask Denkeeper to search (administrators).
+    can_search: bool,
+}
+
 /// The gap's warning, by what Denkeeper says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GapVerdict {
     pub warning: String,
-    /// Denkeeper's ids of the missing episodes, which a search may find.
-    pub missing_ids: Vec<i64>,
+    /// Denkeeper's ids of the missing episodes, for the caller to search
+    /// for; empty when there are none or the caller may not search.
+    pub search_ids: Vec<i64>,
 }
 
 /// The statuses that stop autoplay, the first found naming the warning.
@@ -60,11 +70,17 @@ impl GapVerdict {
                 format!("/foxden/Denkeeper/Episodes?episodeId={episode_id}&season={season}")
             }
         };
-        match api.get::<Vec<GapEpisode>>(caller, &path).await {
-            Ok(listed) => Self::from_listed(&listed, text),
+        match api.get::<GapAnswer>(caller, &path).await {
+            Ok(answer) => {
+                let mut verdict = Self::from_listed(&answer.episodes, text)?;
+                if !answer.can_search {
+                    verdict.search_ids.clear();
+                }
+                Some(verdict)
+            }
             Err(_) => Some(Self {
                 warning: gap.warning(text),
-                missing_ids: Vec::new(),
+                search_ids: Vec::new(),
             }),
         }
     }
@@ -82,15 +98,15 @@ impl GapVerdict {
             if numbers.is_empty() {
                 continue;
             }
-            let mut missing_ids = Vec::new();
+            let mut search_ids = Vec::new();
             for episode in listed {
                 if episode.status == "Missing" {
-                    missing_ids.push(episode.denkeeper_id);
+                    search_ids.push(episode.denkeeper_id);
                 }
             }
             return Some(Self {
                 warning: text.format(key, &ranges(numbers)),
-                missing_ids,
+                search_ids,
             });
         }
         None
@@ -147,12 +163,12 @@ mod tests {
         )
         .expect("missing episodes stop");
         assert_eq!(verdict.warning, "Not in the library: S1:E5-6, S1:E9");
-        assert_eq!(verdict.missing_ids, [50, 60, 90]);
+        assert_eq!(verdict.search_ids, [50, 60, 90]);
         let scanned =
             GapVerdict::from_listed(&[listed(5, "NotScanned"), listed(6, "NotWanted")], text)
                 .expect("a file not scanned yet stops");
         assert_eq!(scanned.warning, "Not scanned yet: S1:E5");
-        assert!(scanned.missing_ids.is_empty(), "nothing to search for");
+        assert!(scanned.search_ids.is_empty(), "nothing to search for");
         let skipped = GapVerdict::from_listed(&[listed(5, "NotWanted")], text).expect("stops");
         assert_eq!(skipped.warning, "Not wanted: S1:E5");
     }

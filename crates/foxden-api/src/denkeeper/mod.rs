@@ -3,3 +3,4 @@
 
 pub mod denkeeper_episode_routes;
 pub mod denkeeper_routes;
+pub mod denkeeper_search_routes;

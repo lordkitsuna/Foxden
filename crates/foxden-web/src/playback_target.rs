@@ -24,6 +24,7 @@ use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
 use crate::player::ChapterMark;
+use crate::player::EpisodeSearch;
 use crate::player::NextEpisode;
 use crate::player::PlaybackTarget;
 use crate::player::PlayerLabels;
@@ -178,6 +179,11 @@ fn assemble(
             .image(&episode, item_image::landscape(&episode))
             .map(|image| image.src(480)),
         missing: viewer.gap.as_ref().map(|gap| gap.warning.clone()),
+        search: viewer
+            .gap
+            .as_ref()
+            .filter(|gap| !gap.search_ids.is_empty())
+            .map(|gap| episode_search(gap.search_ids.clone(), text)),
     });
     let mut chapters = Vec::new();
     for chapter in chapter_list {
@@ -294,6 +300,21 @@ async fn episode_after(
         .position(|episode| episode.id == item.id)
         .and_then(|index| answer.items.get(index + 1));
     Ok(after.cloned())
+}
+
+/// The search for `episode_ids` the "Up next" card offers, in the
+/// page's language.
+fn episode_search(episode_ids: Vec<i64>, text: Translations) -> EpisodeSearch {
+    let label = |key: &'static str| text.get(key).to_owned();
+    EpisodeSearch {
+        episode_ids,
+        start: label("FoxdenSearchForIt"),
+        searching: label("FoxdenSearching"),
+        found: label("FoxdenSearchFound"),
+        nothing_found: label("FoxdenSearchNothingFound"),
+        finished: label("FoxdenSearchFinished"),
+        failed: label("FoxdenSearchFailed"),
+    }
 }
 
 /// The player's words.

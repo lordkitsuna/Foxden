@@ -9,8 +9,10 @@ use leptos::ev;
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 
+use crate::episode_search_run;
 use crate::equalizer_chain;
 use crate::playback_report::PlaybackEvent;
+use crate::player::EpisodeSearch;
 use crate::player::PlaybackTarget;
 use crate::player::Player;
 use crate::player::PlayerState;
@@ -222,6 +224,31 @@ fn SkipButton(player: Player) -> impl IntoView {
     }
 }
 
+/// "Search for it" on the "Up next" card (ADR 0081): asks Denkeeper to
+/// search for the missing episodes, then says how the search ended.
+#[component]
+fn SearchButton(player: Player, search: EpisodeSearch) -> impl IntoView {
+    let said = RwSignal::new(None::<String>);
+    let start = search.start.clone();
+    let search = StoredValue::new(search);
+    let run = move |_| {
+        if said.get_untracked().is_some() {
+            return;
+        }
+        let searching = search.with_value(|search| search.searching.clone());
+        said.set(Some(searching));
+        let api = player.target.with_value(|target| target.api.clone());
+        let search = search.get_value();
+        leptos::task::spawn_local(async move {
+            said.set(Some(episode_search_run::run(&api, &search).await));
+        });
+    };
+    view! {
+        <button class="button secondary up-next-search-button" type="button" disabled=move || said.get().is_some() on:click=run>{start}</button>
+        <p class="up-next-search" role="status">{move || said.get()}</p>
+    }
+}
+
 /// The next episode, with a countdown to its start when it plays by
 /// itself, else only asking.
 #[component]
@@ -253,6 +280,7 @@ fn UpNextCard(player: Player) -> impl IntoView {
                 <div class="up-next-text">
                     <p class="up-next-countdown">{countdown.clone()}</p>
                     {next.missing.clone().map(|missing| view! { <p class="up-next-missing" role="alert">{missing}</p> })}
+                    {next.search.clone().map(|search| view! { <SearchButton player search/> })}
                     <p class="up-next-title">{next.title.clone()}</p>
                     <div class="up-next-actions">
                         <button class="button" type="button" on:click=move |_| player.play_next()>{labels.start_now.clone()}</button>
