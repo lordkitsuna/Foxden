@@ -3,6 +3,8 @@
 //! silently). Only numbered episodes of numbered seasons are checked, so
 //! specials and unnumbered episodes never warn; the next season is only
 //! checked for its first episode, as a season's length is not known.
+//! With a Denkeeper connection, `GapVerdict` asks it what the gap is
+//! (ADR 0081).
 
 use foxden_model::generated::objects::BaseItemDto;
 

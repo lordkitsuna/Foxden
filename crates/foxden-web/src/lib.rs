@@ -132,6 +132,8 @@ mod folder_browser;
 #[cfg(feature = "ssr")]
 mod forgot_password_page;
 #[cfg(feature = "ssr")]
+mod gap_verdict;
+#[cfg(feature = "ssr")]
 mod guest_page;
 #[cfg(feature = "ssr")]
 mod home_layout;

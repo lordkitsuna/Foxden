@@ -316,6 +316,67 @@
         ],
         "type": "object"
       },
+      "GapEpisodeDto": {
+        "description": "An episode Denkeeper lists.",
+        "properties": {
+          "DenkeeperId": {
+            "description": "Denkeeper's id for it, to ask for a search.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "EpisodeNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "SeasonNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "Status": {
+            "$ref": "#/components/schemas/GapStatus"
+          }
+        },
+        "required": [
+          "SeasonNumber",
+          "EpisodeNumber",
+          "Status",
+          "DenkeeperId"
+        ],
+        "type": "object"
+      },
+      "GapStatus": {
+        "description": "`EpisodeStatus` on the wire.",
+        "oneOf": [
+          {
+            "description": "Aired and wanted, without a file.",
+            "enum": [
+              "Missing"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Aired; the user chose not to get it.",
+            "enum": [
+              "NotWanted"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Denkeeper has its file; the library has not scanned it yet.",
+            "enum": [
+              "NotScanned"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Not aired yet, or its air date is unknown.",
+            "enum": [
+              "NotAired"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "GuestAccessDto": {
         "description": "A guest's access.",
         "properties": {
@@ -1683,6 +1744,85 @@
           }
         ],
         "summary": "Tries a sign-in provider's settings."
+      }
+    },
+    "/foxden/Denkeeper/Episodes": {
+      "get": {
+        "parameters": [
+          {
+            "description": "An episode of the series.",
+            "in": "query",
+            "name": "episodeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The season number.",
+            "in": "query",
+            "name": "season",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The first episode number asked about; from the season's first when absent.",
+            "in": "query",
+            "name": "first",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last episode number asked about; to the season's last when absent.",
+            "in": "query",
+            "name": "last",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GapEpisodeDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The episodes Denkeeper lists in the range, without a file in the library."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "404": {
+            "description": "No such episode, no Denkeeper connection, or Denkeeper does not have the series."
+          },
+          "502": {
+            "description": "Denkeeper failed or cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "What Denkeeper says of the episodes of a season the library lacks, in the series of an episode the caller may see."
       }
     },
     "/foxden/Denkeeper/Settings": {

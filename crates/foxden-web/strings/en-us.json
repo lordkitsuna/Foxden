@@ -243,6 +243,8 @@
  "FoxdenEmptyIsDefault": "Left empty, it takes its default.",
  "FoxdenEnable": "Enable",
  "FoxdenEnabled": "Enabled",
+ "FoxdenEpisodesNotScanned": "Not scanned yet: {0}",
+ "FoxdenEpisodesNotWanted": "Not wanted: {0}",
  "FoxdenEqualizer": "Equalizer",
  "FoxdenEqualizerActive": "Profile on this device",
  "FoxdenEqualizerBands": "Bands",

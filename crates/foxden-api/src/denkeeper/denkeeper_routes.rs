@@ -194,6 +194,7 @@ async fn save_settings(
         .config
         .save_named(SETTINGS_KEY, &settings)
         .map_err(named_configuration::save_error)?;
+    state.denkeeper.episodes.forget();
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

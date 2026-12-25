@@ -2532,6 +2532,30 @@ recurse without limit (a stack overflow aborts the whole server).
   `file:` URLs. Local files are always given as `file:<path>`; an
   absolute path cannot be read as a protocol anyway.
 
+## Denkeeper connection (ADR 0081, Phase 33)
+
+- Denkeeper serves Sonarr's `/api/v5` shape. Fields it does not know
+  are left out of an answer, not sent as null: a missing `airDateUtc`
+  means the air date is unknown (the episode counts as not aired), and
+  `tvdbId`/`tmdbId` are 0 for none.
+- A library series is found in Denkeeper through one of its episodes'
+  `sonarr` provider id (the episode NFO's `<uniqueid type="sonarr">`,
+  Denkeeper's own episode id), then `series?tvdbId=`, then the whole
+  `/series` list matched on tmdb or imdb ids (Denkeeper has no filter
+  for those). A series it does not have keeps the number check; an
+  episode it does not list in a series it has is a numbering quirk and
+  plays on.
+- The key is a limited one (GET on series, episode, calendar, wanted,
+  queue and `command/{id}`; POST `command` for searches only): a
+  refused route answers an empty 403, a wrong key an empty 401.
+- The player's page waits at most 3 s for the whole lookup
+  (`/foxden/Denkeeper/Episodes`), and only when the numbers show a gap;
+  answers are kept a minute (series ten, an unknown series one) and
+  forgotten when the settings are saved.
+- `denkeeper.toml` holds the key. `/System/Configuration/{key}` serves
+  only the named configurations it lists, so the file is not readable
+  through it.
+
 ## Login throttle (foxden-auth `LoginThrottle`, audit 2026-12-23)
 
 - The throttle's tables fill from anonymous requests (any JSON string as

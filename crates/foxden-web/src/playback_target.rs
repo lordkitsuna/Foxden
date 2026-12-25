@@ -19,6 +19,7 @@ use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
 use crate::episode_gap::EpisodeGap;
+use crate::gap_verdict::GapVerdict;
 use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
@@ -55,10 +56,19 @@ pub async fn load(
         SettingsStore::load(api, caller),
         source.chapters(api, caller, item),
     );
+    let next = next?;
+    let gap = match next
+        .as_ref()
+        .and_then(|episode| EpisodeGap::between(item, episode))
+    {
+        Some(gap) => GapVerdict::load(api, caller, &item.id.to_string(), gap, text).await,
+        None => None,
+    };
     let viewer = Viewer {
         user_id,
         segments: segments?,
-        next: next?,
+        next,
+        gap,
         settings: settings?,
         reports: true,
     };
@@ -81,6 +91,7 @@ pub async fn load_guest(
         user_id: String::new(),
         segments,
         next: None,
+        gap: None,
         settings: SettingsStore {
             configuration: UserConfiguration::default(),
             preferences: DisplayPreferencesDto::default(),
@@ -142,6 +153,9 @@ struct Viewer {
     user_id: String,
     segments: Vec<SkipSegment>,
     next: Option<BaseItemDto>,
+    /// What the gap before `next` is, if there is one that stops
+    /// autoplay (P23.8o, ADR 0081).
+    gap: Option<GapVerdict>,
     settings: SettingsStore,
     reports: bool,
 }
@@ -163,7 +177,7 @@ fn assemble(
         image: spoilers
             .image(&episode, item_image::landscape(&episode))
             .map(|image| image.src(480)),
-        missing: EpisodeGap::between(item, &episode).map(|gap| gap.warning(text)),
+        missing: viewer.gap.as_ref().map(|gap| gap.warning.clone()),
     });
     let mut chapters = Vec::new();
     for chapter in chapter_list {

@@ -1183,7 +1183,7 @@ fn show_episode(number: i32, series: &Item, season: &Item) -> Item {
 /// A series "Night Shift" with one season of two episodes (2019, 2020),
 /// each directed and the second also written, below `movies`; returns the
 /// series, the season and the two episodes.
-async fn save_show(f: &Fixture) -> [ItemId; 4] {
+pub(crate) async fn save_show(f: &Fixture) -> [ItemId; 4] {
     let items = f.database.items();
     let library = items.get(f.movies).await.expect("query").expect("library");
     let mut ancestors = vec![f.movies];

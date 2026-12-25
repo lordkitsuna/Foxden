@@ -8,6 +8,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use foxden_core::ProviderIds;
 use reqwest::Client;
 use reqwest::Method;
 use reqwest::Response;
@@ -20,7 +21,9 @@ use serde::de::DeserializeOwned;
 
 use crate::BodyError;
 use crate::BodyLimit;
+use crate::DenkeeperEpisode;
 use crate::DenkeeperError;
+use crate::DenkeeperSeries;
 use crate::error_chain;
 
 /// How long one request may take.
@@ -133,6 +136,81 @@ impl DenkeeperClient {
         self.get("api/v5/system/status", &[]).await
     }
 
+    /// `GET /api/v5/episode/{id}`.
+    ///
+    /// # Errors
+    /// See `DenkeeperError`; `NotFound` for no such episode.
+    pub async fn episode(&self, id: i64) -> Result<DenkeeperEpisode, DenkeeperError> {
+        self.get(&format!("api/v5/episode/{id}"), &[]).await
+    }
+
+    /// `GET /api/v5/episode?seriesId=&seasonNumber=`: a season's
+    /// episodes.
+    ///
+    /// # Errors
+    /// See `DenkeeperError`.
+    pub async fn season_episodes(
+        &self,
+        series_id: i64,
+        season: i32,
+    ) -> Result<Vec<DenkeeperEpisode>, DenkeeperError> {
+        let query = [
+            ("seriesId", series_id.to_string()),
+            ("seasonNumber", season.to_string()),
+        ];
+        self.get("api/v5/episode", &query).await
+    }
+
+    /// The Denkeeper series of a library series: the one holding its
+    /// episode's `sonarr` id (Denkeeper's own episode id, from the
+    /// episode NFO), else the one with its tvdb id, else with its tmdb or
+    /// imdb id; `None` when Denkeeper has none of them.
+    ///
+    /// # Errors
+    /// See `DenkeeperError`.
+    pub async fn find_series(
+        &self,
+        episode: &ProviderIds,
+        series: &ProviderIds,
+    ) -> Result<Option<i64>, DenkeeperError> {
+        if let Some(id) = positive_id(episode.get("sonarr")) {
+            match self.episode(id).await {
+                Ok(found) => return Ok(Some(found.series_id)),
+                Err(DenkeeperError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if let Some(tvdb) = positive_id(series.get("Tvdb")) {
+            let query = [("tvdbId", tvdb.to_string())];
+            let found: Vec<DenkeeperSeries> = self.get("api/v5/series", &query).await?;
+            if let Some(first) = found.first() {
+                return Ok(Some(first.id));
+            }
+        }
+        let tmdb = positive_id(series.get("Tmdb"));
+        let imdb = series
+            .get("Imdb")
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        if tmdb.is_none() && imdb.is_none() {
+            return Ok(None);
+        }
+        let all: Vec<DenkeeperSeries> = self.get("api/v5/series", &[]).await?;
+        for candidate in &all {
+            let same_tmdb = tmdb.is_some() && candidate.tmdb_id == tmdb;
+            let same_imdb = imdb.is_some_and(|imdb| {
+                candidate
+                    .imdb_id
+                    .as_deref()
+                    .is_some_and(|theirs| theirs.eq_ignore_ascii_case(imdb))
+            });
+            if same_tmdb || same_imdb {
+                return Ok(Some(candidate.id));
+            }
+        }
+        Ok(None)
+    }
+
     fn url(&self, path: &str) -> Result<Url, DenkeeperError> {
         self.base
             .join(path)
@@ -190,6 +268,12 @@ impl DenkeeperClient {
             _ => DenkeeperError::InvalidAnswer(format!("{path}: {status}")),
         })
     }
+}
+
+/// A provider id that is a number above zero (Denkeeper answers 0 for
+/// none).
+fn positive_id(id: Option<&str>) -> Option<i64> {
+    id?.trim().parse::<i64>().ok().filter(|id| *id > 0)
 }
 
 /// The answer's body, up to `MAX_ANSWER_BYTES`.
