@@ -17,6 +17,7 @@
 //! other folders hold movies.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use foxden_naming::EpisodeFileName;
 use foxden_naming::EpisodeNumbering;
@@ -24,6 +25,7 @@ use foxden_naming::Provider;
 use foxden_naming::TitleYear;
 use foxden_naming::extensions;
 use foxden_naming::extras;
+use foxden_naming::versions;
 
 use crate::resolve::ResolvedEpisode;
 use crate::resolve::ResolvedSeason;
@@ -182,19 +184,37 @@ fn videos_below(tree: &FolderTree, folder: &Path) -> usize {
     count
 }
 
-/// The episodes in `folder` and below.
+/// The episodes in `folder` and below. A file named as another episode
+/// file of its folder with ` - {name}` at the end is a version of that
+/// episode (ADR 0080), not an episode of its own.
 fn collect_episodes(
     tree: &FolderTree,
     folder: &Path,
     season: SeasonFolder<'_>,
     series: &mut ResolvedSeries,
 ) {
+    let mut files = Vec::new();
     for entry in tree.resolvable(folder) {
         if entry.is_directory {
             collect_episodes(tree, &entry.path, season, series);
-        } else {
-            push_episode(tree, folder, entry, season, series);
+        } else if is_episode_file(&entry.name()) {
+            files.push(entry);
         }
+    }
+    let names: Vec<String> = files.iter().map(|file| file.name()).collect();
+    let stems: Vec<&str> = names.iter().map(|name| extensions::stem(name)).collect();
+    let mains = versions::main_files(&stems);
+    for (index, entry) in files.iter().enumerate() {
+        if mains[index].is_some() {
+            continue;
+        }
+        let mut versions = Vec::new();
+        for (other, file) in files.iter().enumerate() {
+            if mains[other] == Some(index) {
+                versions.push(file.path.clone());
+            }
+        }
+        push_episode(tree, folder, entry, versions, season, series);
     }
 }
 
@@ -202,13 +222,11 @@ fn push_episode(
     tree: &FolderTree,
     folder: &Path,
     entry: &ScannedEntry,
+    versions: Vec<PathBuf>,
     season: SeasonFolder<'_>,
     series: &mut ResolvedSeries,
 ) {
     let name = entry.name();
-    if !is_episode_file(&name) {
-        return;
-    }
     let stem = extensions::stem(&name);
     let parsed = EpisodeFileName::from_stem(stem);
     let mut episode = ResolvedEpisode {
@@ -223,6 +241,7 @@ fn push_episode(
         index_number_end: None,
         premiere_date: None,
         nfo: folder_files::existing_file(tree, folder, &entry.path.with_extension("nfo")),
+        versions,
     };
     match parsed.map(|parsed| parsed.numbering) {
         Some(EpisodeNumbering::Numbered {

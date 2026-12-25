@@ -13,7 +13,8 @@ pub struct ResolvedExtra {
     pub extra_type: ExtraType,
 }
 
-/// A movie: one video file, in its own folder or among other files.
+/// A movie: its main video file, in its own folder or among other
+/// files, and the files of its other versions beside it (ADR 0080).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedMovie {
     /// The video file (the item's path).
@@ -31,4 +32,6 @@ pub struct ResolvedMovie {
     pub nfo: Option<PathBuf>,
     /// Extras in the movie's own folder.
     pub extras: Vec<ResolvedExtra>,
+    /// Its other versions' files (`<main stem> - <name>.<ext>`), by path.
+    pub versions: Vec<PathBuf>,
 }

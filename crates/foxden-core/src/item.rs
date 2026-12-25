@@ -293,6 +293,14 @@ impl Item {
         self.data = (!data.is_empty()).then_some(Value::Object(data));
     }
 
+    /// Whether the item is another version of the item that owns it
+    /// (ADR 0080): owned, and no extra. Its file is one of the owner's
+    /// media sources; its metadata, images and user data are the owner's.
+    #[must_use]
+    pub const fn is_version(&self) -> bool {
+        self.links.owner_id.is_some() && self.extra_type.is_none()
+    }
+
     /// Whether the item can be played to completion
     /// (`SupportsPlayedStatus`): videos, audio, books and most folders;
     /// playlists only of videos.

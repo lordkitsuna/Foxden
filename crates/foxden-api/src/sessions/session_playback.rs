@@ -224,21 +224,21 @@ pub async fn item_info(
         .await?
         .pop()
         .ok_or_else(|| ApiError::Internal("no DTO for the item playing".to_owned()))?;
-    if !media_source_id.is_some_and(|id| is_own_source(item, id)) {
+    let Some(media_source_id) = media_source_id.and_then(|id| Uuid::parse_str(id).ok()) else {
         return Ok(dto);
-    }
+    };
+    // `GetMediaSource`: the item's own source or one of its versions'
+    // (ADR 0080); another id finds none.
     let media = MediaBatch::load(state, items, None).await?;
-    if let Some(source) = media.media_source(item, None) {
+    let played = media
+        .media_sources(item, None)
+        .into_iter()
+        .find(|source| Uuid::parse_str(&source.id).is_ok_and(|id| id == media_source_id));
+    if let Some(source) = played {
         dto.media_streams = Some(media_source_dto::media_streams(&source, media.ui_culture()));
         dto.run_time_ticks = source.run_time_ticks;
     }
     Ok(dto)
-}
-
-/// `GetMediaSource`: the item's own media source is the only one (every
-/// video is its own item, docs/wire-format.md); another id finds none.
-fn is_own_source(item: &Item, media_source_id: &str) -> bool {
-    Uuid::parse_str(media_source_id).is_ok_and(|id| ItemId::from_uuid(id) == item.id)
 }
 
 /// `NowPlayingQueueFullItems`: the queue's items with every field, no
@@ -314,7 +314,14 @@ pub async fn end_playback(
         position: info.position_ticks,
         failed: info.failed,
     };
-    let saved = playback_user_data::apply_to_users(state, session, info.item_id, report).await;
+    let saved = playback_user_data::apply_to_users(
+        state,
+        session,
+        info.item_id,
+        report,
+        info.media_source_id.as_deref(),
+    )
+    .await;
     let report = ReportedPlayback {
         item_id: info.item_id,
         item_name: media.as_ref().and_then(|media| media.name.as_deref()),

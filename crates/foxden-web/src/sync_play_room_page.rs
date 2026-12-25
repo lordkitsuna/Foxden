@@ -62,8 +62,15 @@ pub async fn show(
     if item.media_type != MediaType::Video {
         return Ok(Redirect::to(&item_page).into_response());
     }
-    let target =
-        playback_target::load(&state.api, &caller, &item, token, shell.user_id.clone()).await?;
+    let target = playback_target::load(
+        &state.api,
+        &caller,
+        &item,
+        token,
+        shell.user_id.clone(),
+        None,
+    )
+    .await?;
     let groups: Vec<GroupInfoDto> = state.api.get(&caller, "/SyncPlay/List").await?;
     let group_id = group_id.replace('-', "");
     let group = groups

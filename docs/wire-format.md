@@ -972,7 +972,7 @@ keeps that field.
   without one match none of these. `hasSubtitles`: a subtitle stream,
   embedded or a sidecar. `videoTypes`: every video is a `VideoFile`, so
   a list without it matches nothing and non-video items never match.
-  `is3D=true` and `isPlaceHolder=true` match nothing (ADR 0017),
+  `is3D=true` and `isPlaceHolder=true` match nothing (ADR 0003),
   `false` everything.
 - `adjacentTo` (the last filter, as `FilterForAdjacency`): only the item
   and its neighbours in the result's sort order, then paging; the total
@@ -1335,8 +1335,8 @@ Ported in P8.5b.
   kind. Episodes and by-name items other than artists answer an empty
   result; `excludeArtistIds` leaves out those artists' items;
   `TotalRecordCount` is the number returned. Jellyfin also groups movies
-  by metadata key, which only folds versions of one movie together (ADR
-  0017: one item each here).
+  by metadata key, which only folds versions of one movie together
+  (they are one item here, ADR 0080).
 
 ## Instant mix (`/Songs/{itemId}/InstantMix`, ...)
 
@@ -2169,9 +2169,12 @@ P9.1b (`foxden_api::image_tags`).
   a changed switch applies as files are probed again; the one-item
   refresh after a subtitle change leaves the title and numbers alone.
 
-- Playable files (media type Video or Audio) have one source (ADR 0017):
-  `Id` = the item id in `N` form; `Name` = the file name without its
-  extension; `ETag` (files only) = `md5_guid` of the modification ticks
+- Playable files (media type Video or Audio) have one source each: the
+  item's own, then its other versions' (ADR 0080), the widest first,
+  then by path. `Id` = the item id in `N` form (a version's: its own
+  `Video` item's); `Name` = the file name without its extension (a
+  version's: its name, the ending after ` - `); `MediaSourceCount` is
+  sent only when it is not 1; `ETag` (files only) = `md5_guid` of the modification ticks
   in `N` form; `Type` `Placeholder` without a path; `SupportsProbing`
   true; `Formats` `[]`; `RequiredHttpHeaders` `{}`; `Bitrate` the stored
   total or the embedded streams' sum. A container list becomes the
@@ -2255,19 +2258,22 @@ administrator's transcode jobs carry the caller's own device id whatever
 
 ## Video versions (`/Videos/{itemId}/AdditionalParts`, `AlternateSources`, `MergeVersions`)
 
-ADR 0017 (`foxden_api::video_version_routes`): every video is one item with
-one file.
+ADR 0080 (`foxden_api::video_version_routes`): versions come from file
+names only (a video's other versions are files named as it with
+` - {name}` at the end), and there are no multi-part files.
 - `GET /Videos/{itemId}/AdditionalParts`: `{"Items":[],
   "TotalRecordCount":0,"StartIndex":0}` for any item the user can see
   (the empty id: the root folder, also empty); otherwise 404
   (ProblemDetails).
 - `DELETE /Videos/{itemId}/AlternateSources` (elevated): 204 for a
-  video the caller can see, nothing changes; anything else 404
+  video the caller can see, nothing changes (it unlinks merged versions,
+  which never exist; versions found by name stay, as in Jellyfin); anything else 404
   (correction: Jellyfin fails with a 500 on a video that was never
   merged).
 - `POST /Videos/MergeVersions?ids=` (elevated): `ids` required (the
   validation problem); otherwise 400 with the text "Merging versions is
-  not supported: every video is a separate item." Nothing is merged.
+  not supported: name a version's file as the main file with " - name"
+  at the end, beside it, and rescan." Nothing is merged.
 
 ## Static streams (`/Videos|Audio/{itemId}/stream[.{container}]`, GET and HEAD)
 

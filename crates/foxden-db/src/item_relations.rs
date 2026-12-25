@@ -25,6 +25,13 @@ pub struct ExtraCount {
     pub count: i64,
 }
 
+/// How many other versions an item has (ADR 0080).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VersionCount {
+    pub owner: ItemId,
+    pub versions: i64,
+}
+
 /// A `MusicArtist` item and its exact name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedItem {
@@ -273,6 +280,51 @@ impl ItemRepository<'_> {
             });
         }
         Ok(counts)
+    }
+
+    /// The other versions of `owners` (ADR 0080: items they own that are
+    /// no extras), counted per owner.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn version_counts(&self, owners: &[ItemId]) -> Result<Vec<VersionCount>, Error> {
+        let owners: Vec<Uuid> = owners.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query!(
+            r#"SELECT owner_id AS "owner_id!", count(*) AS "count!"
+               FROM items
+               WHERE owner_id = ANY($1) AND extra_type IS NULL
+               GROUP BY owner_id"#,
+            &owners,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| VersionCount {
+                owner: ItemId::from_uuid(row.owner_id),
+                versions: row.count,
+            })
+            .collect())
+    }
+
+    /// The other versions of `owners` (ADR 0080), by owner and path.
+    ///
+    /// # Errors
+    /// A query fails or a stored value is not valid.
+    pub async fn versions_of(&self, owners: &[ItemId]) -> Result<Vec<Item>, Error> {
+        let owners: Vec<Uuid> = owners.iter().map(|id| id.as_uuid()).collect();
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id FROM items WHERE owner_id = ANY($1) AND extra_type IS NULL
+               ORDER BY owner_id, path, id"#,
+            &owners,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<ItemId> = ids.into_iter().map(ItemId::from_uuid).collect();
+        self.get_many(&ids).await
     }
 
     /// The extras `owner` owns, by sort name (`GetExtras`).

@@ -83,7 +83,8 @@ fn is_music(kind: BaseItemKind) -> bool {
     )
 }
 
-/// The played check or the unplayed count (series), and the progress bar.
+/// The played check or the unplayed count (series), the number of
+/// versions, and the progress bar.
 fn card_marks(item: &BaseItemDto) -> impl IntoView + use<> {
     let text = expect_context::<Translations>();
     let data = item.user_data.as_ref();
@@ -102,5 +103,10 @@ fn card_marks(item: &BaseItemDto) -> impl IntoView + use<> {
         .and_then(|data| data.played_percentage)
         .filter(|percent| *percent > 0.0 && !played)
         .map(|percent| view! { <span class="progress"><span style=format!("width:{percent:.1}%")></span></span> });
-    view! { {badge} {progress} }
+    // jellyfin-web's `mediaSourceIndicator`: how many versions (ADR 0080).
+    let versions = item
+        .media_source_count
+        .filter(|count| *count > 1)
+        .map(|count| view! { <span class="badge versions" title=text.get("LabelVersion")>{count}</span> });
+    view! { {badge} {versions} {progress} }
 }

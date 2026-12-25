@@ -14,6 +14,7 @@ use crate::build::BuildContext;
 use crate::build::ScannedItem;
 use crate::build::artwork;
 use crate::build::extra_items;
+use crate::build::version_items;
 use crate::metadata::FolderEntry;
 use crate::metadata::ImageOwner;
 use crate::metadata::ImageOwnerKind;
@@ -60,7 +61,16 @@ pub fn series_items(
         let mut episodes = Vec::new();
         for episode in &series.episodes {
             let parent = seasons.get(&episode.season).unwrap_or(&scanned);
-            episodes.push(episode_item(context, tree, episode, series_id, parent));
+            let episode_item = episode_item(context, tree, episode, series_id, parent);
+            let versions = version_items::version_items(
+                context,
+                tree,
+                &episode.path,
+                &episode.versions,
+                episode_item.item.id,
+            );
+            episodes.push(episode_item);
+            episodes.extend(versions);
         }
         let extras = extra_items::extra_items(context, tree, &series.extras, series_id);
         items.push(scanned);

@@ -33,6 +33,7 @@ mod series_items;
 mod series_nfo_season_provider;
 mod sidecar_folders;
 mod sidecar_streams;
+mod version_items;
 mod video_images;
 
 pub use build_context::BuildContext;

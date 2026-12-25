@@ -245,3 +245,43 @@ async fn resolve_given_video_in_extras_folder_and_extras_series_folder() {
     assert_eq!(found[1].name, "Extras", "a series may be named Extras");
     assert_eq!(found[1].episodes.len(), 1, "and has episodes");
 }
+
+/// ADR 0080: an episode file named as another with ` - {name}` at the
+/// end is a version of that episode, not an episode of its own.
+#[tokio::test]
+async fn episode_versions_join_their_episode() {
+    let (_dir, _root, found) = shows(&[
+        "Show/Season 01/Show - S01E01 - Pilot.mkv",
+        "Show/Season 01/Show - S01E01 - Pilot.nfo",
+        "Show/Season 01/Show - S01E01 - Pilot - Dub.mkv",
+        "Show/Season 01/Show - S01E01 - Pilot - 2160p.mkv",
+        "Show/Season 01/Show - S01E02 - Second.mkv",
+        "Show/Season 01/Show - S01E03 - Third - Dub.mkv",
+    ])
+    .await;
+    let series = &found[0];
+    assert_eq!(
+        numbers(series),
+        [
+            numbered("Show - S01E01 - Pilot.mkv", Some(1), Some(1), None),
+            numbered("Show - S01E02 - Second.mkv", Some(1), Some(2), None),
+            numbered("Show - S01E03 - Third - Dub.mkv", Some(1), Some(3), None),
+        ],
+        "one episode per main file; a lone version stands for its episode"
+    );
+    let pilot = episode(series, "Show - S01E01 - Pilot.mkv");
+    let versions: Vec<String> = pilot.versions.iter().map(|path| file_name(path)).collect();
+    assert_eq!(
+        versions,
+        [
+            "Show - S01E01 - Pilot - 2160p.mkv",
+            "Show - S01E01 - Pilot - Dub.mkv"
+        ]
+    );
+    assert!(pilot.nfo.is_some(), "the main file's NFO");
+    assert!(
+        episode(series, "Show - S01E02 - Second.mkv")
+            .versions
+            .is_empty()
+    );
+}

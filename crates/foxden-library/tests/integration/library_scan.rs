@@ -1797,3 +1797,100 @@ async fn disc_folders_number_badly_tagged_discs(pool: PgPool) {
     let album_item = items.get(album_id).await.expect("reads").expect("album");
     assert_eq!(album_item.names.name, "Tones");
 }
+
+/// ADR 0080: files named as the movie's with ` - {name}` at the end are
+/// its other versions: `Video` items it owns, named so, probed with
+/// their own sidecars, kept by an unchanged rescan and removed with
+/// their file.
+#[foxden_test_database::test]
+async fn versions_are_owned_videos_probed_on_their_own(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let folder = fixture.media().join("Heat (1995)");
+    let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media");
+    fs::copy(
+        clips.join("h264_aac.mp4"),
+        folder.join("Heat (1995) - 2160p.mp4"),
+    )
+    .expect("copy");
+    fs::copy(
+        clips.join("h264_aac_subs.mkv"),
+        folder.join("Heat (1995) - Dub.mkv"),
+    )
+    .expect("copy");
+    fs::write(
+        folder.join("Heat (1995) - Dub.en.srt"),
+        "1\n00:00:00,000 --> 00:00:01,000\nHi\n",
+    )
+    .expect("subtitle");
+    fixture.scan(0).await;
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    assert_eq!(heat.names.name, "Heat", "the NFO's, as before");
+    let versions = fixture
+        .database
+        .items()
+        .versions_of(&[heat.id])
+        .await
+        .expect("versions");
+    let names: Vec<(&str, ItemKind, bool)> = versions
+        .iter()
+        .map(|version| {
+            (
+                version.names.name.as_str(),
+                version.kind,
+                version.is_version(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("2160p", ItemKind::Video, true),
+            ("Dub", ItemKind::Video, true)
+        ]
+    );
+    let dub = &versions[1];
+    assert_eq!(dub.links.parent_id, None, "no parent: hidden from lists");
+    let media = fixture
+        .database
+        .items()
+        .media_of(&[dub.id])
+        .await
+        .expect("media");
+    let streams = &media[&dub.id].streams;
+    assert!(
+        streams.iter().any(|stream| stream.is_external
+            && stream
+                .path
+                .as_deref()
+                .is_some_and(|path| path.ends_with("Dub.en.srt"))),
+        "the version's own subtitle: {streams:?}"
+    );
+    assert!(dub.run_time_ticks.is_some(), "probed as a file of its own");
+    assert!(
+        !fixture
+            .kinds()
+            .await
+            .iter()
+            .any(|kind| kind.starts_with("Movie Heat (1995) -")),
+        "no movie per version file"
+    );
+
+    let before = fixture.row_versions().await;
+    fixture.scan(100).await;
+    assert_eq!(
+        fixture.row_versions().await,
+        before,
+        "an unchanged rescan writes nothing"
+    );
+
+    fs::remove_file(folder.join("Heat (1995) - 2160p.mp4")).expect("remove");
+    let report = fixture.scan(200).await;
+    assert_eq!(report.removed, 1, "the version, not the movie");
+    let left = fixture
+        .database
+        .items()
+        .versions_of(&[heat.id])
+        .await
+        .expect("versions");
+    assert_eq!(left.len(), 1, "the dub is left");
+}

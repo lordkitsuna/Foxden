@@ -74,8 +74,9 @@ them (open an issue to discuss one).
     `foxden-naming` pairs sidecars with videos the way the *arr Kodi metadata
     writes them, finds extras folders, and only without an NFO parses names
     with a small parser for common Sonarr/Radarr formats. One video file
-    per item: no multiple versions, multi-part stacks, stub files or 3D
-    filename tags; versions are dropped from the API too (ADR 0017).
+    per item: no multi-part stacks, stub files or 3D filename tags. A
+    file named as the item's with ` - {name}` at the end is another
+    version of it, as Denkeeper names them (ADR 0080).
   - **Read-only:** the server never writes NFOs or artwork into media folders
     (the manager owns them). User edits from the metadata editor are stored in
     the database as field overrides with locks; re-reading an NFO never

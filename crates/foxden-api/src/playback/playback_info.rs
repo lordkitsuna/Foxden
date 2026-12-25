@@ -162,11 +162,12 @@ pub async fn playback_info(
     }
     // ADR 0021: subtitles extracted before the client asks for them.
     state.media.subtitle_extractions.prepare(&sources);
-    let attachments = batch.attachments(item);
     let dtos = sources
         .iter()
         .map(|source| {
-            media_source_dto::media_source_info(source, item, attachments, batch.ui_culture())
+            let file_item = batch.source_item(item, &source.id);
+            let attachments = batch.attachments(file_item);
+            media_source_dto::media_source_info(source, file_item, attachments, batch.ui_culture())
         })
         .collect();
     let response = PlaybackInfoResponse {
@@ -178,17 +179,19 @@ pub async fn playback_info(
 }
 
 /// `MediaSourceManager.GetPlaybackMediaSources` for a library item: its
-/// sources without placeholders (sources without a path).
+/// sources (its own, then its other versions', ADR 0080) without
+/// placeholders (sources without a path).
 #[must_use]
 pub fn playback_media_sources(
     batch: &MediaBatch,
     item: &Item,
     user: Option<&UserDetails>,
 ) -> Vec<MediaSource> {
-    let source = batch.media_source(item, user);
-    let playable =
-        source.filter(|source| source.path.as_deref().is_some_and(|path| !path.is_empty()));
-    playable.into_iter().collect()
+    batch
+        .media_sources(item, user)
+        .into_iter()
+        .filter(|source| source.path.as_deref().is_some_and(|path| !path.is_empty()))
+        .collect()
 }
 
 /// `SetDeviceSpecificData` for one source: the decision for `profile`,

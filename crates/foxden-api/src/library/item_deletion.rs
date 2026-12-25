@@ -119,6 +119,15 @@ pub async fn delete_item(state: &AppState, item: &Item) -> Result<(), ApiError> 
             "deleting an item"
         );
         remove_from_disk(&target).await;
+        // Its other versions' files sit beside its own (ADR 0080); a
+        // folder taken whole took them too.
+        if matches!(target, DiskTarget::File(_)) {
+            for version in removed.iter().skip(1).filter(|below| below.is_version()) {
+                if let Some(path) = version.path.as_deref().filter(|path| !path.is_empty()) {
+                    remove_from_disk(&DiskTarget::File(PathBuf::from(path))).await;
+                }
+            }
+        }
     }
     let ids: Vec<ItemId> = removed.iter().map(|removed| removed.id).collect();
     items.delete_many(&ids).await?;

@@ -53,6 +53,18 @@ none, and neither does Foxden. Denkeeper writes them (`theme.mp3` in
 the series folder, with the NFOs and artwork); a Foxden provider is
 left until it proves needed (user decision 2026-12-16).
 
+## Versions (Denkeeper, ADR 0080)
+
+Denkeeper keeps extra versions of a movie or series (its D186) in the
+main file's folder, named as the main file with ` - {name}` before the
+extension: `Movie (2020) - 2160p.mkv` beside `Movie (2020).mkv`,
+`Show - S01E01 - Pilot - Dub.mkv` beside `Show - S01E01 - Pilot.mkv`.
+Names are 1 to 32 letters, digits, spaces and `+ - . _ ( )`. Versions
+get no NFO, artwork or extras; their subtitles take the version file's
+stem (`Movie (2020) - 2160p.en.srt`). Foxden takes any video so named
+beside another video as its version, by hand-named files too; the
+shortest stem it extends is the main file.
+
 ## The user's naming formats
 
 Sonarr (Settings → Media Management):

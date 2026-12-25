@@ -108,6 +108,7 @@ pub use item_relations::FolderCount;
 pub use item_relations::LatestGroup;
 pub use item_relations::NamedItem;
 pub use item_relations::ValueCount;
+pub use item_relations::VersionCount;
 pub use item_repository::ItemRepository;
 pub use learned_limit_repository::LearnedLimit;
 pub use learned_limit_repository::LearnedLimitRepository;

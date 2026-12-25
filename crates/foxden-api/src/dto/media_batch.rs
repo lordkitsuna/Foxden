@@ -1,6 +1,7 @@
 //! The media parts of a page of DTOs (`MediaSources`, `MediaStreams`,
 //! `Chapters`, `Trickplay`), loaded with one query for the page's playable
-//! items (and one for the user's remembered tracks, one for trickplay).
+//! items and their other versions (and two to find a page of videos'
+//! versions, one for the user's remembered tracks, one for trickplay).
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -37,6 +38,9 @@ use crate::dto::media_source_dto;
 #[derive(Debug, Default)]
 pub struct MediaBatch {
     media: HashMap<ItemId, ItemMedia>,
+    /// The other versions of the playable items, by owner, in the order
+    /// their sources follow the main one's (ADR 0080).
+    versions: HashMap<ItemId, Vec<Item>>,
     /// The user's data for those items, by user data key.
     user_data: HashMap<String, UserItemData>,
     ui_culture: String,
@@ -87,7 +91,18 @@ impl MediaBatch {
                 ..Self::default()
             });
         }
-        let ids: Vec<ItemId> = playable.iter().map(|item| item.id).collect();
+        let mut ids: Vec<ItemId> = playable.iter().map(|item| item.id).collect();
+        let videos: Vec<ItemId> = playable
+            .iter()
+            .filter(|item| item.media_type == Some(MediaType::Video))
+            .map(|item| item.id)
+            .collect();
+        let versions = if videos.is_empty() {
+            HashMap::new()
+        } else {
+            versions_by_owner(state.database.items().versions_of(&videos).await?)
+        };
+        ids.extend(versions.values().flatten().map(|version| version.id));
         let media = state.database.items().media_of(&ids).await?;
         let mut user_data = HashMap::new();
         let mut library_defaults = HashMap::new();
@@ -112,6 +127,7 @@ impl MediaBatch {
         }
         Ok(Self {
             media,
+            versions,
             user_data,
             ui_culture,
             trickplay: HashMap::new(),
@@ -132,6 +148,7 @@ impl MediaBatch {
         let videos: Vec<ItemId> = items
             .iter()
             .filter(|item| has_media_sources(item) && item.media_type == Some(MediaType::Video))
+            .flat_map(|item| self.source_items(item))
             .map(|item| item.id)
             .collect();
         if videos.is_empty() {
@@ -143,20 +160,60 @@ impl MediaBatch {
         Ok(())
     }
 
-    /// `item`'s media source, with `user`'s preferences and permissions.
+    /// The items whose files are `item`'s media sources: itself, then its
+    /// other versions (ADR 0080), the main file first as Denkeeper keeps
+    /// it.
     #[must_use]
-    pub fn media_source(&self, item: &Item, user: Option<&UserDetails>) -> Option<MediaSource> {
+    pub fn source_items<'a>(&'a self, item: &'a Item) -> Vec<&'a Item> {
+        let mut items = vec![item];
+        items.extend(self.versions.get(&item.id).into_iter().flatten());
+        items
+    }
+
+    /// The item whose file is `item`'s source `source_id` (`item` itself
+    /// for its own source or an unknown id).
+    #[must_use]
+    pub fn source_item<'a>(&'a self, item: &'a Item, source_id: &str) -> &'a Item {
+        let Ok(id) = Uuid::parse_str(source_id) else {
+            return item;
+        };
+        self.versions
+            .get(&item.id)
+            .into_iter()
+            .flatten()
+            .find(|version| version.id.as_uuid() == id)
+            .unwrap_or(item)
+    }
+
+    /// `item`'s media sources (its own, then its versions'), with
+    /// `user`'s preferences and permissions.
+    #[must_use]
+    pub fn media_sources(&self, item: &Item, user: Option<&UserDetails>) -> Vec<MediaSource> {
         if !has_media_sources(item) {
-            return None;
+            return Vec::new();
         }
-        let media = self.media.get(&item.id);
-        let file = item.file.as_ref();
+        self.source_items(item)
+            .into_iter()
+            .map(|file| self.media_source(item, file, user))
+            .collect()
+    }
+
+    /// The source of `file_item` (`item` or one of its versions), with
+    /// the user's preferences and permissions for `item`.
+    fn media_source(
+        &self,
+        item: &Item,
+        file_item: &Item,
+        user: Option<&UserDetails>,
+    ) -> MediaSource {
+        let media = self.media.get(&file_item.id);
+        let file = file_item.file.as_ref();
         let source_item = SourceItem {
-            id: item.id,
-            path: item.path.as_deref(),
+            id: file_item.id,
+            path: file_item.path.as_deref(),
             container: file.and_then(|file| file.container.as_deref()),
             size: file.and_then(|file| file.size),
-            run_time_ticks: item.run_time_ticks,
+            run_time_ticks: file_item.run_time_ticks,
             total_bitrate: file.and_then(|file| file.total_bitrate),
             peak_bitrate: file.and_then(|file| file.peak_bitrate),
             is_video: item.media_type == Some(MediaType::Video),
@@ -165,7 +222,7 @@ impl MediaBatch {
         };
         let mut source = static_media_source::media_source(&source_item);
         if source.protocol == MediaProtocol::File {
-            source.etag = Some(media_source_dto::etag(item));
+            source.etag = Some(media_source_dto::etag(file_item));
         }
         if let Some(user) = user {
             let saved = self.user_data.get(&item.user_data_key);
@@ -189,7 +246,7 @@ impl MediaBatch {
                 permissions,
             );
         }
-        Some(source)
+        source
     }
 
     /// The attachments stored for `item`.
@@ -215,19 +272,28 @@ impl MediaBatch {
         options: &DtoOptions,
         user: Option<&UserDetails>,
     ) {
-        let Some(source) = self.media_source(item, user) else {
+        let sources = self.media_sources(item, user);
+        let Some(source) = sources.first() else {
             return;
         };
         let media = self.media.get(&item.id);
-        let attachments = media.map_or(&[][..], |media| media.attachments.as_slice());
         if options.contains_field(ItemFields::MediaSources) {
-            let mut info =
-                media_source_dto::media_source_info(&source, item, attachments, &self.ui_culture);
-            normalize_container(&mut info);
-            dto.media_sources = Some(vec![info]);
+            let mut infos = Vec::with_capacity(sources.len());
+            for source in &sources {
+                let file_item = self.source_item(item, &source.id);
+                let mut info = media_source_dto::media_source_info(
+                    source,
+                    file_item,
+                    self.attachments(file_item),
+                    &self.ui_culture,
+                );
+                normalize_container(&mut info);
+                infos.push(info);
+            }
+            dto.media_sources = Some(infos);
         }
         if options.contains_field(ItemFields::MediaStreams) {
-            dto.media_streams = Some(media_source_dto::media_streams(&source, &self.ui_culture));
+            dto.media_streams = Some(media_source_dto::media_streams(source, &self.ui_culture));
         }
         if options.contains_field(ItemFields::Chapters) && item.media_type == Some(MediaType::Video)
         {
@@ -242,7 +308,7 @@ impl MediaBatch {
         if options.contains_field(ItemFields::Trickplay)
             && item.media_type == Some(MediaType::Video)
         {
-            dto.trickplay = Some(self.trickplay_manifest(&source));
+            dto.trickplay = Some(self.trickplay_manifest(&sources));
         }
     }
 
@@ -250,25 +316,44 @@ impl MediaBatch {
     /// id, by source id then width (empty without any).
     fn trickplay_manifest(
         &self,
-        source: &MediaSource,
+        sources: &[MediaSource],
     ) -> BTreeMap<String, BTreeMap<String, TrickplayInfoDto>> {
         let mut manifest = BTreeMap::new();
-        let Ok(id) = Uuid::parse_str(&source.id) else {
-            return manifest;
-        };
-        if source.protocol != MediaProtocol::File {
-            return manifest;
+        for source in sources {
+            let Ok(id) = Uuid::parse_str(&source.id) else {
+                continue;
+            };
+            if source.protocol != MediaProtocol::File {
+                continue;
+            }
+            let Some(infos) = self.trickplay.get(&ItemId::from_uuid(id)) else {
+                continue;
+            };
+            let mut widths = BTreeMap::new();
+            for info in infos {
+                widths.insert(info.width.to_string(), trickplay_info_dto(info));
+            }
+            manifest.insert(source.id.clone(), widths);
         }
-        let Some(infos) = self.trickplay.get(&ItemId::from_uuid(id)) else {
-            return manifest;
-        };
-        let mut widths = BTreeMap::new();
-        for info in infos {
-            widths.insert(info.width.to_string(), trickplay_info_dto(info));
-        }
-        manifest.insert(source.id.clone(), widths);
         manifest
     }
+}
+
+/// `versions` (by owner and path) grouped by owner, the widest first
+/// (Jellyfin's order among versions), then by path.
+fn versions_by_owner(versions: Vec<Item>) -> HashMap<ItemId, Vec<Item>> {
+    let mut grouped: HashMap<ItemId, Vec<Item>> = HashMap::new();
+    for version in versions {
+        if let Some(owner) = version.links.owner_id {
+            grouped.entry(owner).or_default().push(version);
+        }
+    }
+    for group in grouped.values_mut() {
+        group.sort_by_key(|version| {
+            std::cmp::Reverse(version.file.as_ref().and_then(|file| file.width))
+        });
+    }
+    grouped
 }
 
 /// `TrickplayInfoDto(info)`.

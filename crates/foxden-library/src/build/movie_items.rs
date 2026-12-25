@@ -1,5 +1,5 @@
 //! Items for the movies of a movies library, or the music videos of a
-//! music videos library, with their extras.
+//! music videos library, with their extras and other versions.
 
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
@@ -8,6 +8,7 @@ use crate::build::BuildContext;
 use crate::build::ScannedItem;
 use crate::build::artwork;
 use crate::build::extra_items;
+use crate::build::version_items;
 use crate::metadata::ImageOwner;
 use crate::metadata::ImageOwnerKind;
 use crate::resolve::ResolvedMovie;
@@ -56,6 +57,13 @@ pub fn movie_items(
             context,
             tree,
             &movie.extras,
+            owner,
+        ));
+        items.extend(version_items::version_items(
+            context,
+            tree,
+            &movie.path,
+            &movie.versions,
             owner,
         ));
     }

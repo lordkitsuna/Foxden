@@ -1,4 +1,5 @@
-//! The version endpoints of `VideosController` (ADR 0017: no versions).
+//! The version endpoints of `VideosController` (ADR 0080: versions come
+//! from file names only).
 
 use crate::common;
 

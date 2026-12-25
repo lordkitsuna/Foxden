@@ -6,6 +6,7 @@
 //! without a page of their own lead to their contents.
 
 use axum::extract::Path;
+use axum::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -18,6 +19,7 @@ use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
 use foxden_model::generated::objects::BaseItemPerson;
 use leptos::prelude::*;
+use serde::Deserialize;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
@@ -52,6 +54,7 @@ use crate::theme_media::ThemeMediaMarker;
 use crate::translations::Translations;
 use crate::tv_rows::TvRows;
 use crate::user_data_change;
+use crate::version_choice::VersionChoice;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
 use crate::wide_card::WideCard;
@@ -59,10 +62,18 @@ use crate::wide_card::WideCard;
 /// The most songs an artist's "Play" queues.
 const ARTIST_SONGS: u32 = 300;
 
+/// The item page's query: the version to play (ADR 0080).
+#[derive(Debug, Default, Deserialize)]
+pub struct ItemQuery {
+    #[serde(default)]
+    version: Option<String>,
+}
+
 /// `GET /web/item/{id}`.
 pub async fn show(
     State(state): State<WebState>,
     Path(id): Path<String>,
+    Query(query): Query<ItemQuery>,
     caller: Caller,
 ) -> Result<Response, PageError> {
     if !user_data_change::is_item_id(&id) {
@@ -88,7 +99,13 @@ pub async fn show(
     let (sections, list, target, theme) = futures_util::join!(
         ItemSections::load(&state.api, &caller, &item),
         ListEntries::load(&state.api, &caller, &item, &shell),
-        video_target(&state.api, &caller, &item, &shell.user_id),
+        video_target(
+            &state.api,
+            &caller,
+            &item,
+            &shell.user_id,
+            query.version.as_deref()
+        ),
         theme,
     );
     let (sections, list, target, theme) = (sections?, list?, target?, theme?);
@@ -111,6 +128,9 @@ pub async fn show(
     actions = actions.with_more(more);
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let scenes = item.clone();
+    let versions = target
+        .as_ref()
+        .map(|target| (item.clone(), target.media_source_id.clone()));
     let people = People::from_item(&item);
     let ItemSections {
         special_features,
@@ -128,6 +148,7 @@ pub async fn show(
                 <ItemHero item=item.clone() actions=actions no_banner=no_banner/>
                 {theme.map(|media| view! { <ThemeMediaMarker media=media/> })}
                 <ItemDetails item=item rows=rows/>
+                {versions.map(|(item, chosen)| view! { <VersionChoice item=item chosen=chosen/> })}
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
                 <TvRows lists=tv/>
                 <MusicRows lists=music/>
@@ -150,17 +171,19 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
-/// The video player's target for `item`, if it is a video.
+/// The video player's target for `item`, if it is a video, playing
+/// its media source `version` (its own without one).
 async fn video_target(
     api: &ApiClient,
     caller: &Caller,
     item: &BaseItemDto,
     user_id: &str,
+    version: Option<&str>,
 ) -> Result<Option<PlaybackTarget>, ApiFailure> {
     match caller.token() {
         Some(token) if item.media_type == MediaType::Video => {
-            let target =
-                playback_target::load(api, caller, item, token, user_id.to_owned()).await?;
+            let user_id = user_id.to_owned();
+            let target = playback_target::load(api, caller, item, token, user_id, version).await?;
             Ok(Some(target))
         }
         _ => Ok(None),

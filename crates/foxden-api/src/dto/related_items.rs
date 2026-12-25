@@ -1,6 +1,7 @@
 //! What a page of DTOs needs from other items, loaded once per page:
 //! episodes' series and seasons, seasons' series, songs' albums, the
-//! artist items behind artist names and the items' extras.
+//! artist items behind artist names, the items' extras and how many
+//! other versions they have.
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -9,6 +10,7 @@ use foxden_core::ExtraType;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use foxden_core::MediaType;
 use foxden_db::Database;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::ItemFields;
@@ -33,10 +35,12 @@ pub struct RelatedItems {
     /// The first artist item (by id) for each exact artist name.
     artists: HashMap<String, ItemId>,
     extras: HashMap<ItemId, ExtraTotals>,
+    /// How many other versions the videos have (ADR 0080), when asked.
+    versions: HashMap<ItemId, i64>,
 }
 
 impl RelatedItems {
-    /// Loads what `items`' DTOs will need: at most four queries,
+    /// Loads what `items`' DTOs will need: at most five queries,
     /// whatever the page size.
     ///
     /// # Errors
@@ -95,6 +99,18 @@ impl RelatedItems {
                 }
             }
         }
+        if options.contains_field(ItemFields::MediaSourceCount) {
+            let videos: Vec<ItemId> = items
+                .iter()
+                .filter(|item| !item.is_folder && item.media_type == Some(MediaType::Video))
+                .map(|item| item.id)
+                .collect();
+            if !videos.is_empty() {
+                for count in repository.version_counts(&videos).await? {
+                    related.versions.insert(count.owner, count.versions);
+                }
+            }
+        }
         Ok(related)
     }
 
@@ -141,6 +157,14 @@ impl RelatedItems {
         }
         if options.contains_field(ItemFields::LocalTrailerCount) {
             dto.local_trailer_count = Some(to_i32(totals.trailers));
+        }
+        // `MediaSourceCount`, sent only when it is not 1.
+        if let Some(versions) = self
+            .versions
+            .get(&item.id)
+            .filter(|versions| **versions > 0)
+        {
+            dto.media_source_count = Some(to_i32(versions.saturating_add(1)));
         }
     }
 

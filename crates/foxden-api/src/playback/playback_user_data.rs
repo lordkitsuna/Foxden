@@ -12,6 +12,7 @@ use foxden_core::UserItemData;
 use foxden_db::UserDetails;
 use foxden_model::JfGuid;
 use foxden_model::generated::objects::SessionInfoDto;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
@@ -40,11 +41,14 @@ pub enum PlaybackReport {
 /// `GetUsers(session)`: the report changes the data of the session's
 /// user and its additional users, for items each may see. Jellyfin takes
 /// any item by id; we take only items the user may see.
+/// `media_source_id` names the source played, which may be another
+/// version of the item (ADR 0080).
 pub async fn apply_to_users(
     state: &AppState,
     session: &SessionInfoDto,
     item_id: JfGuid,
     report: PlaybackReport,
+    media_source_id: Option<&str>,
 ) -> Result<(), ApiError> {
     if item_id.is_nil() {
         return Ok(());
@@ -65,7 +69,7 @@ pub async fn apply_to_users(
         if report == PlaybackReport::Start {
             show_again(state, &user, &item).await?;
         }
-        let credits = credits_start(state, &item, report).await?;
+        let credits = credits_start(state, &item, report, media_source_id).await?;
         let _turn = state.user_data_changes.turn(user.id).await;
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         if update(&mut data, &item, &user, report, settings) {
@@ -107,6 +111,7 @@ async fn credits_start(
     state: &AppState,
     item: &Item,
     report: PlaybackReport,
+    media_source_id: Option<&str>,
 ) -> Result<Option<i64>, ApiError> {
     let stop_at_position = matches!(
         report,
@@ -121,10 +126,21 @@ async fn credits_start(
     {
         return Ok(None);
     }
-    let media = state.database.items().media_of(&[item.id]).await?;
+    // The chapters of the version played, which may be cut otherwise.
+    let played = match media_source_id.and_then(|id| Uuid::parse_str(id).ok()) {
+        Some(id) if id != item.id.as_uuid() => state
+            .database
+            .items()
+            .get(ItemId::from_uuid(id))
+            .await?
+            .filter(|version| version.is_version() && version.links.owner_id == Some(item.id)),
+        _ => None,
+    };
+    let file = played.as_ref().unwrap_or(item);
+    let media = state.database.items().media_of(&[file.id]).await?;
     Ok(media
-        .get(&item.id)
-        .and_then(|media| foxden_core::ending_start(&media.chapters, item.run_time_ticks)))
+        .get(&file.id)
+        .and_then(|media| foxden_core::ending_start(&media.chapters, file.run_time_ticks)))
 }
 
 /// ADR 0027: a stop at or past the start of the end credits is a full

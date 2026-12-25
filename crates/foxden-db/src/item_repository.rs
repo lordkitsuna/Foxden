@@ -479,7 +479,8 @@ impl<'pool> ItemRepository<'pool> {
     }
 
     /// The media items (not folders, placeholders or extras) at `paths`,
-    /// by path; one per path.
+    /// by path; one per path. Another version's file gives the item it
+    /// is a version of (ADR 0080).
     ///
     /// # Errors
     /// The query fails.
@@ -488,10 +489,11 @@ impl<'pool> ItemRepository<'pool> {
         paths: &[String],
     ) -> Result<HashMap<String, ItemId>, Error> {
         let rows = sqlx::query!(
-            r#"SELECT DISTINCT ON (path) path AS "path!", id FROM items
+            r#"SELECT DISTINCT ON (path) path AS "path!", coalesce(owner_id, id) AS "id!"
+               FROM items
                WHERE path = ANY($1) AND NOT is_folder AND NOT is_virtual
-                 AND owner_id IS NULL
-               ORDER BY path, id"#,
+                 AND extra_type IS NULL
+               ORDER BY path, owner_id NULLS FIRST, id"#,
             paths,
         )
         .fetch_all(self.pool)

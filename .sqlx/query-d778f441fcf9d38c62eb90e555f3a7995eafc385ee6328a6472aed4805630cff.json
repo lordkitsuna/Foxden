@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT ON (path) path AS \"path!\", id FROM items\n               WHERE path = ANY($1) AND NOT is_folder AND NOT is_virtual\n                 AND owner_id IS NULL\n               ORDER BY path, id",
+  "query": "SELECT DISTINCT ON (path) path AS \"path!\", coalesce(owner_id, id) AS \"id!\"\n               FROM items\n               WHERE path = ANY($1) AND NOT is_folder AND NOT is_virtual\n                 AND extra_type IS NULL\n               ORDER BY path, owner_id NULLS FIRST, id",
   "describe": {
     "columns": [
       {
@@ -16,14 +16,9 @@
       },
       {
         "ordinal": 1,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "items",
-            "name": "id"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +28,8 @@
     },
     "nullable": [
       true,
-      false
+      null
     ]
   },
-  "hash": "9344083a50f6b777a31d820c38766d4f72ee23a70d2156a07605d926774feb73"
+  "hash": "d778f441fcf9d38c62eb90e555f3a7995eafc385ee6328a6472aed4805630cff"
 }

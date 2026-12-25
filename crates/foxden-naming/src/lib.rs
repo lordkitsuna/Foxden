@@ -10,6 +10,7 @@ pub mod extras;
 mod provider_id;
 mod season_folder;
 mod title_year;
+pub mod versions;
 
 pub use disc_folder::disc_folder_number;
 pub use disc_folder::is_disc_folder;

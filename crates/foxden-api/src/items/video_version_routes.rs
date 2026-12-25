@@ -1,7 +1,8 @@
 //! The version endpoints of `VideosController`
-//! (`Jellyfin.Api/Controllers/VideosController.cs`) as ADR 0017 answers
-//! them: every video is its own item with one file, so there are no
-//! additional parts, no alternate sources and nothing to merge.
+//! (`Jellyfin.Api/Controllers/VideosController.cs`) as ADR 0080 answers
+//! them: a video's versions come from its files' names, which the *arr
+//! manager owns, so there are no additional parts (no multi-part files,
+//! ADR 0003), no linked sources to remove and nothing to merge.
 
 use axum::extract::State;
 use axum::http::Method;
@@ -61,8 +62,9 @@ async fn additional_parts(
 }
 
 /// `DELETE /Videos/{itemId}/AlternateSources` (`DeleteAlternateSources`):
-/// a video has none, so nothing changes (204); anything but a video the
-/// caller can see is a 404.
+/// it unlinks merged versions, which never exist here, and leaves the
+/// versions found by file name, as Jellyfin's does; so nothing changes
+/// (204). Anything but a video the caller can see is a 404.
 async fn delete_alternate_sources(
     authorized: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -78,7 +80,8 @@ async fn delete_alternate_sources(
 }
 
 /// `POST /Videos/MergeVersions?ids=` (`MergeVersions`): refused, nothing
-/// is merged. `ids` is still required, as in Jellyfin.
+/// is merged; versions are files named for them beside the main file.
+/// `ids` is still required, as in Jellyfin.
 async fn merge_versions(
     _: Authorized<RequiresElevation>,
     params: QueryParams,
@@ -90,6 +93,7 @@ async fn merge_versions(
             vec!["The ids field is required.".to_owned()],
         )]));
     }
-    let text = "Merging versions is not supported: every video is a separate item.";
+    let text = "Merging versions is not supported: name a version's file as the main file \
+                with \" - name\" at the end, beside it, and rescan.";
     user_checks::status_text(&negotiation, StatusCode::BAD_REQUEST, text)
 }

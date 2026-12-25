@@ -87,7 +87,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let keyframes = state
         .database
         .items()
-        .keyframes_of(job.request.item_id)
+        .keyframes_of(job.source_item_id())
         .await?;
     let variant = HlsVariant {
         job: &job,

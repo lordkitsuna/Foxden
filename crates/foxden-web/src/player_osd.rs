@@ -195,10 +195,11 @@ fn SeekBubble(
     chapters: Vec<ChapterMark>,
     left: f64,
 ) -> impl IntoView {
-    let (sheets, item_id, api_key) = player.target.with_value(|target| {
+    let (sheets, item_id, source_id, api_key) = player.target.with_value(|target| {
         (
             target.trickplay.clone(),
             target.item_id.clone(),
+            target.media_source_id.clone(),
             target.api_key.clone(),
         )
     });
@@ -216,7 +217,7 @@ fn SeekBubble(
     let thumbnail = sheet.map(|sheet| {
         let spot = sheet.spot(seconds);
         let src = format!(
-            "Videos/{item_id}/Trickplay/{}/{}.jpg?ApiKey={api_key}&MediaSourceId={item_id}",
+            "Videos/{item_id}/Trickplay/{}/{}.jpg?ApiKey={api_key}&MediaSourceId={source_id}",
             sheet.width, spot.image
         );
         let style = format!(

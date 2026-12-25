@@ -330,6 +330,8 @@ mod user_settings_page;
 #[cfg(feature = "ssr")]
 mod users_page;
 #[cfg(feature = "ssr")]
+mod version_choice;
+#[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;

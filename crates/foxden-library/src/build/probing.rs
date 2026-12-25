@@ -108,7 +108,8 @@ pub async fn probe_media(
         let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
-        if item.media_type == Some(MediaType::Video) {
+        // A version keeps its name, the ending of its file's (ADR 0080).
+        if item.media_type == Some(MediaType::Video) && !item.is_version() {
             let video = TaggedVideo {
                 kind: item.kind,
                 is_extra: item.extra_type.is_some(),

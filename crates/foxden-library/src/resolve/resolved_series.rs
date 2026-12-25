@@ -37,6 +37,9 @@ pub struct ResolvedEpisode {
     pub premiere_date: Option<NaiveDate>,
     /// `<video stem>.nfo`.
     pub nfo: Option<PathBuf>,
+    /// Its other versions' files (`<main stem> - <name>.<ext>`, ADR
+    /// 0080), by path.
+    pub versions: Vec<PathBuf>,
 }
 
 /// A series folder.

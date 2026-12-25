@@ -253,3 +253,84 @@ async fn a_lone_file_at_the_top_is_not_in_its_own_folder() {
         "the media folder is no movie's folder"
     );
 }
+
+/// ADR 0080: Denkeeper's extra versions, named as the main file with
+/// ` - {name}` at the end, are versions of the movie, which keeps its
+/// own folder, `movie.nfo` and extras.
+#[tokio::test]
+async fn versions_beside_the_main_file_keep_its_folder() {
+    let (_dir, root, found) = movies(&[
+        "Heat (1995)/Heat (1995).mkv",
+        "Heat (1995)/Heat (1995) - 2160p.mkv",
+        "Heat (1995)/heat (1995) - Remux (Director_Cut).mp4",
+        "Heat (1995)/Heat (1995) - 2160p.en.srt",
+        "Heat (1995)/movie.nfo",
+        "Heat (1995)/Trailers/Teaser.mkv",
+    ])
+    .await;
+    assert_eq!(found.len(), 1, "one movie: {found:?}");
+    let movie = &found[0];
+    assert_eq!(
+        relative(&root, &movie.path),
+        Path::new("Heat (1995)/Heat (1995).mkv"),
+        "the main file"
+    );
+    assert!(movie.folder.is_some(), "its own folder");
+    assert_eq!(
+        movie.nfo.as_deref().map(|nfo| relative(&root, nfo)),
+        Some(Path::new("Heat (1995)/movie.nfo"))
+    );
+    assert_eq!(movie.extras.len(), 1, "the trailer");
+    let versions: Vec<&Path> = movie
+        .versions
+        .iter()
+        .map(|path| relative(&root, path))
+        .collect();
+    assert_eq!(
+        versions,
+        [
+            Path::new("Heat (1995)/Heat (1995) - 2160p.mkv"),
+            Path::new("Heat (1995)/heat (1995) - Remux (Director_Cut).mp4"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn versions_in_a_mixed_folder_join_their_movie() {
+    let (_dir, root, found) = movies(&[
+        "Loose/A (2001).mkv",
+        "Loose/A (2001) - 4K.mkv",
+        "Loose/B.mp4",
+        "Loose/B - Sequel (2004).mp4",
+        "Loose/C (2003) - Dub.mkv",
+    ])
+    .await;
+    let summary: Vec<(&Path, usize)> = found
+        .iter()
+        .map(|movie| (relative(&root, &movie.path), movie.versions.len()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (Path::new("Loose/A (2001).mkv"), 1),
+            (Path::new("Loose/B - Sequel (2004).mp4"), 0),
+            (Path::new("Loose/B.mp4"), 0),
+            (Path::new("Loose/C (2003) - Dub.mkv"), 0),
+        ],
+        "a version without its main file, or with a year of its own, is a movie of its own"
+    );
+}
+
+#[tokio::test]
+async fn music_videos_have_no_versions() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("videos");
+    fs::create_dir_all(&root).expect("root");
+    for name in ["Artist - Song.mp4", "Artist - Song - Live.mp4"] {
+        fs::write(root.join(name), "x").expect("file");
+    }
+    let tree = walk(&root, WalkOptions::default()).await.expect("walk");
+    let found = resolve::resolve_music_videos(&tree);
+    assert_eq!(found.len(), 2, "two songs: {found:?}");
+    assert!(found.iter().all(|video| video.versions.is_empty()));
+}

@@ -78,8 +78,12 @@ pub fn media_source_info(
 }
 
 /// `GetMediaSourceName`: the file name without its extension (the item's
-/// name without a local file).
+/// name without a local file); for another version, its name, the
+/// ending of its file's after the main file's (ADR 0080).
 fn source_name(item: &Item) -> String {
+    if item.is_version() {
+        return item.names.name.clone();
+    }
     let file_name = item
         .path
         .as_deref()

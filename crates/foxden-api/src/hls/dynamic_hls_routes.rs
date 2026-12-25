@@ -218,7 +218,7 @@ async fn variant_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response,
         .state
         .database
         .items()
-        .keyframes_of(job.request.item_id)
+        .keyframes_of(job.source_item_id())
         .await?;
     let variant = HlsVariant {
         job: &job,

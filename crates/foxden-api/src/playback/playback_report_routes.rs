@@ -336,9 +336,14 @@ impl Reporter<'_> {
         let playing = info.item.clone();
         let event = server_events::playback(&session, progress_report(&info));
         state.automatic_progress.start(state, session_id, info);
-        let saved =
-            playback_user_data::apply_to_users(state, &session, item_id, PlaybackReport::Start)
-                .await;
+        let saved = playback_user_data::apply_to_users(
+            state,
+            &session,
+            item_id,
+            PlaybackReport::Start,
+            None,
+        )
+        .await;
         server_events::publish(state, ServerEvent::PlaybackStart(event));
         saved?;
         session_events::publish(state, SessionEvent::PlaybackStarted);
@@ -371,7 +376,14 @@ impl Reporter<'_> {
             audio_stream_index: info.audio_stream_index,
             subtitle_stream_index: info.subtitle_stream_index,
         };
-        let saved = playback_user_data::apply_to_users(state, &session, info.item_id, report).await;
+        let saved = playback_user_data::apply_to_users(
+            state,
+            &session,
+            info.item_id,
+            report,
+            info.media_source_id.as_deref(),
+        )
+        .await;
         let event = server_events::playback(&session, progress_report(&info));
         server_events::publish(state, ServerEvent::PlaybackProgress(event));
         saved?;

@@ -8,6 +8,7 @@ use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::enums::MediaSegmentType;
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
+use foxden_model::generated::objects::ChapterInfo;
 use foxden_model::generated::objects::DisplayPreferencesDto;
 use foxden_model::generated::objects::MediaSegmentDtoQueryResult;
 use foxden_model::generated::objects::UserConfiguration;
@@ -35,19 +36,24 @@ use crate::ticks;
 use crate::translations::Translations;
 use crate::trickplay::TrickplaySheet;
 
-/// The player's target for `item`, played by `user_id` with `token`.
+/// The player's target for `item`, played by `user_id` with `token`;
+/// `version` names the media source to play (ADR 0080), the item's own
+/// when it names none of them.
 pub async fn load(
     api: &ApiClient,
     caller: &Caller,
     item: &BaseItemDto,
     token: &str,
     user_id: String,
+    version: Option<&str>,
 ) -> Result<PlaybackTarget, ApiFailure> {
     let text = caller.translations();
-    let (segments, next, settings) = futures_util::join!(
+    let source = Source::of(item, version);
+    let (segments, next, settings, chapters) = futures_util::join!(
         segments(api, caller, item, text),
         episode_after(api, caller, item),
         SettingsStore::load(api, caller),
+        source.chapters(api, caller, item),
     );
     let viewer = Viewer {
         user_id,
@@ -56,7 +62,7 @@ pub async fn load(
         settings: settings?,
         reports: true,
     };
-    Ok(assemble(caller, item, token, viewer))
+    Ok(assemble(caller, item, &source, &chapters?, token, viewer))
 }
 
 /// The same for a guest (P21.5): media segments only (a guest reads no
@@ -69,6 +75,8 @@ pub async fn load_guest(
     token: &str,
 ) -> Result<PlaybackTarget, ApiFailure> {
     let segments = segments(api, caller, item, caller.translations()).await?;
+    let source = Source::of(item, None);
+    let chapters = item.chapters.clone().unwrap_or_default();
     let viewer = Viewer {
         user_id: String::new(),
         segments,
@@ -79,7 +87,54 @@ pub async fn load_guest(
         },
         reports: false,
     };
-    Ok(assemble(caller, item, token, viewer))
+    Ok(assemble(caller, item, &source, &chapters, token, viewer))
+}
+
+/// The media source played: its id and length.
+struct Source {
+    id: String,
+    run_time_ticks: Option<i64>,
+}
+
+impl Source {
+    /// `item`'s source named `version`, else its own.
+    fn of(item: &BaseItemDto, version: Option<&str>) -> Self {
+        let item_id = item.id.to_string();
+        let chosen = item.media_sources.iter().flatten().find(|source| {
+            source
+                .id
+                .as_deref()
+                .is_some_and(|id| version.is_some_and(|version| id.eq_ignore_ascii_case(version)))
+        });
+        match chosen {
+            Some(source) => Self {
+                id: source.id.clone().unwrap_or(item_id),
+                run_time_ticks: source.run_time_ticks.or(item.run_time_ticks),
+            },
+            None => Self {
+                id: item_id,
+                run_time_ticks: item.run_time_ticks,
+            },
+        }
+    }
+
+    /// The chapters of this source: the item's own, or those of the
+    /// other version's item (`GET /Items/{id}`), which may be cut
+    /// otherwise.
+    async fn chapters(
+        &self,
+        api: &ApiClient,
+        caller: &Caller,
+        item: &BaseItemDto,
+    ) -> Result<Vec<ChapterInfo>, ApiFailure> {
+        if self.id == item.id.to_string() {
+            return Ok(item.chapters.clone().unwrap_or_default());
+        }
+        let version: BaseItemDto = api
+            .get(caller, &format!("/Items/{}?Fields=Chapters", self.id))
+            .await?;
+        Ok(version.chapters.unwrap_or_default())
+    }
 }
 
 /// What depends on who watches.
@@ -91,7 +146,14 @@ struct Viewer {
     reports: bool,
 }
 
-fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) -> PlaybackTarget {
+fn assemble(
+    caller: &Caller,
+    item: &BaseItemDto,
+    source: &Source,
+    chapter_list: &[ChapterInfo],
+    token: &str,
+    viewer: Viewer,
+) -> PlaybackTarget {
     let text = caller.translations();
     let settings = viewer.settings;
     let spoilers = SpoilerProtection::from_prefs(&settings.preferences.custom_prefs);
@@ -104,7 +166,7 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
         missing: EpisodeGap::between(item, &episode).map(|gap| gap.warning(text)),
     });
     let mut chapters = Vec::new();
-    for chapter in item.chapters.iter().flatten() {
+    for chapter in chapter_list {
         chapters.push(ChapterMark {
             start_seconds: ticks::to_seconds(chapter.start_position_ticks),
             name: chapter.name.clone().unwrap_or_default(),
@@ -115,7 +177,7 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
     let resolutions = item
         .trickplay
         .as_ref()
-        .and_then(|sources| sources.get(&item_id));
+        .and_then(|sources| sources.get(&source.id));
     for info in resolutions.into_iter().flat_map(|widths| widths.values()) {
         let size = |value: i32| u32::try_from(value).unwrap_or_default();
         trickplay.push(TrickplaySheet {
@@ -129,13 +191,14 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
     PlaybackTarget {
         trickplay,
         item_id,
+        media_source_id: source.id.clone(),
         title: item_name::display_name(item, ParentInfo::Include, text),
         api: BrowserApi::new(caller.authorization()),
         start_ticks: item
             .user_data
             .as_ref()
             .map_or(0, |data| data.playback_position_ticks),
-        run_time_seconds: ticks::to_seconds(item.run_time_ticks.unwrap_or(0)),
+        run_time_seconds: ticks::to_seconds(source.run_time_ticks.unwrap_or(0)),
         chapters,
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),

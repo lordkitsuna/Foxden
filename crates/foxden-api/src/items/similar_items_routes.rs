@@ -56,7 +56,8 @@ const fn similar(path: &'static str) -> ApiRoute {
 /// artists have none. The total is the number returned.
 ///
 /// Jellyfin also groups movies by their metadata key, which matters only
-/// for several versions of one movie (ADR 0017: one item each here).
+/// for several versions of one movie: those are one item here (ADR
+/// 0080), their other files no movies of their own.
 async fn get_similar_items(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,

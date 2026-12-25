@@ -82,10 +82,51 @@ pub async fn visible_item(
         ..ItemQuery::default()
     };
     if let Some(found) = state.database.items().query(&query).await?.items.pop() {
-        return Ok(Some(found));
+        return Ok(owner_visible(state, user, vec![found]).await?.pop());
     }
     let hidden = item(state, id).await?;
     Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
+}
+
+/// `items` without the versions whose owner `user` may not see: a
+/// version has no ratings or tags of its own, so its owner's decide
+/// (ADR 0080).
+async fn owner_visible(
+    state: &AppState,
+    user: &UserDetails,
+    mut items: Vec<Item>,
+) -> Result<Vec<Item>, ApiError> {
+    let owners: Vec<ItemId> = items
+        .iter()
+        .filter(|item| item.is_version())
+        .filter_map(|item| item.links.owner_id)
+        .collect();
+    if owners.is_empty() {
+        return Ok(items);
+    }
+    let query = ItemQuery {
+        ids: owners,
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let visible: Vec<ItemId> = state
+        .database
+        .items()
+        .query(&query)
+        .await?
+        .items
+        .iter()
+        .map(|owner| owner.id)
+        .collect();
+    items.retain(|item| {
+        !item.is_version()
+            || item
+                .links
+                .owner_id
+                .is_some_and(|owner| visible.contains(&owner))
+    });
+    Ok(items)
 }
 
 /// `visible_item` for many ids at once, by id: two queries whatever
@@ -104,12 +145,9 @@ pub async fn visible_items(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let mut found: HashMap<ItemId, Item> = state
-        .database
-        .items()
-        .query(&query)
+    let items = state.database.items().query(&query).await?.items;
+    let mut found: HashMap<ItemId, Item> = owner_visible(state, user, items)
         .await?
-        .items
         .into_iter()
         .map(|item| (item.id, item))
         .collect();

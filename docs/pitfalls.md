@@ -433,6 +433,19 @@ SQL were never affected.
   A library emptied on purpose keeps its items until it holds a file
   again or is removed.
 
+## Versions (ADR 0080)
+- An item owned by another with no extra type is a version of it
+  (`Item::is_version`); there is no column of its own. Anything new
+  that owns items (`owner_id`) must set an extra type, or it becomes a
+  media source of its owner.
+- A version's rows (streams, keyframes, trickplay, chapters) are its
+  own item's, so code serving a source looks up the source's id, never
+  the requested item's: `EncodingJob::source_item_id`,
+  `MediaBatch::source_item`.
+- A version has no ratings, tags or user data of its own:
+  `item_list::visible_item` checks its owner. A new single-item route
+  that skips it lets a blocked user play a version of a blocked movie.
+
 ## Metadata editor (`UpdateItem`)
 - Jellyfin assigns most fields from the request, so an absent field
   clears them (overview, genres, dates, ratings, preferred language);

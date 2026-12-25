@@ -74,6 +74,9 @@ const CONTROLS_LINGER: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PlaybackTarget {
     pub item_id: String,
+    /// The media source played: the item's own, or one of its other
+    /// versions' (ADR 0080), chosen on the item's page.
+    pub media_source_id: String,
     pub title: String,
     /// The API as the page's user, for `PlaybackInfo` and the reports.
     pub api: BrowserApi,
@@ -82,8 +85,8 @@ pub struct PlaybackTarget {
     /// The item's length in seconds, until the media says.
     pub run_time_seconds: f64,
     pub chapters: Vec<ChapterMark>,
-    /// The trickplay thumbnails' resolutions (of the item's own media
-    /// source, which the player plays).
+    /// The trickplay thumbnails' resolutions (of the media source
+    /// played).
     pub trickplay: Vec<TrickplaySheet>,
     /// The browser's device id and token, for the stream addresses.
     pub device_id: String,
@@ -1515,14 +1518,8 @@ async fn ask_server(
         request.enable_direct_play = false;
         request.enable_direct_stream = false;
     }
-    if choice
-        != (StreamChoice {
-            audio: None,
-            subtitle: None,
-        })
-    {
-        request.media_source_id = Some(target.item_id.clone());
-    }
+    // The version chosen, the same one again for other tracks.
+    request.media_source_id = Some(target.media_source_id.clone());
     let path = format!("Items/{}/PlaybackInfo", target.item_id);
     let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.map_err(drop)?;
     let caller = StreamCaller {

@@ -6,10 +6,12 @@
 use std::path::Path;
 use std::path::PathBuf;
 
+use foxden_core::ItemId;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_os::Confinement;
 use foxden_os::Priority;
+use uuid::Uuid;
 
 use crate::audio_arguments;
 use crate::bitstream_options::BitstreamOptions;
@@ -114,6 +116,14 @@ pub struct EncodingJob {
 }
 
 impl EncodingJob {
+    /// The item whose file the job reads: the media source's, which is
+    /// another version's item when one is played (ADR 0080), else the
+    /// requested item.
+    #[must_use]
+    pub fn source_item_id(&self) -> ItemId {
+        Uuid::parse_str(&self.media_source.id).map_or(self.request.item_id, ItemId::from_uuid)
+    }
+
     /// The job for `request` on `media_source`; `url_extension` is the
     /// requested URL's extension (".m3u8"), which infers missing codecs.
     #[must_use]

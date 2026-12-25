@@ -1,5 +1,8 @@
 # 0017. No multiple versions or multi-part videos
 
+Replaced by ADR 0080 (2026-12-24): versions are found by file name
+again, as Denkeeper names them; multi-part videos stay unsupported.
+
 ## Context
 
 Jellyfin can show several files of one movie or episode as versions of a

@@ -29,9 +29,9 @@ pub struct VideoFilters {
     /// `videoTypes`: every video here is a `VideoFile` (no DVD, Blu-ray
     /// or ISO folders), so a list without it matches nothing.
     pub video_types: Vec<String>,
-    /// `is3D`: no item is 3D (ADR 0017).
+    /// `is3D`: no item is 3D (ADR 0003: no 3D file name tags).
     pub is_3d: Option<bool>,
-    /// `isPlaceHolder`: no item is a placeholder (ADR 0017).
+    /// `isPlaceHolder`: no item is a placeholder (ADR 0003: no stub files).
     pub is_placeholder: Option<bool>,
 }
 
