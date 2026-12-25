@@ -984,6 +984,39 @@
         },
         "type": "object"
       },
+      "SettingsBody": {
+        "description": "Settings to save (no `Debug`: it holds the key).",
+        "properties": {
+          "Address": {
+            "default": "",
+            "type": "string"
+          },
+          "ApiKey": {
+            "default": null,
+            "description": "A new key; empty or absent keeps the stored one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SettingsDto": {
+        "description": "The settings on the wire.",
+        "properties": {
+          "Address": {
+            "type": "string"
+          },
+          "HasApiKey": {
+            "description": "Whether a key is stored (it is never answered).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Address",
+          "HasApiKey"
+        ],
+        "type": "object"
+      },
       "StartAnswer": {
         "properties": {
           "Binding": {
@@ -1650,6 +1683,69 @@
           }
         ],
         "summary": "Tries a sign-in provider's settings."
+      }
+    },
+    "/foxden/Denkeeper/Settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDto"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The Denkeeper instance asked about missing episodes; the key is never answered."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "An unusable address, no key, or Denkeeper refused the key or cannot be reached."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets the Denkeeper instance, checking that it answers and takes the key; an empty address removes the connection."
       }
     },
     "/foxden/Events": {

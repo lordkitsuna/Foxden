@@ -16,6 +16,8 @@ use crate::AppState;
 use crate::RoutePaths;
 use crate::config::configuration_routes::CONFIGURATION_ROUTES;
 use crate::config::configuration_routes::HIDDEN_CONFIGURATION_ROUTES;
+use crate::denkeeper::denkeeper_routes::DENKEEPER_DOCS;
+use crate::denkeeper::denkeeper_routes::DENKEEPER_ROUTES;
 use crate::events::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::events::event_feed_routes::EVENT_FEED_DOCS;
 use crate::events::event_feed_routes::EVENT_FEED_ROUTES;
@@ -276,6 +278,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     OIDC_SIGN_IN_ROUTES,
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
+    DENKEEPER_ROUTES,
     SYNC_PLAY_SETTINGS_ROUTES,
     LIBRARY_SETTINGS_ROUTES,
     STREAM_LIMIT_ROUTES,
@@ -302,6 +305,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     OIDC_SIGN_IN_DOCS,
     USER_IDENTITY_DOCS,
     RUSTPIPED_DOCS,
+    DENKEEPER_DOCS,
     SYNC_PLAY_SETTINGS_DOCS,
     LIBRARY_SETTINGS_DOCS,
     STREAM_LIMIT_DOCS,

@@ -17,6 +17,7 @@ mod collection_routes;
 mod common;
 mod compatible_audio_track;
 mod configuration_routes;
+mod denkeeper_routes;
 mod device_overrides;
 mod discovery_routes;
 mod display_preferences_routes;

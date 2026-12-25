@@ -367,6 +367,11 @@ fn dashboard_routes() -> Router<WebState> {
                 .post(server_settings_page::save_subscriptions),
         )
         .route(
+            &format!("{ROOT}/dashboard/denkeeper"),
+            routing::get(server_settings_page::show_denkeeper)
+                .post(server_settings_page::save_denkeeper),
+        )
+        .route(
             &format!("{ROOT}/dashboard/networking"),
             routing::get(server_settings_page::show_networking)
                 .post(server_settings_page::save_networking),

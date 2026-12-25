@@ -5,7 +5,6 @@
 //! Answers are JSON; errors are `{error, message, reason?}` and are told
 //! apart by status alone, as rustpiped's guide asks.
 
-use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
@@ -37,6 +36,7 @@ use crate::TwitchLogin;
 use crate::TwitchVodPage;
 use crate::VideoDetail;
 use crate::VideoId;
+use crate::error_chain;
 
 /// How long one request may take. Detail requests reach YouTube.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -136,7 +136,7 @@ impl RustpipedClient {
             .user_agent(user_agent)
             .timeout(TIMEOUT)
             .build()
-            .map_err(|error| RustpipedError::Network(error_chain(&error)))
+            .map_err(|error| RustpipedError::Network(error_chain::error_chain(&error)))
     }
 
     /// A client for the instance at `base_url` (such as
@@ -350,12 +350,9 @@ impl RustpipedClient {
     /// # Errors
     /// See `RustpipedError`; `InvalidAnswer` when it is not a playlist.
     pub async fn master_playlist(&self, url: Url) -> Result<HlsMaster, RustpipedError> {
-        let mut response = self
-            .client
-            .get(url)
-            .send()
-            .await
-            .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?;
+        let mut response = self.client.get(url).send().await.map_err(|error| {
+            RustpipedError::Network(error_chain::error_chain(&error.without_url()))
+        })?;
         let status = response.status();
         let retry_after = retry_after(response.headers());
         let address = response.url().clone();
@@ -429,10 +426,9 @@ impl RustpipedClient {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(json.to_string());
         }
-        let mut response = request
-            .send()
-            .await
-            .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?;
+        let mut response = request.send().await.map_err(|error| {
+            RustpipedError::Network(error_chain::error_chain(&error.without_url()))
+        })?;
         let status = response.status();
         let retry_after = retry_after(response.headers());
         let body = read_body(&mut response).await?;
@@ -450,20 +446,10 @@ async fn read_body(response: &mut Response) -> Result<Vec<u8>, RustpipedError> {
         .await
         .map_err(|error| match error {
             BodyError::TooLarge(_) => RustpipedError::InvalidAnswer(error.to_string()),
-            BodyError::Network(error) => RustpipedError::Network(error_chain(&error.without_url())),
+            BodyError::Network(error) => {
+                RustpipedError::Network(error_chain::error_chain(&error.without_url()))
+            }
         })
-}
-
-/// An error and its causes ("error sending request: connection
-/// refused"), as reqwest's own message leaves them out.
-fn error_chain(error: &dyn Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        text = format!("{text}: {cause}");
-        source = cause.source();
-    }
-    text
 }
 
 /// `value` as one path segment: `/`, `?`, `#` and `%` are encoded, and

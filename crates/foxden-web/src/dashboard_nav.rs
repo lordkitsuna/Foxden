@@ -18,6 +18,7 @@ pub enum DashboardPage {
     Metadata,
     LibraryDisplay,
     Subscriptions,
+    Denkeeper,
     Resume,
     Streaming,
     StreamLimits,
@@ -42,7 +43,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 24] = [
+const ENTRIES: [Entry; 25] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -87,6 +88,11 @@ const ENTRIES: [Entry; 24] = [
         page: DashboardPage::Subscriptions,
         href: "web/dashboard/subscriptions",
         label: "FoxdenSubscriptions",
+    },
+    Entry {
+        page: DashboardPage::Denkeeper,
+        href: "web/dashboard/denkeeper",
+        label: "FoxdenDenkeeper",
     },
     Entry {
         page: DashboardPage::Transcoding,

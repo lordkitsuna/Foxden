@@ -2,6 +2,7 @@
 
 pub mod app_state;
 pub mod change_batcher;
+pub mod denkeeper_state;
 pub mod key_gates;
 pub mod media_state;
 pub mod rustpiped_state;

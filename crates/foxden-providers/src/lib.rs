@@ -1,6 +1,9 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
 mod body_limit;
+mod denkeeper_client;
+mod denkeeper_error;
+mod error_chain;
 mod feed_page;
 mod history_entry;
 mod hls_master;
@@ -29,6 +32,10 @@ mod wire_values;
 
 pub use body_limit::BodyError;
 pub use body_limit::BodyLimit;
+pub use denkeeper_client::DenkeeperClient;
+pub use denkeeper_client::DenkeeperKey;
+pub use denkeeper_client::DenkeeperStatus;
+pub use denkeeper_error::DenkeeperError;
 pub use feed_page::FeedCursor;
 pub use feed_page::FeedPage;
 pub use feed_page::FeedStart;

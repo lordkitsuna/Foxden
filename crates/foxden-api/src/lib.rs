@@ -1,6 +1,7 @@
 //! Axum routers, extractors and error mapping (L4).
 
 mod config;
+mod denkeeper;
 mod dto;
 mod events;
 mod hls;
@@ -110,6 +111,7 @@ pub use sessions::session_sockets::SocketKey;
 pub use sessions::web_socket_handler::handle_web_socket;
 pub use sessions::web_socket_message::InboundMessage;
 pub use state::app_state::AppState;
+pub use state::denkeeper_state::DenkeeperState;
 pub use state::key_gates::KeyGates;
 pub use state::media_state::MediaState;
 pub use state::rustpiped_state::RustpipedState;

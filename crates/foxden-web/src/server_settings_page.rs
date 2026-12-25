@@ -7,7 +7,8 @@
 //! the libraries' default metadata language and country (`/web/dashboard/libraries/metadata`),
 //! their display (`/web/dashboard/libraries/display`), the playback
 //! pages (`playback_settings`, trickplay's fields in `TrickplayOptions`)
-//! and the rustpiped address (`/web/dashboard/subscriptions`).
+//! the rustpiped address (`/web/dashboard/subscriptions`) and the
+//! Denkeeper connection (`/web/dashboard/denkeeper`, ADR 0081).
 //! Plain forms (`config_form`).
 
 use axum::extract::Path;
@@ -54,6 +55,9 @@ enum SettingsKind {
     Trickplay,
     /// The rustpiped instance users link their accounts at (ADR 0010).
     Subscriptions,
+    /// Our own: the Denkeeper instance asked about missing episodes
+    /// (ADR 0081).
+    Denkeeper,
     Resume,
     Streaming,
     /// Our own: how many streams one user may have made at once.
@@ -76,6 +80,7 @@ impl SettingsKind {
             Self::Networking => "/System/Configuration/network",
             Self::Branding => "/System/Configuration/branding",
             Self::Subscriptions => "/foxden/Rustpiped/Settings",
+            Self::Denkeeper => "/foxden/Denkeeper/Settings",
             Self::StreamLimits => "/foxden/Streaming/Settings",
             Self::Storage => "/foxden/System/Storage",
         }
@@ -90,6 +95,7 @@ impl SettingsKind {
             Self::LibraryDisplay => "web/dashboard/libraries/display",
             Self::Trickplay => "web/dashboard/playback/trickplay",
             Self::Subscriptions => "web/dashboard/subscriptions",
+            Self::Denkeeper => "web/dashboard/denkeeper",
             Self::Resume => "web/dashboard/playback/resume",
             Self::Streaming => "web/dashboard/playback/streaming",
             Self::StreamLimits => "web/dashboard/playback/streamlimits",
@@ -107,6 +113,7 @@ impl SettingsKind {
             Self::LibraryDisplay => DashboardPage::LibraryDisplay,
             Self::Trickplay => DashboardPage::Trickplay,
             Self::Subscriptions => DashboardPage::Subscriptions,
+            Self::Denkeeper => DashboardPage::Denkeeper,
             Self::Resume => DashboardPage::Resume,
             Self::Streaming => DashboardPage::Streaming,
             Self::StreamLimits => DashboardPage::StreamLimits,
@@ -133,6 +140,7 @@ impl SettingsKind {
             Self::LibraryDisplay => "Display",
             Self::Trickplay => "Trickplay",
             Self::Subscriptions => "FoxdenSubscriptions",
+            Self::Denkeeper => "FoxdenDenkeeper",
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
             Self::StreamLimits => "FoxdenStreamLimits",
@@ -175,6 +183,15 @@ impl SettingsKind {
                 fields: vec![
                     ConfigField::new("Address", "FoxdenRustpipedAddress", FieldKind::Text)
                         .with_help("FoxdenRustpipedAddressHelp"),
+                ],
+            }]),
+            Self::Denkeeper => Ok(vec![ConfigSection {
+                title: "FoxdenDenkeeper",
+                fields: vec![
+                    ConfigField::new("Address", "FoxdenDenkeeperAddress", FieldKind::Text)
+                        .with_help("FoxdenDenkeeperAddressHelp"),
+                    ConfigField::new("ApiKey", "FoxdenDenkeeperKey", FieldKind::Secret)
+                        .with_help("FoxdenDenkeeperKeyHelp"),
                 ],
             }]),
             Self::Resume => Ok(playback_settings::resume_sections()),
@@ -519,6 +536,23 @@ pub async fn save_subscriptions(
     body: String,
 ) -> Result<Response, PageError> {
     save(&state, &caller, &body, SettingsKind::Subscriptions).await
+}
+
+/// `GET /web/dashboard/denkeeper`.
+pub async fn show_denkeeper(
+    State(state): State<WebState>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    show(&state, &caller, SettingsKind::Denkeeper).await
+}
+
+/// `POST /web/dashboard/denkeeper`.
+pub async fn save_denkeeper(
+    State(state): State<WebState>,
+    caller: Caller,
+    body: String,
+) -> Result<Response, PageError> {
+    save(&state, &caller, &body, SettingsKind::Denkeeper).await
 }
 
 /// `POST /web/dashboard/networking`.

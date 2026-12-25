@@ -42,6 +42,7 @@ use foxden_providers::MetadataProviders;
 use foxden_providers::RemoteImageFetcher;
 use uuid::Uuid;
 
+use crate::DenkeeperState;
 use crate::ImageService;
 use crate::KeyGates;
 use crate::MediaState;
@@ -132,6 +133,8 @@ pub struct AppState {
     pub sign_in: SignInState,
     /// rustpiped links (P20.9).
     pub rustpiped: RustpipedState,
+    /// The Denkeeper connection (ADR 0081).
+    pub denkeeper: DenkeeperState,
     /// One change at a time to a user's data (played state, position,
     /// favourites): each reads the row, changes it and writes it whole,
     /// so a progress report and a favourite toggle would otherwise lose
@@ -214,6 +217,7 @@ impl AppState {
             media: MediaState::new(transcodes, subtitle_extractions),
             feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
             sign_in: SignInState::new(),
+            denkeeper: DenkeeperState::new(rustpiped_http.clone()),
             rustpiped: RustpipedState::new(rustpiped_http),
             user_data_changes: Arc::new(KeyGates::default()),
         }

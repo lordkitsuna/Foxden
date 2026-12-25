@@ -2,6 +2,7 @@
 //! instead of one per file (each linked the whole dependency tree).
 
 mod branding_routes;
+mod denkeeper_pages;
 mod devices_and_keys;
 mod equalizer_pages;
 mod example_plugin;
