@@ -99,6 +99,9 @@ export default async function check({ browser, url, server }) {
   const credentials = JSON.parse(seen.credentials.at(-1) || "null");
   const saved = credentials?.Servers?.[0];
   expect(saved?.UserId === server.userId, `jellyfin_credentials names the user (${seen.credentials.at(-1)})`);
+  // jellyfin-web's address: the base URL, base path kept, no slash.
+  const address = new URL("./", `${url}/`).href.replace(/\/$/, "");
+  expect(saved?.ManualAddress === address, `jellyfin_credentials' address is ${address} (${saved?.ManualAddress})`);
   const check = await fetch(`${url}/Users/${saved.UserId}`, { headers: { "X-Emby-Token": saved.AccessToken } });
   expect(check.ok, `jellyfin_credentials' token works (${check.status})`);
   expect(seen.deferred >= 1, "the deferred bundle loaded from the server");
@@ -143,4 +146,19 @@ export default async function check({ browser, url, server }) {
   await signedOut;
   await page.waitFor("the saved sign-in gone", () => localStorage.getItem("jellyfin_credentials") === null);
   page.expectNoErrors();
+
+  // A browser (no app) leaves jellyfin_credentials alone: on a shared
+  // origin it is a jellyfin-web's under another base path.
+  const browserPage = await browser.newPage();
+  const theirs = JSON.stringify({ Servers: [{ ManualAddress: "https://example.org/jellyfin" }] });
+  await browserPage.goto(`${url}/web/login`);
+  await browserPage.evaluate((saved) => localStorage.setItem("jellyfin_credentials", saved), theirs);
+  const reloaded = browserPage.next("Page.loadEventFired");
+  await browserPage.evaluate(() => location.reload());
+  await reloaded;
+  expect(
+    (await browserPage.evaluate(() => localStorage.getItem("jellyfin_credentials"))) === theirs,
+    "a signed-out page in a browser keeps another client's jellyfin_credentials",
+  );
+  browserPage.expectNoErrors();
 }

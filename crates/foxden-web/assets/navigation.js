@@ -219,20 +219,26 @@
   // when the page reports its capabilities (assets/main.bundle.js): the
   // signed-in user and token, gone again once signed out. Only inside the
   // app (its `NativeInterface`, added before the page's scripts run): a
-  // browser keeps its sign-in in the cookie, out of scripts' reach.
+  // browser keeps its sign-in in the cookie, out of scripts' reach, and
+  // its `jellyfin_credentials` may be a jellyfin-web's on the same origin
+  // (another base path), never to be written or removed here.
   const CREDENTIALS = "jellyfin_credentials";
+  const inApp = window.NativeInterface !== undefined;
   function rememberCredentials(key) {
-    if (window.NativeInterface === undefined) return;
+    if (!inApp) return;
     const userId = document.querySelector("main#content")?.dataset.user;
     if (!userId) return;
-    const server = { UserId: userId, AccessToken: key, ManualAddress: base.origin, DateLastAccessed: Date.now() };
+    // jellyfin-web's server address: the base URL without its slash,
+    // base path included (`https://host/foxden`).
+    const address = base.href.replace(/\/$/, "");
+    const server = { UserId: userId, AccessToken: key, ManualAddress: address, DateLastAccessed: Date.now() };
     try {
       localStorage.setItem(CREDENTIALS, JSON.stringify({ Servers: [server] }));
     } catch {
       // Storage refused (private mode): nothing for the app to read.
     }
   }
-  if (document.body.dataset.socket === undefined) {
+  if (inApp && document.body.dataset.socket === undefined) {
     try {
       localStorage.removeItem(CREDENTIALS);
     } catch {

@@ -1457,7 +1457,11 @@ recurse without limit (a stack overflow aborts the whole server).
   `asset::APP_BRIDGE` (`main.<hash>.bundle.js`, a classic script that
   runs nothing, never cached, skipped by the service worker so the app
   sees each request), and navigation.js keeps `jellyfin_credentials`
-  while signed in. The app's shell has no mpv bridge (`window.api`), so
+  while signed in, its `ManualAddress` the base URL with its base path
+  and no trailing slash, as jellyfin-web writes it. Only inside the app
+  (`window.NativeInterface`): in a browser that key may belong to a
+  jellyfin-web on the same origin under another base path, and writing
+  or removing it signs that one out. The app's shell has no mpv bridge (`window.api`), so
   playback stays in the page. Its back button calls
   `window.NavigationHelper.goBack()` and its server list is
   `NativeShell.selectServer()`: jellyfin-web makes `NavigationHelper`
