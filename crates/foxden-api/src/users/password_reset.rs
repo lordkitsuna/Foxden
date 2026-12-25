@@ -2,6 +2,10 @@
 //! a reset from the local network writes a PIN to a file in the server's
 //! data folder; whoever can read that file redeems the PIN, which becomes
 //! the user's password.
+//!
+//! Ours (outside review, 2026-12-24): the PIN is 16 random bytes, not
+//! Jellyfin's 4, as anyone may try to redeem one from anywhere; it is
+//! typed as text, so clients take it as they are.
 
 use std::fs;
 use std::path::Path;
@@ -70,9 +74,7 @@ impl PasswordReset {
         let pin_file = self.folder.join(format!("{FILE_PREFIX}{hash}.json"));
         let user = find_user(state, entered_username).await?;
         if let (Some(user), RequestOrigin::LocalNetwork) = (user, origin) {
-            let mut bytes = [0_u8; 4];
-            getrandom::fill(&mut bytes).expect("the OS random source works");
-            let pin = bytes.map(|byte| format!("{byte:02X}")).join("-");
+            let pin = new_pin();
             let file = ResetFile {
                 pin_file: pin_file.display().to_string(),
                 expiration_date: expires,
@@ -122,7 +124,7 @@ impl PasswordReset {
                 let _ = tokio::fs::remove_file(&path).await;
                 continue;
             }
-            if file.pin.replace('-', "") != entered {
+            if !file.pin.replace('-', "").eq_ignore_ascii_case(&entered) {
                 continue;
             }
             let Some(user) = find_user(state, &file.user_name).await? else {
@@ -169,6 +171,32 @@ impl PasswordReset {
             users_reset,
         })
     }
+
+    /// Deletes every reset file: the resets under way are cancelled.
+    pub async fn cancel_all(&self) {
+        let folder = self.folder.clone();
+        let files = tokio::task::spawn_blocking(move || reset_files(&folder))
+            .await
+            .unwrap_or_default();
+        for (path, _) in files {
+            if let Err(error) = tokio::fs::remove_file(&path).await {
+                tracing::warn!(file = %path.display(), %error, "cannot cancel a password reset");
+            }
+        }
+    }
+}
+
+/// A new PIN: 16 random bytes as four dash-separated groups of eight
+/// upper-case hex digits (Jellyfin's `BitConverter.ToString` of 4 bytes
+/// had one group per byte).
+fn new_pin() -> String {
+    let mut bytes = [0_u8; 16];
+    getrandom::fill(&mut bytes).expect("the OS random source works");
+    let groups: Vec<String> = bytes
+        .chunks(4)
+        .map(|group| group.iter().map(|byte| format!("{byte:02X}")).collect())
+        .collect();
+    groups.join("-")
 }
 
 /// The readable reset files in `folder`; others are logged and skipped.
@@ -242,4 +270,44 @@ async fn find_user(state: &AppState, name: &str) -> Result<Option<FoundUser>, Ap
         id,
         username: user.username,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pins_are_sixteen_random_bytes() {
+        let pin = new_pin();
+        let groups: Vec<&str> = pin.split('-').collect();
+        assert_eq!(groups.len(), 4, "{pin}");
+        for group in groups {
+            assert_eq!(group.len(), 8, "{pin}");
+            assert!(
+                group
+                    .chars()
+                    .all(|digit| digit.is_ascii_digit() || digit.is_ascii_uppercase()),
+                "{pin}"
+            );
+        }
+        assert_ne!(new_pin(), pin);
+    }
+
+    #[tokio::test]
+    async fn cancelling_deletes_every_reset_file() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let file = ResetFile {
+            pin_file: String::new(),
+            expiration_date: Utc::now() + PIN_LIFETIME,
+            pin: new_pin(),
+            user_name: "gail".to_owned(),
+        };
+        let path = folder.path().join(format!("{FILE_PREFIX}1.json"));
+        fs::write(&path, serde_json::to_string(&file).expect("JSON")).expect("written");
+        let other = folder.path().join("other.json");
+        fs::write(&other, "{}").expect("written");
+        PasswordReset::in_folder(folder.path()).cancel_all().await;
+        assert!(!path.exists(), "the reset is cancelled");
+        assert!(other.exists(), "other files stay");
+    }
 }

@@ -7,6 +7,7 @@ use foxden_auth::LoginThrottle;
 use foxden_auth::OidcClient;
 
 use crate::QuickConnect;
+use crate::WrongPins;
 
 /// Sign-ins under way and failed ones.
 #[derive(Debug, Clone)]
@@ -17,6 +18,8 @@ pub struct SignInState {
     pub login_throttle: Arc<LoginThrottle>,
     /// OpenID Connect sign-ins under way, provider documents.
     pub oidc: Arc<OidcClient>,
+    /// Wrong password-reset PINs tried lately, from anyone.
+    pub wrong_pins: Arc<WrongPins>,
 }
 
 impl SignInState {
@@ -30,6 +33,7 @@ impl SignInState {
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
             oidc: Arc::new(OidcClient::new().expect("the HTTP client builds")),
+            wrong_pins: Arc::new(WrongPins::new()),
         }
     }
 }

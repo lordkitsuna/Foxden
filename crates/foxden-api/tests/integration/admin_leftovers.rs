@@ -146,8 +146,8 @@ async fn a_pin_from_the_server_folder_resets_the_password(pool: PgPool) {
     let pin = stored["Pin"].as_str().expect("pin").to_owned();
     assert_eq!(
         pin.len(),
-        11,
-        "four bytes as BitConverter writes them: {pin}"
+        35,
+        "16 random bytes, four groups of eight hex digits: {pin}"
     );
     let (status, _) = anonymous_post(
         &f,
@@ -156,7 +156,8 @@ async fn a_pin_from_the_server_folder_resets_the_password(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no reset matches");
-    let typed = pin.replace('-', "");
+    // Dashes and case do not matter.
+    let typed = pin.replace('-', "").to_lowercase();
     let (status, body) =
         anonymous_post(&f, "/Users/ForgotPassword/Pin", &json!({"Pin": typed})).await;
     assert_eq!(status, StatusCode::OK, "{body}");

@@ -1760,20 +1760,24 @@ ignored). Segments come from chapter names:
   until the log cleanup task).
 - `POST /Users/ForgotPassword` (anonymous, `ForgotPasswordDto`): Jellyfin's
   `DefaultPasswordResetProvider`. For a user found by name (ignoring
-  case) and a request from the local network, a PIN (four random bytes as
-  `A1-B2-C3-D4`) is written to
+  case) and a request from the local network, a PIN is written to
   `<data>/passwordreset<md5 of the upper-cased name, N>.json`, valid 30
-  minutes; a remote request is only logged. The answer is always
+  minutes; a remote request is only logged. **Deviation (outside review,
+  2026-12-24):** the PIN is 16 random bytes, `A1B2C3D4-...` (four groups
+  of eight hex digits); Jellyfin's is four bytes, `A1-B2-C3-D4`. Clients
+  take it as typed text. The answer is always
   `{"Action": "PinCode", "PinExpirationDate", "PinFile"}`, so it reveals
   nothing about the name. `PinFile` is the full path for the local
   network, the file name alone for a remote request (Jellyfin names the
   data folder to anyone).
 - `POST /Users/ForgotPassword/Pin` (anonymous): every unexpired reset
-  file whose PIN matches (dashes ignored) sets its user's password to the
+  file whose PIN matches (dashes and case ignored) sets its user's password to the
   PIN as entered and is deleted; expired files are deleted. No match is
   404. **Deviation (M1 review, C):** wrong PINs count against the address
   like failed logins (429 with `Retry-After` after three); Jellyfin
-  allows unlimited guesses of the 32-bit PIN. Unreadable reset files are
+  allows unlimited guesses of the 32-bit PIN. 100 wrong PINs within 30
+  minutes, from anyone, delete every reset file under way (logged as a
+  warning): a new reset must be asked for. Unreadable reset files are
   skipped with a warning (Jellyfin fails the request). Ours deletes the
   file before changing the password and fails (500) when it cannot, so
   a PIN works once (Jellyfin ignores a failed delete), and signs the

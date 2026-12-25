@@ -134,3 +134,4 @@ pub use tasks::task_manager::run_scheduled_tasks;
 pub use users::client_fields::ClientFields;
 pub use users::quick_connect::QuickConnect;
 pub use users::quick_connect::QuickConnectError;
+pub use users::wrong_pins::WrongPins;

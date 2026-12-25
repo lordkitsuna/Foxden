@@ -18,3 +18,4 @@ pub mod user_identity_routes;
 pub mod user_policy_update;
 pub mod user_routes;
 pub mod user_update_routes;
+pub mod wrong_pins;
