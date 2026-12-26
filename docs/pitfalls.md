@@ -2677,6 +2677,14 @@ recurse without limit (a stack overflow aborts the whole server).
   background jobs' included: a relative name such as `concat:a|b`
   would otherwise be read as a protocol.
 
+- rustls 0.23.48 deprecated its *ring* provider ("no support for
+  post-quantum algorithms"). Foxden keeps *ring* for its outgoing TLS
+  (sign-in providers, webhooks, metadata fetches; sqlx and ldap3 use it
+  too): each `ring::default_provider()` carries
+  `#[expect(deprecated)]`. Decided 2026-12-26: aws-lc-rs would add
+  post-quantum key exchange but a large C library and the OpenSSL
+  licence. Revisit when rustls drops *ring*.
+
 ## Paths the server did not choose (audit, 2026-12-25)
 
 - A path stored in the database or a configuration file may come from

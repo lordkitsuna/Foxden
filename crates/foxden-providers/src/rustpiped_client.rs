@@ -134,6 +134,10 @@ impl RustpipedClient {
     pub fn http_client(user_agent: &str) -> Result<Client, RustpipedError> {
         // reqwest's rustls needs a process-wide provider: ring, as sqlx
         // uses. Already installed is fine.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         Client::builder()
             .user_agent(user_agent)

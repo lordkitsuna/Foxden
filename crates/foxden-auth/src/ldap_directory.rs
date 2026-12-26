@@ -169,6 +169,10 @@ impl<'a> LdapDirectory<'a> {
 
     /// A connection, with TLS as the settings ask.
     async fn connect(&self) -> Result<Ldap, DirectoryError> {
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let options = LdapConnSettings::new()
             .set_conn_timeout(TIMEOUT)

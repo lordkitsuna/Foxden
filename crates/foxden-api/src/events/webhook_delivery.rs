@@ -113,6 +113,10 @@ impl WebhookDelivery {
     pub fn new(user_agent: &str, instance: Uuid) -> Self {
         // reqwest's rustls needs a process-wide provider: ring, as sqlx
         // uses. Already installed is fine.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = Client::builder()
             .user_agent(user_agent)

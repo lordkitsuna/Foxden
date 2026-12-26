@@ -86,6 +86,10 @@ async fn the_example_notifier_posts_the_events_it_is_set_to(pool: PgPool) {
     let (target, mut received) = chat_receiver().await;
     let server = format!("http://{}", f.address);
     let options = Options::try_new(&server, "notifier-key".to_owned()).expect("options");
+    #[expect(
+        deprecated,
+        reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let (ready, is_ready) = oneshot::channel();
     let notifier = Notifier::new(options).expect("notifier");

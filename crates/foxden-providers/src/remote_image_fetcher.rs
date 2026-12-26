@@ -148,6 +148,10 @@ impl RemoteImageFetcher {
     fn build(cache_dir: &Path, user_agent: &str, reach: Reach) -> Result<Self, FetchError> {
         // reqwest's rustls needs a process-wide provider: ring, as sqlx
         // uses. Already installed is fine.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = || Client::builder().user_agent(user_agent).timeout(TIMEOUT);
         let failed = |error: reqwest::Error| FetchError::Failed(error.to_string());

@@ -102,6 +102,10 @@ impl LrcLibClient {
     pub fn new(base: &str, user_agent: &str) -> Result<Arc<Self>, LrcLibError> {
         // reqwest's rustls needs a process-wide provider: ring, as sqlx
         // uses. Already installed is fine.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = Client::builder()
             .user_agent(user_agent)

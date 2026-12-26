@@ -15,6 +15,10 @@ async fn main() -> anyhow::Result<()> {
     let api_key = std::env::var("JELLYFIN_API_KEY").context("JELLYFIN_API_KEY is not set")?;
     let options = Options::try_new(&server, api_key)?;
     // The TLS provider for HTTPS and WSS.
+    #[expect(
+        deprecated,
+        reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     Notifier::new(options)?
         .run(|| tracing::info!("following the server's events"))

@@ -326,6 +326,10 @@ impl OidcClient {
     /// The HTTP client cannot be built.
     pub fn new() -> Result<Self, OidcError> {
         // reqwest's rustls needs a process-wide provider: ring.
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; kept, docs/pitfalls.md"
+        )]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = Client::builder()
             .timeout(TIMEOUT)
