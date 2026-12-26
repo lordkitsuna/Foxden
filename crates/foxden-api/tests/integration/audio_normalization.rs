@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::process::Stdio;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -23,10 +24,20 @@ use crate::common::Fixture;
 /// `seconds` of a stereo 1 kHz sine at `amplitude` as FLAC at `path`.
 fn sine(ffmpeg: &Path, path: &Path, amplitude: f64, seconds: u32) {
     let wave = format!("{amplitude}*sin(2*PI*1000*t)");
+    // `-y`: ffmpeg asks before overwriting, and waits on stdin for it.
     let status = Command::new(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+        ])
         .arg(format!("aevalsrc={wave}|{wave}:s=48000:d={seconds}"))
         .arg(path)
+        .stdin(Stdio::null())
         .status()
         .expect("ffmpeg runs");
     assert!(status.success(), "made {}", path.display());
@@ -198,7 +209,16 @@ async fn an_album_with_an_unreadable_track_is_not_decoded_again(pool: PgPool) {
     assert_eq!(gain(&f, &broken).await, None);
     assert_eq!(gain(&f, &album).await, None, "no album value without it");
 
+    // Readable now, but with the write time the failure recorded.
+    let recorded = std::fs::metadata(&broken_file)
+        .and_then(|metadata| metadata.modified())
+        .expect("write time");
     sine(&ffmpeg, &broken_file, 0.1, 4);
+    std::fs::File::options()
+        .write(true)
+        .open(&broken_file)
+        .and_then(|file| file.set_modified(recorded))
+        .expect("write time put back");
     let task = run_task(&f).await;
     assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
     assert_eq!(

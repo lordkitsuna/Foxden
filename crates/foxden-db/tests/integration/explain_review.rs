@@ -312,6 +312,14 @@ async fn explain_list_search_and_descendant_queries(pool: PgPool) {
             },
         ),
         (
+            "search of one letter",
+            ItemQuery {
+                search_term: Some("f".to_owned()),
+                limit: Some(20),
+                ..base.clone()
+            },
+        ),
+        (
             "a series' episodes",
             ItemQuery {
                 include_kinds: vec![ItemKind::Episode],
@@ -435,6 +443,24 @@ async fn explain_resume_and_kind_wide_sorts(pool: PgPool) {
             ItemQuery {
                 include_kinds: vec![ItemKind::Movie],
                 sort: sorted(ItemSortField::SortName, SortDirection::Ascending),
+                limit: Some(100),
+                ..base.clone()
+            },
+        ),
+        (
+            "movies and episodes by play count, first 100",
+            ItemQuery {
+                include_kinds: vec![ItemKind::Movie, ItemKind::Episode],
+                sort: sorted(ItemSortField::PlayCount, SortDirection::Descending),
+                limit: Some(100),
+                ..base.clone()
+            },
+        ),
+        (
+            "movies and episodes by date played, first 100",
+            ItemQuery {
+                include_kinds: vec![ItemKind::Movie, ItemKind::Episode],
+                sort: sorted(ItemSortField::DatePlayed, SortDirection::Descending),
                 limit: Some(100),
                 ..base.clone()
             },

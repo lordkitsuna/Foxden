@@ -62,7 +62,8 @@ use crate::subtitles::burn_in_files;
 const READ_POLL: Duration = Duration::from_millis(50);
 /// Without a job, the reader gives up waiting after this long.
 const UNWATCHED_TIMEOUT: Duration = Duration::from_secs(30);
-/// A progressive video job's extra wait once its output exists.
+/// A progressive video job's longest extra wait once its output exists
+/// (Jellyfin's fixed 1 s; it ends early once the output has grown).
 const VIDEO_SETTLE: Duration = Duration::from_secs(1);
 
 /// A progressive transcode request.

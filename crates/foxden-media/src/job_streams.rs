@@ -9,7 +9,8 @@ use crate::file_position;
 use crate::remux_error::RemuxError;
 
 /// A job's source file, probed again for the codec details the database
-/// does not keep, and the file's streams it uses (video first).
+/// does not keep (its streams and format only, `probe_file_streams`),
+/// and the file's streams it uses (video first).
 #[derive(Debug)]
 pub struct JobStreams {
     /// The source file.
@@ -34,7 +35,8 @@ impl JobStreams {
             .filter(|path| !path.is_empty())
             .ok_or(RemuxError::NoStreams)?;
         let path = PathBuf::from(path);
-        let probe = foxden_probe::probe_file(&path).map_err(RemuxError::read)?;
+        // Without the peak bitrate, which may walk every cluster.
+        let probe = foxden_probe::probe_file_streams(&path).map_err(RemuxError::read)?;
         let mut streams = Vec::with_capacity(2);
         for stream in [&job.video_stream, &job.audio_stream].into_iter().flatten() {
             // Streams are numbered after any sidecars; the file's own

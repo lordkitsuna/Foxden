@@ -278,7 +278,9 @@ async fn set_enabled(
 }
 
 /// `GET /Plugins/{pluginId}/{version}/Image`: the image the plugin
-/// registered, as an attachment; anyone may ask. Revalidated by an
+/// registered, as an attachment; anyone may ask (Jellyfin's action is
+/// `[AllowAnonymous]`: the spec's elevation is its controller's, and the
+/// dashboard's `<img>` sends no token). Revalidated by an
 /// `ETag` from the plugin's last change (304 without reading the image).
 async fn image(
     State(state): State<AppState>,

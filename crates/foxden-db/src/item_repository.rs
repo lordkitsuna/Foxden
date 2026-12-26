@@ -12,6 +12,7 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::KeyframeData;
+use foxden_core::ProviderIds;
 use sqlx::PgConnection;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -514,6 +515,25 @@ impl<'pool> ItemRepository<'pool> {
         .fetch_one(self.pool)
         .await?;
         Ok(found)
+    }
+
+    /// The provider ids of item `id` alone (empty for an unknown item),
+    /// for a caller that needs no more of it.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn provider_ids_of(&self, id: ItemId) -> Result<ProviderIds, Error> {
+        let rows = sqlx::query!(
+            "SELECT provider, value FROM item_provider_ids WHERE item_id = $1 ORDER BY provider",
+            id.as_uuid(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        let mut ids = ProviderIds::default();
+        for row in rows {
+            ids.set(&row.provider, &row.value);
+        }
+        Ok(ids)
     }
 
     /// Everything under the item: its descendants and the extras of it

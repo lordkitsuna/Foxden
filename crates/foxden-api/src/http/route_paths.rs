@@ -1,5 +1,10 @@
 //! `RoutePaths`: case-insensitive matching of request paths against the
 //! router's path templates (ASP.NET routing ignores case; axum's does not).
+//! Templates are grouped by their segment count and first literal, so a
+//! request is compared with the few that could match, not all of them
+//! (2026-12-25 audit, P5#12).
+
+use std::collections::HashMap;
 
 /// A path template split into segments (`{name}` segments are parameters).
 #[derive(Debug, Clone)]
@@ -15,18 +20,26 @@ enum Segment {
     Prefixed(String),
 }
 
+/// Which templates a path may match: its segment count, and its first
+/// segment lowercased (`None` for templates starting with a parameter).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct GroupKey {
+    segments: usize,
+    first: Option<String>,
+}
+
 /// The router's templates, for rewriting a request path to the template's
 /// casing before axum matches it.
 #[derive(Debug, Clone, Default)]
 pub struct RoutePaths {
-    templates: Vec<Template>,
+    groups: HashMap<GroupKey, Vec<Template>>,
 }
 
 impl RoutePaths {
     /// Templates in axum syntax (`/Users/{userId}/Items`).
     #[must_use]
     pub fn new<'a>(templates: impl IntoIterator<Item = &'a str>) -> Self {
-        let mut parsed = Vec::new();
+        let mut groups: HashMap<GroupKey, Vec<Template>> = HashMap::new();
         for template in templates {
             let mut segments = Vec::new();
             for segment in template.trim_start_matches('/').split('/') {
@@ -41,9 +54,17 @@ impl RoutePaths {
                     segments.push(Segment::Literal(segment.to_owned()));
                 }
             }
-            parsed.push(Template { segments });
+            let first = match segments.first() {
+                Some(Segment::Literal(literal)) => Some(literal.to_ascii_lowercase()),
+                _ => None,
+            };
+            let key = GroupKey {
+                segments: segments.len(),
+                first,
+            };
+            groups.entry(key).or_default().push(Template { segments });
         }
-        Self { templates: parsed }
+        Self { groups }
     }
 
     /// `path` with its literal segments in the casing of the template it
@@ -65,11 +86,19 @@ impl RoutePaths {
     /// `canonicalize`), `None` when none matches.
     fn routed(&self, path: &str) -> Option<String> {
         let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-        let mut best: Option<(usize, &Template)> = None;
-        for template in &self.templates {
-            if template.segments.len() != segments.len() {
-                continue;
+        let first = segments.first().map(|first| first.to_ascii_lowercase());
+        let mut candidates = Vec::new();
+        for first in [first, None] {
+            let key = GroupKey {
+                segments: segments.len(),
+                first,
+            };
+            if let Some(group) = self.groups.get(&key) {
+                candidates.extend(group);
             }
+        }
+        let mut best: Option<(usize, &Template)> = None;
+        for template in candidates {
             let mut literals = 0;
             let mut matches = true;
             for (expected, actual) in template.segments.iter().zip(&segments) {

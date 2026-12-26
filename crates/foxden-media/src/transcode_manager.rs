@@ -39,6 +39,9 @@ use crate::transcoding_throttler::TranscodingThrottler;
 
 /// How often `start` looks for the output file.
 const OUTPUT_POLL: Duration = Duration::from_millis(100);
+/// Output that ends the settle wait early: past the container's header,
+/// so the encoder has turned out media (2026-12-25 audit, P3#13).
+const SETTLED_BYTES: u64 = 256 * 1024;
 /// Attempts at deleting a killed job's files.
 const DELETE_ATTEMPTS: u32 = 10;
 /// The wait between attempts.
@@ -87,8 +90,9 @@ pub struct JobStart {
     /// The file whose appearance means the output is ready (`WaitForPath`,
     /// else the output path).
     pub wait_for: Option<PathBuf>,
-    /// A further wait once it has appeared (progressive video: 1 s, or
-    /// 2.5 s when reading at the native frame rate).
+    /// A further wait once it has appeared, so an ffmpeg that fails at
+    /// once fails the request (progressive video: at most 1 s, Jellyfin's
+    /// fixed wait; it ends once the output holds `SETTLED_BYTES`).
     pub settle: Duration,
     /// Throttling and segment cleaning (`JobPacing::for_stream`).
     pub pacing: JobPacing,
@@ -314,7 +318,7 @@ impl TranscodeManager {
             }
         }
         if !job.has_exited() && !start.settle.is_zero() {
-            let _ = tokio::time::timeout(start.settle, job.wait_exit()).await;
+            settle(&job, &target, start.settle).await;
         }
         waiting.job = None;
         if job.has_exited() && job.exit_code() != Some(0) {
@@ -685,4 +689,27 @@ fn same_text(value: Option<&str>, wanted: &str) -> bool {
 
 fn same_path(left: &Path, right: &Path) -> bool {
     left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase()
+}
+
+/// Waits up to `limit` for `job` to exit or its output `target` to hold
+/// `SETTLED_BYTES`, whichever comes first.
+async fn settle(job: &TranscodingJob, target: &Path, limit: Duration) {
+    let grown = async {
+        loop {
+            let length = tokio::fs::metadata(target)
+                .await
+                .map_or(0, |metadata| metadata.len());
+            if length >= SETTLED_BYTES {
+                return;
+            }
+            tokio::time::sleep(OUTPUT_POLL).await;
+        }
+    };
+    let _ = tokio::time::timeout(limit, async {
+        tokio::select! {
+            () = grown => {}
+            () = job.wait_exit() => {}
+        }
+    })
+    .await;
 }

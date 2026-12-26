@@ -817,10 +817,17 @@ impl MusicPlayback {
     /// An action of the system's media controls.
     pub fn media_action(self, action: MediaAction) {
         match action {
-            MediaAction::Play | MediaAction::Pause => self.toggle_play(),
+            // Explicit: the app pauses when headphones are unplugged,
+            // which must not start paused music.
+            MediaAction::Play if self.paused.get_untracked() => self.toggle_play(),
+            MediaAction::Pause if !self.paused.get_untracked() => self.toggle_play(),
+            MediaAction::Play | MediaAction::Pause => {}
+            MediaAction::PlayPause => self.toggle_play(),
             MediaAction::Previous => self.previous(),
             MediaAction::Next => self.next(),
+            MediaAction::Stop => self.close(),
             MediaAction::SeekTo(seconds) => self.seek_to(seconds),
+            MediaAction::SeekBy(seconds) => self.seek_to(self.position.get_untracked() + seconds),
         }
     }
 

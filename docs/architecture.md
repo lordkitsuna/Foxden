@@ -224,8 +224,9 @@ clients see, what the tests check), never its C# *structure*.
   next backend.
 - **Unsafe:** `unsafe_code = "deny"` workspace-wide. Only FFI crates may allow
   it locally, each with an ADR: `foxden-placebo-sys` (libplacebo, LGPL-2.1+, linked
-  as a system library), the Vulkan Video module in `foxden-gpu`, and
-  libwebp's encoder in `foxden-images` (ADR 0077).
+  as a system library), the Vulkan Video module in `foxden-gpu`,
+  libwebp's encoder in `foxden-images` (ADR 0077), and the `ioprio_set`
+  call in `foxden-os`'s thread priorities (ADR 0082).
 - **Decisions are recorded:** every deliberate change from Jellyfin's design
   gets a short ADR in `docs/decisions/NNNN-title.md` (context, decision,
   consequence; ≤ 200 words) so it is not argued again.

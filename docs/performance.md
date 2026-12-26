@@ -53,6 +53,15 @@ Since the 2026-12-25 audit (not measured yet):
 - The library monitor scans the changed top-level folders, not their
   library: an *arr import walks, loads and compares one series or movie
   folder, and the post-scan passes run only when it changed something.
+  Those passes still look at the whole database. Measured (2026-12-25,
+  `by_name_refresh::timing_on_a_large_library`, release build, laptop):
+  on 40,000 movies with 30,000 people, 40 genres and 2,000 studios, a
+  by-name refresh that finds every item takes 0.39 s (1.8 s the first
+  time, creating 32,040), and the playlist, collection, linked folder
+  and image passes 0.11 s together: about half a second per import that
+  changed something. Limiting them to the names the scan touched would
+  need the names each changed item had before, to find the ones no item
+  uses any more; not worth it at this cost.
 - The walk lists and looks up a whole folder in one blocking task (one
   `stat` per entry, links followed; loops told by device and inode, no
   `canonicalize`), and NFO write times come from the walk.
@@ -356,11 +365,13 @@ rescan's CPU time now runs lowered (37 of 44 s), and the requests
 during it nearly keep their idle times; on a machine with spare cores
 nothing changes, the scan included.
 
-Their disk priority comes from nice 19 alone: best-effort level 7,
-which only BFQ tells apart (mq-deadline honours classes but not
-levels). The idle I/O class would need `ioprio_set`, which rustix does
-not wrap, and unsafe code is kept to the FFI crates (docs/architecture.md),
-so the 2026-12-25 audit left it out. The trickplay and chapter samplers hand their pictures to the
+Since the 2026-12-25 audit the same threads are also in the idle I/O
+class (`ioprio_set`, Linux, ADR 0082; their ffmpeg inherits it). Nice
+19 alone gave them best-effort level 7, which only BFQ tells apart:
+mq-deadline, the usual scheduler for hard disks and SATA SSDs,
+honours classes but not levels, so a scan's reads competed with streams
+as equals; `none` and kyber (NVMe's default) ignore priorities, so
+there nothing changes. Not measured yet. The trickplay and chapter samplers hand their pictures to the
 lowered encoding thread through a channel of 16, so a slow encoder
 holds ffmpeg back instead of piling raw frames up in memory.
 
@@ -374,7 +385,11 @@ change (not measured):
 - Audio Normalization records a track it cannot measure by path and
   write time (`loudness_failures`, migration 0049); its album is then
   skipped instead of having every track decoded again each day. After
-  30 days the track is tried again.
+  30 days the track is tried again. An album whose value is gone (one of
+  its tracks changed) still decodes every track: its value is gated over
+  all their blocks at once (`EbuR128::loudness_global_multiple`), which
+  the tracks' stored values cannot give, and the meters' blocks are not
+  kept.
 - Extract Chapter Images asks the database which videos have chapter
   work (`ChapterPictureRepository`): in libraries that extract, a
   chapter without a picture named for the file as it is; elsewhere, a
@@ -487,6 +502,13 @@ resume driven from the user's resumable `user_data` rows instead of a
 scan of items (done: "User data filters" and "Pages read in index
 order" below).
 
+Search terms of one or two letters (2026-12-25 audit, P1#9): `pg_trgm`
+pads words, so a two-letter term ("fi") still finds its candidates in
+`items_clean_name_trgm` (34 ms here, nearly all of it counting and
+ordering the 2,000 matches). One letter gives no trigram and scans the
+items (7 ms here), but it matches most of them, so an index would read
+nearly as much. Left as is.
+
 ## User data filters (2026-12-19)
 
 `IsResumable`, `IsFavorite`, `IsPlayed` and `IsFavoriteOrLiked` were
@@ -582,6 +604,11 @@ hand), so each change is built on the rules above, not on a timing:
   date played walks it only when a filter drops items without user data
   (`IsPlayed=true`, favourites): otherwise every candidate item is
   joined. `PlayCount` sorts `coalesce(ud.play_count, 0)` and has no index.
+  Measured (explain_review, 4,000 videos, no total count): either sort
+  takes about 80 ms against 2 ms by name, all of it reading and joining
+  every match. Left as is: the pages that sort so are library tabs, which
+  ask for the total (`count(*) OVER ()` reads every match anyway), and
+  the uncounted rows clients show (recently played) filter on `IsPlayed`.
 - Next Up's recently played series start from the user's played rows
   (that index) and, when every folder asked for is a library, check each
   episode's `top_parent_id` instead of an ancestor probe per episode. The
@@ -618,6 +645,39 @@ Not measured; what changed in the requests a page makes:
   item page downloads one picture, not two.
 - ASS fonts: only the tables naming the font (a few hundred bytes) are
   copied into WASM, and the faces share one buffer.
+
+## Fifth audit follow-ups (2026-12-25)
+
+Not measured unless said:
+- An HLS playback's requests (playlists, then a segment every few
+  seconds) reuse the item and source the last one of the same user,
+  item and source loaded within 10 s (`HlsSources`), instead of loading
+  the item, its media rows and versions each time
+  (`hls_routes::later_requests_reuse_the_loaded_source` counts fewer
+  statements: 2 instead of 14). It is emptied at once by any change
+  that could take access away or change a source: an item added,
+  changed or removed, a user's policy changed or the user deleted, a
+  library's folders or options changed; a load under way during such a
+  change is not kept. The token, the user's state and permissions are
+  checked on every request regardless
+  (`hls_routes::losing_access_ends_the_next_request`).
+- A native remux or GPU job probes its file without the peak bitrate
+  (`probe_file_streams`): a Matroska file without usable Cues no longer
+  has every cluster read at each playback start.
+- A progressive video transcode waits at most Jellyfin's 1 s after its
+  output appears, and stops waiting once the output holds 256 KiB: the
+  wait is only there so an ffmpeg failing at once fails the request.
+- Case-insensitive route matching (`RoutePaths`) compares a request with
+  the templates of its segment count and first segment, not all ~500.
+- A season's episodes (`/Shows/{id}/Episodes?seasonId=`) are chosen
+  from the series' episodes read without lists; only the chosen ones
+  are loaded with the lists asked for (`Fields=People` read every
+  episode's credits for one season).
+- Left as is: a request names its user twice (the token's permissions,
+  then `UserDetails` for the route): one primary-key query against a
+  list route's ~20, and carrying the details would touch every route.
+  `/Shows/{id}/Episodes` without a season reads the series' columns to
+  answer Jellyfin's "Series not found".
 
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 
@@ -732,4 +792,7 @@ in process. Release build, demo server: a 500-episode series with 12
 credits per episode answers that list in 26 ms (800 KB of JSON, decoded
 in process), and its whole page in 70-90 ms against 35-40 ms for a
 7-episode series. No dedicated `/foxden/` route is needed; revisit if very
-long series (several thousand episodes) show up.
+long series (several thousand episodes) show up. Again in the 2026-12-25
+audit (`tv_shows_routes::timing_of_a_long_series_credits`, release build,
+laptop): 1,000 episodes of 15 credits answer in 47 ms (74 ms on the first
+request), 1.8 MB of JSON. Still left as is.

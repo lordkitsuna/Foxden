@@ -440,6 +440,7 @@
  "FoxdenTestFailed": "The test failed: {0}",
  "FoxdenTestHint": "Tests the saved settings. Leave the name empty to test the connection, or give a user name to see the entry the directory finds for it.",
  "FoxdenTestOidcHint": "Tests the saved settings: fetches the provider's discovery document and signing keys, as a sign-in does.",
+ "FoxdenTooManyAttempts": "Too many attempts from this device. Wait a few minutes and try again.",
  "FoxdenTopTracks": "Top tracks",
  "FoxdenTrickplayPath": "Trickplay folder",
  "FoxdenTrickplayPathHelp": "Where the server keeps trickplay images: a full path to a folder it may write to, outside the libraries' folders. Empty keeps them in the server's data folder. A change applies after the server restarts; the images then move there without being made again.",

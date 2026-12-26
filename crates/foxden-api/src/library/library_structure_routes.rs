@@ -155,6 +155,8 @@ fn no_content() -> Response {
 /// 204 after a change; with `refreshLibrary` a scan starts in the
 /// background (Jellyfin's `StartScanInBackground`).
 fn changed(state: &AppState, refresh: bool) -> Response {
+    // Which libraries exist and hold what decides who may play what.
+    state.media.hls_sources.clear();
     if refresh {
         state.scans.request_scan();
     }
@@ -327,6 +329,7 @@ async fn update_path(
     let JsonBody(body) =
         body.map_err(|rejection| rejection.for_parameter("mediaPathRequestDto"))?;
     folders(&state).update_path(&body.name).await?;
+    state.media.hls_sources.clear();
     Ok(no_content())
 }
 
@@ -365,6 +368,7 @@ async fn update_options(
         });
     };
     if folders.update_options(id, options).await? {
+        state.media.hls_sources.clear();
         Ok(no_content())
     } else {
         Err(ApiError::Status(StatusCode::NOT_FOUND))

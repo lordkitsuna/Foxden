@@ -180,10 +180,7 @@ async fn episodes(
     let series_ids = if episodes.knows_series(&key) {
         ProviderIds::default()
     } else {
-        match item_list::item(&state, series_id).await? {
-            Some(series) => series.provider_ids,
-            None => ProviderIds::default(),
-        }
+        state.database.items().provider_ids_of(series_id).await?
     };
     let episode_ids = episode.provider_ids;
     // In a task of its own: a lookup past `LOOKUP_TIME` goes on and

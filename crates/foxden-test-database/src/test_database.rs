@@ -92,11 +92,16 @@ fn new_runtime() -> Runtime {
         .expect("a Tokio runtime")
 }
 
-/// `DATABASE_URL`'s options (a role that may create databases).
+/// `DATABASE_URL`'s options (a role that may create databases), with
+/// commits that do not wait for their WAL to reach the disk: a test's
+/// database is thrown away, and a crash loses at most its last commits,
+/// never the cluster. Under a parallel run each wait for a flush queued
+/// behind every other test's.
 fn server_options() -> Result<PgConnectOptions, sqlx::Error> {
     let url = std::env::var("DATABASE_URL")
         .map_err(|_| sqlx::Error::Configuration("DATABASE_URL is not set".into()))?;
-    url.parse()
+    let options: PgConnectOptions = url.parse()?;
+    Ok(options.options([("synchronous_commit", "off")]))
 }
 
 /// Copies the template into the new database `name`; its options.

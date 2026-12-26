@@ -107,9 +107,9 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
         music.take_remote_play();
         music.deck.restore_crossfade();
         sync_play_link::attach_music(music.music_handle());
-        media_session.set_value(MediaSession::install(move |action| {
+        media_session.set_value(Some(MediaSession::install(move |action| {
             music.media_action(action)
-        }));
+        })));
     });
     view! {
         <div class="music-bar" hidden=move || music.queue.with(|queue| queue.entries.is_empty())>

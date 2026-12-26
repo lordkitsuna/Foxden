@@ -1553,6 +1553,18 @@ recurse without limit (a stack overflow aborts the whole server).
   on the home and sign-in pages, as jellyfin-web's router) and shows
   "Select Server" only when the shell has `selectServer`. Without them
   back does nothing and the app's server list is out of reach.
+  Music behind other apps needs the app's media notification: its
+  WebView has no Media Session API, and only
+  `NativeShell.updateMediaSession` (the track, position and paused
+  state, as jellyfin-web's `mediaSessionSubscriber` sends it) starts the
+  app's foreground service; without it Android stops the page about 30 s
+  after the app leaves the screen, whatever its battery settings.
+  `hideMediaSession` ends it. The notification's buttons and headset keys
+  run `window.NavigationHelper.playbackManager.<action>()` (`unpause`,
+  `pause`, `playPause`, `previousTrack`, `nextTrack`, `rewind`,
+  `fastForward`, `stop`, `seekMs(ms)`), so navigation.js defines that too
+  (`media_session.rs`). A `pause` comes when headphones are unplugged:
+  it must not toggle.
   `cargo xtask web-check android-shell` plays the app's part. Clients on the API (Android TV, Findroid,
   Swiftfin, Kodi) need none of this.
 - Chrome's demuxer (desktop and the Android app's WebView) will not open

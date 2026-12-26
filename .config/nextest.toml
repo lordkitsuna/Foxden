@@ -1,0 +1,12 @@
+# cargo-nextest (optional; `cargo test --workspace` stays the reference):
+# `cargo nextest run --workspace`. It runs every test binary's tests from
+# one pool, one process per test, where `cargo test` runs the binaries
+# one after another. docs/dev-environment.md has the numbers.
+
+[profile.default]
+# A test past a minute is reported as slow; past five it is stopped and
+# fails, instead of holding the run (an ffmpeg waiting on stdin did).
+slow-timeout = { period = "60s", terminate-after = 5 }
+# Every failure, at the end too.
+failure-output = "immediate-final"
+fail-fast = false

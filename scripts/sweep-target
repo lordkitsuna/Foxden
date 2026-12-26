@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""sweep-target [--delete]
+
+Removes the builds in target/debug that no current configuration uses,
+without a cold rebuild after (`cargo clean` is one).
+
+Asks cargo which unit folders (build/<package>/<hash>) each command the
+checks run uses (--message-format=json lists fresh units too), then
+removes the others that have not changed for KEEP_DAYS. Incremental
+caches (incremental/<crate>-<hash>) untouched for KEEP_DAYS go too: they
+only speed up recompiling our own crates. Dry run unless --delete.
+Access times are no help (file systems are often mounted noatime), and a
+dependency built weeks ago may still be current, hence asking cargo. Run
+it with the checks' environment (DATABASE_URL), so nothing recompiles.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILD = os.path.join(ROOT, "target/debug/build")
+INCREMENTAL = os.path.join(ROOT, "target/debug/incremental")
+KEEP_DAYS = 3
+
+COMMANDS = [
+    ["clippy", "--workspace", "--all-targets"],
+    ["clippy", "-p", "foxden-api", "--no-default-features", "--all-targets"],
+    ["test", "--workspace", "--no-run"],
+    ["build", "-p", "foxden-server"],
+    ["build", "-p", "xtask"],
+] + [
+    ["test", "-p", crate, "--no-run"]
+    for crate in [
+        "foxden-api", "foxden-db", "foxden-library", "foxden-media", "foxden-server",
+        "foxden-probe", "foxden-web", "foxden-os", "foxden-images",
+    ]
+]
+
+
+def unit_of(path):
+    """build/<package>/<hash> of a path inside it, else None."""
+    relative = os.path.relpath(path, BUILD)
+    parts = relative.split(os.sep)
+    if relative.startswith("..") or len(parts) < 2:
+        return None
+    return f"{parts[0]}/{parts[1]}"
+
+
+def used_units():
+    keep = set()
+    for command in COMMANDS:
+        started = time.time()
+        output = subprocess.run(
+            ["cargo", *command, "--message-format=json"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        if output.returncode != 0:
+            sys.exit(f"cargo {' '.join(command)} failed:\n{output.stderr[-2000:]}")
+        before = len(keep)
+        for line in output.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            message = json.loads(line)
+            paths = []
+            if message.get("reason") == "compiler-artifact":
+                paths = message.get("filenames", []) + [message.get("executable") or ""]
+            elif message.get("reason") == "build-script-executed":
+                paths = [message.get("out_dir", "")]
+            for path in paths:
+                unit = path and unit_of(path)
+                if unit:
+                    keep.add(unit)
+        print(f"cargo {' '.join(command)}: +{len(keep) - before} units ({time.time() - started:.0f} s)")
+    return keep
+
+
+def newest_change(path):
+    newest = os.lstat(path).st_mtime
+    for folder, _, files in os.walk(path):
+        newest = max(newest, os.lstat(folder).st_mtime)
+        for name in files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(folder, name)).st_mtime)
+            except FileNotFoundError:
+                pass
+    return newest
+
+
+def size(path):
+    total = 0
+    for folder, _, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_blocks * 512
+            except FileNotFoundError:
+                pass
+    return total
+
+
+def main():
+    delete = "--delete" in sys.argv
+    cutoff = time.time() - KEEP_DAYS * 86400
+    keep = used_units()
+    print(f"{len(keep)} units in use")
+    doomed = []
+    kept_recent = 0
+    for package in sorted(os.listdir(BUILD)):
+        for unit_hash in os.listdir(os.path.join(BUILD, package)):
+            unit = f"{package}/{unit_hash}"
+            path = os.path.join(BUILD, unit)
+            if unit in keep:
+                continue
+            if newest_change(path) >= cutoff:
+                kept_recent += 1
+                continue
+            doomed.append(path)
+    for name in os.listdir(INCREMENTAL):
+        path = os.path.join(INCREMENTAL, name)
+        if newest_change(path) < cutoff:
+            doomed.append(path)
+    freed = sum(size(path) for path in doomed)
+    units = sum(1 for path in doomed if path.startswith(BUILD))
+    print(f"unused for {KEEP_DAYS} days: {units} unit folders, "
+          f"{len(doomed) - units} incremental caches, {freed / 2**30:.0f} GiB "
+          f"(kept {kept_recent} unlisted but recent units)")
+    if delete:
+        for path in doomed:
+            shutil.rmtree(path, ignore_errors=True)
+        print("removed")
+
+
+if __name__ == "__main__":
+    main()

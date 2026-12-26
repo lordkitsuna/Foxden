@@ -60,6 +60,7 @@ use crate::events::library_change_notifier::LibraryChangeNotifier;
 use crate::events::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::events::server_events;
 use crate::events::webhook_delivery::WebhookDelivery;
+use crate::hls::hls_sources::HlsSources;
 use crate::images::picture_queue::PictureQueue;
 use crate::images::trickplay_refresh::RefreshMode;
 use crate::rustpiped::rustpiped_sync_task::RustpipedSyncTask;
@@ -170,7 +171,9 @@ impl AppState {
             environment.paths.internal_data_dir(),
         ));
         let metadata_providers = Arc::new(MetadataProviders::new());
-        let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
+        let hls_sources = Arc::new(HlsSources::default());
+        let library_change_notifier =
+            Arc::new(LibraryChangeNotifier::new(Arc::clone(&hls_sources)));
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
         let pictures = Arc::new(PictureQueue::new());
         let sync_play = Arc::new(SyncPlayHub::new(
@@ -223,7 +226,7 @@ impl AppState {
             pictures,
             lrclib,
             sync_play,
-            media: MediaState::new(transcodes, subtitle_extractions),
+            media: MediaState::new(transcodes, subtitle_extractions, hls_sources),
             feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
             sign_in: SignInState::new(),
             denkeeper: DenkeeperState::new(denkeeper_http),

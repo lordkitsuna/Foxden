@@ -50,3 +50,16 @@ fn cues_give_the_walk_peak() {
         .peak_bitrate;
     assert_eq!(peak(&cued), walked, "the fixture made without Cues");
 }
+
+/// A playback's probe (`probe_file_streams`) leaves the peak out and
+/// gives the same streams and format as the scan's.
+#[test]
+fn a_streams_probe_has_no_peak() {
+    let path = media_dir().join("keyframes_no_cues.mkv");
+    let full = foxden_probe::probe_file(&path).expect("probe");
+    let streams = foxden_probe::probe_file_streams(&path).expect("probe");
+    assert!(full.peak_bitrate.is_some(), "the scan's peak");
+    assert_eq!(streams.peak_bitrate, None);
+    assert_eq!(streams.streams, full.streams);
+    assert_eq!(streams.format, full.format);
+}

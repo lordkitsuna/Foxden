@@ -1048,6 +1048,28 @@
       if (!START_PAGES.test(location.pathname) && history.length > 1) history.back();
       else window.NativeInterface?.exitApp?.();
     },
+    // The app's media notification and headset keys call these
+    // (`NavigationHelper.playbackManager.<action>()`, its
+    // WebappFunctionChannel); the music player listens (media_session.rs).
+    playbackManager: Object.fromEntries(
+      [
+        "unpause",
+        "pause",
+        "playPause",
+        "previousTrack",
+        "nextTrack",
+        "rewind",
+        "fastForward",
+        "stop",
+        "seekMs",
+      ].map((action) => [
+        action,
+        (ms) => {
+          const detail = { action, ms: Number(ms) || 0 };
+          window.dispatchEvent(new CustomEvent("foxden-media-action", { detail }));
+        },
+      ]),
+    ),
   };
 
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;

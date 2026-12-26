@@ -89,7 +89,7 @@ what is only guessed.
   memory.
 - Before every commit: `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, `cargo xtask gen-model --check`,
+  `cargo test --workspace` (or `cargo nextest run --workspace`), `cargo xtask gen-model --check`,
   `cargo xtask api-coverage --check`, `cargo xtask check-layers`,
   `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`,
   and for the web client's islands `cargo clippy -p foxden-web --features

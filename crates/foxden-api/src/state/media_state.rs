@@ -16,6 +16,7 @@ use crate::HlsJobs;
 use crate::KeyGates;
 use crate::SubtitleExtractions;
 use crate::hls::gpu_fallbacks::GpuFallbacks;
+use crate::hls::hls_sources::HlsSources;
 use crate::playback::stream_limit::StreamReservations;
 use crate::playback::stream_limit_routes::StreamingSettingsCache;
 use crate::playback::transcode_summaries::TranscodeSummaries;
@@ -41,6 +42,9 @@ pub struct MediaState {
     pub encoder_speeds: Arc<EncoderSpeeds>,
     /// The open remux sources of HLS playbacks.
     pub hls_jobs: Arc<HlsJobs>,
+    /// The sources HLS requests loaded in the last seconds (shared with
+    /// the library change notifier, which empties it).
+    pub hls_sources: Arc<HlsSources>,
     /// The HLS playbacks the GPU opened, and those it handed to ffmpeg.
     pub gpu_fallbacks: Arc<GpuFallbacks>,
     /// Streams let through the user limit whose jobs are starting.
@@ -61,6 +65,7 @@ impl MediaState {
     pub fn new(
         transcodes: Arc<TranscodeManager>,
         subtitle_extractions: Arc<SubtitleExtractions>,
+        hls_sources: Arc<HlsSources>,
     ) -> Self {
         Self {
             ffmpeg: None,
@@ -71,6 +76,7 @@ impl MediaState {
             transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             hls_jobs: Arc::new(HlsJobs::new()),
+            hls_sources,
             gpu_fallbacks: Arc::new(GpuFallbacks::new()),
             stream_reservations: Arc::new(StreamReservations::default()),
             streaming_settings: Arc::new(StreamingSettingsCache::default()),

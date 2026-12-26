@@ -1877,6 +1877,7 @@ name = "foxden-os"
 version = "0.5.0"
 dependencies = [
  "landlock",
+ "libc",
  "rustix",
  "tempfile",
  "tokio",

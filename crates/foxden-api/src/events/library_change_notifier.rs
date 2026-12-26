@@ -8,6 +8,7 @@
 //! as `CollectionFolders` when a folder gained or lost items.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use foxden_core::Item;
@@ -28,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 use crate::ApiError;
 use crate::AppState;
 use crate::config::config_store::ConfigStore;
+use crate::hls::hls_sources::HlsSources;
 use crate::items::item_list;
 use crate::sessions::session_events;
 use crate::sessions::web_socket_connection;
@@ -45,19 +47,28 @@ struct LibraryBatch {
 }
 
 /// The queued library changes.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LibraryChangeNotifier {
     batcher: ChangeBatcher<LibraryBatch>,
+    /// Emptied at every change, before the batch waits (`HlsSources`).
+    hls_sources: Arc<HlsSources>,
 }
 
 impl LibraryChangeNotifier {
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(hls_sources: Arc<HlsSources>) -> Self {
+        Self {
+            batcher: ChangeBatcher::default(),
+            hls_sources,
+        }
     }
 
-    /// A scan's changes (`ItemAdded`, `ItemUpdated`, `ItemRemoved`).
+    /// A scan's changes (`ItemAdded`, `ItemUpdated`, `ItemRemoved`); every
+    /// change, reported or not, also empties the HLS sources at once.
     pub fn record(&self, config: &ConfigStore, changes: &LibraryChanges) {
+        if !(changes.added.is_empty() && changes.updated.is_empty() && changes.removed.is_empty()) {
+            self.hls_sources.clear();
+        }
         let reported = |item: &&ChangedItem| is_reported(item);
         self.batcher.add(update_duration(config), |batch| {
             for item in changes.added.iter().filter(reported) {

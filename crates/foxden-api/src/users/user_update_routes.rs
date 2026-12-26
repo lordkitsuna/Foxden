@@ -493,7 +493,8 @@ async fn update_policy(
         .update_policy(user_id, &update)
         .await?
     {
-        PolicyChange::Updated => {}
+        // Libraries, ratings, tags and blocked items decide what plays.
+        PolicyChange::Updated => state.media.hls_sources.clear(),
         PolicyChange::Missing => return Err(ApiError::Exception(StatusCode::BAD_REQUEST)),
         PolicyChange::LastAdministrator => {
             return forbidden(

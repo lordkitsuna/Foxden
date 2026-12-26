@@ -192,3 +192,81 @@ async fn people_take_photos_from_their_credits(pool: PgPool) {
     );
     assert_eq!(refresh(&db).await.person_photos, 0, "set once");
 }
+
+/// How long the refresh takes on a large library (40,000 movies, 30,000
+/// people with 10 credits a movie, 40 genres, 2,000 studios): the first
+/// run, which creates every item, and the next, which finds all of them.
+/// Ignored by default; run with `cargo test -p foxden-library --test
+/// integration by_name_refresh::timing -- --ignored --nocapture`.
+#[foxden_test_database::test]
+#[ignore = "a timing, not a check"]
+async fn timing_on_a_large_library(pool: PgPool) {
+    let db = Database::from_pool(pool.clone()).await.expect("migrates");
+    let mut movies = Vec::new();
+    for number in 0..40_000 {
+        let mut movie = item(
+            ItemKind::Movie,
+            &format!("/m/Film {number}.mkv"),
+            &format!("Film {number}"),
+        );
+        movie.values.genres = vec![format!("Genre {}", number % 40)];
+        movie.values.studios = vec![format!("Studio {}", number % 2000)];
+        movies.push(movie);
+    }
+    for chunk in movies.chunks(1000) {
+        db.items().save_many(chunk).await.expect("saves");
+    }
+    sqlx::query(
+        "INSERT INTO people (id, name)
+         SELECT md5('person ' || n)::uuid, 'Person ' || n FROM generate_series(0, 29999) n",
+    )
+    .execute(&pool)
+    .await
+    .expect("people");
+    sqlx::query(
+        "INSERT INTO item_people (item_id, person_id, kind, list_order)
+         SELECT i.id, md5('person ' || ((row_number() OVER (ORDER BY i.id) * 7 + k) % 30000))::uuid,
+                'Actor', k
+         FROM items i CROSS JOIN generate_series(0, 9) k WHERE i.kind = 'Movie'",
+    )
+    .execute(&pool)
+    .await
+    .expect("credits");
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("analyzes");
+    for run in ["first", "again"] {
+        let started = std::time::Instant::now();
+        let report = refresh(&db).await;
+        println!("{run}: {:?} {report:?}", started.elapsed());
+    }
+    // The scan's other passes, as the coordinator runs them after.
+    let data = tempfile::tempdir().expect("data folder");
+    let sort = SortSettings::default();
+    let collections = foxden_library::RowLibrarySettings {
+        data_dir: data.path(),
+        path_case: PathCase::Sensitive,
+        sort: &sort,
+        now: Utc::now(),
+    };
+    let started = std::time::Instant::now();
+    scan::link_playlist_files(&db).await.expect("links");
+    let linked = started.elapsed();
+    scan::gather_collections(&db, &collections, "US")
+        .await
+        .expect("gathers");
+    let gathered = started.elapsed();
+    scan::refresh_linked_folders(&db, "US")
+        .await
+        .expect("refreshes");
+    let refreshed = started.elapsed();
+    scan::refresh_dynamic_images(&db, data.path())
+        .await
+        .expect("images");
+    println!(
+        "playlists {linked:?}, collections {gathered:?}, linked folders {refreshed:?}, \
+         images {:?} (cumulative)",
+        started.elapsed()
+    );
+}

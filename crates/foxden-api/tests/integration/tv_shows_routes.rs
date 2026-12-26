@@ -205,3 +205,118 @@ async fn episode_errors(pool: PgPool) {
         "her restrictions apply"
     );
 }
+
+/// A season's episodes come with the lists asked for (chosen from the
+/// series' episodes read without them), in the season's order.
+#[foxden_test_database::test]
+async fn a_seasons_episodes_carry_their_people(pool: PgPool) {
+    use foxden_core::ItemPerson;
+    use foxden_core::PersonKind;
+
+    let f = common::fixture(pool).await;
+    let show = show(&f).await;
+    let items = f.database.items();
+    for episode in &show.episodes {
+        let mut credited = items.get(episode.id).await.expect("reads").expect("stored");
+        credited.people = vec![ItemPerson {
+            id: foxden_core::ItemId::from_uuid(Uuid::new_v4()),
+            name: format!("Director of {}", episode.names.name),
+            kind: PersonKind::Director,
+            role: None,
+            sort_order: None,
+            image_url: None,
+        }];
+        items.save(&credited).await.expect("saves");
+    }
+    let uri = format!(
+        "/Shows/{}/Episodes?seasonId={}&Fields=People",
+        show.series.id, show.season1.id
+    );
+    let season = common::list(&f, "admin-token", &uri).await;
+    assert_eq!(common::names(&season), ["S1E1", "Special", "S1E2"]);
+    let directors: Vec<&str> = season["Items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|episode| episode["People"][0]["Name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        directors,
+        [
+            "Director of S1E1",
+            "Director of Special",
+            "Director of S1E2"
+        ]
+    );
+}
+
+/// How long the series page's credits request takes for a long series:
+/// 1,000 episodes of 15 credits each (from 300 people). Ignored by
+/// default; run with `cargo test -p foxden-api --test integration
+/// tv_shows_routes::timing -- --ignored --nocapture`.
+#[foxden_test_database::test]
+#[ignore = "a timing, not a check"]
+async fn timing_of_a_long_series_credits(pool: PgPool) {
+    use foxden_core::ItemPerson;
+    use foxden_core::PathCase;
+    use foxden_core::PersonKind;
+
+    let f = common::fixture(pool).await;
+    let show = show(&f).await;
+    let (series, season) = (&show.series, &show.season1);
+    let items = f.database.items();
+    let mut ancestors = vec![season.id];
+    ancestors.extend(items.ancestors(season.id).await.expect("ancestors"));
+    let mut episodes = Vec::new();
+    for number in 0..1000 {
+        let path = format!("/tv/Andor/Season 1/Long {number}.mkv");
+        let mut episode = common::item(ItemKind::Episode, &path, &path, Some(season));
+        episode.is_folder = false;
+        episode.media_type = Some(MediaType::Video);
+        episode.parent_index_number = Some(1);
+        episode.index_number = Some(number);
+        episode.links.series_id = Some(series.id);
+        episode.links.season_id = Some(season.id);
+        for slot in 0..15 {
+            let name = format!("Person {}", (number * 7 + slot) % 300);
+            let kind = match slot {
+                0 => PersonKind::Director,
+                1 | 2 => PersonKind::Writer,
+                _ => PersonKind::Actor,
+            };
+            episode.people.push(ItemPerson {
+                id: foxden_core::person_id(
+                    &name,
+                    std::path::Path::new("/data"),
+                    PathCase::Sensitive,
+                ),
+                name,
+                kind,
+                role: Some(format!("Role {slot}")),
+                sort_order: None,
+                image_url: None,
+            });
+        }
+        episodes.push(episode);
+    }
+    for chunk in episodes.chunks(250) {
+        items.save_many(chunk).await.expect("episodes");
+        for episode in chunk {
+            items
+                .set_ancestors(episode.id, &ancestors)
+                .await
+                .expect("ancestors");
+        }
+    }
+    let uri = format!(
+        "/Shows/{}/Episodes?Fields=People&EnableImages=false&EnableUserData=false",
+        series.id
+    );
+    for run in ["first", "again"] {
+        let started = std::time::Instant::now();
+        let (status, body) = common::get(&f, "admin-token", &uri).await;
+        assert_eq!(status, StatusCode::OK);
+        println!("{run}: {:?}, {} bytes", started.elapsed(), body.len());
+        assert!(body.len() > 100_000, "the episodes: {body:.200}");
+    }
+}

@@ -249,6 +249,7 @@ async fn delete_user(
         }
     };
     user_checks::end_sessions(&state, user_id, &device_ids);
+    state.media.hls_sources.clear();
     activity_log::log_user_change(&state, UserChange::Deleted, user_id, &user.username).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

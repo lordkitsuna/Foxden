@@ -246,17 +246,45 @@ async fn series_list(lookup: &EpisodeLookup<'_>, series: &Item) -> Result<Vec<It
 }
 
 /// `Season.GetEpisodes`: the series' episodes that belong to `season`,
-/// in its order.
+/// in its order. The series' episodes are only read to choose (their
+/// numbers and links), so they come without lists; the chosen ones are
+/// then loaded with the lists asked for (2026-12-25 audit: a season of a
+/// long series read every episode's credits).
 async fn season_list(
     lookup: &EpisodeLookup<'_>,
     series: &Item,
     season: &Item,
 ) -> Result<Vec<Item>, ApiError> {
-    let episodes = series_episodes(lookup, series).await?;
+    let choosing = EpisodeLookup {
+        lists: ItemLists::BASIC,
+        ..*lookup
+    };
+    let episodes = series_episodes(&choosing, series).await?;
     let mut in_season =
         episode_order::season_episodes(&episodes, season, lookup.specials_in_seasons);
     episode_order::sort_season_episodes(&mut in_season, season);
-    Ok(in_season.into_iter().cloned().collect())
+    if lookup.lists == ItemLists::BASIC {
+        return Ok(in_season.into_iter().cloned().collect());
+    }
+    let ids: Vec<ItemId> = in_season.iter().map(|episode| episode.id).collect();
+    let loaded = lookup
+        .state
+        .database
+        .items()
+        .get_many_with(&ids, lookup.lists)
+        .await?;
+    let mut by_id: HashMap<ItemId, Item> = HashMap::with_capacity(loaded.len());
+    for episode in loaded {
+        by_id.insert(episode.id, episode);
+    }
+    let mut ordered = Vec::with_capacity(ids.len());
+    for id in ids {
+        // One removed since the first read is left out.
+        if let Some(episode) = by_id.remove(&id) {
+            ordered.push(episode);
+        }
+    }
+    Ok(ordered)
 }
 
 /// The series' episodes the user may see, by sort name; missing ones only

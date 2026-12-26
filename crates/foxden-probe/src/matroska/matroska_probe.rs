@@ -12,6 +12,7 @@ use crate::EmbeddedPicture;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
+use crate::ProbeScope;
 use crate::chapter_list::ChapterList;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
@@ -58,11 +59,16 @@ struct SegmentInfo {
     date_utc: Option<i64>,
 }
 
-/// Probes a Matroska/WebM file of `file_size` bytes.
+/// Probes a Matroska/WebM file of `file_size` bytes; the peak bitrate
+/// only for `ProbeScope::Full`.
 ///
 /// # Errors
 /// Reading fails or the header elements are invalid.
-pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResult, ProbeError> {
+pub fn probe<R: Read + Seek>(
+    reader: &mut R,
+    file_size: u64,
+    scope: ProbeScope,
+) -> Result<ProbeResult, ProbeError> {
     let mut reader = EbmlReader::new(reader, file_size);
     let layout = SegmentLayout::read(&mut reader)?;
     let Header {
@@ -103,7 +109,10 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,
-        peak_bitrate: peak_bitrate(&mut reader, &layout, &cues, &info)?,
+        peak_bitrate: match scope {
+            ProbeScope::Full => peak_bitrate(&mut reader, &layout, &cues, &info)?,
+            ProbeScope::Streams => None,
+        },
         keyframes: keyframes(
             &mut reader,
             &layout,

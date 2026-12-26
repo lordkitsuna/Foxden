@@ -350,3 +350,58 @@ async fn routes_without_a_remux(pool: PgPool) {
         "Jellyfin's text, as JSON by default"
     );
 }
+
+/// A playback's requests after the first reuse the item and source it
+/// loaded (`HlsSources`): the same answer from fewer statements.
+#[foxden_test_database::test]
+async fn later_requests_reuse_the_loaded_source(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    hevc_heat(&f).await;
+    let query = "&VideoCodec=hevc,h264&AudioCodec=aac,mp3&SegmentContainer=mp4";
+    let uri = master(&f, query);
+    let (first, first_count) =
+        common::query_counter::count_queries(call(&f, "GET", &uri, Some("admin-token"))).await;
+    let (again, again_count) =
+        common::query_counter::count_queries(call(&f, "GET", &uri, Some("admin-token"))).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_eq!(again.body, first.body, "the same playlist");
+    assert!(
+        again_count < first_count,
+        "{again_count} statements again, {first_count} the first time"
+    );
+}
+
+/// Losing access ends a playback's next request at once, though its
+/// source was loaded a moment before (`HlsSources` emptied on the change).
+#[foxden_test_database::test]
+async fn losing_access_ends_the_next_request(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    hevc_heat(&f).await;
+    let erin = f.users[1];
+    let (status, user) = common::get(&f, "admin-token", &format!("/Users/{erin}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let user: serde_json::Value = serde_json::from_str(&user).expect("JSON");
+    let set_all_folders = |all: bool| {
+        let mut policy = user["Policy"].clone();
+        policy["EnableAllFolders"] = serde_json::Value::Bool(all);
+        policy
+    };
+    let uri = format!("/Users/{erin}/Policy");
+    let (status, text) = common::post(&f, "admin-token", &uri, &set_all_folders(true)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let query = "&VideoCodec=hevc,h264&AudioCodec=aac,mp3&SegmentContainer=mp4";
+    let playing = call(&f, "GET", &master(&f, query), Some("erin-token")).await;
+    assert_eq!(playing.status, StatusCode::OK, "{}", playing.body);
+    let again = call(&f, "GET", &master(&f, query), Some("erin-token")).await;
+    assert_eq!(again.status, StatusCode::OK, "kept a moment");
+
+    let (status, text) = common::post(&f, "admin-token", &uri, &set_all_folders(false)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let refused = call(&f, "GET", &master(&f, query), Some("erin-token")).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::NOT_FOUND,
+        "the movie is out of reach at once: {}",
+        refused.body
+    );
+}

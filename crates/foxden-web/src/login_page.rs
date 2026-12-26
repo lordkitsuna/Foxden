@@ -87,6 +87,10 @@ pub async fn submit(
         Ok(_) | Err(ApiFailure::Unauthorized | ApiFailure::Status(StatusCode::BAD_REQUEST)) => {
             form(&state, &caller, Some("MessageInvalidUser"), next).await
         }
+        // The login throttle (too many failed sign-ins from here).
+        Err(ApiFailure::Status(StatusCode::TOO_MANY_REQUESTS)) => {
+            form(&state, &caller, Some("FoxdenTooManyAttempts"), next).await
+        }
         Err(failure) => PageError(failure).into_response(),
     }
 }

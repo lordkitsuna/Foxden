@@ -103,6 +103,24 @@ async fn lists_round_trip_and_resave_writes_nothing(pool: PgPool) {
     assert_eq!(row_versions(&pool).await, before, "no row rewritten");
 }
 
+/// One item's provider ids alone, as `get` loads them; none for an unknown
+/// item.
+#[foxden_test_database::test]
+async fn provider_ids_load_alone(pool: PgPool) {
+    let db = Database::from_pool(pool).await.expect("database");
+    let heat = movie("/movies/Heat.mkv");
+    db.items().save(&heat).await.expect("saves");
+    assert_eq!(
+        db.items().provider_ids_of(heat.id).await.expect("loads"),
+        heat.provider_ids
+    );
+    let unknown = movie("/movies/Ronin.mkv").id;
+    assert_eq!(
+        db.items().provider_ids_of(unknown).await.expect("loads"),
+        ProviderIds::default()
+    );
+}
+
 /// A known name keeps the id it was stored with, whatever id a later
 /// save works out for it (as after `EnableNormalizedItemByNameIds`
 /// changes): the save still succeeds, and the credit names the stored

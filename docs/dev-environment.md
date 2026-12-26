@@ -59,6 +59,14 @@ Builds without a database use the committed `.sqlx/` data; after
 changing a query or a migration, `cargo sqlx prepare --workspace`
 refreshes it.
 
+The test databases' connections set `synchronous_commit = off`
+(`foxden-test-database`): a commit does not wait for its WAL to reach
+the disk. They are dropped after each test, and a crash loses at most
+the last commits, never the cluster; parallel tests no longer queue
+behind each other's flushes. Measured 2026-12-25 on a laptop (16
+threads, btrfs, `cargo nextest run --workspace`, runs alternated):
+287 s and 288 s with it, 365 s and 309 s without.
+
 ## jellyfin-ffmpeg
 
 The fallback backend and many tests use jellyfin-ffmpeg 7.1.4: the
@@ -97,11 +105,20 @@ docs/pitfalls.md).
 
 ## Practical notes
 
+- `cargo nextest run --workspace` ([cargo-nextest](https://nexte.st))
+  runs the same tests as `cargo test --workspace` (there are no doc
+  tests) from one pool, a process per test, where `cargo test` runs the
+  test programs one after another; `.config/nextest.toml` stops a test
+  after five minutes instead of letting it hold the run. Either may be
+  used before a commit.
 - On machines with many cores, foxden-server's integration tests can
-  time out waiting for database connections (`PoolTimedOut`); run them
-  with `RUST_TEST_THREADS=8`.
-- `target/` grows large (tens of GB) with the test binaries.
-  `CARGO_PROFILE_DEV_DEBUG=line-tables-only` makes them much smaller;
-  `cargo clean` when the disk runs low.
+  time out waiting for database connections (`PoolTimedOut`) under
+  `cargo test`; run them with `RUST_TEST_THREADS=8`.
+- `target/` grows large (hundreds of GB over months: every dependency
+  version and feature combination keeps its build).
+  `scripts/sweep-target` (a dry run; `--delete` removes) asks cargo which
+  builds the checks' commands use and removes the others untouched for
+  three days, with no cold rebuild after; `cargo clean` is the last
+  resort. `CARGO_PROFILE_DEV_DEBUG=line-tables-only` keeps them smaller.
 - The backup tests need 5 GB free in the temporary folder (Jellyfin's
   free-space check; below it they fail with a bare 500).

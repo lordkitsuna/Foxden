@@ -8,4 +8,5 @@ pub mod hls_jobs;
 pub mod hls_parallel_plan;
 pub mod hls_segment;
 pub mod hls_segment_routes;
+pub mod hls_sources;
 pub mod hls_transcode;

@@ -83,3 +83,45 @@ async fn a_pin_resets_a_forgotten_password(pool: PgPool) {
         "the PIN is the password"
     );
 }
+
+/// Once failed sign-ins make this address wait, the sign-in and the
+/// forgot password pages say so instead of showing an error page. The
+/// waits start at a second: both are asked until each has said it.
+#[foxden_test_database::test]
+async fn a_throttled_address_is_told_to_wait(pool: PgPool) {
+    let f = web_pages::fixture(pool).await;
+    let wait = "Too many attempts from this device.";
+    let mut sign_in_told = false;
+    let mut reset_told = false;
+    for _ in 0..40 {
+        let page = web_pages::text(
+            web_pages::send(
+                &f,
+                "POST",
+                "/web/login",
+                None,
+                Some("username=erin&password=wrong"),
+            )
+            .await,
+        )
+        .await;
+        assert!(page.contains("name=\"password\""), "the form again: {page}");
+        sign_in_told |= page.contains(wait);
+        let answer = web_pages::text(
+            web_pages::send(
+                &f,
+                "POST",
+                "/web/login/forgot-password",
+                None,
+                Some("username=erin"),
+            )
+            .await,
+        )
+        .await;
+        reset_told |= answer.contains(wait);
+        if sign_in_told && reset_told {
+            return;
+        }
+    }
+    panic!("told to wait: sign-in {sign_in_told}, forgot password {reset_told}");
+}

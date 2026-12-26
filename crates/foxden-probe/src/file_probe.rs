@@ -1,5 +1,6 @@
 //! `probe_file` and `probe_reader`: sniff the container and hand the file
-//! to its native prober.
+//! to its native prober. `probe_file_streams` leaves out what only a scan
+//! keeps (a Matroska file's peak bitrate, which may walk every cluster).
 
 use std::fs::File;
 use std::io::BufReader;
@@ -28,9 +29,33 @@ use crate::wav_probe;
 /// Reading fails, the container is not supported natively, or the file is
 /// invalid.
 pub fn probe_file(path: &Path) -> Result<ProbeResult, ProbeError> {
+    probe_path(path, ProbeScope::Full)
+}
+
+/// Probes the media file at `path` for what playing it needs: its
+/// streams and format. The peak bitrate is left out (`None`) where it
+/// costs more than the header: a Matroska file without usable Cues has
+/// every cluster read for it (2026-12-25 audit, P3#2).
+///
+/// # Errors
+/// As [`probe_file`].
+pub fn probe_file_streams(path: &Path) -> Result<ProbeResult, ProbeError> {
+    probe_path(path, ProbeScope::Streams)
+}
+
+/// How much of a file a probe reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProbeScope {
+    /// Everything the scan keeps.
+    Full,
+    /// The streams and format, not the peak bitrate.
+    Streams,
+}
+
+fn probe_path(path: &Path, scope: ProbeScope) -> Result<ProbeResult, ProbeError> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
-    probe_reader(&mut BufReader::new(file), size)
+    probe_reader_scoped(&mut BufReader::new(file), size, scope)
 }
 
 /// Probes media from a reader of `size` bytes.
@@ -38,12 +63,20 @@ pub fn probe_file(path: &Path) -> Result<ProbeResult, ProbeError> {
 /// # Errors
 /// As [`probe_file`].
 pub fn probe_reader<R: Read + Seek>(reader: &mut R, size: u64) -> Result<ProbeResult, ProbeError> {
+    probe_reader_scoped(reader, size, ProbeScope::Full)
+}
+
+fn probe_reader_scoped<R: Read + Seek>(
+    reader: &mut R,
+    size: u64,
+    scope: ProbeScope,
+) -> Result<ProbeResult, ProbeError> {
     let mut head = vec![0_u8; usize::try_from(size.min(SNIFF_LENGTH as u64)).unwrap_or(0)];
     reader.seek(SeekFrom::Start(0))?;
     reader.read_exact(&mut head)?;
     match container::sniff(&head) {
         Container::Mp4 => mp4::probe(reader, size),
-        Container::Matroska => matroska::probe(reader, size),
+        Container::Matroska => matroska::probe(reader, size, scope),
         Container::MpegTs | Container::M2Ts => Err(ProbeError::Unsupported("MPEG-TS")),
         Container::Avi => Err(ProbeError::Unsupported("AVI")),
         Container::Wav => wav_probe::probe(reader, size),

@@ -17,7 +17,8 @@
 // fullscreen is the app's (NativeShell.enableFullscreen), and back
 // leaves the theatre view first.
 import { expect } from "./expect.mjs";
-import { PASSWORD, USER, playVideo } from "./setup.mjs";
+import { sleep } from "./browser.mjs";
+import { PASSWORD, USER, playAlbum, playVideo } from "./setup.mjs";
 
 const BUNDLE = /.*\/main\.[^/\s]+\.bundle\.js$/;
 
@@ -50,6 +51,8 @@ window.NativeShell = {
   selectServer() { window.NativeInterface.openServerSelection(); },
   enableFullscreen() { window.appFullscreen = true; },
   disableFullscreen() { window.appFullscreen = false; },
+  updateMediaSession(info) { (window.mediaSessionUpdates ||= []).push(info); },
+  hideMediaSession() { window.mediaSessionHidden = true; },
 };
 window.nativeShellLoaded = true;`;
 
@@ -140,6 +143,33 @@ export default async function check({ browser, url, server }) {
   await page.waitFor("out of the theatre view and the app's fullscreen", () =>
     window.appFullscreen === false && !document.querySelector(".player-frame.theatre"));
   expect(await page.evaluate(() => location.pathname.includes("/item/")), "still on the item's page");
+
+  // Music: the app's media notification (its foreground service, which
+  // keeps the page running behind other apps) follows the player through
+  // NativeShell.updateMediaSession, and its buttons, calling
+  // NavigationHelper.playbackManager, drive the player.
+  await page.goto(`${url}/web/item/${server.album.Id}`);
+  await page.waitFor("the shell on the album page", () => window.nativeShellLoaded === true);
+  await playAlbum(page);
+  await page.waitFor("the notification playing the first track", () =>
+    (window.mediaSessionUpdates || []).some((info) => !info.isPaused && info.title === "First Song" && info.duration > 0));
+  const shown = await page.evaluate(() => window.mediaSessionUpdates.at(-1));
+  expect(shown.artist === "Check Artist" && shown.album === "Check Album", `the track's artist and album (${JSON.stringify(shown)})`);
+  expect(shown.isLocalPlayer === true && shown.canSeek === true, "a local, seekable player");
+  await page.evaluate(() => window.NavigationHelper.playbackManager.pause());
+  await page.waitFor("paused from the notification", () =>
+    [...document.querySelectorAll(".music-bar audio")].every((audio) => audio.paused)
+    && window.mediaSessionUpdates.at(-1).isPaused === true);
+  await page.evaluate(() => window.NavigationHelper.playbackManager.pause());
+  await sleep(500);
+  expect(await page.evaluate(() => window.mediaSessionUpdates.at(-1).isPaused === true), "a second pause (headphones unplugged) leaves it paused");
+  await page.evaluate(() => window.NavigationHelper.playbackManager.unpause());
+  await page.waitFor("playing again from the notification", () => window.mediaSessionUpdates.at(-1).isPaused === false);
+  await page.evaluate(() => window.NavigationHelper.playbackManager.nextTrack());
+  await page.waitFor("the next track from the notification", () => window.mediaSessionUpdates.at(-1).title === "Second Song");
+  await page.evaluate(() => window.NavigationHelper.playbackManager.stop());
+  await page.waitFor("the notification gone with the player", () =>
+    window.mediaSessionHidden === true && document.querySelector(".music-bar[hidden]"));
 
   const signedOut = page.next("Page.loadEventFired");
   await page.evaluate(() => document.querySelector('form[action="web/logout"]').requestSubmit());

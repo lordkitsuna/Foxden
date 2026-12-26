@@ -7,6 +7,7 @@
 //! forms on pages where jellyfin-web shows alerts.
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::Response;
 use foxden_model::generated::enums::ForgotPasswordAction;
 use foxden_model::generated::objects::ForgotPasswordDto;
@@ -90,12 +91,24 @@ pub async fn submit(
         entered_username: form.value("username").unwrap_or_default().to_owned(),
     };
     let caller = caller.without_token();
-    let result: ForgotPasswordResult = state
+    let asked: Result<ForgotPasswordResult, ApiFailure> = state
         .api
         .post(&caller, "/Users/ForgotPassword", &request)
-        .await
-        .map_err(PageError)?;
+        .await;
     let heading = caller.translations().get("ButtonForgotPassword");
+    let result = match asked {
+        Ok(result) => result,
+        // Too many requests from here: say so instead of an error page.
+        Err(ApiFailure::Status(StatusCode::TOO_MANY_REQUESTS)) => {
+            return Ok(card(&state, &caller, heading, |text| {
+                view! {
+                    <p class="error">{text.get("FoxdenTooManyAttempts")}</p>
+                    <a class="button secondary" href="web/login">{text.get("ButtonSignIn")}</a>
+                }
+            }));
+        }
+        Err(failure) => return Err(PageError(failure)),
+    };
     Ok(card(&state, &caller, heading, move |text| {
         let message = match result.action {
             ForgotPasswordAction::ContactAdmin => text.get("MessageContactAdminToResetPassword"),

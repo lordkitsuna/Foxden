@@ -2,6 +2,7 @@
 //! `StreamingHelpers.GetStreamingState` over them (`HlsCall::job`).
 
 use std::net::IpAddr;
+use std::time::Instant;
 
 use axum::extract::FromRequestParts;
 use axum::extract::RawPathParams;
@@ -25,6 +26,8 @@ use crate::ClientOrigin;
 use crate::Playback;
 use crate::QueryParams;
 use crate::UserItemTarget;
+use crate::hls::hls_sources::HlsSource;
+use crate::hls::hls_sources::HlsSourceKey;
 use crate::playback::encoding_query;
 use crate::playback::encoding_query::HlsAction;
 use crate::playback::legacy_params::RequestKind;
@@ -132,13 +135,7 @@ impl HlsCall {
         let info = self.info();
         request.user_id = info.user_id;
         own_device(&mut request, info);
-        let (_, item) =
-            media_info_routes::user_and_item(&self.state, info, None, Some(item_id)).await?;
-        let choice = SourceChoice {
-            media_source_id: request.media_source_id.as_deref(),
-            live_stream_id: request.live_stream_id.as_deref(),
-        };
-        let mut source = static_stream::source_of(&self.state, &item, choice).await?;
+        let HlsSource { item, mut source } = self.source(&request).await?;
         static_stream::for_transcoder(&self.state, &item, &mut source, &request).await?;
         let encoders = self.state.encoder_options();
         let build = |request: EncodingRequest| {
@@ -161,6 +158,38 @@ impl HlsCall {
                 .map(|codecs| encoding_request::with_first(codecs, codec));
             build(request)
         }))
+    }
+
+    /// The item and source `request` plays: those a request of the same
+    /// user for the same source loaded in the last seconds
+    /// (`HlsSources`), else loaded, the caller's access checked.
+    async fn source(&self, request: &EncodingRequest) -> Result<HlsSource, ApiError> {
+        let item_id = self.target.item_id.unwrap_or_default();
+        let info = self.info();
+        let has_live_stream = request
+            .live_stream_id
+            .as_deref()
+            .is_some_and(|id| !id.trim().is_empty());
+        let key = HlsSourceKey {
+            user_id: info.user_id,
+            item_id,
+            media_source_id: request.media_source_id.clone(),
+        };
+        let sources = &self.state.media.hls_sources;
+        if !has_live_stream && let Some(found) = sources.get(&key, Instant::now()) {
+            return Ok(found);
+        }
+        let started = sources.generation();
+        let (_, item) =
+            media_info_routes::user_and_item(&self.state, info, None, Some(item_id)).await?;
+        let choice = SourceChoice {
+            media_source_id: request.media_source_id.as_deref(),
+            live_stream_id: request.live_stream_id.as_deref(),
+        };
+        let source = static_stream::source_of(&self.state, &item, choice).await?;
+        let found = HlsSource { item, source };
+        sources.insert(key, found.clone(), Instant::now(), started);
+        Ok(found)
     }
 }
 
