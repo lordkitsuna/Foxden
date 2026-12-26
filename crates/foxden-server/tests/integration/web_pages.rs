@@ -32,6 +32,7 @@ use foxden_core::PersonKind;
 use foxden_core::ServerIdentity;
 use foxden_db::Database;
 use foxden_server::UnixSocketPeer;
+use foxden_web::WasmPackage;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -127,7 +128,11 @@ fn credit(name: &str, kind: PersonKind, role: Option<&str>) -> ItemPerson {
 
 pub(crate) async fn fixture(pool: PgPool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
-    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    // The server's folders apart from the tests' media folders: a
+    // library inside them is refused.
+    let server_dir = dirs.path().join("server");
+    std::fs::create_dir(&server_dir).expect("server folder");
+    let config = Arc::new(ConfigStore::open(&server_dir).expect("config"));
     let mut server = (*config.server()).clone();
     server.is_startup_wizard_completed = true;
     config.save_server(server).expect("save");
@@ -153,7 +158,7 @@ pub(crate) async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+        Arc::new(ServerEnvironment::for_dir(&server_dir)),
     );
     Fixture {
         sync_play: Arc::clone(&state.sync_play),
@@ -246,7 +251,7 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         form.starts_with("<!DOCTYPE html>") && form.contains("name=\"password\""),
         "{form}"
     );
-    assert!(!form.contains("foxden_web.js"), "no islands, no WASM");
+    assert!(!form.contains("modulepreload"), "no islands, no WASM");
 
     let wrong = send(
         &f,
@@ -301,7 +306,11 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         library.contains("Heat") && library.contains("1995"),
         "{library}"
     );
-    assert!(library.contains("<leptos-island"), "the poster grid island");
+    assert!(library.contains("<leptos-island"), "the selection's island");
+    assert!(
+        library.contains("data-card-size") && !library.contains("PosterGrid"),
+        "the card size slider is plain HTML (navigation.js): {library}"
+    );
     assert!(
         library.contains("1-1 of 1") && library.contains(">Favorites</a>"),
         "pager and tabs: {library}"
@@ -332,6 +341,25 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     assert!(
         of_1995.contains(r#"name="years" value="1995" checked"#),
         "{of_1995}"
+    );
+    assert!(
+        !library.contains(r#"name="years""#) && library.contains("data-filter-values="),
+        "the dialog's values come when it opens: {library}"
+    );
+    let values = text(
+        send(
+            &f,
+            "GET",
+            &format!("{library_link}/filters?tab=movies"),
+            Some(&cookie),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        values.contains("filter-values") && values.contains(r#"name="years" value="1995""#),
+        "/Items/Filters' years: {values}"
     );
     let of_2001 = text(send(&f, "GET", &filtered("years=2001"), Some(&cookie), None).await).await;
     assert!(
@@ -408,11 +436,28 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     );
     let missing = send(&f, "GET", "/web/library/not-an-id!", Some(&cookie), None).await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    let package = send(&f, "GET", "/web/pkg/foxden_web.js", None, None).await;
+    let version = WasmPackage::read(&f._dirs.path().join("web/pkg"));
+    let loader = format!("/web/{}/foxden_web.js", version.served_dir());
+    assert!(
+        library.contains(&format!("({:?}, {:?}", "/web", version.served_dir())),
+        "the loader names the package's version: {library}"
+    );
+    let package = send(&f, "GET", &loader, None, None).await;
     assert_eq!(
         package.status(),
         StatusCode::OK,
         "the WASM loader is served"
+    );
+    assert_eq!(
+        package.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable",
+        "kept for good: a new build has a new address"
+    );
+    let unversioned = send(&f, "GET", "/web/pkg/foxden_web.js", None, None).await;
+    assert_ne!(
+        unversioned.status(),
+        StatusCode::OK,
+        "only below its version"
     );
 
     let signed_out = send(&f, "POST", "/web/logout", Some(&cookie), None).await;
@@ -445,7 +490,7 @@ async fn pages_follow_the_base_url(pool: PgPool) {
     let library = format!("/jf/web/library/{}", f.movies.as_uuid().simple());
     let library = text(send(&f, "GET", &library, Some(&cookie), None).await).await;
     assert!(
-        library.contains("(\"/jf/web\", \"pkg\""),
+        library.contains("(\"/jf/web\", \"pkg/"),
         "the loader's root: {library}"
     );
     let old_start = send(&f, "GET", "/jf/web/index.html", Some(&cookie), None).await;
@@ -501,7 +546,7 @@ async fn sign_in_returns_to_the_page_asked_for(pool: PgPool) {
         page.contains(&quick_link),
         "Quick Connect is on by default: {page}"
     );
-    assert!(!page.contains("foxden_web.js"), "and needs no script");
+    assert!(!page.contains("modulepreload"), "and needs no script");
     let form = format!(
         "username=erin&password=secret&next={}",
         heat.replace('/', "%2F")
@@ -2345,8 +2390,20 @@ async fn dashboard_logs_devices_and_keys(pool: PgPool) {
         .and_then(|key| key["AccessToken"].as_str())
         .expect("the new key")
         .to_owned();
-    let page = page_text(&f, &cookie, "/web/dashboard/keys").await;
+    let shown = send(&f, "GET", "/web/dashboard/keys", Some(&cookie), None).await;
+    assert_eq!(
+        shown.headers()[header::CACHE_CONTROL],
+        "private, no-store",
+        "keys are kept in no cache, the service worker's neither"
+    );
+    let page = text(shown).await;
     assert!(page.contains(&format!("<code>{token}</code>")), "{page}");
+    let home = send(&f, "GET", "/web/", Some(&cookie), None).await;
+    assert_eq!(
+        home.headers()[header::CACHE_CONTROL],
+        "private, no-cache",
+        "other pages may be kept"
+    );
     let revoked = send(
         &f,
         "POST",
@@ -2817,7 +2874,7 @@ async fn dashboard_webhooks(pool: PgPool) {
     let answer = send(&f, "POST", page, Some(&cookie), Some(form)).await;
     assert_eq!(
         answer.headers()[header::CACHE_CONTROL],
-        "no-store",
+        "private, no-store",
         "it holds the secret"
     );
     let created = text(answer).await;
@@ -3096,16 +3153,18 @@ async fn cookies_are_secure_over_https(pool: PgPool) {
         !secure.is_empty() && secure.iter().all(|cookie| cookie.contains("; Secure")),
         "a trusted proxy says HTTPS: {secure:?}"
     );
-    for (proto, proxied, why) in [
-        ("http", true, "plain HTTP"),
-        ("https", false, "an untrusted client's header"),
-    ] {
-        let cookies = sign_in_cookies(&f, proto, proxied).await;
-        assert!(
-            !cookies.is_empty() && cookies.iter().all(|cookie| !cookie.contains("Secure")),
-            "{why}: {cookies:?}"
-        );
-    }
+    // `Secure` costs nothing when wrong: a proxy missing from
+    // `KnownProxies` still gets secure cookies.
+    let untrusted = sign_in_cookies(&f, "https", false).await;
+    assert!(
+        !untrusted.is_empty() && untrusted.iter().all(|cookie| cookie.contains("; Secure")),
+        "an untrusted client's header: {untrusted:?}"
+    );
+    let plain = sign_in_cookies(&f, "http", true).await;
+    assert!(
+        !plain.is_empty() && plain.iter().all(|cookie| !cookie.contains("Secure")),
+        "plain HTTP: {plain:?}"
+    );
 }
 
 /// Pages allow only the client's files and their own nonce's inline

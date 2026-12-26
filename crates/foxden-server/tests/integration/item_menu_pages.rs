@@ -78,7 +78,6 @@ async fn the_menu_offers_what_the_user_may_do(pool: PgPool) {
     let page = web_pages::page_text(&f, &cookie, &item_page).await;
     for present in [
         format!("web/add/collection?id={heat}"),
-        format!("web/delete?id={heat}"),
         format!("web/item/{heat}/download\" download=\"\""),
         format!("data-copy-url=\"/Items/{heat}/Download?api_key="),
         format!("web/item/{heat}/subtitles\""),
@@ -88,6 +87,10 @@ async fn the_menu_offers_what_the_user_may_do(pool: PgPool) {
     assert!(
         !page.contains("web/refresh?") && !page.contains("/images\""),
         "administrators only: {page}"
+    );
+    assert!(
+        !page.contains("web/delete?"),
+        "media are never deletable (ADR 0070): {page}"
     );
 
     let admin = metadata_editor_pages::signed_in(&f, &pool, true).await;
@@ -105,46 +108,76 @@ async fn deleting_asks_first_then_returns_to_the_library(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
     let cookie = metadata_editor_pages::signed_in(&f, &pool, false).await;
     let heat = f.heat.as_uuid().simple().to_string();
-    let uri = format!("/web/delete?id={heat}");
-    let refused = web_pages::send(&f, "GET", &uri, Some(&cookie), None).await;
-    assert_eq!(refused.status(), StatusCode::FORBIDDEN, "no permission");
-
     allow(&pool, Permission::Delete, true).await;
-    let page = web_pages::page_text(&f, &cookie, &uri).await;
-    assert!(page.contains("<li>Heat</li>"), "{page}");
-    assert!(page.contains("Delete Item"), "{page}");
-    let library = web_pages::api_json(&f, &cookie, &format!("/Items/{heat}")).await["ParentId"]
-        .as_str()
-        .expect("a parent")
-        .to_owned();
-    let next = format!("/web/library/{library}");
-    assert!(
-        page.contains(&format!("name=\"next\" value=\"/web/item/{library}\"")),
-        "without next, the parent: {page}"
+    let media = format!("/web/delete?id={heat}");
+    let refused = web_pages::send(&f, "GET", &media, Some(&cookie), None).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::FORBIDDEN,
+        "media are never deleted (ADR 0070)"
     );
 
-    let deleted = web_pages::send(
+    allow(&pool, Permission::Collections, true).await;
+    let created = web_pages::send(
         &f,
         "POST",
-        "/web/delete",
+        "/web/add/collection",
         Some(&cookie),
-        Some(&format!("id={heat}&next={next}")),
+        Some(&format!(
+            "id={heat}&collection=&name=Michael+Mann+Collection"
+        )),
     )
     .await;
-    assert_eq!(web_pages::location(&deleted), next);
-    let gone = web_pages::send(&f, "GET", &format!("/web/item/{heat}"), Some(&cookie), None).await;
-    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    let collection = web_pages::location(&created)
+        .strip_prefix("/web/item/")
+        .expect("the collection's page")
+        .to_owned();
+    let uri = format!("/web/delete?id={collection}");
+    let page = web_pages::page_text(&f, &cookie, &uri).await;
+    assert!(page.contains("<li>Michael Mann Collection</li>"), "{page}");
+    assert!(page.contains("Delete Item"), "{page}");
+    let parent =
+        web_pages::api_json(&f, &cookie, &format!("/Items/{collection}")).await["ParentId"]
+            .as_str()
+            .expect("a parent")
+            .to_owned();
+    assert!(
+        page.contains(&format!("name=\"next\" value=\"/web/item/{parent}\"")),
+        "without next, the parent: {page}"
+    );
 
     let cross_site = web_pages::send_from(
         &f,
         "POST",
         "/web/delete",
         Some(&cookie),
-        Some(&format!("id={heat}")),
+        Some(&format!("id={collection}")),
         "cross-site",
     )
     .await;
     assert_eq!(cross_site.status(), StatusCode::FORBIDDEN);
+
+    let next = format!("/web/item/{heat}");
+    let deleted = web_pages::send(
+        &f,
+        "POST",
+        "/web/delete",
+        Some(&cookie),
+        Some(&format!("id={collection}&next={next}")),
+    )
+    .await;
+    assert_eq!(web_pages::location(&deleted), next);
+    let gone = web_pages::send(
+        &f,
+        "GET",
+        &format!("/web/item/{collection}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    let kept = web_pages::send(&f, "GET", &next, Some(&cookie), None).await;
+    assert_eq!(kept.status(), StatusCode::OK, "its movie stays");
 }
 
 #[foxden_test_database::test]
@@ -299,7 +332,10 @@ async fn cards_and_the_selection_offer_the_same(pool: PgPool) {
     allow(&pool, Permission::Collections, true).await;
     let admin = metadata_editor_pages::signed_in(&f, &pool, true).await;
     let page = library_page(&f, &admin, &heat).await;
-    assert!(page.contains("data-menu-delete"), "CanDelete: {page}");
+    assert!(
+        !page.contains("data-menu-delete"),
+        "media are never deletable, even by an administrator (ADR 0070): {page}"
+    );
     for present in [
         "action=\"web/add/collection\" data-menu-need=\"collection\"",
         "action=\"web/delete\" data-menu-need=\"delete\"",

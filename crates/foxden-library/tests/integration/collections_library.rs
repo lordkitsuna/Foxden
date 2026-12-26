@@ -74,6 +74,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         content_types: &[],
         disc_folders: true,
         refresh: &[],
+        folders: None,
     };
     let report = foxden_library::scan::scan_library(&database, &library, &scan, &|_| {})
         .await

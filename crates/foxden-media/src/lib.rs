@@ -43,6 +43,7 @@ pub mod encoding_request;
 pub mod ffmpeg_binary;
 pub mod ffmpeg_command;
 pub mod ffmpeg_frame_sampler;
+pub mod ffmpeg_input;
 pub mod ffmpeg_progress;
 pub mod file_position;
 pub mod fingerprint_match;

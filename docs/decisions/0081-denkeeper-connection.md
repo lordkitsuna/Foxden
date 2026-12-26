@@ -17,7 +17,11 @@ Foxden then asks it, read-only, about the episodes a gap skips: missing,
 not wanted, not scanned yet, not aired, or unknown to it. Only the first
 three stop autoplay; the warning names which it is. An administrator
 can ask Denkeeper to search for a missing episode. Answers are cached
-briefly.
+briefly, failures too.
+
+The player asks, at playback start; pages never wait for Denkeeper.
+Its key goes only to the server it was saved for: redirects are not
+followed, and a new scheme, host or port needs the key typed again.
 
 Metadata of items in the library still comes only from the files
 (ADR 0060). Without a connection, or when Denkeeper cannot be reached,

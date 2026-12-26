@@ -225,12 +225,14 @@ fn SkipButton(player: Player) -> impl IntoView {
 }
 
 /// "Search for it" on the "Up next" card (ADR 0081): asks Denkeeper to
-/// search for the missing episodes, then says how the search ended.
+/// search for the missing episodes `episode_ids`, then says how the
+/// search ended. Following it stops when the player leaves its page.
 #[component]
-fn SearchButton(player: Player, search: EpisodeSearch) -> impl IntoView {
+fn SearchButton(player: Player, search: EpisodeSearch, episode_ids: Vec<i64>) -> impl IntoView {
     let said = RwSignal::new(None::<String>);
     let start = search.start.clone();
     let search = StoredValue::new(search);
+    let episode_ids = StoredValue::new(episode_ids);
     let run = move |_| {
         if said.get_untracked().is_some() {
             return;
@@ -239,8 +241,12 @@ fn SearchButton(player: Player, search: EpisodeSearch) -> impl IntoView {
         said.set(Some(searching));
         let api = player.target.with_value(|target| target.api.clone());
         let search = search.get_value();
+        let episode_ids = episode_ids.get_value();
         leptos::task::spawn_local(async move {
-            said.set(Some(episode_search_run::run(&api, &search).await));
+            let left = move || player.has_left();
+            if let Some(ended) = episode_search_run::run(&api, &episode_ids, &search, left).await {
+                said.set(Some(ended));
+            }
         });
     };
     view! {
@@ -249,8 +255,20 @@ fn SearchButton(player: Player, search: EpisodeSearch) -> impl IntoView {
     }
 }
 
+/// "Search for it" once Denkeeper says episodes in the gap are missing
+/// and the viewer may search (ADR 0081).
+#[component]
+fn SearchOffer(player: Player, search: Option<EpisodeSearch>) -> impl IntoView {
+    move || {
+        let episode_ids = player.gap_search_ids();
+        let search = search.clone().filter(|_| !episode_ids.is_empty())?;
+        Some(view! { <SearchButton player search episode_ids/> })
+    }
+}
+
 /// The next episode, with a countdown to its start when it plays by
-/// itself, else only asking.
+/// itself, else only asking. What seems to be missing before it, and
+/// the search for it, follow Denkeeper's answer when it comes.
 #[component]
 fn UpNextCard(player: Player) -> impl IntoView {
     let (next, labels, autoplay) = player.target.with_value(|target| {
@@ -261,10 +279,9 @@ fn UpNextCard(player: Player) -> impl IntoView {
         )
     });
     let next = next?;
-    let autoplay = autoplay && next.plays_by_itself();
     let (next_in, seconds, asking) = (labels.next_in, labels.seconds, labels.next_episode);
     let countdown = move || {
-        if !autoplay {
+        if !autoplay || player.gap_warning().is_some() {
             return asking.clone();
         }
         let left = seconds.replace("{0}", &player.up_next.remaining.get().to_string());
@@ -279,8 +296,8 @@ fn UpNextCard(player: Player) -> impl IntoView {
                 {image.clone()}
                 <div class="up-next-text">
                     <p class="up-next-countdown">{countdown.clone()}</p>
-                    {next.missing.clone().map(|missing| view! { <p class="up-next-missing" role="alert">{missing}</p> })}
-                    {next.search.clone().map(|search| view! { <SearchButton player search/> })}
+                    {move || player.gap_warning().map(|missing| view! { <p class="up-next-missing" role="alert">{missing}</p> })}
+                    <SearchOffer player search=next.search.clone()/>
                     <p class="up-next-title">{next.title.clone()}</p>
                     <div class="up-next-actions">
                         <button class="button" type="button" on:click=move |_| player.play_next()>{labels.start_now.clone()}</button>

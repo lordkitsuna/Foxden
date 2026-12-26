@@ -3,7 +3,9 @@
 //! quarter (at most 10 minutes) is fingerprinted, the season compared
 //! (`foxden_media::season_segments`), the boundaries moved to keyframes, and
 //! the result stored under the provider "Audio Fingerprint". Seasons whose
-//! episodes were all analysed as they are now are skipped.
+//! episodes were all analysed as they are now are skipped, and an
+//! episode's fingerprints are kept (`episode_fingerprints`), so a season
+//! with a new episode decodes only the new or changed ones.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,6 +16,7 @@ use foxden_core::ItemId;
 use foxden_core::SegmentKind;
 use foxden_core::ticks;
 use foxden_db::EpisodeFile;
+use foxden_db::StoredFingerprints;
 use foxden_db::StoredSegment;
 use foxden_media::audio_fingerprint;
 use foxden_media::audio_fingerprint::AudioPart;
@@ -118,12 +121,27 @@ async fn analyse_season(
     season: &[EpisodeFile],
     cancel: &CancellationToken,
 ) -> Result<(), TaskFailure> {
+    let fingerprints = state.database.episode_fingerprints();
+    let ids: Vec<ItemId> = season.iter().map(|episode| episode.id).collect();
+    let mut kept = fingerprints.of_items(&ids).await.map_err(failed)?;
     let mut audio = Vec::with_capacity(season.len());
     for episode in season {
         if cancel.is_cancelled() {
             return Err(TaskFailure::Cancelled);
         }
-        audio.push(episode_audio(ffmpeg, episode).await);
+        let current = kept
+            .remove(&episode.id)
+            .filter(|stored| stored.is_current(episode.date_modified, episode.run_time_ticks));
+        if let Some(stored) = current {
+            audio.push(episode_audio_of(stored));
+            continue;
+        }
+        let Some(taken) = take_fingerprints(ffmpeg, episode).await else {
+            audio.push(EpisodeAudio::default());
+            continue;
+        };
+        fingerprints.save(&taken).await.map_err(failed)?;
+        audio.push(episode_audio_of(taken));
     }
     let found = background::spawn_blocking(move || season_segments::detect(&audio))
         .await
@@ -148,12 +166,11 @@ async fn analyse_season(
     Ok(())
 }
 
-/// The episode's fingerprints; empty ones when it has no run time or
-/// ffmpeg cannot read its audio.
-async fn episode_audio(ffmpeg: &Path, episode: &EpisodeFile) -> EpisodeAudio {
-    let Some(run_time) = episode.run_time_ticks.filter(|ticks| *ticks > 0) else {
-        return EpisodeAudio::default();
-    };
+/// The episode's fingerprints, taken from its file; none when it has no
+/// run time or ffmpeg cannot read its audio (not stored, so tried again
+/// when the season is next analysed).
+async fn take_fingerprints(ffmpeg: &Path, episode: &EpisodeFile) -> Option<StoredFingerprints> {
+    let run_time = episode.run_time_ticks.filter(|ticks| *ticks > 0)?;
     let seconds = ticks::to_seconds(run_time);
     let part = (seconds * PART_SHARE).min(MAX_PART_SECONDS);
     let file = Path::new(&episode.path);
@@ -161,18 +178,27 @@ async fn episode_audio(ffmpeg: &Path, episode: &EpisodeFile) -> EpisodeAudio {
         audio_fingerprint::fingerprint(ffmpeg, file, AudioPart::Start { seconds: part }).await;
     let end = audio_fingerprint::fingerprint(ffmpeg, file, AudioPart::End { seconds: part }).await;
     match (start, end) {
-        (Ok(start), Ok(end)) => {
-            let part_ticks = ticks::from_seconds(part);
-            EpisodeAudio {
-                start,
-                end,
-                end_offset_ticks: run_time - part_ticks,
-            }
-        }
+        (Ok(start), Ok(end)) => Some(StoredFingerprints {
+            item_id: episode.id,
+            date_modified: episode.date_modified,
+            run_time_ticks: run_time,
+            start,
+            end,
+            end_offset_ticks: run_time - ticks::from_seconds(part),
+        }),
         (Err(error), _) | (_, Err(error)) => {
             tracing::warn!("Cannot fingerprint the audio of {}: {error}", episode.path);
-            EpisodeAudio::default()
+            None
         }
+    }
+}
+
+/// What the comparison takes from an episode's fingerprints.
+fn episode_audio_of(stored: StoredFingerprints) -> EpisodeAudio {
+    EpisodeAudio {
+        start: stored.start,
+        end: stored.end,
+        end_offset_ticks: stored.end_offset_ticks,
     }
 }
 

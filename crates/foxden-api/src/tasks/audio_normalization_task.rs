@@ -6,7 +6,11 @@
 //! Unlike Jellyfin, each file is decoded once (`foxden_media::Loudness`):
 //! an album's tracks give their own values and, gated together, the
 //! album's. Values stay until what they measured changes (migration
-//! 0043), so a run only measures what is new.
+//! 0043), so a run only measures what is new. A track whose file cannot
+//! be measured is recorded by its path and write time (migration 0049,
+//! kept in the database so a restart does not decode it again): its
+//! album is then left without a value, as in Jellyfin, and neither is
+//! decoded again until the file changes or 30 days have passed.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -14,6 +18,7 @@ use std::path::PathBuf;
 use foxden_core::ItemId;
 use foxden_db::LoudnessTrack;
 use foxden_media::Loudness;
+use foxden_media::LoudnessError;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::TaskTriggerInfo;
 use foxden_os::background;
@@ -89,19 +94,29 @@ impl ScheduledTask for AudioNormalizationTask {
                 }
                 report(&context, done, total);
                 done += 1;
+                // Jellyfin's ffmpeg fails the whole album when a track
+                // fails; one left out here would skew it, so none is set,
+                // and after a failure only the tracks that need their own
+                // value are decoded.
                 let mut measured = Vec::new();
+                let mut complete = true;
                 for track in &album.tracks {
-                    let Some(found) = measure(&ffmpeg, track).await else {
+                    if !complete && !track.unmeasured {
+                        continue;
+                    }
+                    let Some(found) = measure_or_record(state, &ffmpeg, track).await? else {
+                        complete = false;
+                        measured.clear();
                         continue;
                     };
                     if track.unmeasured {
                         save(state, track.id, found.lufs()).await?;
                     }
-                    measured.push(found);
+                    if complete {
+                        measured.push(found);
+                    }
                 }
-                // Jellyfin's ffmpeg fails the whole album when a track
-                // fails; one left out here would skew it, so none is set.
-                if measured.len() == album.tracks.len() {
+                if complete {
                     save(state, album.id, Loudness::combined_lufs(&measured)).await?;
                 }
             }
@@ -111,7 +126,7 @@ impl ScheduledTask for AudioNormalizationTask {
                 }
                 report(&context, done, total);
                 done += 1;
-                if let Some(found) = measure(&ffmpeg, &track).await {
+                if let Some(found) = measure_or_record(state, &ffmpeg, &track).await? {
                     save(state, track.id, found.lufs()).await?;
                 }
             }
@@ -127,23 +142,41 @@ fn report(context: &TaskContext<'_>, done: usize, total: usize) {
 }
 
 /// `track` measured on a blocking thread; none (logged) when it fails.
-async fn measure(ffmpeg: &Path, track: &LoudnessTrack) -> Option<Loudness> {
+/// A failure of the file itself (ffmpeg cannot read it, or its format
+/// cannot be measured) is recorded, so neither the track nor its album
+/// is decoded again until the file changes (`record_failure`); ffmpeg
+/// not starting, or the thread stopping, is only tried again next time.
+///
+/// # Errors
+/// Recording the failure fails.
+async fn measure_or_record(
+    state: &AppState,
+    ffmpeg: &Path,
+    track: &LoudnessTrack,
+) -> Result<Option<Loudness>, TaskFailure> {
     let ffmpeg = ffmpeg.to_path_buf();
     let path = PathBuf::from(&track.path);
     let (channels, rate) = (track.channels, track.sample_rate);
     let result =
         background::spawn_blocking(move || Loudness::measure(&ffmpeg, &path, channels, rate)).await;
-    match result {
-        Ok(Ok(found)) => Some(found),
-        Ok(Err(error)) => {
-            tracing::warn!(path = %track.path, %error, "loudness not measured");
-            None
-        }
+    let error = match result {
+        Ok(Ok(found)) => return Ok(Some(found)),
+        Ok(Err(error)) => error,
         Err(error) => {
             tracing::warn!(path = %track.path, %error, "loudness measuring stopped");
-            None
+            return Ok(None);
         }
+    };
+    tracing::warn!(path = %track.path, %error, "loudness not measured");
+    if !matches!(error, LoudnessError::Spawn(_)) {
+        state
+            .database
+            .loudness()
+            .record_failure(track)
+            .await
+            .map_err(|error| TaskFailure::Failed(error.to_string()))?;
     }
+    Ok(None)
 }
 
 async fn save(state: &AppState, item: ItemId, lufs: f64) -> Result<(), TaskFailure> {

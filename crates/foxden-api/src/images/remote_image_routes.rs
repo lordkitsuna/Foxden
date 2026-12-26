@@ -128,11 +128,8 @@ async fn download_remote_image(
     let bytes = tokio::fs::read(&fetched.path)
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let extension = fetched
-        .path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map_or_else(|| ".jpg".to_owned(), |extension| format!(".{extension}"));
-    image_upload::attach_image(&state, &mut item, kind, bytes, &extension).await?;
+    // The extension follows the bytes; a download that is no raster image
+    // (an SVG, say) is refused there.
+    image_upload::attach_image(&state, &mut item, kind, bytes).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

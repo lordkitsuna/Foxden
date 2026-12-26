@@ -1,6 +1,7 @@
-//! `LibraryController.DeleteItem` and `DeleteItems`: deleting items from
-//! the library and from disk (`item_deletion`), for users allowed to
-//! delete them (`CanDelete`) and API keys.
+//! `LibraryController.DeleteItem` and `DeleteItems`: deleting collections
+//! and playlists (`item_deletion`), for users allowed to delete them
+//! (`CanDelete`) and API keys. Media are never deleted (ADR 0070): every
+//! other item answers as a refused delete does (401).
 
 use axum::extract::Path;
 use axum::extract::State;
@@ -105,7 +106,9 @@ async fn delete_items(
 }
 
 /// `CanDelete(user)`: a playlist only by its owner or an administrator
-/// (`Playlist.CanDelete`), anything else as `item_access::can_delete`.
+/// (`Playlist.CanDelete`), anything else as `item_access::can_delete`
+/// (a collection by an administrator or with collection management,
+/// media never).
 async fn may_delete(
     state: &AppState,
     item: &Item,

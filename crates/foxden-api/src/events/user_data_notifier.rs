@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_db::ItemLists;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::SessionMessageType;
 use foxden_model::generated::objects::UserDataChangeInfo;
@@ -86,8 +87,13 @@ async fn send(state: &AppState, user_id: Uuid, queued: Vec<ItemId>) -> Result<()
             ids.push(id);
         }
     }
-    let mut items = state.database.items().get_many(&ids).await?;
-    items.sort_by_key(|item| ids.iter().position(|id| *id == item.id));
+    // Only the columns user data DTOs read: no lists (`ItemLists::BASIC`),
+    // in the order given.
+    let items = state
+        .database
+        .items()
+        .get_many_with(&ids, ItemLists::BASIC)
+        .await?;
     let batch = UserDataBatch::load(state, &user, &items, &DtoOptions::default()).await?;
     let mut list = Vec::with_capacity(items.len());
     for item in &items {

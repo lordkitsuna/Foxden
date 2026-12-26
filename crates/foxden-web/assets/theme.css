@@ -150,6 +150,8 @@ leptos-island, leptos-children { display: contents; }
 .card .year { color: var(--muted); font-size: 0.85rem; margin-top: -6px; }
 .card-size { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 20px; color: var(--muted); font-size: 0.85rem; }
 .card-size input { accent-color: var(--accent); }
+/* navigation.js moves the slider's grid. */
+:root:not([data-script]) .card-size { display: none; }
 
 /* Selecting cards (P15.12d): a long press or "Select", then clicks. */
 .selectable > .select-start { float: right; padding: 6px 14px; font-size: 0.85rem; }
@@ -212,6 +214,8 @@ leptos-island, leptos-children { display: contents; }
 .filter-panel > summary::-webkit-details-marker { display: none; }
 .filter-panel form { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
 .filter-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 20px; }
+/* The listed values, swapped in when the dialog opens: still grid items. */
+.filter-values { display: contents; }
 .filter-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
 .filter-group legend { font-weight: 600; margin-bottom: 6px; }
 .filter-group .check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
@@ -431,6 +435,7 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px;
   background: rgb(18 14 11 / 0.92); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
 }
+.seek-bubble[hidden] { display: none; }
 .seek-thumb { border-radius: 6px; background-repeat: no-repeat; background-color: #000; }
 .seek-bubble-chapter { max-width: 240px; color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seek-bubble-time { font-weight: 650; font-variant-numeric: tabular-nums; }

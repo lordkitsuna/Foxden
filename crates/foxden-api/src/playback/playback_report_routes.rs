@@ -14,6 +14,7 @@ use axum::response::Response;
 use axum::routing;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_db::UserDetails;
 use foxden_media::transcode_manager::JobFiles;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::PlayMethod;
@@ -22,6 +23,7 @@ use foxden_model::generated::objects::PlaybackProgressInfo;
 use foxden_model::generated::objects::PlaybackStartInfo;
 use foxden_model::generated::objects::PlaybackStopInfo;
 use foxden_model::generated::objects::SessionInfoDto;
+use std::time::Instant;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -39,14 +41,15 @@ use crate::events::server_events;
 use crate::events::server_events::ReportedPlayback;
 use crate::items::item_list;
 use crate::playback::playback_user_data;
+use crate::playback::playback_user_data::KnownUserItem;
 use crate::playback::playback_user_data::PlaybackReport;
 use crate::playback::safe_retry;
 use crate::playback::safe_retry::StopReport;
 use crate::sessions::session_activity;
 use crate::sessions::session_events;
 use crate::sessions::session_playback;
-use crate::sessions::session_playback::CheckIn;
 use crate::sessions::session_registry::SessionEvent;
+use crate::sessions::session_registry::SharedSession;
 use crate::users::user_checks;
 
 /// The playback report routes.
@@ -174,6 +177,7 @@ async fn ping(
 ) -> Result<Response, ApiError> {
     let play_session_id = params.required("playSessionId")?;
     state.media.transcodes.ping(play_session_id, None);
+    state.media.hls_jobs.ping(play_session_id, Instant::now());
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -181,6 +185,7 @@ async fn ping(
 fn ping_transcodes(state: &AppState, play_session_id: Option<&str>, paused: Option<bool>) {
     if let Some(play_session_id) = play_session_id.filter(|id| !id.trim().is_empty()) {
         state.media.transcodes.ping(play_session_id, paused);
+        state.media.hls_jobs.ping(play_session_id, Instant::now());
     }
 }
 
@@ -319,8 +324,8 @@ impl Reporter<'_> {
         info.play_method = self.checked_play_method(&info);
         ping_transcodes(state, info.play_session_id.as_deref(), Some(false));
         let session = self.session().await?;
-        let item = now_playing_item(state, &session, info.item_id).await?;
-        let session_id = session.id.as_deref().unwrap_or_default();
+        let loaded = now_playing_item(state, session.info(), info.item_id).await?;
+        let session_id = session.id();
         // The old clock stops first: a tick while this report awaits
         // would write its older position (and play state) over it.
         state.automatic_progress.stop(session_id);
@@ -328,26 +333,28 @@ impl Reporter<'_> {
             state,
             session_id,
             &info,
-            item.as_ref(),
-            CheckIn::Yes,
+            loaded.item.as_ref(),
+            loaded.user.as_ref(),
         )
         .await?;
         let item_id = info.item_id;
         let playing = info.item.clone();
-        let event = server_events::playback(&session, progress_report(&info));
+        let event = server_events::playback(session.info(), progress_report(&info));
         state.automatic_progress.start(state, session_id, info);
         let saved = playback_user_data::apply_to_users(
             state,
-            &session,
+            session.info(),
             item_id,
             PlaybackReport::Start,
             None,
+            loaded.known(),
         )
         .await;
         server_events::publish(state, ServerEvent::PlaybackStart(event));
         saved?;
         session_events::publish(state, SessionEvent::PlaybackStarted);
-        session_playback::log_playback(state, &session, playing.as_ref(), item_id, true).await;
+        let session = session.info();
+        session_playback::log_playback(state, session, playing.as_ref(), item_id, true).await;
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 
@@ -358,8 +365,8 @@ impl Reporter<'_> {
         let paused = Some(info.is_paused);
         ping_transcodes(state, info.play_session_id.as_deref(), paused);
         let session = self.session().await?;
-        let item = now_playing_item(state, &session, info.item_id).await?;
-        let session_id = session.id.as_deref().unwrap_or_default();
+        let loaded = now_playing_item(state, session.info(), info.item_id).await?;
+        let session_id = session.id();
         // The old clock stops first: a tick while this report awaits
         // would write its older position (and play state) over it.
         state.automatic_progress.stop(session_id);
@@ -367,8 +374,8 @@ impl Reporter<'_> {
             state,
             session_id,
             &info,
-            item.as_ref(),
-            CheckIn::Yes,
+            loaded.item.as_ref(),
+            loaded.user.as_ref(),
         )
         .await?;
         let report = PlaybackReport::Progress {
@@ -378,13 +385,14 @@ impl Reporter<'_> {
         };
         let saved = playback_user_data::apply_to_users(
             state,
-            &session,
+            session.info(),
             info.item_id,
             report,
             info.media_source_id.as_deref(),
+            loaded.known(),
         )
         .await;
-        let event = server_events::playback(&session, progress_report(&info));
+        let event = server_events::playback(session.info(), progress_report(&info));
         server_events::publish(state, ServerEvent::PlaybackProgress(event));
         saved?;
         session_events::publish(state, SessionEvent::PlaybackProgress);
@@ -401,12 +409,12 @@ impl Reporter<'_> {
             // `ArgumentOutOfRangeException`.
             return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
         }
-        session_playback::end_playback(state, &session, &info).await?;
+        session_playback::end_playback(state, session.info(), &info).await?;
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 
     /// `RequestHelpers.GetSession`.
-    async fn session(self) -> Result<SessionInfoDto, ApiError> {
+    async fn session(self) -> Result<SharedSession, ApiError> {
         let info = &self.authorized.auth.info;
         session_activity::current_session(self.state, info, self.origin.remote_ip).await
     }
@@ -460,25 +468,49 @@ fn progress_of_start(info: PlaybackStartInfo) -> PlaybackProgressInfo {
     }
 }
 
+/// What `GetNowPlayingItem` loaded: the session's user (none without
+/// one) and the reported item, if that user may see it.
+struct NowPlaying {
+    user: Option<UserDetails>,
+    item: Option<Item>,
+}
+
+impl NowPlaying {
+    /// The user and item, for the user data not to load them again.
+    fn known(&self) -> Option<KnownUserItem<'_>> {
+        let user = self.user.as_ref()?;
+        Some(KnownUserItem {
+            user,
+            item: self.item.as_ref(),
+        })
+    }
+}
+
 /// `GetNowPlayingItem`: the reported item, if the session's user may see
 /// it (any item for an API key's session).
 async fn now_playing_item(
     state: &AppState,
     session: &SessionInfoDto,
     item_id: JfGuid,
-) -> Result<Option<Item>, ApiError> {
-    if item_id.is_nil() {
-        return Ok(None);
-    }
-    let id = ItemId::from_uuid(item_id.into_uuid());
+) -> Result<NowPlaying, ApiError> {
     let user_id = session.user_id.into_uuid();
-    if user_id.is_nil() {
-        return item_list::item(state, id).await;
-    }
-    match user_checks::find_user(state, user_id).await? {
-        Some(user) => item_list::visible_item(state, &user, id).await,
-        None => Ok(None),
-    }
+    // The queue's items are shown as this user may see them.
+    let user = if user_id.is_nil() {
+        None
+    } else {
+        user_checks::find_user(state, user_id).await?
+    };
+    let item = if item_id.is_nil() {
+        None
+    } else {
+        let id = ItemId::from_uuid(item_id.into_uuid());
+        match &user {
+            Some(user) => item_list::visible_item(state, user, id).await?,
+            None if user_id.is_nil() => item_list::item(state, id).await?,
+            None => None,
+        }
+    };
+    Ok(NowPlaying { user, item })
 }
 
 /// A start or progress report as events show it.

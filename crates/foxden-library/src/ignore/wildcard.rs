@@ -1,12 +1,25 @@
 //! `wildcard`: one path segment against a pattern with `*` (any run) and
 //! `?` (one character), ignoring case as `char.ToLowerInvariant` does.
 
-/// Whether `text` (one segment, no `/`) matches `pattern`.
+/// Whether `text` (one segment, no `/`) matches `pattern` (the scan
+/// lowercases once and uses [`matches_lowercase`]).
+#[cfg(test)]
 #[must_use]
 pub fn matches(pattern: &str, text: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().flat_map(char::to_lowercase).collect();
-    let text: Vec<char> = text.chars().flat_map(char::to_lowercase).collect();
-    matches_chars(&pattern, &text)
+    matches_chars(&lowercase(pattern), &lowercase(text))
+}
+
+/// `text` lowercased as `matches` compares it.
+#[must_use]
+pub fn lowercase(text: &str) -> Vec<char> {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
+/// `matches` for a pattern and a segment already lowercased
+/// ([`lowercase`]).
+#[must_use]
+pub fn matches_lowercase(pattern: &[char], text: &[char]) -> bool {
+    matches_chars(pattern, text)
 }
 
 /// Iterative wildcard matching with one backtrack point for the last `*`.

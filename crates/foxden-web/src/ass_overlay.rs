@@ -37,9 +37,9 @@ use foxden_ass::FontNames;
 use foxden_ass::Point;
 use foxden_ass::Scale;
 use foxden_ass::ShownEvent;
-use foxden_ass::ass_fonts;
 
 use crate::ass_canvas::AssCanvas;
+use crate::sparse_font;
 
 /// How long fonts may take before the subtitles start without them
 /// (ADR 0021's wait for the first frame).
@@ -421,8 +421,12 @@ async fn load_fonts(urls: &[String]) -> LoadedFonts {
                 let response = fetch(&url).await?;
                 let buffer: ArrayBuffer =
                     JsFuture::from(response.array_buffer()?).await?.dyn_into()?;
-                let bytes = Uint8Array::new(&buffer).to_vec();
-                let names = ass_fonts::read(&bytes);
+                let names = sparse_font::names(|offset, length| {
+                    let start = u32::try_from(offset).ok()?;
+                    let end = start.checked_add(u32::try_from(length).ok()?)?;
+                    (end <= buffer.byte_length())
+                        .then(|| Uint8Array::new(&buffer).subarray(start, end).to_vec())
+                });
                 for face in faces(&names, &buffer) {
                     fonts.add(&face)?;
                     drop(JsFuture::from(face.load()?).await);
@@ -456,7 +460,9 @@ async fn load_fonts(urls: &[String]) -> LoadedFonts {
 }
 
 /// The faces of a font file whose fonts are `names`: one per family
-/// name (with its weight and slant) and one per full or PostScript name.
+/// name (with its weight and slant) and one per full or PostScript name,
+/// all made from the one `buffer` (each face takes its own copy of the
+/// bytes it is given).
 fn faces(names: &[FontNames], buffer: &ArrayBuffer) -> Vec<FontFace> {
     let mut faces = Vec::new();
     for font in names {
@@ -464,16 +470,14 @@ fn faces(names: &[FontNames], buffer: &ArrayBuffer) -> Vec<FontFace> {
         descriptors.set_weight(&font.weight.to_string());
         descriptors.set_style(if font.italic { "italic" } else { "normal" });
         for family in &font.families {
-            if let Ok(face) = FontFace::new_with_array_buffer_and_descriptors(
-                family,
-                &buffer.slice(0),
-                &descriptors,
-            ) {
+            if let Ok(face) =
+                FontFace::new_with_array_buffer_and_descriptors(family, buffer, &descriptors)
+            {
                 faces.push(face);
             }
         }
         for name in &font.full_names {
-            if let Ok(face) = FontFace::new_with_array_buffer(name, &buffer.slice(0)) {
+            if let Ok(face) = FontFace::new_with_array_buffer(name, buffer) {
                 faces.push(face);
             }
         }

@@ -112,6 +112,9 @@ RestartSec=5s
 # A restart asked for from the dashboard: the server exits with 75 and
 # systemd starts it afresh (ADR 0070).
 RestartForceExitStatus=75
+# Descriptors for 1024 connections, media files, ffmpeg and the
+# database; the server raises its soft limit to this.
+LimitNOFILE=65536
 
 # Hardening. The server writes only its own directories; it also locks
 # itself to them with Landlock (ADR 0070).
@@ -146,8 +149,9 @@ WantedBy=multi-user.target
   (`usermod -aG jellyfin www-data` on Debian and Ubuntu, `http` on
   Arch, `nginx` on Fedora and the nginx.org packages), then restart
   nginx. With `UMask=0027` the group can also read what the server
-  writes (its logs, cache and data); `UMask=0077` keeps that from
-  nginx too.
+  writes (its logs, cache and data, but not its configuration files or
+  password-reset PINs, which are 0600 whatever the umask); `UMask=0077`
+  keeps that from nginx too.
 - `Type=notify`: units ordered after this one start once it takes
   requests (listeners bound, database migrated), not as soon as the
   process exists; `systemctl start` waits for the same. The watchdog's
@@ -323,8 +327,8 @@ server {
     add_header Alt-Svc 'h3=":443"; ma=86400' always;
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 
-    # The server reads request bodies up to 30 000 000 bytes (image
-    # uploads arrive as base64).
+    # Uploads (images arrive as base64) may be up to 30 000 000 bytes;
+    # the server limits every other route's body itself (deployment.md).
     client_max_body_size 30m;
 
     # Before 1.29.7 needed for keepalive; harmless after.
@@ -416,7 +420,7 @@ Apply with `sysctl --system`. `default_qdisc` applies to interfaces set
 up afterwards: reboot, or `tc qdisc replace dev <interface> root fq`.
 `net.core.somaxconn` needs no change: it is 4096 since Linux 5.4, above
 nginx's backlog of 511. `worker_rlimit_nofile` raises nginx's own file
-limit, so systemd's `LimitNOFILE` needs no change either.
+limit, so nginx's unit needs no `LimitNOFILE` (Foxden's has one, above).
 
 ## Checking
 

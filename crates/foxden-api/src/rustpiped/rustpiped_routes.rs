@@ -23,6 +23,7 @@ use foxden_model::JfGuid;
 use foxden_providers::RustpipedClient;
 use foxden_providers::RustpipedError;
 use foxden_providers::RustpipedKey;
+use foxden_providers::RustpipedOrigin;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
@@ -44,6 +45,7 @@ use crate::http::foxden_openapi::BodyDoc;
 use crate::http::foxden_openapi::FoxdenDoc;
 use crate::items::collection_routes;
 use crate::rustpiped::rustpiped_sync;
+use crate::rustpiped::rustpiped_sync::LinkSyncs;
 use crate::users::user_checks;
 
 /// The configuration file's name: `rustpiped.toml`.
@@ -70,11 +72,14 @@ pub const RUSTPIPED_DOCS: &[FoxdenDoc] = &[
     FoxdenDoc {
         method: Method::POST,
         path: "/foxden/Rustpiped/Settings",
-        summary: "Sets the rustpiped instance subscriptions come from.",
+        summary: "Sets the rustpiped instance subscriptions come from; another scheme, host or port (or none) unlinks every user, whose keys were for the old one.",
         access: Access::Administrator,
         query: &[],
         body: Some(BodyDoc::Json(foxden_openapi::schema::<RustpipedSettings>)),
-        answers: &[AnswerDoc::status(204, "Saved.")],
+        answers: &[
+            AnswerDoc::status(204, "Saved."),
+            AnswerDoc::status(400, "Not an http(s) address, or one with credentials."),
+        ],
     },
     FoxdenDoc {
         method: Method::GET,
@@ -186,6 +191,18 @@ pub(crate) fn load_settings(state: &AppState) -> Result<RustpipedSettings, Confi
         .named(SETTINGS_KEY, &RustpipedSettings::default())
 }
 
+/// Where the addresses in the configured instance's answers may lead;
+/// `None` when none is named (or the settings cannot be read, logged).
+pub(crate) fn origin(state: &AppState) -> Option<RustpipedOrigin> {
+    match load_settings(state) {
+        Ok(settings) => RustpipedOrigin::from_address(&settings.address),
+        Err(error) => {
+            tracing::warn!(%error, "reading {SETTINGS_KEY}.toml");
+            None
+        }
+    }
+}
+
 fn rustpiped_settings(state: &AppState) -> Result<RustpipedSettings, ApiError> {
     load_settings(state)
         .map_err(|error| ApiError::Internal(format!("reading {SETTINGS_KEY}.toml: {error}")))
@@ -200,7 +217,11 @@ async fn settings(
 }
 
 /// `POST /foxden/Rustpiped/Settings` (204): an http(s) address without
-/// credentials, or empty; 400 otherwise.
+/// credentials, or empty; 400 otherwise. An address with another
+/// scheme, host or port than the saved one (or none) unlinks every user
+/// first: their keys were made for the old instance, and the next sync
+/// would send them to the new one. Their libraries stay, for when they
+/// link again.
 async fn save_settings(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -214,6 +235,18 @@ async fn save_settings(
         {
             return Err(refused("Address", &error.to_string()));
         }
+    }
+    let previous = rustpiped_settings(&state)?.address;
+    let same_instance = match (
+        RustpipedOrigin::from_address(&previous),
+        RustpipedOrigin::from_address(&settings.address),
+    ) {
+        (Some(previous), Some(new)) => previous.is_same(&new),
+        (None, None) => true,
+        _ => false,
+    };
+    if !same_instance {
+        unlink_everyone(&state).await?;
     }
     state
         .config
@@ -278,14 +311,19 @@ async fn link(
     };
     accounts.link(user.id, key.as_str(), library_id).await?;
     tracing::info!(user = %user.id, "a user linked rustpiped");
-    // The library fills now rather than at the next scheduled sync.
-    let syncing = state.clone();
+    // The library fills now rather than at the next scheduled sync;
+    // unless a sync of the user's is queued or running already (it reads
+    // the new key when its turn comes).
     let user_id = user.id;
-    tokio::spawn(async move {
-        if let Err(error) = rustpiped_sync::sync_user(&syncing, user_id).await {
-            tracing::warn!(user = %user_id, %error, "the first rustpiped sync failed");
-        }
-    });
+    if let Some(sync) = LinkSyncs::begin(&state.rustpiped.link_syncs, user_id) {
+        let syncing = state.clone();
+        tokio::spawn(async move {
+            let _sync = sync;
+            if let Err(error) = rustpiped_sync::sync_user(&syncing, user_id).await {
+                tracing::warn!(user = %user_id, %error, "the first rustpiped sync failed");
+            }
+        });
+    }
     let account = accounts.get(user.id).await?;
     Ok(Json(status_dto(true, account.as_ref())).into_response())
 }
@@ -308,6 +346,23 @@ async fn unlink(
     }
     tracing::info!(user = %user.id, "a user unlinked rustpiped");
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Removes every user's link (and so their key), keeping their
+/// libraries: the instance changed.
+async fn unlink_everyone(state: &AppState) -> Result<(), ApiError> {
+    let accounts = state.database.rustpiped_accounts();
+    let linked = accounts.all().await?;
+    for account in &linked {
+        accounts.unlink(account.user_id).await?;
+    }
+    if !linked.is_empty() {
+        tracing::info!(
+            users = linked.len(),
+            "the rustpiped address changed; every user is unlinked"
+        );
+    }
+    Ok(())
 }
 
 /// Asks rustpiped for the key owner's subscriptions.

@@ -17,13 +17,14 @@ use foxden_core::Library;
 use foxden_core::LibraryOptions;
 use foxden_core::LibraryType;
 use foxden_core::MediaPathInfo;
+use foxden_core::MediaStream;
+use foxden_core::MediaStreamType;
 use foxden_core::MediaType;
 use foxden_core::MetadataRefreshMode;
 use foxden_core::PathCase;
 use foxden_core::RefreshOptions;
 use foxden_core::ServerPaths;
 use foxden_core::TrickplayInfo;
-use foxden_core::TrickplayLocation;
 use foxden_core::TrickplayStore;
 use foxden_db::Database;
 use foxden_library::IoPermits;
@@ -32,6 +33,7 @@ use foxden_library::build::RefreshScope;
 use foxden_library::build::SortSettings;
 use foxden_library::scan::ScanReport;
 use foxden_library::scan::ScanSettings;
+use foxden_library::trickplay_placement;
 use sqlx::PgPool;
 use tempfile::TempDir;
 
@@ -111,6 +113,21 @@ impl Fixture {
 
     /// `scan` as a metadata refresh of `scope` runs it.
     async fn refresh(&self, seconds: i64, scope: Option<&RefreshScope>) -> ScanReport {
+        self.scan_with(seconds, scope, None).await
+    }
+
+    /// `scan` limited to the top-level `folders`, as the library
+    /// monitor asks for one.
+    async fn scan_folders(&self, seconds: i64, folders: &[PathBuf]) -> ScanReport {
+        self.scan_with(seconds, None, Some(folders)).await
+    }
+
+    async fn scan_with(
+        &self,
+        seconds: i64,
+        scope: Option<&RefreshScope>,
+        folders: Option<&[PathBuf]>,
+    ) -> ScanReport {
         let scope: Vec<RefreshScope> = scope.into_iter().copied().collect();
         let sort = SortSettings::default();
         let trickplay = trickplay_store(&self.data_dir);
@@ -132,6 +149,7 @@ impl Fixture {
             content_types: &[],
             disc_folders: true,
             refresh: scope.as_slice(),
+            folders,
         };
         let seen = Mutex::new(Vec::new());
         let progress = |share: f64| seen.lock().expect("lock").push(share);
@@ -490,6 +508,228 @@ async fn a_folder_that_cannot_be_listed_removes_nothing(pool: PgPool) {
     );
 }
 
+/// A TV library of two series, Alpha and Bravo, of one episode each.
+async fn two_series(pool: PgPool) -> Fixture {
+    let fixture = Fixture::of_type(pool, LibraryType::TvShows).await;
+    let media = fixture.media();
+    // The fixture's movie folders would be series without seasons.
+    for movie in ["Heat (1995)", "Ronin (1998)"] {
+        fs::remove_dir_all(media.join(movie)).expect("remove");
+    }
+    for series in ["Alpha", "Bravo"] {
+        let season = media.join(series).join("Season 01");
+        fs::create_dir_all(&season).expect("folder");
+        fs::write(season.join(format!("{series} - S01E01.mkv")), "not media").expect("episode");
+    }
+    fixture
+}
+
+/// The file names of the stored episodes, sorted.
+async fn episodes(fixture: &Fixture) -> Vec<String> {
+    let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM items WHERE kind = 'Episode'")
+        .fetch_all(&fixture.pool)
+        .await
+        .expect("episodes");
+    let mut names = Vec::new();
+    for path in paths {
+        let name = Path::new(&path).file_name().expect("a file name");
+        names.push(name.to_string_lossy().into_owned());
+    }
+    names.sort();
+    names
+}
+
+#[foxden_test_database::test]
+async fn a_folder_scan_covers_only_its_folders(pool: PgPool) {
+    let fixture = two_series(pool).await;
+    let media = fixture.media();
+    fixture.scan(0).await;
+    assert_eq!(
+        episodes(&fixture).await,
+        ["Alpha - S01E01.mkv", "Bravo - S01E01.mkv"]
+    );
+    // An import into Alpha, which the monitor names; Bravo changes too,
+    // unseen.
+    let alpha_season = media.join("Alpha/Season 01");
+    fs::write(alpha_season.join("Alpha - S01E02.mkv"), "not media").expect("import");
+    let bravo_season = media.join("Bravo/Season 01");
+    fs::write(bravo_season.join("Bravo - S01E02.mkv"), "not media").expect("unseen");
+    fs::remove_file(bravo_season.join("Bravo - S01E01.mkv")).expect("unseen");
+    let report = fixture.scan_folders(100, &[media.join("Alpha")]).await;
+    assert_eq!(report.removed, 0, "nothing outside Alpha is removed");
+    let added: Vec<ItemKind> = report.changes.added.iter().map(|item| item.kind).collect();
+    assert_eq!(added, [ItemKind::Episode], "the import");
+    assert_eq!(report.files, 2, "only Alpha's files were walked");
+    assert_eq!(
+        episodes(&fixture).await,
+        [
+            "Alpha - S01E01.mkv",
+            "Alpha - S01E02.mkv",
+            "Bravo - S01E01.mkv"
+        ]
+    );
+    let report = fixture.scan(200).await;
+    assert_eq!(report.removed, 1, "a full scan sees Bravo's change");
+    assert_eq!(
+        episodes(&fixture).await,
+        [
+            "Alpha - S01E01.mkv",
+            "Alpha - S01E02.mkv",
+            "Bravo - S01E02.mkv"
+        ]
+    );
+}
+
+#[foxden_test_database::test]
+async fn a_folder_scan_drops_a_removed_folder(pool: PgPool) {
+    let fixture = two_series(pool).await;
+    let media = fixture.media();
+    fixture.scan(0).await;
+    fs::remove_dir_all(media.join("Bravo")).expect("remove the series");
+    let report = fixture.scan_folders(100, &[media.join("Bravo")]).await;
+    assert!(
+        report.unreadable_folders.is_empty(),
+        "the media folder still holds Alpha: {:?}",
+        report.unreadable_folders
+    );
+    let mut removed: Vec<ItemKind> = report
+        .changes
+        .removed
+        .iter()
+        .map(|item| item.kind)
+        .collect();
+    removed.sort_by_key(|kind| kind.as_str());
+    assert_eq!(
+        removed,
+        [ItemKind::Episode, ItemKind::Season, ItemKind::Series],
+        "the series and what it held"
+    );
+    assert_eq!(episodes(&fixture).await, ["Alpha - S01E01.mkv"]);
+    // A media folder left empty may be a share not mounted.
+    fs::remove_dir_all(media.join("Alpha")).expect("remove the series");
+    let report = fixture.scan_folders(200, &[media.join("Alpha")]).await;
+    assert_eq!(
+        report.unreadable_folders,
+        std::slice::from_ref(&media),
+        "reported"
+    );
+    assert_eq!(report.removed, 0, "nothing removed from an empty folder");
+    assert_eq!(episodes(&fixture).await, ["Alpha - S01E01.mkv"]);
+}
+
+/// The stored streams of `item`.
+async fn stored_streams(fixture: &Fixture, item: ItemId) -> Vec<MediaStream> {
+    let mut media = fixture
+        .database
+        .items()
+        .media_of(&[item])
+        .await
+        .expect("reads");
+    media.remove(&item).expect("an entry").streams
+}
+
+/// A subtitle in `testdata` to put beside a video.
+fn sidecar_subtitle() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/subtitles/sidecars/movie.de.srt")
+}
+
+#[foxden_test_database::test]
+async fn a_new_sidecar_of_an_unchanged_video_is_probed_alone(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let video = fixture.media().join("Heat (1995)/Heat (1995).mp4");
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    let before = stored_streams(&fixture, heat.id).await;
+    assert!(
+        !before.is_empty() && before.iter().all(|stream| !stream.is_external),
+        "the file's own streams: {before:?}"
+    );
+    // No video any more, its size and write time kept: a probe of it
+    // would fail.
+    let facts = fs::metadata(&video).expect("video");
+    let zeros = vec![0_u8; usize::try_from(facts.len()).expect("size")];
+    fs::write(&video, zeros).expect("overwrite");
+    fs::File::options()
+        .write(true)
+        .open(&video)
+        .expect("open")
+        .set_modified(facts.modified().expect("write time"))
+        .expect("set the time back");
+    let subtitle = fixture.media().join("Heat (1995)/Heat (1995).de.srt");
+    fs::copy(sidecar_subtitle(), &subtitle).expect("subtitle");
+    fixture.scan(100).await;
+    let after = stored_streams(&fixture, heat.id).await;
+    assert_eq!(after.len(), before.len() + 1, "{after:?}");
+    assert!(
+        after[0].is_external && after[0].kind == MediaStreamType::Subtitle && after[0].index == 0,
+        "the sidecar first: {:?}",
+        after[0]
+    );
+    for (old, new) in before.iter().zip(&after[1..]) {
+        assert_eq!(new.index, old.index + 1, "numbered after the sidecar");
+        assert_eq!((new.kind, &new.codec), (old.kind, &old.codec), "kept");
+    }
+    let file = fixture.stored_file("Heat (1995).mp4").await.file;
+    assert!(
+        file.as_ref().is_some_and(|file| file.has_subtitles
+            && file.sidecar_files == [subtitle.to_string_lossy().into_owned()]),
+        "recorded: {file:?}"
+    );
+}
+
+#[foxden_test_database::test]
+async fn sidecar_streams_are_numbered_as_a_probe_of_the_whole_file_numbers_them(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    let subtitle = fixture.media().join("Heat (1995)/Heat (1995).de.srt");
+    fs::copy(sidecar_subtitle(), &subtitle).expect("subtitle");
+    fixture.scan(100).await;
+    let numbered = stored_streams(&fixture, heat.id).await;
+    let whole = RefreshScope {
+        root: heat.id,
+        options: RefreshOptions {
+            metadata: MetadataRefreshMode::FullRefresh,
+            ..RefreshOptions::default()
+        },
+    };
+    fixture.refresh(200, Some(&whole)).await;
+    assert_eq!(
+        numbered,
+        stored_streams(&fixture, heat.id).await,
+        "as a full probe"
+    );
+    // A second sidecar: numbers taken from the stored ones.
+    fs::copy(
+        sidecar_subtitle(),
+        fixture.media().join("Heat (1995)/Heat (1995).fr.srt"),
+    )
+    .expect("subtitle");
+    fixture.scan(300).await;
+    let numbered = stored_streams(&fixture, heat.id).await;
+    fixture.refresh(400, Some(&whole)).await;
+    assert_eq!(
+        numbered,
+        stored_streams(&fixture, heat.id).await,
+        "as a full probe"
+    );
+    // All gone: the whole file is probed again.
+    for language in ["de", "fr"] {
+        fs::remove_file(
+            fixture
+                .media()
+                .join(format!("Heat (1995)/Heat (1995).{language}.srt")),
+        )
+        .expect("remove");
+    }
+    fixture.scan(500).await;
+    let streams = stored_streams(&fixture, heat.id).await;
+    assert!(
+        streams.iter().all(|stream| !stream.is_external),
+        "{streams:?}"
+    );
+}
+
 /// The server's trickplay folder below the program data folder `data_dir`.
 fn trickplay_store(data_dir: &Path) -> TrickplayStore {
     TrickplayStore::in_folder(&TrickplayStore::default_root(
@@ -531,8 +771,8 @@ async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
     let media = Path::new(item.path.as_deref().expect("a file"));
     let store = trickplay_store(&fixture.data_dir);
     let folders = TrickplayFolders {
-        data_folder: store.folder(item.id, media, TrickplayLocation::DataFolder),
-        with_media: store.folder(item.id, media, TrickplayLocation::WithMedia),
+        data_folder: store.item_dir(item.id),
+        with_media: trickplay_placement::beside_media(media),
     };
     for folder in [&folders.data_folder, &folders.with_media] {
         let set = folder.join(info.folder_name());
@@ -542,8 +782,11 @@ async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
     folders
 }
 
+/// `SaveTrickplayWithMedia` is stored but never acted on (ADR 0070): a
+/// set beside the media is not the server's, even then, lock or no lock
+/// (tests never run locked).
 #[foxden_test_database::test]
-async fn trickplay_saved_with_the_media_goes_with_a_changed_file(pool: PgPool) {
+async fn trickplay_beside_the_media_stays_even_saved_there(pool: PgPool) {
     let mut fixture = Fixture::new(pool).await;
     fixture.data_dir = fixture.dir.path().join("program-data");
     fixture.library.options.save_trickplay_with_media = true;
@@ -565,8 +808,8 @@ async fn trickplay_saved_with_the_media_goes_with_a_changed_file(pool: PgPool) {
         .expect("touches");
     fixture.scan(120).await;
     assert!(
-        folders.exist() == [false, false],
-        "the library keeps its sets beside the media, so both go: {:?}",
+        folders.exist() == [false, true],
+        "the server's set goes, the one beside the media stays: {:?}",
         folders.exist()
     );
 }
@@ -814,6 +1057,17 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         movies_in(other.id).await,
         ["Alien", "Ronin"],
         "its library's scan"
+    );
+    fs::remove_dir_all(other_media.join("Ronin (1998)")).expect("remove");
+    fs::create_dir_all(other_media.join("Blade (1998)")).expect("folder");
+    fs::write(other_media.join("Blade (1998)/Blade (1998).mkv"), "x").expect("file");
+    coordinator
+        .scan_folders_and_wait(other.id, vec![other_media.join("Blade (1998)")])
+        .await;
+    assert_eq!(
+        movies_in(other.id).await,
+        ["Alien", "Blade", "Ronin"],
+        "a folder scan covers its folder only"
     );
     shutdown.cancel();
     runner.await.expect("the loop ends on shutdown");

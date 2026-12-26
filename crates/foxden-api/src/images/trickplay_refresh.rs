@@ -4,17 +4,24 @@
 //! kept, imported from sheets already on disk, or made, all missing
 //! widths in one pass (ADR 0062); folders without a set removed. One
 //! video is made at a time.
+//!
+//! Every set is made, kept and removed in the server's trickplay folder,
+//! whatever the library's `SaveTrickplayWithMedia` says and whether or not
+//! the process lock is in force (ADR 0070). A `<video>.trickplay` folder
+//! beside the media is only read: [`copy_sets_from_media`] copies its sets
+//! in. Nothing is written while the server's trickplay folder overlaps a
+//! library folder (set by hand, or through a link made since).
 
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use foxden_core::ItemId;
 use foxden_core::Library;
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
 use foxden_core::TrickplayInfo;
-use foxden_core::TrickplayLocation;
 use foxden_core::ticks;
 use foxden_db::TrickplayVideo;
 use foxden_images::ImageFacts;
@@ -32,6 +39,7 @@ use foxden_os::background;
 
 use crate::AppState;
 use crate::config::encoding_settings::EncodingSettings;
+use crate::library::media_folders;
 
 /// The smallest interval Jellyfin accepts, in milliseconds.
 const MIN_INTERVAL: i32 = 1000;
@@ -65,6 +73,21 @@ pub async fn refresh(
     video: &TrickplayVideo,
     mode: RefreshMode,
 ) -> Result<(), TrickplayRefreshError> {
+    let libraries = state.database.libraries().all().await?;
+    refresh_in(state, video, mode, &libraries).await
+}
+
+/// [`refresh`] with every library read already (`libraries`), for a
+/// task going through many videos.
+///
+/// # Errors
+/// The database fails, or the sets cannot be made or written.
+pub async fn refresh_in(
+    state: &AppState,
+    video: &TrickplayVideo,
+    mode: RefreshMode,
+    libraries: &[Library],
+) -> Result<(), TrickplayRefreshError> {
     let replace = mode == RefreshMode::Replace;
     let options = state.config.server().trickplay_options.clone();
     let interval = options.interval.max(MIN_INTERVAL);
@@ -72,21 +95,19 @@ pub async fn refresh(
         library,
         stream,
         file_stream,
-    }) = eligible(state, video, interval).await?
+    }) = eligible(state, video, interval, libraries).await?
     else {
         return Ok(());
     };
+    if !folders_apart_from_media(state, libraries) {
+        return Ok(());
+    }
     let media_path = Path::new(&video.path);
-    let location = trickplay_placement::location(&library.options);
     let repository = state.database.trickplay();
     let _one_at_a_time = state.pictures.lock().await;
     // A set not yet moved to a new `TrickplayPath` is kept where it is
     // until the move reaches it (it takes the same lock).
-    let directory = state
-        .environment
-        .paths
-        .trickplay
-        .found_folder(video.id, media_path, location);
+    let directory = state.environment.paths.trickplay.found_item_dir(video.id);
     if !library.options.enable_trickplay_image_extraction || replace {
         remove_folder(&directory).await;
         repository.delete_item(video.id).await?;
@@ -161,21 +182,29 @@ struct Eligible {
     file_stream: usize,
 }
 
-/// The video's library and stream, when it can have trickplay
-/// (`CanGenerateTrickplay`: a run time of at least one interval, a video
-/// stream; in a library).
+/// The library in `libraries` that `video` is in, if any.
+#[must_use]
+pub fn library_of<'a>(libraries: &'a [Library], video: &TrickplayVideo) -> Option<&'a Library> {
+    let id = video.library_id?;
+    libraries.iter().find(|library| library.id == id)
+}
+
+/// The video's library (from `libraries`) and stream, when it can have
+/// trickplay (`CanGenerateTrickplay`: a run time of at least one interval,
+/// a video stream; in a library).
 async fn eligible(
     state: &AppState,
     video: &TrickplayVideo,
     interval: i32,
+    libraries: &[Library],
 ) -> Result<Option<Eligible>, TrickplayRefreshError> {
     let long_enough = video
         .run_time_ticks
         .is_some_and(|ticks| ticks >= i64::from(interval) * ticks::PER_MILLISECOND);
-    let Some(library_id) = video.library_id.filter(|_| long_enough) else {
+    if !long_enough {
         return Ok(None);
-    };
-    let Some(library) = state.database.libraries().get(library_id).await? else {
+    }
+    let Some(library) = library_of(libraries, video) else {
         return Ok(None);
     };
     let media = state.database.items().media_of(&[video.id]).await?;
@@ -192,10 +221,65 @@ async fn eligible(
         return Ok(None);
     };
     Ok(Some(Eligible {
-        library,
+        library: library.clone(),
         stream: stream.clone(),
         file_stream,
     }))
+}
+
+/// Whether the server's trickplay folders (the one in use, and the one
+/// the sets move from) lie apart from every library folder in
+/// `libraries`, compared with links resolved; logged when they do not, and
+/// nothing is to be written or removed there (ADR 0070).
+fn folders_apart_from_media(state: &AppState, libraries: &[Library]) -> bool {
+    let mut locations = Vec::new();
+    for library in libraries {
+        locations.extend(library.locations().into_iter().map(str::to_owned));
+    }
+    let store = &state.environment.paths.trickplay;
+    let mut folders = vec![store.root()];
+    folders.extend(store.previous());
+    for folder in folders {
+        if let Some(location) = media_folders::overlapping(folder, &locations) {
+            tracing::error!(
+                folder = %folder.display(),
+                location,
+                "The trickplay folder overlaps a library folder; nothing is written there"
+            );
+            return false;
+        }
+    }
+    true
+}
+
+/// Clears the sets of `videos`, in libraries with trickplay extraction
+/// off (as a refresh of each would): their rows in one statement, then
+/// the server's folders of the videos that had sets. `libraries` are
+/// every library, for the check that those folders lie apart from the
+/// media.
+///
+/// # Errors
+/// The database fails.
+pub async fn clear_sets(
+    state: &AppState,
+    videos: &[ItemId],
+    libraries: &[Library],
+) -> Result<(), TrickplayRefreshError> {
+    if videos.is_empty() {
+        return Ok(());
+    }
+    let _one_at_a_time = state.pictures.lock().await;
+    let cleared = state.database.trickplay().delete_items(videos).await?;
+    if cleared.is_empty() || !folders_apart_from_media(state, libraries) {
+        return Ok(());
+    }
+    let store = &state.environment.paths.trickplay;
+    for id in cleared {
+        for folder in store.item_dirs(id) {
+            remove_folder(&folder).await;
+        }
+    }
+    Ok(())
 }
 
 /// Makes the sets of `widths` and stores them.
@@ -367,19 +451,20 @@ async fn remove_folder(folder: &Path) {
     }
 }
 
-/// Moves `video`'s sets (`sets`) to where its library keeps them now
-/// (`MoveGeneratedTrickplayDataAsync`): each set whose folder in the other
-/// place holds files replaces the one in the right place; the other
-/// place's item folder goes when no set folder is left in it. A set
-/// beside the media that is not the server's (`trickplay_placement`) is
-/// copied instead, once, and left where it is.
+/// Copies `video`'s sets (`sets`) found beside the media into the
+/// server's trickplay folder (Jellyfin's `MoveGeneratedTrickplayDataAsync`
+/// moves them either way; here they only ever come in): each set whose
+/// `<video>.trickplay` folder holds files and that the server's folder
+/// lacks is copied, once. The folder beside the media is never changed
+/// (ADR 0070). `libraries` are every library.
 ///
 /// # Errors
-/// The database fails, or a set cannot be moved.
-pub async fn move_sets(
+/// The database fails, or a set cannot be copied.
+pub async fn copy_sets_from_media(
     state: &AppState,
     video: &TrickplayVideo,
     sets: &[TrickplayInfo],
+    libraries: &[Library],
 ) -> Result<(), TrickplayRefreshError> {
     let interval = state
         .config
@@ -387,101 +472,50 @@ pub async fn move_sets(
         .trickplay_options
         .interval
         .max(MIN_INTERVAL);
-    let Some(Eligible { library, .. }) = eligible(state, video, interval).await? else {
+    let Some(Eligible { library, .. }) = eligible(state, video, interval, libraries).await? else {
         return Ok(());
     };
-    if !library.options.enable_trickplay_image_extraction {
+    if !library.options.enable_trickplay_image_extraction
+        || !folders_apart_from_media(state, libraries)
+    {
         return Ok(());
     }
     let _one_at_a_time = state.pictures.lock().await;
-    let (from, to, source) = match trickplay_placement::location(&library.options) {
-        TrickplayLocation::WithMedia => (
-            TrickplayLocation::DataFolder,
-            TrickplayLocation::WithMedia,
-            Source::Take,
-        ),
-        TrickplayLocation::DataFolder => (
-            TrickplayLocation::WithMedia,
-            TrickplayLocation::DataFolder,
-            Source::Leave,
-        ),
-    };
-    let store = &state.environment.paths.trickplay;
-    let media = Path::new(&video.path);
-    let origin = store.found_folder(video.id, media, from);
-    let target = store.found_folder(video.id, media, to);
-    let mut moved_any = false;
+    let origin = trickplay_placement::beside_media(Path::new(&video.path));
+    let target = state.environment.paths.trickplay.found_item_dir(video.id);
     for set in sets {
         let folder = set.folder_name();
-        let moving = origin.join(&folder);
-        if sheet_files(&moving).await.is_empty() {
+        let copying = origin.join(&folder);
+        if sheet_files(&copying).await.is_empty() {
             continue;
         }
         let destination = target.join(&folder);
-        if source == Source::Leave && !sheet_files(&destination).await.is_empty() {
+        if !sheet_files(&destination).await.is_empty() {
             continue;
         }
-        move_folder(&moving, &destination, source).await?;
-        moved_any = true;
-        tracing::info!(path = %video.path, to = %target.display(), "Moved trickplay images");
-    }
-    if source == Source::Take && moved_any && no_folders_in(&origin).await {
-        // As Jellyfin: only an empty folder goes (files in it keep it).
-        let _ = tokio::fs::remove_dir(&origin).await;
+        copy_folder(&copying, &destination).await?;
+        tracing::info!(path = %video.path, to = %target.display(), "Copied trickplay images");
     }
     Ok(())
 }
 
-/// What a move does with the folder it moves from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Source {
-    /// The server's: it goes.
-    Take,
-    /// Beside the media and not the server's: it stays as it is.
-    Leave,
-}
-
-/// Moves `from` to `to`, replacing it; across file systems by copying
-/// (`ManagedFileSystem.MoveDirectory`), and always by copying when
-/// `source` is left. The set reaches `<to>.partial` first, so a failed
-/// move leaves `to` as it was.
-async fn move_folder(from: &Path, to: &Path, source: Source) -> io::Result<()> {
+/// Copies the files of `from` (beside the media, only read) to `to` (in
+/// the server's folder), replacing it. The set reaches `<to>.partial`
+/// first, so a failed copy leaves `to` as it was.
+async fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
     let mut staging = to.as_os_str().to_owned();
     staging.push(".partial");
     let staging = PathBuf::from(staging);
-    if let Some(parent) = to.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
     remove_folder(&staging).await;
-    let copied = source == Source::Leave || tokio::fs::rename(from, &staging).await.is_err();
-    if copied {
-        tokio::fs::create_dir_all(&staging).await?;
-        let mut entries = tokio::fs::read_dir(from).await?;
-        while let Some(entry) = entries.next_entry().await? {
-            if entry.file_type().await?.is_file() {
-                tokio::fs::copy(entry.path(), staging.join(entry.file_name())).await?;
-            }
+    tokio::fs::create_dir_all(&staging).await?;
+    let mut entries = tokio::fs::read_dir(from).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_type().await?.is_file() {
+            tokio::fs::copy(entry.path(), staging.join(entry.file_name())).await?;
         }
     }
     remove_folder(to).await;
-    tokio::fs::rename(&staging, to).await?;
-    if copied && source == Source::Take {
-        tokio::fs::remove_dir_all(from).await?;
-    }
-    Ok(())
-}
-
-/// Whether `folder` exists and holds no folders.
-async fn no_folders_in(folder: &Path) -> bool {
-    let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
-        return false;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        if entry.file_type().await.is_ok_and(|kind| kind.is_dir()) {
-            return false;
-        }
-    }
-    true
+    tokio::fs::rename(&staging, to).await
 }
 
 /// Whether the video is a backdrop (in a `backdrops` folder), which gets

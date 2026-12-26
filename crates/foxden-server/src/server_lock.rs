@@ -1,7 +1,9 @@
 //! The server's `ProcessLock` (Phase 29): before any thread starts, the
 //! process may write only below its own folders and start only system
-//! programs, ffmpeg and itself, so the media stay read-only whatever
-//! happens inside it.
+//! programs, ffmpeg and itself. The server's own code never writes,
+//! moves or deletes media, lock or no lock (ADR 0070); the lock is the
+//! defence in depth that keeps them read-only whatever happens inside it
+//! (a bug, an exploited parser).
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -74,12 +76,16 @@ pub fn lock(options: &StartupOptions, paths: &ServerPaths) -> anyhow::Result<Loc
 pub fn report(outcome: LockOutcome) {
     match outcome {
         LockOutcome::Locked => tracing::info!(
-            "media are read-only: the server writes only to its own folders (Landlock)"
+            "the process is locked (Landlock): it writes only to its own folders, a second guard over the media"
         ),
         LockOutcome::Unsupported => {
-            tracing::warn!("this kernel has no Landlock: the server's writes are not restricted");
+            tracing::warn!(
+                "this kernel has no Landlock: the process is not locked; the server still never writes to the media, but without the second guard"
+            );
         }
-        LockOutcome::Off => tracing::warn!("FOXDEN_SANDBOX=off: the server runs unlocked"),
+        LockOutcome::Off => tracing::warn!(
+            "FOXDEN_SANDBOX=off: the process is not locked; the server still never writes to the media, but without the second guard"
+        ),
     }
 }
 

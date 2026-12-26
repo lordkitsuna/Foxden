@@ -151,13 +151,15 @@ async fn find_episodes(
     params: &QueryParams,
 ) -> Result<Result<Vec<Item>, String>, ApiError> {
     let state = lookup.state;
+    // The season and series are only read (kinds, numbers, links), never
+    // shown or saved: no lists.
     if let Some(season_id) = items_request::optional_guid(params, "seasonId")? {
-        let season = item_list::item(state, ItemId::from_uuid(season_id)).await?;
+        let season = item_list::basic_item(state, ItemId::from_uuid(season_id)).await?;
         let Some(season) = season.filter(|item| item.kind == ItemKind::Season) else {
             return Ok(Err(format!("No season exists with Id {season_id}")));
         };
         let series = match season.links.series_id {
-            Some(id) => item_list::item(state, id).await?,
+            Some(id) => item_list::basic_item(state, id).await?,
             None => None,
         };
         return Ok(Ok(match series {
@@ -165,7 +167,7 @@ async fn find_episodes(
             None => Vec::new(),
         }));
     }
-    let series = item_list::item(state, series_id).await?;
+    let series = item_list::basic_item(state, series_id).await?;
     let Some(series) = series.filter(|item| item.kind == ItemKind::Series) else {
         return Ok(Err("Series not found".to_owned()));
     };
@@ -267,7 +269,7 @@ async fn series_episodes(lookup: &EpisodeLookup<'_>, series: &Item) -> Result<Ve
         lists: lookup.lists,
         ..scoped_query(lookup.user)
     };
-    Ok(lookup.state.database.items().query(&query).await?.items)
+    Ok(lookup.state.database.items().query_items(&query).await?)
 }
 
 /// The series' seasons the user may see, by sort name, with `lists`.
@@ -285,7 +287,7 @@ async fn seasons(
         lists,
         ..scoped_query(user)
     };
-    Ok(state.database.items().query(&query).await?.items)
+    Ok(state.database.items().query_items(&query).await?)
 }
 
 /// A query by sort name, with the user's restrictions when there is one.

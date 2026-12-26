@@ -16,7 +16,6 @@ use uuid::Uuid;
 
 use crate::ContentRestrictions;
 use crate::ItemLists;
-use crate::ItemSortField;
 use crate::PresenceFilters;
 use crate::RatingFilters;
 use crate::SortSpec;
@@ -73,6 +72,9 @@ pub struct ItemQuery {
     pub exclude_kinds: Vec<ItemKind>,
     pub media_types: Vec<MediaType>,
     pub series_id: Option<ItemId>,
+    /// Items of any of these series (by `series_id`, which
+    /// `items_series_order` serves, not through `item_ancestors`).
+    pub series_ids: Vec<ItemId>,
     pub series_statuses: Vec<SeriesStatus>,
     pub is_folder: Option<bool>,
     pub is_virtual: Option<bool>,
@@ -339,9 +341,7 @@ impl ItemQuery {
                 .push_bind(self.user_id)
                 .push(" AND ud.data_key = i.user_data_key");
         }
-        if self.sorts_by_series() {
-            sql.push(" LEFT JOIN items series ON series.id = i.series_id");
-        }
+        sort_spec::push_joins(&self.sort, sql);
         sql.push(" WHERE TRUE");
         if let Some(restrictions) = &self.restrictions {
             restrictions.push_conditions(scope, sql);
@@ -405,7 +405,14 @@ impl ItemQuery {
             .ancestor_ids
             .iter()
             .all(|id| self.known_libraries.contains(id));
-        if !self.ancestor_ids.is_empty() && all_libraries {
+        if let ([library], true) = (self.ancestor_ids.as_slice(), all_libraries) {
+            // An equality, not `= ANY` of one: only then may PostgreSQL
+            // read `items_library_date_created` in order (Latest).
+            sql.push(" AND i.top_parent_id = ")
+                .push_bind(library.as_uuid())
+                .push(" AND i.id <> ")
+                .push_bind(library.as_uuid());
+        } else if !self.ancestor_ids.is_empty() && all_libraries {
             let ids = value_filters::uuids(&self.ancestor_ids);
             sql.push(" AND i.top_parent_id = ANY(")
                 .push_bind(ids.clone())
@@ -487,6 +494,13 @@ impl ItemQuery {
         }
         if let Some(series) = self.series_id {
             sql.push(" AND i.series_id = ").push_bind(series.as_uuid());
+        }
+        if let [series] = self.series_ids.as_slice() {
+            sql.push(" AND i.series_id = ").push_bind(series.as_uuid());
+        } else if !self.series_ids.is_empty() {
+            sql.push(" AND i.series_id = ANY(")
+                .push_bind(value_filters::uuids(&self.series_ids))
+                .push(")");
         }
         if !self.series_statuses.is_empty() {
             let statuses: Vec<&str> = self
@@ -592,12 +606,5 @@ impl ItemQuery {
         if let Some(liked) = self.is_liked {
             sql.push(" AND (ud.rating >= 6.5) = ").push_bind(liked);
         }
-    }
-
-    /// Whether a sort key needs the series row joined.
-    fn sorts_by_series(&self) -> bool {
-        self.sort
-            .iter()
-            .any(|spec| spec.field == ItemSortField::SeriesSortName)
     }
 }

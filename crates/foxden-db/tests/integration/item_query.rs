@@ -285,6 +285,16 @@ async fn a_library_s_descendants_by_its_items_library(pool: PgPool) {
         7,
         "every item below the library"
     );
+    // Latest's shape under one library: newest first, one page.
+    let latest = ItemQuery {
+        ancestor_ids: vec![lib.library.id],
+        is_folder: Some(false),
+        sort: sorted_by(ItemSortField::DateCreated, SortDirection::Descending),
+        limit: Some(2),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    assert_eq!(names(&lib, &latest).await, ["Episode 2", "Heat"]);
 }
 
 #[foxden_test_database::test]
@@ -457,6 +467,18 @@ async fn ids_series_and_episode_numbers(pool: PgPool) {
     let page = lib.db.items().query(&second).await.unwrap();
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].id, lib.episodes[1].id);
+    // Next Up's episodes of several series (Heat is none).
+    let of_series = ItemQuery {
+        series_ids: vec![lib.series.id, lib.heat.id],
+        ..ItemQuery::default()
+    };
+    assert_eq!(names(&lib, &of_series).await, ["Episode 1", "Episode 2"]);
+    let of_one = ItemQuery {
+        series_ids: vec![lib.series.id],
+        index_number: Some(2),
+        ..ItemQuery::default()
+    };
+    assert_eq!(names(&lib, &of_one).await, ["Episode 2"]);
     let by_series = ItemQuery {
         include_kinds: vec![ItemKind::Episode],
         sort: vec![

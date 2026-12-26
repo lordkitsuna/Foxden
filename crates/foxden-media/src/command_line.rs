@@ -664,9 +664,16 @@ impl CommandLine<'_> {
 /// protocols.
 const REMOTE_PROTOCOLS: &str = "http,https,tcp,tls,crypto,hls,httpproxy";
 
-/// `-i url`, limited to [`REMOTE_PROTOCOLS`].
-fn remote_input(url: String) -> [String; 4] {
+/// How long a remote input may give no data before ffmpeg gives up on
+/// the read, in microseconds (`-rw_timeout`): 30 seconds. Without it a
+/// server that stops answering holds the job, and its ffmpeg, forever.
+const REMOTE_READ_TIMEOUT: &str = "30000000";
+
+/// `-i url`, limited to [`REMOTE_PROTOCOLS`] and [`REMOTE_READ_TIMEOUT`].
+fn remote_input(url: String) -> [String; 6] {
     [
+        "-rw_timeout".to_owned(),
+        REMOTE_READ_TIMEOUT.to_owned(),
         "-protocol_whitelist".to_owned(),
         REMOTE_PROTOCOLS.to_owned(),
         "-i".to_owned(),

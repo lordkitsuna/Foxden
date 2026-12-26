@@ -42,7 +42,18 @@ shape unchanged: Jellyfin with a segment plugin answers the same way).
   1.5 s, so a skip lands on a clean cut. Results go to `media_segments`
   under the provider "Audio Fingerprint", rewritten only when they
   change; `segment_analysis` records which episode files were analysed,
-  so only seasons with new or changed episodes are fingerprinted again.
+  so only seasons with new or changed episodes are compared again.
+  Each episode's fingerprints are kept in `episode_fingerprints`
+  (migration 0049, audit 2026-12-25) with the `date_modified` and run
+  time they were taken at, so such a season decodes only its new or
+  changed episodes: a weekly episode costs one decode, not the whole
+  season's. A row goes with its item, and a trigger drops it when the
+  episode's `date_modified` or path changes; a row taken from a file that
+  changed meanwhile is not stored. An episode whose audio cannot be read
+  stores nothing and is tried again the next time its season is
+  compared. The points are stored as they are (32-bit little-endian
+  `bytea`: about 23 KB for a 24-minute episode, at most 39 KB with two
+  10-minute parts); backups carry them.
   Jellyfin's own "Media Segment Scan" task (`TaskExtractMediaSegments`,
   Library, every 12 hours, which there runs segment plugins) runs it,
   and it is also queued after every full scan. `GET /MediaSegments`

@@ -68,27 +68,6 @@ pub fn trickplay_folder_name(width: i32, tile_width: i32, tile_height: i32) -> S
     format!("{width} - {tile_width}x{tile_height}")
 }
 
-/// Where a library keeps trickplay sheets (`SaveTrickplayWithMedia`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrickplayLocation {
-    /// In the server's data folder, by item id.
-    DataFolder,
-    /// Beside the media file.
-    WithMedia,
-}
-
-impl TrickplayLocation {
-    /// The location a library's `SaveTrickplayWithMedia` asks for.
-    #[must_use]
-    pub const fn from_save_with_media(save_with_media: bool) -> Self {
-        if save_with_media {
-            Self::WithMedia
-        } else {
-            Self::DataFolder
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;

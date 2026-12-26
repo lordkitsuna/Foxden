@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc::Sender;
 use tokio::sync::mpsc::error::TrySendError;
+use uuid::Uuid;
 
 use crate::sessions::session_registry::Controller;
 use crate::sessions::session_registry::SessionRegistry;
@@ -32,15 +33,29 @@ pub enum Outgoing {
 /// reading is cut off instead of growing the queue without end.
 pub const QUEUE_LENGTH: usize = 512;
 
+/// How many sockets one session may have open: another one closes the
+/// least recently active (a client opening sockets without end would
+/// otherwise hold them all).
+pub const MAX_SOCKETS_PER_SESSION: usize = 4;
+
+/// Who opened a socket: its token and the user it acts for (a guest's
+/// link creator), whose policy changes close it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SocketOwner<'a> {
+    pub token: Option<&'a str>,
+    pub user_id: Option<Uuid>,
+}
+
 /// One open socket: where its outgoing text goes (none once it was cut
-/// off), when it last received data (`LastActivityDate`) and the token it
-/// opened with.
+/// off), when it last received data (`LastActivityDate`), and the token
+/// and user it opened with.
 #[derive(Debug)]
 struct OpenSocket {
     id: u64,
     outgoing: Option<Sender<Outgoing>>,
     last_activity: Instant,
     token: Option<String>,
+    user_id: Option<Uuid>,
 }
 
 impl OpenSocket {
@@ -119,12 +134,14 @@ impl SessionSockets {
     }
 
     /// `EnsureController` + `AddWebSocket`: a socket of `session_id` opened
-    /// with `token`; none when the session no longer exists.
+    /// by `owner`; none when the session no longer exists. A session with
+    /// [`MAX_SOCKETS_PER_SESSION`] open closes its least recently active
+    /// one first.
     pub fn attach(
         &self,
         sessions: &SessionRegistry,
         session_id: &str,
-        token: Option<&str>,
+        owner: SocketOwner<'_>,
         outgoing: Sender<Outgoing>,
     ) -> Option<SocketKey> {
         // Locked before the registry, as in `end_if_unused`: a session
@@ -135,16 +152,25 @@ impl SessionSockets {
         }
         sockets.next_id += 1;
         let id = sockets.next_id;
-        sockets
-            .by_session
-            .entry(session_id.to_owned())
-            .or_default()
-            .push(OpenSocket {
-                id,
-                outgoing: Some(outgoing),
-                last_activity: Instant::now(),
-                token: token.map(str::to_owned),
-            });
+        let open = sockets.by_session.entry(session_id.to_owned()).or_default();
+        if open.len() >= MAX_SOCKETS_PER_SESSION {
+            let oldest = open
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, socket)| socket.last_activity)
+                .map(|(index, _)| index);
+            if let Some(index) = oldest {
+                let mut closed = open.remove(index);
+                closed.push(Outgoing::Close);
+            }
+        }
+        open.push(OpenSocket {
+            id,
+            outgoing: Some(outgoing),
+            last_activity: Instant::now(),
+            token: owner.token.map(str::to_owned),
+            user_id: owner.user_id,
+        });
         Some(SocketKey {
             session_id: session_id.to_owned(),
             id,
@@ -251,9 +277,105 @@ impl SessionSockets {
         }
     }
 
+    /// Closes the sockets opened for `user_id` (its own and its guests'):
+    /// a socket keeps the rights it had when it opened, so a change to
+    /// them makes the client open a new one.
+    pub fn close_user(&self, user_id: Uuid) {
+        for socket in self.lock().by_session.values_mut().flatten() {
+            if socket.user_id == Some(user_id) {
+                socket.push(Outgoing::Close);
+            }
+        }
+    }
+
     /// How many sockets of `session_id` are open.
     #[must_use]
     pub fn open_count(&self, session_id: &str) -> usize {
         self.lock().by_session.get(session_id).map_or(0, Vec::len)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use tokio::sync::mpsc;
+    use tokio::sync::mpsc::Receiver;
+
+    use super::*;
+    use crate::sessions::session_registry::SessionActivity;
+
+    /// A session without a user, by its id.
+    fn session(sessions: &SessionRegistry) -> String {
+        let activity = SessionActivity {
+            app_name: "Web",
+            app_version: "1",
+            device_id: "dev",
+            device_name: "Phone",
+            custom_device_name: None,
+            remote_end_point: None,
+            user: None,
+            guest_owner: None,
+            server_id: "s",
+            now: Utc::now(),
+        };
+        sessions.log_activity(&activity).session.id().to_owned()
+    }
+
+    fn open(
+        sockets: &SessionSockets,
+        sessions: &SessionRegistry,
+        session_id: &str,
+        owner: SocketOwner<'_>,
+    ) -> (SocketKey, Receiver<Outgoing>) {
+        let (outgoing, queued) = mpsc::channel(QUEUE_LENGTH);
+        let key = sockets
+            .attach(sessions, session_id, owner, outgoing)
+            .expect("the session exists");
+        (key, queued)
+    }
+
+    #[test]
+    fn a_session_has_a_bounded_number_of_sockets() {
+        let sessions = SessionRegistry::new();
+        let sockets = SessionSockets::new();
+        let id = session(&sessions);
+        let mut opened = Vec::new();
+        for _ in 0..MAX_SOCKETS_PER_SESSION {
+            opened.push(open(&sockets, &sessions, &id, SocketOwner::default()));
+        }
+        assert_eq!(sockets.open_count(&id), MAX_SOCKETS_PER_SESSION);
+        let (_newest, _queued) = open(&sockets, &sessions, &id, SocketOwner::default());
+        assert_eq!(
+            sockets.open_count(&id),
+            MAX_SOCKETS_PER_SESSION,
+            "one more closes one"
+        );
+        let (first, first_queued) = &mut opened[0];
+        assert_eq!(
+            first_queued.try_recv().ok(),
+            Some(Outgoing::Close),
+            "the least recently active"
+        );
+        assert!(!sockets.send_to(first, "gone".to_owned()));
+        let (second, second_queued) = &mut opened[1];
+        assert!(second_queued.try_recv().is_err(), "the others stay open");
+        assert!(sockets.send_to(second, "still here".to_owned()));
+    }
+
+    #[test]
+    fn a_users_sockets_close() {
+        let sessions = SessionRegistry::new();
+        let sockets = SessionSockets::new();
+        let id = session(&sessions);
+        let user = Uuid::new_v4();
+        let owner = SocketOwner {
+            token: Some("token"),
+            user_id: Some(user),
+        };
+        let (_users, mut users_queued) = open(&sockets, &sessions, &id, owner);
+        let (_others, mut others_queued) = open(&sockets, &sessions, &id, SocketOwner::default());
+        sockets.close_user(user);
+        assert_eq!(users_queued.try_recv().ok(), Some(Outgoing::Close));
+        assert!(others_queued.try_recv().is_err(), "another's stays open");
     }
 }

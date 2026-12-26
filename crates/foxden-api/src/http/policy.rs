@@ -40,6 +40,9 @@ pub struct PolicyContext<'a> {
     /// `IsInLocalNetwork` of the client address.
     pub is_local: bool,
     pub wizard_completed: bool,
+    /// A browser said the request came from another origin
+    /// (`BrowserSite::OtherOrigin`).
+    pub cross_origin: bool,
     /// The server's local time, for access schedules.
     pub local_now: NaiveDateTime,
 }
@@ -69,7 +72,14 @@ impl Policy {
                 default_handler(context, false, false),
                 first_time_setup(context, true),
             ],
-            Self::RequiresElevation => [succeed_if(is_admin(context)), Verdict::Pass],
+            // Unlike Jellyfin, the default handler's remote-access refusal
+            // holds here too: an administrator without `EnableRemoteAccess`
+            // has no administration from outside the LAN (audit,
+            // 2026-12-25).
+            Self::RequiresElevation => [
+                succeed_if(is_admin(context)),
+                only_refusal(default_handler(context, false, false)),
+            ],
             // Jellyfin's default handler also runs here (remote access,
             // schedules), but only its refusals count: unlike Jellyfin, an
             // administrator needs the permission too (stricter, same API).
@@ -135,9 +145,14 @@ fn only_refusal(verdict: Verdict) -> Verdict {
     }
 }
 
-/// `FirstTimeSetupHandler`.
+/// `FirstTimeSetupHandler`. Unlike Jellyfin, the open wizard is not
+/// open to anonymous requests a browser sent from another origin: CORS
+/// lets any site read the answers, so any page the installer visits
+/// could set up the server (audit, 2026-12-25).
 fn first_time_setup(context: &PolicyContext<'_>, require_admin: bool) -> Verdict {
-    if !context.wizard_completed || is_admin(context) {
+    let open_wizard =
+        !context.wizard_completed && (context.principal.is_some() || !context.cross_origin);
+    if open_wizard || is_admin(context) {
         Verdict::Succeed
     } else if require_admin {
         Verdict::Fail

@@ -32,7 +32,12 @@ A provider:
   settings.
 - `Secret` (the LDAP search account's password, or the OIDC client
   secret) is write-only: absent keeps it, `""` removes it; answers say
-  only `HasSecret`.
+  only `HasSecret`. A change that would send a stored secret to another
+  server (LDAP `Url` other than in case or a trailing `/`, `StartTls` or
+  `AllowPlaintext`; OIDC `Issuer` other than a trailing `/`) must give
+  `Secret` again, or `""`: absent, it is refused (400), so a stolen
+  administrator token cannot point a provider at its own host and have
+  the server send it the secret (through Test or the next sign-in).
 
 LDAP settings (defaults in brackets): `Url` (`ldaps://` or `ldap://`),
 `StartTls` [false], `AllowPlaintext` [false; an `ldap://` URL needs
@@ -69,7 +74,8 @@ Dashboard, Sign-in providers (`/web/dashboard/signin`) lists the
 providers with Edit, Enable or Disable and Delete, and adds an LDAP
 directory or an OpenID Connect provider. A provider's page edits its
 settings and secret (never shown; left blank it is kept, or removed
-with its box) and tests the saved settings: for LDAP the connection or
+with its box; after a change of address or TLS mode it must be entered
+again) and tests the saved settings: for LDAP the connection or
 a name looked up; for OpenID Connect the discovery document and keys,
 fetched afresh (the issuer, the number of keys and whether there is a
 userinfo endpoint are shown). A user's page has a Sign-in
@@ -225,8 +231,9 @@ Anonymous routes (`/foxden/SignIn`) let a web client drive the flow:
   pattern) and give the same value as `RedirectUri`. 404 for no
   enabled OIDC provider, 400 for a `ReturnTo` over 2048 bytes, 429 when
   the login throttle holds the address back, 502 when discovery fails.
-  Each client address keeps at most 100 sign-ins under way (its oldest
-  is forgotten), so one address cannot push out others'.
+  Each client address (IPv6 by its /64) keeps at most 100 sign-ins
+  under way (its oldest is forgotten), so one address cannot push out
+  others'.
 - `POST /foxden/SignIn/Oidc/Finish` with the callback's `State`, `Code`,
   `Iss` and the `Binding`: `AuthenticateByName`'s answer plus
   `ReturnTo`; the authorization header names the client and device. 401

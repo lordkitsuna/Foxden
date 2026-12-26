@@ -4,6 +4,7 @@
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
 use foxden_model::generated::objects::DisplayPreferencesDto;
+use foxden_model::generated::objects::UserConfiguration;
 use foxden_model::generated::objects::UserDto;
 
 use crate::api_client::ApiClient;
@@ -13,8 +14,10 @@ use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
 use crate::display_choices::DisplayChoices;
 use crate::home_layout;
+use crate::home_layout::HomeLayout;
 use crate::music_player::MusicLabels;
 use crate::music_player::MusicTarget;
+use crate::settings_store::SettingsStore;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::sync_play_bar::SyncPlayLabels;
 use crate::sync_play_bar::SyncPlayTarget;
@@ -53,6 +56,12 @@ pub struct ShellData {
     pub theme: ThemeChoice,
     /// The user's display settings (page size, banner, Next Up).
     pub display: DisplayChoices,
+    /// The home page's sections, from the same display preferences (the
+    /// home page reads them here instead of asking again).
+    pub home_layout: HomeLayout,
+    /// The user's configuration and display preferences as read, for the
+    /// player's settings (`playback_target`), which need not ask again.
+    pub settings: SettingsStore,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
     /// The music player's props, when the shell shows it (a music page,
@@ -84,7 +93,9 @@ impl ShellData {
             api.get::<DisplayPreferencesDto>(caller, home_layout::PREFERENCES_PATH),
         );
         let (user, views) = (user?, views?);
-        let (spoilers, theme, display) = preferences
+        let preferences = preferences.ok();
+        let (spoilers, theme, display, home_layout) = preferences
+            .as_ref()
             .map(|preferences| {
                 let prefs = &preferences.custom_prefs;
                 let pref = |key: &str| prefs.get(key).and_then(Option::as_deref);
@@ -92,16 +103,20 @@ impl ShellData {
                     SpoilerProtection::from_prefs(prefs),
                     ThemeChoice::from_prefs(pref),
                     DisplayChoices::from_prefs(pref),
+                    HomeLayout::from_prefs(prefs),
                 )
             })
             .unwrap_or_default();
-        let latest_excludes = user
-            .configuration
-            .map(|configuration| configuration.latest_items_excludes)
-            .unwrap_or_default()
+        let configuration = user.configuration.clone().unwrap_or_default();
+        let latest_excludes = configuration
+            .latest_items_excludes
             .iter()
             .map(ToString::to_string)
             .collect();
+        let settings = SettingsStore {
+            configuration,
+            preferences: preferences.unwrap_or_default(),
+        };
         let user_id = user.id.to_string();
         let is_administrator = user
             .policy
@@ -145,6 +160,8 @@ impl ShellData {
             spoilers,
             theme,
             display,
+            home_layout,
+            settings,
             section: Section::Home,
         })
     }
@@ -178,6 +195,11 @@ impl ShellData {
             spoilers: SpoilerProtection::default(),
             theme: ThemeChoice::default(),
             display: DisplayChoices::default(),
+            home_layout: HomeLayout::default(),
+            settings: SettingsStore {
+                configuration: UserConfiguration::default(),
+                preferences: DisplayPreferencesDto::default(),
+            },
             section: Section::Other,
             music,
             sync_play,

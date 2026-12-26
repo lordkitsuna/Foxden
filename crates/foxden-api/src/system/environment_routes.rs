@@ -1,12 +1,20 @@
 //! `EnvironmentController` (`Jellyfin.Api/Controllers/EnvironmentController.cs`):
 //! the dashboard's folder browser. All routes need an administrator, or
 //! anyone before the startup wizard is done (`FirstTimeSetupOrElevated`).
+//!
+//! Listing a folder and asking a mount for its size run on blocking
+//! threads, waited for `FILE_SYSTEM_ANSWER`: a network mount whose
+//! server is gone can hang them for good. A path with a call still
+//! running is not asked again until it answers, so a hung mount holds
+//! one blocking thread, not one per page view (audit, 2026-12-25).
 
 use std::cmp::Ordering;
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::Method;
@@ -18,6 +26,7 @@ use foxden_model::generated::enums::FileSystemEntryType;
 use foxden_model::generated::objects::DefaultDirectoryBrowserInfoDto;
 use foxden_model::generated::objects::FileSystemEntryInfo;
 use foxden_model::generated::objects::ValidatePathDto;
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -66,6 +75,45 @@ pub const ENVIRONMENT_ROUTES: &[ApiRoute] = &[
     },
 ];
 
+/// How long a file system may take to answer the folder browser.
+const FILE_SYSTEM_ANSWER: Duration = Duration::from_secs(5);
+
+/// The paths with a file system call still running.
+static ASKING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// `call(path)` on a blocking thread, waited for until `deadline`;
+/// `None` when it did not answer by then, or a call on `path` from
+/// before still runs.
+async fn ask<T, F>(path: PathBuf, deadline: Instant, call: F) -> Option<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&Path) -> T + Send + 'static,
+{
+    {
+        let mut asking = ASKING.lock().expect("the folder browser's lock");
+        if asking.contains(&path) {
+            return None;
+        }
+        asking.push(path.clone());
+    }
+    let task = tokio::task::spawn_blocking(move || {
+        let answer = call(&path);
+        ASKING
+            .lock()
+            .expect("the folder browser's lock")
+            .retain(|asked| *asked != path);
+        answer
+    });
+    match tokio::time::timeout_at(deadline, task).await {
+        Ok(Ok(answer)) => Some(answer),
+        Ok(Err(error)) => {
+            tracing::error!(%error, "a folder browser call failed");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
 /// `GET /Environment/DefaultDirectoryBrowser`: no default folder (`{}`).
 async fn default_directory_browser(
     _: Authorized<FirstTimeSetupOrElevated>,
@@ -79,6 +127,7 @@ async fn default_directory_browser(
 /// ones included, sorted by full path. A missing folder is 404, a path
 /// that is not a folder 500; an unreadable folder lists nothing
 /// (`IgnoreInaccessible`). A bare UNC host (`\\server`) lists nothing.
+/// A folder that does not answer within `FILE_SYSTEM_ANSWER` is a 500.
 async fn directory_contents(
     _: Authorized<FirstTimeSetupOrElevated>,
     query: QueryParams,
@@ -92,7 +141,14 @@ async fn directory_contents(
     }
     let folder =
         std::path::absolute(path).map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut entries = list_folder(&folder)?;
+    let deadline = Instant::now() + FILE_SYSTEM_ANSWER;
+    let shown = folder.display().to_string();
+    let Some(listed) = ask(folder, deadline, list_folder).await else {
+        return Err(ApiError::Internal(format!(
+            "{shown} did not answer within {FILE_SYSTEM_ANSWER:?}"
+        )));
+    };
+    let mut entries = listed?;
     entries.retain(|entry| match entry.r#type {
         FileSystemEntryType::Directory => include_directories,
         _ => include_files,
@@ -140,25 +196,42 @@ fn culture_order(left: &str, right: &str) -> Ordering {
 
 /// `GET /Environment/Drives` (`DriveInfo.GetDrives`): the mount points
 /// whose file system .NET calls fixed, network or removable, that exist
-/// and have a size, in mount order.
+/// and have a size, in mount order. The mounts are asked at once; one
+/// that does not answer within `FILE_SYSTEM_ANSWER` is left out.
 async fn drives(
     _: Authorized<FirstTimeSetupOrElevated>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-    let mut drives: Vec<FileSystemEntryInfo> = Vec::new();
+    let mounts = tokio::fs::read_to_string("/proc/self/mounts")
+        .await
+        .unwrap_or_default();
+    let mut mount_points: Vec<String> = Vec::new();
     for line in mounts.lines() {
-        let Some(mount_point) = line.split(' ').nth(1).map(unescape_mount_path) else {
-            continue;
-        };
-        if is_listed_drive(Path::new(&mount_point))
-            && drives.iter().all(|drive| drive.path != mount_point)
+        if let Some(mount_point) = line.split(' ').nth(1).map(unescape_mount_path)
+            && !mount_points.contains(&mount_point)
         {
-            drives.push(FileSystemEntryInfo {
+            mount_points.push(mount_point);
+        }
+    }
+    let deadline = Instant::now() + FILE_SYSTEM_ANSWER;
+    let mut checks = Vec::new();
+    for mount_point in mount_points {
+        let check = tokio::spawn(ask(PathBuf::from(&mount_point), deadline, is_listed_drive));
+        checks.push((mount_point, check));
+    }
+    let mut drives: Vec<FileSystemEntryInfo> = Vec::new();
+    for (mount_point, check) in checks {
+        match check.await {
+            Ok(Some(true)) => drives.push(FileSystemEntryInfo {
                 name: mount_point.clone(),
                 path: mount_point,
                 r#type: FileSystemEntryType::Directory,
-            });
+            }),
+            Ok(Some(false)) => {}
+            Ok(None) => {
+                tracing::warn!(%mount_point, "left out a mount that did not answer in time");
+            }
+            Err(error) => tracing::error!(%error, %mount_point, "a mount check failed"),
         }
     }
     negotiation.json(&drives)
@@ -335,6 +408,28 @@ mod tests {
     fn mount_paths_unescape() {
         assert_eq!(unescape_mount_path(r"/mnt/My\040Films"), "/mnt/My Films");
         assert_eq!(unescape_mount_path(r"/mnt/tab\011x\134y"), "/mnt/tab\tx\\y");
+    }
+
+    #[tokio::test]
+    async fn a_path_that_hangs_is_not_asked_again_until_it_answers() {
+        let path = PathBuf::from("/foxden-test/hung-mount");
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let soon = Instant::now() + Duration::from_millis(100);
+        let hung = ask(path.clone(), soon, move |_| released.recv().is_ok()).await;
+        assert_eq!(hung, None, "no answer in time");
+        let later = || Instant::now() + Duration::from_secs(5);
+        let again = ask(path.clone(), later(), |_| true).await;
+        assert_eq!(again, None, "not asked while the first call runs");
+        release.send(()).expect("the call waits");
+        let mut answered = None;
+        for _ in 0..100 {
+            answered = ask(path.clone(), later(), |_| true).await;
+            if answered.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(answered, Some(true), "asked again once it answered");
     }
 
     #[test]

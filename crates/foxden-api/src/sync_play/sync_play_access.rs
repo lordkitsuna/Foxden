@@ -11,7 +11,6 @@ use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
-use foxden_model::generated::objects::SessionInfoDto;
 use foxden_sync_play::GuestPass;
 use foxden_sync_play::QueuedItem;
 use foxden_sync_play::SessionId;
@@ -24,6 +23,7 @@ use crate::Authorized;
 use crate::ClientOrigin;
 use crate::IgnoreParentalControl;
 use crate::sessions::session_activity;
+use crate::sessions::session_registry::SharedSession;
 use crate::users::user_checks;
 
 /// A route's SyncPlay requirement, besides `SyncPlayHasAccess` (which
@@ -43,14 +43,14 @@ pub enum Need {
 #[derive(Debug)]
 pub struct SyncPlayCaller {
     pub user: UserDetails,
-    pub session: SessionInfoDto,
+    pub session: SharedSession,
     pub guest: Option<Arc<GuestPass>>,
 }
 
 impl SyncPlayCaller {
     #[must_use]
     pub fn session_id(&self) -> SessionId {
-        SessionId::new(self.session.id.as_deref().unwrap_or_default())
+        SessionId::new(self.session.id())
     }
 
     #[must_use]
@@ -98,7 +98,14 @@ pub async fn caller(
     if !allowed {
         return Err(ApiError::Bare(StatusCode::FORBIDDEN));
     }
-    let session = session_activity::current_session(state, info, origin.remote_ip).await?;
+    // Boxed: the session's lookup is a large future, and every SyncPlay
+    // route awaits this one.
+    let session = Box::pin(session_activity::current_session(
+        state,
+        info,
+        origin.remote_ip,
+    ))
+    .await?;
     Ok(SyncPlayCaller {
         user,
         session,

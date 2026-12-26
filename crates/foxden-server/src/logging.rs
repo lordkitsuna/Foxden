@@ -23,13 +23,23 @@ pub enum LogPruning {
     Never,
 }
 
+/// The log writers' threads: dropping it writes out the lines still
+/// buffered.
+#[derive(Debug)]
+pub struct LogGuard {
+    _console: WorkerGuard,
+    _file: WorkerGuard,
+}
+
 /// Starts logging; `RUST_LOG` filters (default `info`). Log files are
-/// `log.YYYY-MM-DD.log`, pruned as `pruning` says. Keep the guard alive
-/// until shutdown so buffered lines reach the file.
+/// `log.YYYY-MM-DD.log`, pruned as `pruning` says. Both the console (or
+/// the journal) and the file are written by threads of their own, so a
+/// slow reader of stdout never stalls a request (audit, 2026-12-25).
+/// Keep the guard alive until shutdown so buffered lines are written.
 ///
 /// # Errors
 /// The log folder cannot be used or logging is already set up.
-pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> {
+pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<LogGuard> {
     let mut builder = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("log")
@@ -40,7 +50,8 @@ pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> 
     let appender = builder
         .build(log_dir)
         .with_context(|| format!("log files in {}", log_dir.display()))?;
-    let (file_writer, guard) = tracing_appender::non_blocking(appender);
+    let (file_writer, file_guard) = tracing_appender::non_blocking(appender);
+    let (console_writer, console_guard) = tracing_appender::non_blocking(io::stdout());
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     // Under systemd the journal adds timestamps itself; colour codes only
     // for a terminal (not the journal, not a redirected file).
@@ -49,12 +60,14 @@ pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> 
     let console = (!journal).then(|| {
         tracing_subscriber::fmt::layer()
             .with_ansi(terminal)
+            .with_writer(console_writer.clone())
             .with_filter(filter())
     });
     let journal_console = journal.then(|| {
         tracing_subscriber::fmt::layer()
             .without_time()
             .with_ansi(false)
+            .with_writer(console_writer)
             .with_filter(filter())
     });
     tracing_subscriber::registry()
@@ -68,5 +81,8 @@ pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> 
         )
         .try_init()
         .context("starting logging")?;
-    Ok(guard)
+    Ok(LogGuard {
+        _console: console_guard,
+        _file: file_guard,
+    })
 }

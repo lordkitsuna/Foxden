@@ -3,13 +3,13 @@
 //! layout below it: `<first two characters of the id>/<id>` (ids in
 //! Jellyfin's `D` format). After `TrickplayPath` changes, the sets move
 //! from the previous folder in the background; until then a set may still
-//! be found there.
+//! be found there. Every set is made here, whatever a library's
+//! `SaveTrickplayWithMedia` says (ADR 0070).
 
 use std::path::Path;
 use std::path::PathBuf;
 
 use crate::ItemId;
-use crate::TrickplayLocation;
 
 /// Where the server keeps trickplay sets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,37 +84,6 @@ impl TrickplayStore {
         }
         dirs
     }
-
-    /// Where `item_id`'s sets are made (`PathManager.GetTrickplayDirectory`):
-    /// beside the media as `<file name>.trickplay` when the library keeps
-    /// them there, else in this store.
-    #[must_use]
-    pub fn folder(
-        &self,
-        item_id: ItemId,
-        media_path: &Path,
-        location: TrickplayLocation,
-    ) -> PathBuf {
-        match location {
-            TrickplayLocation::WithMedia => media_path.with_extension("trickplay"),
-            TrickplayLocation::DataFolder => self.item_dir(item_id),
-        }
-    }
-
-    /// Like [`Self::folder`], for reading: a set not yet moved here is
-    /// found in the previous folder.
-    #[must_use]
-    pub fn found_folder(
-        &self,
-        item_id: ItemId,
-        media_path: &Path,
-        location: TrickplayLocation,
-    ) -> PathBuf {
-        match location {
-            TrickplayLocation::WithMedia => media_path.with_extension("trickplay"),
-            TrickplayLocation::DataFolder => self.found_item_dir(item_id),
-        }
-    }
 }
 
 /// `item_id`'s folder below a trickplay folder `root` (ours or Jellyfin's
@@ -142,20 +111,8 @@ mod tests {
         let store =
             TrickplayStore::in_folder(&TrickplayStore::default_root(Path::new("/srv/jf/data")));
         assert_eq!(
-            store.folder(
-                heat(),
-                Path::new("/m/Heat (1995).mkv"),
-                TrickplayLocation::DataFolder
-            ),
+            store.item_dir(heat()),
             Path::new("/srv/jf/data/trickplay/4c/4c1e1b5c-3f2d-4a6b-8e9f-0a1b2c3d4e5f")
-        );
-        assert_eq!(
-            store.folder(
-                heat(),
-                Path::new("/m/Heat (1995).mkv"),
-                TrickplayLocation::WithMedia
-            ),
-            Path::new("/m/Heat (1995).trickplay")
         );
     }
 

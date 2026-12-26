@@ -32,6 +32,18 @@ impl<V> Subscriber<V> {
     }
 }
 
+/// A subscriber an event reaches.
+struct Reached<V> {
+    socket: SocketKey,
+    viewer: V,
+}
+
+/// The message made for one viewer (none: nothing to send).
+struct ViewerText<V> {
+    viewer: V,
+    text: Option<String>,
+}
+
 /// Whether an event sends to every subscriber (`SendData(true)`) or only
 /// to those due.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +66,7 @@ impl<V> Default for PeriodicSubscribers<V> {
     }
 }
 
-impl<V: Copy> PeriodicSubscribers<V> {
+impl<V: Copy + PartialEq> PeriodicSubscribers<V> {
     fn lock(&self) -> MutexGuard<'_, Vec<Subscriber<V>>> {
         self.subscribers
             .lock()
@@ -105,7 +117,8 @@ impl<V: Copy> PeriodicSubscribers<V> {
     }
 
     /// Sends what `message` gives for each subscriber's viewer (none:
-    /// nothing) to the subscribers `delivery` reaches.
+    /// nothing) to the subscribers `delivery` reaches. `message` runs once
+    /// per distinct viewer, outside the subscribers' lock.
     pub fn send(
         &self,
         sockets: &SessionSockets,
@@ -113,15 +126,41 @@ impl<V: Copy> PeriodicSubscribers<V> {
         mut message: impl FnMut(V) -> Option<String>,
     ) {
         let now = Instant::now();
-        let mut subscribers = self.lock();
-        for subscriber in subscribers.iter_mut() {
+        let mut reached: Vec<Reached<V>> = Vec::new();
+        for subscriber in self.lock().iter() {
             if delivery == Delivery::WhenDue && !subscriber.is_due(now) {
                 continue;
             }
-            let Some(text) = message(subscriber.viewer) else {
+            reached.push(Reached {
+                socket: subscriber.socket.clone(),
+                viewer: subscriber.viewer,
+            });
+        }
+        let mut texts: Vec<ViewerText<V>> = Vec::new();
+        let mut sent: Vec<SocketKey> = Vec::new();
+        for target in reached {
+            let index = match texts.iter().position(|made| made.viewer == target.viewer) {
+                Some(index) => index,
+                None => {
+                    texts.push(ViewerText {
+                        viewer: target.viewer,
+                        text: message(target.viewer),
+                    });
+                    texts.len() - 1
+                }
+            };
+            let Some(text) = &texts[index].text else {
                 continue;
             };
-            if sockets.send_to(&subscriber.socket, text) {
+            if sockets.send_to(&target.socket, text.clone()) {
+                sent.push(target.socket);
+            }
+        }
+        if sent.is_empty() {
+            return;
+        }
+        for subscriber in self.lock().iter_mut() {
+            if sent.contains(&subscriber.socket) {
                 subscriber.last_sent = Some(now);
             }
         }
@@ -176,6 +215,24 @@ mod tests {
             "not again within its interval"
         );
         assert!(subscribers.reaches_any(Delivery::Forced));
+    }
+
+    #[test]
+    fn a_message_is_made_once_per_viewer() {
+        let subscribers = PeriodicSubscribers::default();
+        for (id, viewer) in [(1, 'a'), (2, 'a'), (3, 'b')] {
+            let socket = SocketKey {
+                session_id: "s".to_owned(),
+                id,
+            };
+            assert!(subscribers.start(socket, viewer, Some("0,1500")));
+        }
+        let mut made = Vec::new();
+        subscribers.send(&SessionSockets::new(), Delivery::Forced, |viewer| {
+            made.push(viewer);
+            Some(viewer.to_string())
+        });
+        assert_eq!(made, ['a', 'b'], "one message per viewer");
     }
 
     #[test]

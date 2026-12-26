@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use foxden_core::EmbeddedSubtitleOptions;
+use foxden_db::Database;
 
 use crate::IoPermits;
 use crate::build::ChapterSettings;
@@ -42,4 +43,8 @@ pub struct ProbeOptions<'a> {
     /// The scan's walk: the folders it listed are not read again for
     /// sidecars (none for a one-item refresh).
     pub walked: &'a [FolderTree],
+    /// Where an unchanged video whose sidecars changed finds its stored
+    /// streams: only its sidecars are probed then (none: the video is
+    /// probed again whole).
+    pub database: Option<&'a Database>,
 }

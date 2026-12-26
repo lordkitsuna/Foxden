@@ -1,11 +1,18 @@
 //! Item lookups and DTO lists shared by the item routes.
+//!
+//! Lookups that only decide something (visibility, a parent's id, a
+//! root's id) read ids alone; those whose item is only read take
+//! `ItemLists::BASIC`. Single items are read outside a snapshot
+//! (`ItemRepository::query_items`): there is no total to agree with.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
@@ -36,33 +43,101 @@ pub async fn item(state: &AppState, id: ItemId) -> Result<Option<Item>, ApiError
     Ok(state.database.items().get_many(&[id]).await?.pop())
 }
 
+/// The stored item `id` with only its columns, side rows, images and
+/// artists (`ItemLists::BASIC`): for reading its kind, names, links or
+/// images, never for saving it whole.
+///
+/// # Errors
+/// The query fails.
+pub async fn basic_item(state: &AppState, id: ItemId) -> Result<Option<Item>, ApiError> {
+    Ok(state
+        .database
+        .items()
+        .get_many_with(&[id], ItemLists::BASIC)
+        .await?
+        .pop())
+}
+
+/// Whether an item `id` is stored: one statement, for ids alone.
+async fn exists(state: &AppState, id: ItemId) -> Result<bool, ApiError> {
+    let query = ItemQuery {
+        ids: vec![id],
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    Ok(!state.database.items().query_ids(&query).await?.is_empty())
+}
+
+/// The query for the root folder of `kind`.
+fn root_query(kind: ItemKind, lists: ItemLists) -> ItemQuery {
+    ItemQuery {
+        include_kinds: vec![kind],
+        limit: Some(1),
+        total_count: TotalCount::Skip,
+        lists,
+        ..ItemQuery::default()
+    }
+}
+
 /// The root folder of `kind` (`AggregateFolder` or `UserRootFolder`), once
-/// a library has been scanned.
+/// a library has been scanned, with every list.
 ///
 /// # Errors
 /// The query fails.
 pub async fn root(state: &AppState, kind: ItemKind) -> Result<Option<Item>, ApiError> {
-    let query = ItemQuery {
-        include_kinds: vec![kind],
-        limit: Some(1),
-        total_count: TotalCount::Skip,
-        ..ItemQuery::default()
-    };
-    Ok(state.database.items().query(&query).await?.items.pop())
+    root_with(state, kind, ItemLists::ALL).await
 }
 
-/// `BaseItem.IsVisible(user)`: the item passes the user's restrictions.
+/// [`root`] with only the lists `lists` asks for.
+///
+/// # Errors
+/// The query fails.
+pub async fn root_with(
+    state: &AppState,
+    kind: ItemKind,
+    lists: ItemLists,
+) -> Result<Option<Item>, ApiError> {
+    let query = root_query(kind, lists);
+    Ok(state.database.items().query_items(&query).await?.pop())
+}
+
+/// The id of [`root`]: one statement, for the routes that only filter
+/// by it.
+///
+/// # Errors
+/// The query fails.
+pub async fn root_id(state: &AppState, kind: ItemKind) -> Result<Option<ItemId>, ApiError> {
+    let query = root_query(kind, ItemLists::BASIC);
+    Ok(state.database.items().query_ids(&query).await?.pop())
+}
+
+/// `BaseItem.IsVisible(user)`: the item passes the user's restrictions,
+/// and a version's owner too (a version has no ratings or tags of its
+/// own, ADR 0080). One id-only statement.
 ///
 /// # Errors
 /// The query fails.
 pub async fn visible(state: &AppState, user: &UserDetails, item: &Item) -> Result<bool, ApiError> {
+    let mut ids = vec![item.id];
+    if item.is_version()
+        && let Some(owner) = item.links.owner_id
+    {
+        ids.push(owner);
+    }
     let query = ItemQuery {
-        ids: vec![item.id],
+        ids: ids.clone(),
         restrictions: Some(ContentRestrictions::for_user(user)),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    Ok(!state.database.items().query(&query).await?.items.is_empty())
+    let found: HashSet<ItemId> = state
+        .database
+        .items()
+        .query_ids(&query)
+        .await?
+        .into_iter()
+        .collect();
+    Ok(ids.iter().all(|id| found.contains(id)))
 }
 
 /// `LibraryManager.GetItemById(id, user)`: the item, if it exists and the
@@ -75,22 +150,55 @@ pub async fn visible_item(
     user: &UserDetails,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
+    visible_item_with(state, user, id, ItemLists::ALL).await
+}
+
+/// Whether `user` may see the item `id`, by [`visible_item`]'s rule (a
+/// version's owner included), without loading its lists.
+///
+/// # Errors
+/// A query fails.
+pub async fn is_visible_id(
+    state: &AppState,
+    user: &UserDetails,
+    id: ItemId,
+) -> Result<bool, ApiError> {
+    Ok(visible_item_with(state, user, id, ItemLists::BASIC)
+        .await?
+        .is_some())
+}
+
+/// [`visible_item`] with only the lists `lists` asks for.
+async fn visible_item_with(
+    state: &AppState,
+    user: &UserDetails,
+    id: ItemId,
+    lists: ItemLists,
+) -> Result<Option<Item>, ApiError> {
     let query = ItemQuery {
         ids: vec![id],
         restrictions: Some(ContentRestrictions::for_user(user)),
         total_count: TotalCount::Skip,
+        lists,
         ..ItemQuery::default()
     };
-    if let Some(found) = state.database.items().query(&query).await?.items.pop() {
+    let repository = state.database.items();
+    if let Some(found) = repository.query_items(&query).await?.pop() {
         return Ok(owner_visible(state, user, vec![found]).await?.pop());
     }
-    let hidden = item(state, id).await?;
-    Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
+    let user_root = ItemQuery {
+        ids: vec![id],
+        include_kinds: vec![ItemKind::UserRootFolder],
+        total_count: TotalCount::Skip,
+        lists,
+        ..ItemQuery::default()
+    };
+    Ok(repository.query_items(&user_root).await?.pop())
 }
 
 /// `items` without the versions whose owner `user` may not see: a
 /// version has no ratings or tags of its own, so its owner's decide
-/// (ADR 0080).
+/// (ADR 0080). One id-only statement, and none without versions.
 async fn owner_visible(
     state: &AppState,
     user: &UserDetails,
@@ -110,14 +218,12 @@ async fn owner_visible(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let visible: Vec<ItemId> = state
+    let visible: HashSet<ItemId> = state
         .database
         .items()
-        .query(&query)
+        .query_ids(&query)
         .await?
-        .items
-        .iter()
-        .map(|owner| owner.id)
+        .into_iter()
         .collect();
     items.retain(|item| {
         !item.is_version()
@@ -129,8 +235,8 @@ async fn owner_visible(
     Ok(items)
 }
 
-/// `visible_item` for many ids at once, by id: two queries whatever
-/// their number.
+/// `visible_item` for many ids at once, by id, with the lists `lists`
+/// asks for: a few queries whatever their number.
 ///
 /// # Errors
 /// A query fails.
@@ -138,14 +244,21 @@ pub async fn visible_items(
     state: &AppState,
     user: &UserDetails,
     ids: &[ItemId],
+    lists: ItemLists,
 ) -> Result<HashMap<ItemId, Item>, ApiError> {
+    if ids.is_empty() {
+        // A query without ids would list everything.
+        return Ok(HashMap::new());
+    }
     let query = ItemQuery {
         ids: ids.to_vec(),
         restrictions: Some(ContentRestrictions::for_user(user)),
         total_count: TotalCount::Skip,
+        lists,
         ..ItemQuery::default()
     };
-    let items = state.database.items().query(&query).await?.items;
+    let repository = state.database.items();
+    let items = repository.query_items(&query).await?;
     let mut found: HashMap<ItemId, Item> = owner_visible(state, user, items)
         .await?
         .into_iter()
@@ -157,10 +270,15 @@ pub async fn visible_items(
         .copied()
         .collect();
     if !missing.is_empty() {
-        for hidden in state.database.items().get_many(&missing).await? {
-            if hidden.kind == ItemKind::UserRootFolder {
-                found.insert(hidden.id, hidden);
-            }
+        let user_root = ItemQuery {
+            ids: missing,
+            include_kinds: vec![ItemKind::UserRootFolder],
+            total_count: TotalCount::Skip,
+            lists,
+            ..ItemQuery::default()
+        };
+        for hidden in repository.query_items(&user_root).await? {
+            found.insert(hidden.id, hidden);
         }
     }
     Ok(found)
@@ -188,20 +306,26 @@ pub async fn item_or_root(
     let id = ItemId::from_uuid(id);
     match user {
         Some(user) => visible_item(state, user, id).await,
-        None => public_item(state, id).await,
+        None => public_item(state, id, ItemLists::ALL).await,
     }
 }
 
 /// The item, unless it is in a library a user owns: what a caller
-/// without a user may see (`ContentRestrictions::for_viewer(None)`).
-async fn public_item(state: &AppState, id: ItemId) -> Result<Option<Item>, ApiError> {
+/// without a user may see (`ContentRestrictions::for_viewer(None)`),
+/// with the lists `lists` asks for.
+async fn public_item(
+    state: &AppState,
+    id: ItemId,
+    lists: ItemLists,
+) -> Result<Option<Item>, ApiError> {
     let query = ItemQuery {
         ids: vec![id],
         restrictions: Some(ContentRestrictions::for_viewer(None)),
         total_count: TotalCount::Skip,
+        lists,
         ..ItemQuery::default()
     };
-    Ok(state.database.items().query(&query).await?.items.pop())
+    Ok(state.database.items().query_items(&query).await?.pop())
 }
 
 /// Who asks, for the routes anyone may call.
@@ -236,7 +360,17 @@ pub async fn visible_item_or_view(
     user: &UserDetails,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
-    if let Some(found) = visible_item(state, user, id).await? {
+    visible_item_or_view_with(state, user, id, ItemLists::ALL).await
+}
+
+/// [`visible_item_or_view`] with only the lists `lists` asks for.
+async fn visible_item_or_view_with(
+    state: &AppState,
+    user: &UserDetails,
+    id: ItemId,
+    lists: ItemLists,
+) -> Result<Option<Item>, ApiError> {
+    if let Some(found) = visible_item_with(state, user, id, lists).await? {
         return Ok(Some(found));
     }
     if folders_view::is_view(state, id) {
@@ -246,7 +380,11 @@ pub async fn visible_item_or_view(
     Ok(folder.map(|folder| playlists_view::view(state, user.id, &folder)))
 }
 
-/// `visible_to_request` with `visible_item_or_view`.
+/// `visible_to_request` with `visible_item_or_view`, for the image
+/// routes: the item with only its columns, images and artists
+/// (`ItemLists::BASIC`), as serving an image reads its images, name,
+/// path and owner and saves nothing but its images
+/// (`ItemRepository::save_images`).
 ///
 /// # Errors
 /// A query fails.
@@ -255,17 +393,19 @@ pub async fn visible_to_request_or_view(
     auth: &RequestAuth,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
+    let lists = ItemLists::BASIC;
     match viewer(state, auth).await? {
-        Viewer::User(user) => visible_item_or_view(state, &user, id).await,
-        Viewer::ApiKey => item(state, id).await,
-        Viewer::Anonymous => public_item(state, id).await,
+        Viewer::User(user) => visible_item_or_view_with(state, &user, id, lists).await,
+        Viewer::ApiKey => basic_item(state, id).await,
+        Viewer::Anonymous => public_item(state, id, lists).await,
     }
 }
 
 /// A `parentId`'s item: the stored item, else, for `user`, the playlists
 /// folder when the id is their playlists view (`UserView`'s
 /// `GetIdsForAncestorQuery`) and the user root folder when it is the
-/// Folders view.
+/// Folders view. Loaded with `ItemLists::BASIC`: for filtering by, never
+/// for saving.
 ///
 /// # Errors
 /// A query fails.
@@ -274,12 +414,38 @@ pub async fn parent(
     user: Option<&UserDetails>,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
-    if let Some(found) = item(state, id).await? {
+    if let Some(found) = basic_item(state, id).await? {
         return Ok(Some(found));
     }
     match user {
-        Some(_) if folders_view::is_view(state, id) => root(state, ItemKind::UserRootFolder).await,
+        Some(_) if folders_view::is_view(state, id) => {
+            root_with(state, ItemKind::UserRootFolder, ItemLists::BASIC).await
+        }
         Some(user) => playlists_view::folder_of(state, user.id, id).await,
+        None => Ok(None),
+    }
+}
+
+/// [`parent`]'s id, without loading it: `id` itself when stored (one
+/// statement), else what the views stand for.
+///
+/// # Errors
+/// A query fails.
+pub async fn parent_id(
+    state: &AppState,
+    user: Option<&UserDetails>,
+    id: ItemId,
+) -> Result<Option<ItemId>, ApiError> {
+    if exists(state, id).await? {
+        return Ok(Some(id));
+    }
+    match user {
+        Some(_) if folders_view::is_view(state, id) => {
+            root_id(state, ItemKind::UserRootFolder).await
+        }
+        Some(user) => Ok(playlists_view::folder_of(state, user.id, id)
+            .await?
+            .map(|folder| folder.id)),
         None => Ok(None),
     }
 }
@@ -297,9 +463,7 @@ pub async fn ancestor_id(
     let Some(id) = id else {
         return Ok(None);
     };
-    Ok(Some(
-        parent(state, user, id).await?.map_or(id, |found| found.id),
-    ))
+    Ok(Some(parent_id(state, user, id).await?.unwrap_or(id)))
 }
 
 /// The item, if it exists and the caller may see it: for anonymous
@@ -316,7 +480,7 @@ pub async fn visible_to_request(
     match viewer(state, auth).await? {
         Viewer::User(user) => visible_item(state, &user, id).await,
         Viewer::ApiKey => item(state, id).await,
-        Viewer::Anonymous => public_item(state, id).await,
+        Viewer::Anonymous => public_item(state, id, ItemLists::ALL).await,
     }
 }
 
@@ -387,11 +551,16 @@ pub async fn item_dtos(
         None => None,
     };
     let media = if MediaBatch::wanted(options) {
-        let mut batch = MediaBatch::load(state, items, user).await?;
+        // The user's data for the page, when `UserDataBatch` read it.
+        let known = batch
+            .as_ref()
+            .filter(|_| options.enable_user_data)
+            .map(UserDataBatch::stored);
+        let mut media = MediaBatch::load_with(state, items, user, known).await?;
         if options.contains_field(ItemFields::Trickplay) {
-            batch.load_trickplay(state, items).await?;
+            media.load_trickplay(state, items).await?;
         }
-        Some(batch)
+        Some(media)
     } else {
         None
     };

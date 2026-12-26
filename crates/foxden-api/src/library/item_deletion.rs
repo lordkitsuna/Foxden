@@ -1,22 +1,17 @@
-//! `ItemDeletion`: deleting an item from the library and from disk
-//! (Jellyfin's `LibraryManager.DeleteItem` with `DeleteFileLocation`).
+//! `ItemDeletion`: deleting an item from the library (Jellyfin's
+//! `LibraryManager.DeleteItem`).
 //!
-//! What goes from disk (`GetDeletePaths`):
-//! - a folder item (series, season, collection, playlist, a disc
-//!   folder): its folder;
-//! - a movie, music video or video alone in its folder: that folder
-//!   (Jellyfin's `IsInMixedFolder` is false). "Alone" is read from the
-//!   library here: no other item has its path in the folder, the item's
-//!   own extras aside;
-//! - anything else (episodes, tracks, files sharing a folder): the file
-//!   and the files beside it whose names start with its name and whose
-//!   extensions are pictures, NFOs or subtitles.
-//!
-//! Safer than Jellyfin: nothing is deleted from disk unless it lies
-//! strictly inside one of the item's library folders, or inside the
-//! server's data folder (collections and playlists). Otherwise only the
-//! library forgets the item. The items' metadata folders go too.
+//! Unlike Jellyfin, the server never deletes media (ADR 0070): the media
+//! belong to the *arr manager, and this holds whether or not the process
+//! lock is in force. `CanDelete` allows only collections and playlists
+//! (`item_access::can_delete`), and from disk only their own file or
+//! folder goes ([`own_path`]): one strictly inside the server's internal
+//! data folder, where they are kept, compared as given and with links and
+//! `..` resolved, and apart from every library folder. Anything else is
+//! only forgotten by the library. The items' metadata folders (the
+//! server's) go too.
 
+use std::path::Component;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -24,84 +19,18 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::ServerPaths;
+use foxden_library::folder_overlap;
 use foxden_library::scan::ChangedItem;
 use foxden_library::scan::LibraryChanges;
 
 use crate::ApiError;
 use crate::AppState;
 use crate::events::server_events;
+use crate::library::media_folders;
 
-/// Jellyfin's `_supportedExtensions`: the pictures, NFOs and subtitles
-/// deleted with a file.
-const SIDECAR_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "tbn", "gif", "svg", "nfo", "xml", "srt", "vtt", "sub", "sup",
-    "idx", "txt", "edl", "bif", "smi", "ttml", "lrc", "elrc",
-];
-
-/// What deleting an item removes from disk.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DiskTarget {
-    /// A folder, with everything in it.
-    Folder(PathBuf),
-    /// A file and its sidecar files.
-    File(PathBuf),
-    /// Nothing: the path is outside every allowed folder.
-    Nothing,
-}
-
-/// The disk target for `item` at `path`. `alone_in_folder` says whether
-/// no other item lies in the file's folder; `allowed` are the folders
-/// deletion may happen strictly inside.
-#[must_use]
-pub fn disk_target(
-    item: &Item,
-    path: &Path,
-    alone_in_folder: bool,
-    allowed: &[PathBuf],
-) -> DiskTarget {
-    // Strictly inside an allowed folder, and holding none. `..` could
-    // climb out while still starting with the folder's components.
-    let deletable = |target: &Path| {
-        let climbs = target
-            .components()
-            .any(|component| component == std::path::Component::ParentDir);
-        let inside = !climbs
-            && allowed
-                .iter()
-                .any(|root| target != root.as_path() && target.starts_with(root));
-        inside && !allowed.iter().any(|root| root.starts_with(target))
-    };
-    if item.is_folder {
-        return if deletable(path) {
-            DiskTarget::Folder(path.to_path_buf())
-        } else {
-            DiskTarget::Nothing
-        };
-    }
-    if alone_in_folder && owns_its_folder(item.kind) {
-        // A folder of its own, unless that is a library folder.
-        if let Some(folder) = path.parent().filter(|folder| deletable(folder)) {
-            return DiskTarget::Folder(folder.to_path_buf());
-        }
-    }
-    if deletable(path) {
-        DiskTarget::File(path.to_path_buf())
-    } else {
-        DiskTarget::Nothing
-    }
-}
-
-/// Kinds Jellyfin gives a folder of their own when alone in it (`Video`
-/// and its subclasses but episodes, whose folder is the season's).
-fn owns_its_folder(kind: ItemKind) -> bool {
-    matches!(
-        kind,
-        ItemKind::Movie | ItemKind::MusicVideo | ItemKind::Video
-    )
-}
-
-/// Deletes `item` and everything under it, from disk (as `disk_target`
-/// says) and from the library, and announces the removal.
+/// Deletes `item` and everything under it from the library, with the
+/// collection's or playlist's own file or folder ([`own_path`]), and
+/// announces the removal. Media files stay where they are.
 ///
 /// # Errors
 /// The database fails. Disk errors are logged, as in Jellyfin.
@@ -110,24 +39,20 @@ pub async fn delete_item(state: &AppState, item: &Item) -> Result<(), ApiError> 
     let below = items.descendants(item.id).await?;
     let mut removed = vec![item.clone()];
     removed.extend(items.get_many(&below).await?);
-    if let Some(path) = item.path.as_deref().filter(|path| !path.is_empty()) {
-        let target = target_of(state, item, Path::new(path), &below).await?;
-        tracing::info!(
-            kind = item.kind.as_str(),
-            name = %item.names.name,
-            ?target,
-            "deleting an item"
-        );
-        remove_from_disk(&target).await;
-        // Its other versions' files sit beside its own (ADR 0080); a
-        // folder taken whole took them too.
-        if matches!(target, DiskTarget::File(_)) {
-            for version in removed.iter().skip(1).filter(|below| below.is_version()) {
-                if let Some(path) = version.path.as_deref().filter(|path| !path.is_empty()) {
-                    remove_from_disk(&DiskTarget::File(PathBuf::from(path))).await;
-                }
-            }
-        }
+    let data_root = state.environment.paths.internal_data_dir();
+    // The media libraries' folders: the Collections library's own folder
+    // is in the data folder, where collections are kept.
+    let mut locations = media_folders::locations(state).await?;
+    locations.retain(|location| !folder_overlap::is_within(Path::new(location), &data_root));
+    let own = own_path(item, &data_root, &locations);
+    tracing::info!(
+        kind = item.kind.as_str(),
+        name = %item.names.name,
+        own = ?own,
+        "deleting an item"
+    );
+    if let Some(own) = own {
+        remove_own(&own).await;
     }
     let ids: Vec<ItemId> = removed.iter().map(|removed| removed.id).collect();
     items.delete_many(&ids).await?;
@@ -149,92 +74,48 @@ pub async fn delete_item(state: &AppState, item: &Item) -> Result<(), ApiError> 
     Ok(())
 }
 
-/// The disk target of `item`, whose descendants and extras are `below`.
-async fn target_of(
-    state: &AppState,
-    item: &Item,
-    path: &Path,
-    below: &[ItemId],
-) -> Result<DiskTarget, ApiError> {
-    let mut allowed = vec![state.environment.paths.data_dir.clone()];
-    if let Some(library) = item.links.top_parent_id
-        && let Some(library) = state.database.libraries().get(library).await?
-    {
-        for info in library.options.path_infos {
-            allowed.push(PathBuf::from(info.path));
-        }
+/// The file or folder deleting `item` removes from disk: a collection's
+/// or playlist's path, when it lies strictly inside `data_root` (the
+/// server's internal data folder) both as given and with links and `..`
+/// resolved, and overlaps no library folder in `locations`. `None` for
+/// every other item and path: the library only forgets it.
+#[must_use]
+pub fn own_path(item: &Item, data_root: &Path, locations: &[String]) -> Option<PathBuf> {
+    if !matches!(item.kind, ItemKind::BoxSet | ItemKind::Playlist) {
+        return None;
     }
-    let mut alone_in_folder = false;
-    if !item.is_folder
-        && owns_its_folder(item.kind)
-        && let Some(folder) = path.parent()
-    {
-        let in_folder = state
-            .database
-            .items()
-            .ids_under_path(&folder.to_string_lossy())
-            .await?;
-        alone_in_folder = in_folder
-            .iter()
-            .all(|id| *id == item.id || below.contains(id));
-    }
-    Ok(disk_target(item, path, alone_in_folder, &allowed))
+    let path = Path::new(item.path.as_deref().filter(|path| !path.is_empty())?);
+    let plain = path.is_absolute()
+        && !path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir | Component::CurDir));
+    let strictly_inside = |path: &Path, root: &Path| path != root && path.starts_with(root);
+    let inside = plain
+        && strictly_inside(path, data_root)
+        && strictly_inside(
+            &folder_overlap::resolved(path),
+            &folder_overlap::resolved(data_root),
+        );
+    let apart = media_folders::overlapping(path, locations).is_none();
+    (inside && apart).then(|| path.to_path_buf())
 }
 
-/// Removes `target`; failures are logged (a missing path is no error).
-async fn remove_from_disk(target: &DiskTarget) {
-    let result = match target {
-        DiskTarget::Nothing => return,
-        DiskTarget::Folder(folder) => match tokio::fs::metadata(folder).await {
-            Ok(found) if found.is_dir() => tokio::fs::remove_dir_all(folder).await,
-            // A folder item stored in a file (a playlist file).
-            Ok(_) => tokio::fs::remove_file(folder).await,
-            Err(error) => Err(error),
-        },
-        DiskTarget::File(file) => remove_with_sidecars(file).await,
+/// Removes `own` (a folder with everything in it, or a file; a link
+/// itself, never what it leads to); failures are logged (a missing path
+/// is no error).
+async fn remove_own(own: &Path) {
+    let result = match tokio::fs::symlink_metadata(own).await {
+        Ok(found) if found.is_dir() => tokio::fs::remove_dir_all(own).await,
+        // A playlist kept in a file, or a link.
+        Ok(_) => tokio::fs::remove_file(own).await,
+        Err(error) => Err(error),
     };
     match result {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            tracing::info!(?target, "not on disk, only removed from the library");
+            tracing::info!(?own, "not on disk, only removed from the library");
         }
-        Err(error) => tracing::error!(?target, %error, "deleting from disk failed"),
-    }
-}
-
-/// Removes `file` and the sidecar files beside it.
-async fn remove_with_sidecars(file: &Path) -> std::io::Result<()> {
-    tokio::fs::remove_file(file).await?;
-    let (Some(folder), Some(stem)) = (file.parent(), file.file_stem()) else {
-        return Ok(());
-    };
-    let stem = stem.to_string_lossy().to_lowercase();
-    let mut entries = tokio::fs::read_dir(folder).await?;
-    while let Some(entry) = entries.next_entry().await? {
-        let path = entry.path();
-        if is_sidecar(&path, &stem)
-            && entry.file_type().await?.is_file()
-            && let Err(error) = tokio::fs::remove_file(&path).await
-        {
-            tracing::warn!(?path, %error, "a sidecar file cannot be deleted");
-        }
-    }
-    Ok(())
-}
-
-/// Whether `path` is a sidecar of a file named `stem` (lower case).
-fn is_sidecar(path: &Path, stem: &str) -> bool {
-    let extension = path
-        .extension()
-        .map(|extension| extension.to_string_lossy().to_lowercase());
-    let name = path
-        .file_stem()
-        .map(|name| name.to_string_lossy().to_lowercase());
-    match (extension, name) {
-        (Some(extension), Some(name)) => {
-            SIDECAR_EXTENSIONS.contains(&extension.as_str()) && name.starts_with(stem)
-        }
-        _ => false,
+        Err(error) => tracing::error!(?own, %error, "deleting from disk failed"),
     }
 }
 
@@ -247,90 +128,107 @@ mod tests {
     use foxden_core::ItemId;
     use foxden_core::ItemKind;
 
-    use super::DiskTarget;
-    use super::disk_target;
-    use super::is_sidecar;
+    use super::own_path;
 
-    fn item(kind: ItemKind, is_folder: bool) -> Item {
+    fn item(kind: ItemKind, path: &Path) -> Item {
         let mut item = Item::new(ItemId::from_uuid(uuid::Uuid::new_v4()), kind, "x");
-        item.is_folder = is_folder;
+        item.path = Some(path.to_string_lossy().into_owned());
         item
     }
 
-    fn roots() -> Vec<PathBuf> {
-        vec![PathBuf::from("/media/movies"), PathBuf::from("/data")]
+    fn locations() -> Vec<String> {
+        vec!["/media/movies".to_owned()]
     }
 
     #[test]
-    fn a_movie_alone_takes_its_folder() {
-        let movie = item(ItemKind::Movie, false);
-        let path = Path::new("/media/movies/Heat (1995)/Heat.mkv");
+    fn collections_and_playlists_go_from_the_data_folder() {
+        let data = Path::new("/var/lib/foxden/data");
+        let crime = data.join("collections").join("Crime [boxset]");
         assert_eq!(
-            disk_target(&movie, path, true, &roots()),
-            DiskTarget::Folder(PathBuf::from("/media/movies/Heat (1995)"))
+            own_path(&item(ItemKind::BoxSet, &crime), data, &locations()),
+            Some(crime.clone())
+        );
+        let mix = data.join("playlists").join("Mix");
+        assert_eq!(
+            own_path(&item(ItemKind::Playlist, &mix), data, &locations()),
+            Some(mix)
         );
         assert_eq!(
-            disk_target(&movie, path, false, &roots()),
-            DiskTarget::File(path.to_path_buf()),
-            "sharing its folder"
-        );
-    }
-
-    #[test]
-    fn library_folders_are_never_deleted() {
-        let movie = item(ItemKind::Movie, false);
-        let in_root = Path::new("/media/movies/Heat.mkv");
-        assert_eq!(
-            disk_target(&movie, in_root, true, &roots()),
-            DiskTarget::File(in_root.to_path_buf()),
-            "its folder is the library's"
-        );
-        let outside = Path::new("/elsewhere/Heat.mkv");
-        assert_eq!(
-            disk_target(&movie, outside, false, &roots()),
-            DiskTarget::Nothing
-        );
-        let series = item(ItemKind::Series, true);
-        assert_eq!(
-            disk_target(&series, Path::new("/media/movies"), false, &roots()),
-            DiskTarget::Nothing,
-            "a folder item at a library folder"
+            own_path(&item(ItemKind::BoxSet, data), data, &locations()),
+            None,
+            "never the data folder itself"
         );
         assert_eq!(
-            disk_target(&series, Path::new("/media"), false, &roots()),
-            DiskTarget::Nothing,
-            "above one"
+            own_path(
+                &item(ItemKind::Playlist, &data.join("playlists").join("..")),
+                data,
+                &locations()
+            ),
+            None,
+            "no climbing out"
         );
     }
 
     #[test]
-    fn no_climbing_out() {
-        let playlist = item(ItemKind::Playlist, true);
+    fn media_never_go_from_disk() {
+        let data = Path::new("/var/lib/foxden/data");
+        let heat = PathBuf::from("/media/movies/Heat (1995)/Heat.mkv");
+        for kind in [
+            ItemKind::Movie,
+            ItemKind::Video,
+            ItemKind::Episode,
+            ItemKind::Series,
+            ItemKind::Audio,
+        ] {
+            assert_eq!(own_path(&item(kind, &heat), data, &locations()), None);
+            assert_eq!(
+                own_path(&item(kind, &data.join("x")), data, &locations()),
+                None,
+                "{kind:?} even in the data folder"
+            );
+        }
         assert_eq!(
-            disk_target(&playlist, Path::new("/data/playlists/.."), false, &roots()),
-            DiskTarget::Nothing,
-            "a playlist named .."
+            own_path(
+                &item(ItemKind::BoxSet, Path::new("/media/movies/Crime")),
+                data,
+                &locations()
+            ),
+            None,
+            "a collection folder in a library"
+        );
+        let over_media = ["/var/lib/foxden/data/collections".to_owned()];
+        assert_eq!(
+            own_path(
+                &item(ItemKind::BoxSet, &data.join("collections").join("Crime")),
+                data,
+                &over_media
+            ),
+            None,
+            "a library over the data folder"
         );
     }
 
+    #[cfg(unix)]
     #[test]
-    fn episodes_keep_the_season_folder() {
-        let episode = item(ItemKind::Episode, false);
-        let path = Path::new("/media/movies/Show/Season 1/S01E01.mkv");
+    fn links_out_of_the_data_folder_are_not_followed() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let media = root.path().join("media");
+        std::fs::create_dir_all(media.join("Crime")).expect("folders");
+        let data = root.path().join("data");
+        let collections = data.join("collections");
+        std::fs::create_dir_all(&collections).expect("folders");
+        std::os::unix::fs::symlink(&media, collections.join("link")).expect("a link");
+        let crime = collections.join("link").join("Crime");
+        let locations = vec![media.to_string_lossy().into_owned()];
         assert_eq!(
-            disk_target(&episode, path, true, &roots()),
-            DiskTarget::File(path.to_path_buf())
+            own_path(&item(ItemKind::BoxSet, &crime), &data, &locations),
+            None,
+            "a link into a library"
         );
-    }
-
-    #[test]
-    fn sidecars_share_the_name() {
-        assert!(is_sidecar(Path::new("/f/Heat.en.srt"), "heat"));
-        assert!(is_sidecar(Path::new("/f/Heat-poster.JPG"), "heat"));
-        assert!(!is_sidecar(Path::new("/f/Heat 2.mkv"), "heat"), "media");
-        assert!(
-            !is_sidecar(Path::new("/f/Alien.srt"), "heat"),
-            "another name"
+        assert_eq!(
+            own_path(&item(ItemKind::BoxSet, &crime), &data, &[]),
+            None,
+            "a link out of the data folder, library or not"
         );
     }
 }

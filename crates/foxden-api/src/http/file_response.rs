@@ -13,6 +13,7 @@ use std::task::Context;
 use std::task::Poll;
 
 use axum::body::Body;
+use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::Method;
@@ -335,17 +336,118 @@ pub async fn physical_file_keeping(
     file: ServedFile<'_>,
     keep_alive: Box<dyn Any + Send + Sync>,
 ) -> Result<Response, ApiError> {
+    send_file(method, request, file, Links::Follow, keep_alive).await
+}
+
+/// `physical_file` for a file ffmpeg wrote (the transcode folder: HLS
+/// segments, progressive outputs): `open_ffmpeg_output` opens it.
+///
+/// # Errors
+/// As `physical_file`; a symbolic link or anything but a regular file
+/// is missing (404).
+pub async fn ffmpeg_output(
+    method: &Method,
+    request: &HeaderMap,
+    file: ServedFile<'_>,
+) -> Result<Response, ApiError> {
+    send_file(method, request, file, Links::Refuse, Box::new(())).await
+}
+
+/// `ffmpeg_output` holding `keep_alive`, as `physical_file_keeping`.
+///
+/// # Errors
+/// As `ffmpeg_output`.
+pub async fn ffmpeg_output_keeping(
+    method: &Method,
+    request: &HeaderMap,
+    file: ServedFile<'_>,
+    keep_alive: Box<dyn Any + Send + Sync>,
+) -> Result<Response, ApiError> {
+    send_file(method, request, file, Links::Refuse, keep_alive).await
+}
+
+/// Opens `path`, a file ffmpeg wrote, to read: never through a symbolic
+/// link (`O_NOFOLLOW`), and only a regular file (`O_NONBLOCK`, so a named
+/// pipe does not hold the open). ffmpeg's sandbox makes neither
+/// (`foxden_os::Confinement::write`), but with `FOXDEN_SANDBOX=off`, or
+/// a kernel without Landlock, an exploited ffmpeg could plant a link to
+/// any file the server can read; following it would hand that file to
+/// whoever asks for the segment.
+///
+/// # Errors
+/// `path` cannot be opened, is a link, or is not a regular file.
+pub async fn open_ffmpeg_output(path: &Path) -> io::Result<tokio::fs::File> {
+    let mut options = tokio::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+
+        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        options.custom_flags(flags.bits().cast_signed());
+    }
+    let file = options.open(path).await?;
+    if file.metadata().await?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ))
+    }
+}
+
+/// The text of ffmpeg's output file `path` (a playlist), opened as
+/// [`open_ffmpeg_output`] opens it.
+///
+/// # Errors
+/// As [`open_ffmpeg_output`], or the file is not UTF-8.
+pub async fn read_ffmpeg_text(path: &Path) -> io::Result<String> {
     use tokio::io::AsyncReadExt;
+
+    let mut file = open_ffmpeg_output(path).await?;
+    let mut text = String::new();
+    file.read_to_string(&mut text).await?;
+    Ok(text)
+}
+
+/// Whether a served file may be reached through a symbolic link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Links {
+    /// Library files, fonts, images: a library may link its files in.
+    Follow,
+    /// ffmpeg's output (`open_ffmpeg_output`).
+    Refuse,
+}
+
+/// `physical_file_keeping`, following links or not.
+async fn send_file(
+    method: &Method,
+    request: &HeaderMap,
+    file: ServedFile<'_>,
+    links: Links,
+    keep_alive: Box<dyn Any + Send + Sync>,
+) -> Result<Response, ApiError> {
+    use tokio::io::AsyncReadExt;
+    use tokio::io::AsyncSeekExt;
 
     let ServedFile {
         path,
         content_type,
         download_name,
     } = file;
-    use tokio::io::AsyncSeekExt;
-
     let not_found = |_| ApiError::Exception(StatusCode::NOT_FOUND);
-    let metadata = tokio::fs::metadata(path).await.map_err(not_found)?;
+    // A library file is opened only for a body (not for `HEAD` or 304),
+    // and only once it is known to be a file (not a pipe); ffmpeg's
+    // output is opened first and checked as opened.
+    let (opened, metadata) = match links {
+        Links::Follow => (None, tokio::fs::metadata(path).await.map_err(not_found)?),
+        Links::Refuse => {
+            let opened = open_ffmpeg_output(path).await.map_err(not_found)?;
+            let metadata = opened.metadata().await.map_err(not_found)?;
+            (Some(opened), metadata)
+        }
+    };
     if !metadata.is_file() {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
@@ -361,7 +463,10 @@ pub async fn physical_file_keeping(
     let plan = plan(method, request, facts, Utc::now());
     let body = match plan.body {
         Some(range) => {
-            let mut file = tokio::fs::File::open(path).await.map_err(not_found)?;
+            let mut file = match opened {
+                Some(opened) => opened,
+                None => tokio::fs::File::open(path).await.map_err(not_found)?,
+            };
             readahead::advise_sequential(&file);
             let is_flac = path
                 .extension()
@@ -499,9 +604,14 @@ pub fn memory_file(
     let plan = plan(method, request, facts, Utc::now());
     let body = match plan.body {
         Some(range) => {
-            let first = usize::try_from(range.first).unwrap_or(usize::MAX);
-            let last = usize::try_from(range.last).unwrap_or(usize::MAX);
-            Body::from(bytes.get(first..=last).unwrap_or_default().to_vec())
+            // A view of the bytes, not a copy: a segment is megabytes.
+            let bytes = Bytes::from(bytes);
+            match (usize::try_from(range.first), usize::try_from(range.last)) {
+                (Ok(first), Ok(last)) if first <= last && last < bytes.len() => {
+                    Body::from(bytes.slice(first..=last))
+                }
+                _ => Body::empty(),
+            }
         }
         None => Body::empty(),
     };
@@ -845,6 +955,72 @@ mod tests {
         assert_eq!(
             answer(&Method::GET, &checked, 1000).status,
             StatusCode::PARTIAL_CONTENT
+        );
+    }
+
+    #[tokio::test]
+    async fn memory_files_send_the_range_asked() {
+        let send = |headers: &[(HeaderName, &str)]| {
+            let mut request = HeaderMap::new();
+            for (name, value) in headers {
+                request.insert(name.clone(), HeaderValue::from_str(value).expect("value"));
+            }
+            super::memory_file(
+                &Method::GET,
+                &request,
+                b"0123456789".to_vec(),
+                "video/mp2t",
+                modified(),
+            )
+            .expect("an answer")
+        };
+        let whole: &[(HeaderName, &str)] = &[];
+        let part = [(header::RANGE, "bytes=2-4")];
+        let tail = [(header::RANGE, "bytes=-3")];
+        for (headers, status, body) in [
+            (whole, StatusCode::OK, b"0123456789".as_slice()),
+            (
+                part.as_slice(),
+                StatusCode::PARTIAL_CONTENT,
+                b"234".as_slice(),
+            ),
+            (
+                tail.as_slice(),
+                StatusCode::PARTIAL_CONTENT,
+                b"789".as_slice(),
+            ),
+        ] {
+            let response = send(headers);
+            assert_eq!(response.status(), status, "{headers:?}");
+            let sent = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("the body");
+            assert_eq!(sent.as_ref(), body, "{headers:?}");
+        }
+    }
+
+    /// ffmpeg's output is opened only as a regular file, never through a
+    /// symbolic link (audit, 2026-12-25).
+    #[tokio::test]
+    async fn ffmpeg_output_is_not_followed_through_links() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let secret = folder.path().join("secret");
+        std::fs::write(&secret, "secret").expect("a file");
+        let segment = folder.path().join("0.ts");
+        std::fs::write(&segment, "segment").expect("a segment");
+        let link = folder.path().join("1.ts");
+        std::os::unix::fs::symlink(&secret, &link).expect("a link");
+        assert!(
+            super::open_ffmpeg_output(&segment).await.is_ok(),
+            "a regular file"
+        );
+        assert!(
+            super::open_ffmpeg_output(&link).await.is_err(),
+            "a link is refused"
+        );
+        assert!(
+            super::open_ffmpeg_output(folder.path()).await.is_err(),
+            "a folder is refused"
         );
     }
 }

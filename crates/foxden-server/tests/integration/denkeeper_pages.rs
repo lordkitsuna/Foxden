@@ -1,26 +1,37 @@
 //! P33.1: the Denkeeper connection on the dashboard; P33.2: what it
-//! says of a gap before the next episode (ADR 0081).
+//! says of a gap before the next episode (ADR 0081), asked by the
+//! player island: the page carries the question and does not wait.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 use axum::Json;
 use axum::Router;
+use axum::body::Body;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
 use axum::http::HeaderMap;
+use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
-use std::collections::HashMap;
+use tower::ServiceExt;
 
+use crate::web_pages::Fixture;
 use crate::web_pages::fixture;
 use crate::web_pages::location;
 use crate::web_pages::page_text;
 use crate::web_pages::save_show;
 use crate::web_pages::send;
 use crate::web_pages::sign_in_erin;
+use crate::web_pages::text;
 
 /// A Denkeeper that takes the key `good-key`; its address.
 async fn fake_denkeeper() -> String {
@@ -90,10 +101,23 @@ async fn administrators_connect_denkeeper_on_the_dashboard(pool: PgPool) {
     assert_eq!(location(&kept), dashboard);
 }
 
+/// The fake Denkeeper's season and how often it was asked about series
+/// and episodes.
+#[derive(Clone)]
+struct FakeSeries {
+    season_one: Value,
+    asked: Arc<AtomicUsize>,
+}
+
 /// A Denkeeper whose series 7 holds episode 101 and lists `season_one`
 /// as its first season; with `knows_series` false it has no such
-/// episode. Its address.
-async fn fake_series(season_one: Value, knows_series: bool) -> String {
+/// episode. Its address, and how often it was asked about episodes.
+async fn fake_series(season_one: Value, knows_series: bool) -> (String, Arc<AtomicUsize>) {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let state = FakeSeries {
+        season_one,
+        asked: Arc::clone(&asked),
+    };
     let app =
         Router::new()
             .route(
@@ -102,37 +126,41 @@ async fn fake_series(season_one: Value, knows_series: bool) -> String {
             )
             .route(
                 "/api/v5/episode/{id}",
-                routing::get(move |Path(id): Path<i64>| async move {
-                    if knows_series && id == 101 {
-                        Json(json!({"id": 101, "seriesId": 7, "seasonNumber": 1,
+                routing::get(
+                    move |State(fake): State<FakeSeries>, Path(id): Path<i64>| async move {
+                        fake.asked.fetch_add(1, Ordering::SeqCst);
+                        if knows_series && id == 101 {
+                            Json(json!({"id": 101, "seriesId": 7, "seasonNumber": 1,
                         "episodeNumber": 1, "hasFile": true, "monitored": true}))
-                        .into_response()
-                    } else {
-                        StatusCode::NOT_FOUND.into_response()
-                    }
-                }),
+                            .into_response()
+                        } else {
+                            StatusCode::NOT_FOUND.into_response()
+                        }
+                    },
+                ),
             )
             .route(
                 "/api/v5/episode",
                 routing::get(
-                    |State(season_one): State<Value>,
+                    |State(fake): State<FakeSeries>,
                      Query(query): Query<HashMap<String, String>>| async move {
+                        fake.asked.fetch_add(1, Ordering::SeqCst);
                         let asked = (query.get("seriesId"), query.get("seasonNumber"));
                         if asked == (Some(&"7".to_owned()), Some(&"1".to_owned())) {
-                            Json(season_one).into_response()
+                            Json(fake.season_one).into_response()
                         } else {
                             Json(json!([])).into_response()
                         }
                     },
                 ),
             )
-            .with_state(season_one);
+            .with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("binds");
     let address = listener.local_addr().expect("address");
     tokio::spawn(async move { axum::serve(listener, app).await });
-    format!("http://{address}")
+    (format!("http://{address}"), asked)
 }
 
 /// Denkeeper's episode `number` of season 1.
@@ -145,8 +173,27 @@ fn listed(number: i32, aired: bool, has_file: bool, monitored: bool) -> Value {
     episode
 }
 
+/// `GET path` (relative, as the player asks it) with the token in
+/// `cookie`; the status and the body.
+async fn ask(f: &Fixture, cookie: &str, path: &str) -> (StatusCode, String) {
+    let token = cookie
+        .split("; ")
+        .find_map(|part| part.strip_prefix("foxden_token="))
+        .expect("a token cookie");
+    let request = Request::get(format!("/{path}"))
+        .header(
+            header::AUTHORIZATION,
+            format!("MediaBrowser Token=\"{token}\""),
+        )
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    let status = response.status();
+    (status, text(response).await)
+}
+
 #[foxden_test_database::test]
-async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
+async fn the_player_asks_denkeeper_what_a_gap_is(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let erin = sign_in_erin(&f).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -167,7 +214,9 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
     .execute(&pool)
     .await
     .expect("a sonarr id");
-    let page = format!("/web/item/{}", first.as_uuid().simple());
+    let id = first.as_uuid().simple();
+    let page = format!("/web/item/{id}");
+    let question = format!("foxden/Denkeeper/Episodes?episodeId={id}&season=1&first=2&last=3");
     let connect = async |address: String| {
         let encoded = address.replace(':', "%3A").replace('/', "%2F");
         let saved = send(
@@ -180,13 +229,23 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
         .await;
         assert_eq!(location(&saved), "/web/dashboard/denkeeper", "connected");
     };
-    let warning = |text: &str| format!("&quot;missing&quot;:&quot;{text}&quot;");
 
-    let numbers = page_text(&f, &erin, &page).await;
+    let shown = page_text(&f, &erin, &page).await;
     assert!(
-        numbers.contains(&warning("Not in the library: S1:E2-3")),
-        "no connection: the numbers decide: {numbers}"
+        shown.contains("&quot;missing&quot;:&quot;Not in the library: S1:E2-3&quot;"),
+        "the numbers' warning, until Denkeeper says otherwise: {shown}"
     );
+    assert!(
+        shown.contains("season=1&amp;first=2&amp;last=3")
+            && shown.contains("foxden/Denkeeper/Episodes?episodeId="),
+        "the player's question: {shown}"
+    );
+    assert!(
+        shown.contains("&quot;not_scanned&quot;:&quot;Not scanned yet: {0}&quot;"),
+        "the words of Denkeeper's answers: {shown}"
+    );
+    let (status, _) = ask(&f, &erin, &question).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no connection");
 
     let season = json!([
         listed(1, true, true, true),
@@ -194,64 +253,58 @@ async fn denkeeper_tells_what_a_gap_is(pool: PgPool) {
         listed(3, false, false, true),
         listed(4, true, true, true),
     ]);
-    connect(fake_series(season, true).await).await;
-    let shown = page_text(&f, &erin, &page).await;
-    assert!(
-        shown.contains(&warning("Not in the library: S1:E2")),
-        "3 has not aired: {shown}"
+    let (address, asked) = fake_series(season, true).await;
+    connect(address).await;
+    page_text(&f, &erin, &page).await;
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        0,
+        "the page does not wait for Denkeeper"
     );
-    let offer = "&quot;search&quot;:{&quot;episode_ids&quot;:[102]";
-    assert!(
-        shown.contains(offer),
-        "an administrator may search for 2: {shown}"
-    );
-
-    let season = json!([listed(2, true, false, false), listed(3, true, true, true)]);
-    connect(fake_series(season, true).await).await;
-    let shown = page_text(&f, &erin, &page).await;
-    assert!(
-        shown.contains(&warning("Not scanned yet: S1:E3")),
-        "a file not scanned yet comes before one not wanted: {shown}"
-    );
-    assert!(
-        shown.contains("&quot;search&quot;:null"),
-        "nothing to search for: {shown}"
+    let (status, body) = ask(&f, &erin, &question).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(
+        answer,
+        json!({"Episodes": [
+            {"SeasonNumber": 1, "EpisodeNumber": 2, "Status": "Missing", "DenkeeperId": 102},
+            {"SeasonNumber": 1, "EpisodeNumber": 3, "Status": "NotAired", "DenkeeperId": 103}
+        ], "CanSearch": true}),
+        "2 is missing, 3 has not aired"
     );
 
-    let season = json!([listed(2, true, false, false)]);
-    connect(fake_series(season, true).await).await;
-    let shown = page_text(&f, &erin, &page).await;
-    assert!(shown.contains(&warning("Not wanted: S1:E2")), "{shown}");
-
-    let season = json!([listed(2, false, false, true)]);
-    connect(fake_series(season, true).await).await;
-    let shown = page_text(&f, &erin, &page).await;
-    assert!(
-        shown.contains("&quot;missing&quot;:null"),
-        "not aired, 3 not listed: plays on: {shown}"
-    );
-
-    let season = json!([listed(2, true, false, true)]);
-    connect(fake_series(season, true).await).await;
     sqlx::query("UPDATE users SET is_administrator = false WHERE username = 'erin'")
         .execute(&pool)
         .await
         .expect("not an administrator");
-    let shown = page_text(&f, &erin, &page).await;
+    let (_, body) = ask(&f, &erin, &question).await;
     assert!(
-        shown.contains(&warning("Not in the library: S1:E2"))
-            && shown.contains("&quot;search&quot;:null"),
-        "others see the warning without the search: {shown}"
+        body.contains("\"CanSearch\":false"),
+        "others see the warning without the search: {body}"
     );
+    for season in [0, 3, -1] {
+        let other = format!("foxden/Denkeeper/Episodes?episodeId={id}&season={season}");
+        let (status, _) = ask(&f, &erin, &other).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "season {season}: only the episode's own and the next"
+        );
+    }
+    let next = format!("foxden/Denkeeper/Episodes?episodeId={id}&season=2");
+    let (status, body) = ask(&f, &erin, &next).await;
+    assert_eq!(status, StatusCode::OK, "the next season: {body}");
+
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
         .execute(&pool)
         .await
-        .expect("administrator");
-
-    connect(fake_series(json!([]), false).await).await;
-    let shown = page_text(&f, &erin, &page).await;
-    assert!(
-        shown.contains(&warning("Not in the library: S1:E2-3")),
-        "a series Denkeeper does not have: the numbers decide: {shown}"
+        .expect("an administrator again");
+    let (address, _) = fake_series(json!([]), false).await;
+    connect(address).await;
+    let (status, _) = ask(&f, &erin, &question).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a series Denkeeper does not have: the numbers decide"
     );
 }

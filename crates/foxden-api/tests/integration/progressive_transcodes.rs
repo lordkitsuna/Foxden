@@ -319,6 +319,41 @@ async fn streams_past_the_users_limit_are_refused(pool: PgPool) {
     common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
 }
 
+/// One stream has one progressive job: the same play session asked
+/// again in another container (another output file) replaces its job
+/// rather than adding one past the user's limit.
+#[foxden_test_database::test]
+async fn a_stream_asked_again_replaces_its_job(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
+    let id = f.heat.id;
+    let one = json!({"MaxStreamsPerUser": 1});
+    let (status, _) = common::post(&f, "admin-token", "/foxden/Streaming/Settings", &one).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let query = video_query(&f, "again");
+    let first = open(&f, Method::GET, &format!("/Videos/{id}/stream.ts?{query}")).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let first_job = job_of(&f, "again").expect("a job");
+    let second = open(&f, Method::GET, &format!("/Videos/{id}/stream.mkv?{query}")).await;
+    assert_eq!(second.status(), StatusCode::OK, "the same stream");
+    assert!(first_job.has_exited(), "the first job was replaced");
+    let running = f
+        .transcodes
+        .active_jobs()
+        .iter()
+        .filter(|job| job.identity.play_session_id.as_deref() == Some("again"))
+        .filter(|job| !job.has_exited())
+        .count();
+    assert_eq!(running, 1, "one job for the stream");
+    drop(first);
+    drop(second);
+    let stopped = json!({"ItemId": id.to_string(), "PlaySessionId": "again"});
+    common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+}
+
 /// A stream whose ffmpeg has finished no longer counts against the limit,
 /// though its job is kept until its files are cleaned up.
 #[foxden_test_database::test]

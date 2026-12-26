@@ -28,6 +28,9 @@ use crate::trickplay_sheets::SheetLayout;
 use crate::trickplay_sheets::SheetSet;
 use crate::trickplay_sheets::TrickplaySheets;
 
+/// How many sampled pictures wait for the filling thread at most.
+const PICTURES_IN_FLIGHT: usize = 16;
+
 /// What to make.
 #[derive(Debug, Clone)]
 pub struct TrickplayRequest {
@@ -107,8 +110,9 @@ pub async fn generate(
     };
     let sizes: Vec<ThumbnailSize> = plan.widths.iter().map(|set| set.size).collect();
     // Tiling and encoding happen on a blocking thread, the pictures
-    // handed over as ffmpeg makes them.
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<SampledPoint>();
+    // handed over as ffmpeg makes them; while that thread (at background
+    // priority) is behind, the sends wait and ffmpeg with them.
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<SampledPoint>(PICTURES_IN_FLIGHT);
     let filling_plan = plan.clone();
     let layout = request.layout;
     let filled = background::spawn_blocking(move || {
@@ -118,10 +122,12 @@ pub async fn generate(
         }
         filling.finish(&filling_plan)
     });
+    let sending = &sender;
     let sampled = sampler
-        .sample(&plan.points, &sizes, |point| {
-            // The receiver lives until the sender is dropped.
-            let _ = sender.send(point);
+        .sample_awaiting(&plan.points, &sizes, move |point| async move {
+            // The receiver lives until the sender is dropped (or the
+            // filling thread stopped, whose error then comes below).
+            let _ = sending.send(point).await;
         })
         .await;
     drop(sender);

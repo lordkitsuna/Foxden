@@ -32,6 +32,7 @@ use crate::RequiresElevation;
 use crate::SubtitleManagement;
 use crate::events::server_events;
 use crate::images::image_routes;
+use crate::images::image_upload;
 use crate::items::item_list;
 use crate::users::user_checks;
 
@@ -169,7 +170,7 @@ async fn delete(
         .and_then(|stream| stream.path.clone())
         .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))?;
     let metadata = metadata_folder(&state, item.id);
-    if Path::new(&path).starts_with(&metadata) {
+    if image_upload::is_below(Path::new(&path), &metadata) {
         match tokio::fs::remove_file(&path).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                 return Err(ApiError::Internal(error.to_string()));

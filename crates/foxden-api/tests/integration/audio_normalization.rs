@@ -153,3 +153,58 @@ async fn tracks_and_albums_get_a_normalization_gain(pool: PgPool) {
         "the tag kept, not measured"
     );
 }
+
+/// An album with a track ffmpeg cannot read gets no value, and is not
+/// decoded again while that file is as it was: mending the file without
+/// the scan noticing changes nothing on the next run.
+#[foxden_test_database::test]
+async fn an_album_with_an_unreadable_track_is_not_decoded_again(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let ffmpeg = common::real_ffmpeg().expect("found").ffmpeg;
+    let folder = tempfile::tempdir().expect("temp dir");
+    let music = common::add_library(&f, "Music", LibraryType::Music).await;
+    let libraries = f.database.libraries();
+    let mut stored = libraries
+        .get(music.id)
+        .await
+        .expect("reads")
+        .expect("library");
+    stored.options.enable_lufs_scan = true;
+    libraries
+        .update_options(music.id, &stored.options)
+        .await
+        .expect("saved");
+    let album_path = folder.path().join("Album");
+    let mut album = common::item(
+        ItemKind::MusicAlbum,
+        &album_path.to_string_lossy(),
+        "Album",
+        Some(&music),
+    );
+    album.links.top_parent_id = Some(music.id);
+    common::save_under(&f, &album, &music).await;
+    let good_file = folder.path().join("good.flac");
+    let broken_file = folder.path().join("broken.flac");
+    sine(&ffmpeg, &good_file, 0.1, 4);
+    std::fs::write(&broken_file, b"not audio").expect("written");
+    let good = add_track(&f, &music, &album, &good_file, None).await;
+    let broken = add_track(&f, &music, &album, &broken_file, None).await;
+
+    let task = run_task(&f).await;
+    assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
+    assert!(near(gain(&f, &good).await, 2.0), "the readable track's own");
+    assert_eq!(gain(&f, &broken).await, None);
+    assert_eq!(gain(&f, &album).await, None, "no album value without it");
+
+    sine(&ffmpeg, &broken_file, 0.1, 4);
+    let task = run_task(&f).await;
+    assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
+    assert_eq!(
+        gain(&f, &broken).await,
+        None,
+        "not decoded again: the file is as the failure recorded it"
+    );
+    assert_eq!(gain(&f, &album).await, None, "nor its album");
+}

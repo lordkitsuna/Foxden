@@ -66,6 +66,12 @@ impl AutomaticProgress {
         }
     }
 
+    /// Whether the session's clock runs.
+    #[must_use]
+    pub fn is_running(&self, session_id: &str) -> bool {
+        self.lock().contains_key(session_id)
+    }
+
     /// The clock `task` ended by itself (its session is gone).
     fn forget(&self, session_id: &str, task: Id) {
         let mut clocks = self.lock();
@@ -92,19 +98,21 @@ fn next_position(info: &PlaybackProgressInfo) -> Option<i64> {
     Some(position)
 }
 
-/// The clock of `session_id`, until its session is gone.
+/// The clock of `session_id`, until its session is gone (also while it
+/// is paused: a session can end without a stop report).
 async fn run(state: AppState, session_id: String, mut info: PlaybackProgressInfo) {
     let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
     loop {
         ticks.tick().await;
         let Some(position) = next_position(&info) else {
-            continue;
+            if state.sessions.contains(&session_id) {
+                continue;
+            }
+            break;
         };
         info.position_ticks = Some(position);
-        match session_playback::report_automatic(&state, &session_id, &info).await {
-            Ok(true) => {}
-            Ok(false) => break,
-            Err(error) => tracing::error!(?error, "Error reporting playback progress"),
+        if !session_playback::report_automatic(&state, &session_id, &info) {
+            break;
         }
     }
     if let Some(task) = tokio::task::try_id() {

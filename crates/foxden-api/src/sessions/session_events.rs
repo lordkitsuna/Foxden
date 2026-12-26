@@ -12,6 +12,7 @@ use crate::events::activity_log;
 use crate::events::server_event::ServerEvent;
 use crate::events::server_events;
 use crate::sessions::session_registry::SessionEvent;
+use crate::sessions::session_registry::SharedSession;
 
 /// Tells the listeners about `event`.
 pub fn publish(state: &AppState, event: SessionEvent) {
@@ -21,36 +22,43 @@ pub fn publish(state: &AppState, event: SessionEvent) {
         .notify(&state.sessions, &state.session_sockets, event);
 }
 
-/// Ends a device's sessions (`Logout`, a revoked token or device), with
-/// `SessionEnded` when one ended, and closes their sockets.
+/// Ends a device's sessions, every user's (a revoked or deleted device),
+/// with `SessionEnded` when one ended, and closes their sockets.
 pub fn end_device_sessions(state: &AppState, device_id: &str) {
-    announce_ended(state, state.sessions.end_device_sessions(device_id));
+    announce_ended(state, state.sessions.end_device_sessions(device_id, None));
+}
+
+/// Ends `user_id`'s sessions on a device (`Logout`, a new sign-in from
+/// it), as [`end_device_sessions`]: another user's session there stays.
+pub fn end_user_device_sessions(state: &AppState, user_id: Uuid, device_id: &str) {
+    let ended = state.sessions.end_device_sessions(device_id, Some(user_id));
+    announce_ended(state, ended);
 }
 
 /// Tells the listeners, SyncPlay and the activity log that `ended`'s
-/// sessions ended, and closes their sockets.
-pub fn announce_ended(state: &AppState, ended: Vec<SessionInfoDto>) {
+/// sessions ended, stops their automatic progress and closes their
+/// sockets.
+pub fn announce_ended(state: &AppState, ended: Vec<SharedSession>) {
     if ended.is_empty() {
         return;
     }
     publish(state, SessionEvent::Ended);
     for session in &ended {
-        state
-            .session_sockets
-            .close_session(session.id.as_deref().unwrap_or_default());
-        let member = foxden_sync_play::SessionId::new(session.id.as_deref().unwrap_or_default());
+        state.automatic_progress.stop(session.id());
+        state.session_sockets.close_session(session.id());
+        let member = foxden_sync_play::SessionId::new(session.id());
         state
             .sync_play
             .change(state, chrono::Utc::now(), |groups, now, out| {
                 groups.session_ended(&member, now, out);
             });
-        let details = server_events::session_details(session);
+        let details = server_events::session_details(session.info());
         server_events::publish(state, ServerEvent::SessionEnd(details));
     }
     let state = state.clone();
     tokio::spawn(async move {
         for session in ended {
-            log_session_end(&state, &session).await;
+            log_session_end(&state, session.info()).await;
         }
     });
 }

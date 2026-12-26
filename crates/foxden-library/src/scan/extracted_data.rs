@@ -4,16 +4,15 @@
 //! finds a new write time: the trickplay folders, the chapters folder and
 //! their rows) or the item goes (`LibraryManager`'s internal metadata
 //! paths: the data folder's trickplay folder; the rows go by cascade).
-//! Unlike Jellyfin, the set beside the media goes only where the library
-//! keeps its sets there (`trickplay_placement`): any other is not the
-//! server's (ADR 0070).
+//! Unlike Jellyfin, only the server's own folders are pruned: a set
+//! beside the media is never the server's, whatever the library's
+//! `SaveTrickplayWithMedia` says (`trickplay_placement`, ADR 0070).
 
 use std::io;
 use std::path::Path;
 
 use foxden_core::ItemId;
 use foxden_core::ServerPaths;
-use foxden_core::TrickplayLocation;
 use foxden_core::TrickplayStore;
 use foxden_db::Database;
 
@@ -21,9 +20,8 @@ use crate::LibraryError;
 use crate::build::ScannedItem;
 
 /// Drops the trickplay sets and chapter pictures of the videos in `items`
-/// whose files changed; `data_dir` is the program data folder, `trickplay`
-/// the server's trickplay folder, `location` where the library keeps its
-/// sets (`trickplay_placement::location`).
+/// whose files changed, from the server's folders; `data_dir` is the
+/// program data folder, `trickplay` the server's trickplay folder.
 ///
 /// # Errors
 /// The database fails.
@@ -31,7 +29,6 @@ pub async fn prune_changed(
     database: &Database,
     data_dir: &Path,
     trickplay: &TrickplayStore,
-    location: TrickplayLocation,
     items: &[ScannedItem],
 ) -> Result<(), LibraryError> {
     let metadata = ServerPaths::metadata_dir_of(data_dir);
@@ -44,11 +41,7 @@ pub async fn prune_changed(
             continue;
         };
         tracing::info!(path, "File changed, pruning extracted data");
-        let mut folders = trickplay.item_dirs(item.id);
-        if location == TrickplayLocation::WithMedia {
-            folders.push(trickplay.folder(item.id, Path::new(path), location));
-        }
-        for folder in folders {
+        for folder in trickplay.item_dirs(item.id) {
             remove_folder(&folder).await;
         }
         remove_folder(&ServerPaths::chapter_images_dir(&metadata, item.id)).await;

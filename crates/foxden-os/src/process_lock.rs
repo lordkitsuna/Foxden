@@ -139,7 +139,9 @@ impl ProcessLock {
 }
 
 /// Whether this process runs under a `ProcessLock`: only its own
-/// folders are writable, so the media are read-only.
+/// folders are writable. Nothing decides on it what the server does with
+/// the media: the server never writes them either way (ADR 0070), and
+/// the lock is the defence in depth.
 #[must_use]
 pub fn is_active() -> bool {
     ACTIVE.load(Ordering::Relaxed)

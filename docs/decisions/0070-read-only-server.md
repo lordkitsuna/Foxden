@@ -28,18 +28,39 @@ paths in advance.
   GPU). Programs may start from the system's folders (`/usr`, `/bin`,
   `/lib*`, `/opt`, `/nix/store`), ffmpeg's folder (`--ffmpeg`,
   `EncoderAppPath`, `$PATH`) and the server's own.
+- The rule holds in the server's own code, lock or no lock (decided
+  2026-12-25, after the audit of that day found it still depended on
+  `process_lock::is_active`); the lock is the defence in depth below it.
+  Without Landlock (an old kernel, `FOXDEN_SANDBOX=off`, not Linux) only
+  that second guard is lost.
 - Deleting media from a client is refused softly, as for a user
   without deletion rights: `CanDelete` is false for every item but
   collections and playlists (kept in the data folder), for every user,
   so clients hide "Delete"; a `DELETE /Items` answers Jellyfin's 401.
-  Media are deleted in the *arr manager, and the folder watcher drops
-  the item. foxden-web's deletion settings say so.
-- `SaveTrickplayWithMedia` is treated as off while locked. A
-  `<video>.trickplay` folder beside the media is changed (written,
-  moved from, deleted when the file changes) only when the library
-  keeps its sets there and the server is unlocked; any other, such as
-  one Jellyfin left, is only read and copied (`trickplay_placement`,
-  added after the audit of 2026-12-18 found scans deleting them).
+  The code that deleted media files, their folders, sidecars and other
+  versions is gone: deleting a collection or a playlist removes only
+  its own file or folder, strictly inside the internal data folder and
+  apart from every library folder (compared with links resolved;
+  `item_deletion::own_path`). A collection is deleted by an
+  administrator or a user with collection management
+  (`BoxSet.IsAuthorizedToDelete`), a playlist by its owner or an
+  administrator. Media are deleted in the *arr manager, and the folder
+  watcher drops the item. foxden-web's deletion settings say so.
+- `SaveTrickplayWithMedia` is accepted and stored, for the clients, but
+  never acted on: sets are always made, kept and removed in the server's
+  trickplay folder. A `<video>.trickplay` folder beside the media, such
+  as one Jellyfin left, is only read (served when the server's folder
+  lacks the sheet) and copied in by "Migrate Trickplay Image Location";
+  it is never written, moved from, pruned or deleted
+  (`trickplay_placement`, after the audit of 2026-12-18 found scans
+  deleting them).
+- Folders the server writes to are checked against the library folders
+  with links resolved (`foxden_library::folder_overlap`):
+  `TranscodingTempPath` and `TrickplayPath` when saved, the transcode
+  folder again before it is emptied at start, the trickplay folders
+  before sets are written, removed or moved. A library folder must be
+  absolute and apart from the data, configuration, cache, log,
+  transcode and trickplay folders (`VirtualFolders`).
 - A ruleset is never lifted, not even by `exec`: an in-place restart
   (`/System/Restart`) under systemd exits with status 75 instead, and
   the unit's `RestartForceExitStatus=75` starts a fresh process, so a
@@ -52,9 +73,9 @@ paths in advance.
 
 ## Consequences
 
-The media cannot be changed by the server whatever runs inside it, and
-it cannot start a program from the media, its data or the temporary
-folder. Client "Delete" for media goes away, a deliberate difference
+The server's code does not change the media; locked, it cannot either,
+whatever runs inside it, and it cannot start a program from the media,
+its data or the temporary folder. Client "Delete" for media goes away, a deliberate difference
 from Jellyfin (where it is a per-user permission). Tests do not run
 under the lock (it is process-wide and one-way); `ProcessLock` has its
 own test on a thread of its own, and the server was checked under it

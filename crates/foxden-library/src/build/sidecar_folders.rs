@@ -1,7 +1,6 @@
 //! `SidecarFolders`: where a scan looks for each video's and track's
 //! sidecar files, and what it finds there.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -13,6 +12,7 @@ use foxden_os::background;
 use crate::build::ScannedItem;
 use crate::build::sidecar_streams;
 use crate::build::sidecar_streams::Sidecars;
+use crate::build::stem_index::StemIndex;
 use crate::walk::FolderTree;
 
 /// Where to look for one video's or track's sidecars.
@@ -79,26 +79,29 @@ pub(crate) async fn find_sidecars(
             folders.push(video.metadata.clone());
         }
         let listings = sidecar_streams::list_folders(folders, listed);
+        // Each listing indexed once: a video takes only the files named
+        // like it as candidates, not every file of a large flat folder.
+        let mut indexes: HashMap<&Path, StemIndex> = HashMap::with_capacity(listings.len());
+        for (folder, files) in &listings {
+            indexes.insert(folder.as_path(), StemIndex::new(files));
+        }
         let mut found = HashMap::new();
         for video in videos {
-            let empty = Vec::new();
-            let beside = listings.get(&video.folder).unwrap_or(&empty);
-            let own = listings.get(&video.metadata).unwrap_or(&empty);
-            // Borrowed when nothing is added or left out: a flat folder's
-            // listing is not copied for each of its videos.
-            let candidates: Cow<'_, [String]> = if own.is_empty() && video.hidden.is_empty() {
-                Cow::Borrowed(beside)
-            } else {
-                // Sidecars an administrator deleted stay out (ADR 0023).
-                Cow::Owned(
-                    beside
-                        .iter()
-                        .chain(own)
-                        .filter(|candidate| !video.hidden.contains(*candidate))
-                        .cloned()
-                        .collect(),
-                )
-            };
+            let mut candidates: Vec<String> = Vec::new();
+            for folder in [&video.folder, &video.metadata] {
+                let (Some(files), Some(stems)) =
+                    (listings.get(folder), indexes.get(folder.as_path()))
+                else {
+                    continue;
+                };
+                for position in stems.starting_like(&video.path) {
+                    let candidate = &files[position];
+                    // Sidecars an administrator deleted stay out (ADR 0023).
+                    if !video.hidden.contains(candidate) {
+                        candidates.push(candidate.clone());
+                    }
+                }
+            }
             let (index, path) = (video.index, video.path);
             let sidecars = if video.media == MediaType::Audio {
                 Sidecars::find_lyrics(&path, &candidates)

@@ -1,6 +1,8 @@
 //! `CollectionController`: making collections (box sets) and changing
 //! their items (ADR 0016).
 
+use std::collections::HashSet;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -12,6 +14,8 @@ use chrono::Utc;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use foxden_db::ItemQuery;
+use foxden_db::TotalCount;
 use foxden_library::RowLibrarySettings;
 use foxden_library::build::SortSettings;
 use foxden_model::JfGuid;
@@ -99,14 +103,27 @@ fn guid_list(params: &QueryParams, name: &str) -> Result<Vec<ItemId>, ApiError> 
     Ok(ids)
 }
 
-/// The items, in order; 400 when one does not exist.
-async fn existing_items(state: &AppState, ids: &[ItemId]) -> Result<Vec<Item>, ApiError> {
-    let mut items = state.database.items().get_many(ids).await?;
-    if ids.iter().any(|id| items.iter().all(|item| item.id != *id)) {
+/// 400 unless every id names an item: one id-only query.
+async fn existing_items(state: &AppState, ids: &[ItemId]) -> Result<(), ApiError> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let query = ItemQuery {
+        ids: ids.to_vec(),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let found: HashSet<ItemId> = state
+        .database
+        .items()
+        .query_ids(&query)
+        .await?
+        .into_iter()
+        .collect();
+    if ids.iter().any(|id| !found.contains(id)) {
         return Err(INVALID);
     }
-    item_list::sort_by_request(&mut items, ids);
-    Ok(items)
+    Ok(())
 }
 
 /// The server's sort-name settings.
@@ -163,7 +180,7 @@ async fn remove_items(
     Path(raw_id): Path<String>,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let ids = required_ids(&params)?;
+    let ids: HashSet<ItemId> = required_ids(&params)?.into_iter().collect();
     let collection = collection(&state, &raw_id).await?;
     let repository = state.database.linked_children();
     let mut children = repository.children(collection.id).await?;

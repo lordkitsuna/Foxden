@@ -34,6 +34,7 @@ use url::form_urlencoded::Serializer;
 use uuid::Uuid;
 
 use crate::JsonWebKeySet;
+use crate::login_throttle;
 
 /// A request's time limit.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -109,7 +110,8 @@ struct Pending {
     /// SHA-256 of the browser's binding secret.
     binding: [u8; 32],
     redirect_uri: String,
-    /// The address the sign-in began from.
+    /// The address the sign-in began from (an IPv6 address by its /64,
+    /// once kept).
     client: IpAddr,
     purpose: OidcPurpose,
     /// The caller's, given back at the end (where to go next).
@@ -238,8 +240,10 @@ struct PendingSignIns {
 impl PendingSignIns {
     /// Keeps `pending` under `state`, forgetting expired ones, the
     /// client's oldest past its share, and the oldest of all past the
-    /// limit.
-    fn insert(&mut self, state: String, pending: Pending) {
+    /// limit. Clients count as the login throttle counts them: IPv6 by
+    /// the /64, which one host usually holds whole.
+    fn insert(&mut self, state: String, mut pending: Pending) {
+        pending.client = login_throttle::address_key(pending.client);
         while let Some(oldest) = self.order.front() {
             let ended = self.by_state.get(oldest).is_none_or(|kept| {
                 kept.started.elapsed() >= PENDING_LIFETIME || self.order.len() >= MAX_PENDING
@@ -843,6 +847,7 @@ async fn read_limited(mut response: Response) -> Result<Vec<u8>, OidcError> {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+    use std::net::Ipv6Addr;
 
     use super::*;
 
@@ -928,6 +933,26 @@ mod tests {
         }
         assert!(all.by_state.contains_key("someone"));
         assert_eq!(all.per_client[&address(2)], MAX_PENDING_PER_CLIENT);
+        assert_eq!(all.order.len(), MAX_PENDING_PER_CLIENT + 1);
+    }
+
+    #[test]
+    fn an_ipv6_client_counts_by_its_64() {
+        let mut all = PendingSignIns::default();
+        let someone: IpAddr = "2001:db8:9:9::1".parse().expect("an address");
+        all.insert("someone".to_owned(), pending(someone));
+        for count in 0..MAX_PENDING_PER_CLIENT * 2 {
+            // Another address of one /64 each time.
+            let host = u16::try_from(count).expect("small") + 1;
+            let flood = Ipv6Addr::new(0x2001, 0xdb8, 1, 2, 0, 0, 0, host);
+            all.insert(format!("flood-{count}"), pending(IpAddr::V6(flood)));
+        }
+        assert!(
+            all.by_state.contains_key("someone"),
+            "another /64 keeps its own"
+        );
+        let network = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 1, 2, 0, 0, 0, 0));
+        assert_eq!(all.per_client[&network], MAX_PENDING_PER_CLIENT);
         assert_eq!(all.order.len(), MAX_PENDING_PER_CLIENT + 1);
     }
 }

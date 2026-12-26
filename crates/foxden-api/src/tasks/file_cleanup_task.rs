@@ -1,7 +1,8 @@
 //! `FileCleanupTask`: Jellyfin's `DeleteTranscodeFileTask` ("Clean
 //! Transcode Directory": files older than a day, at startup and daily),
 //! `DeleteCacheFileTask` ("Clean Cache Directory": cache files older than
-//! 30 days and temporary files older than a day, daily) and
+//! 30 days, daily; not Jellyfin's `<temp>/jellyfin`, which Foxden never
+//! writes and any local user could plant links in) and
 //! `DeleteLogFileTask` ("Clean Log Directory": logs older than
 //! `LogFileRetentionDays`, daily, leaving the logger's own files). Files
 //! that cannot be deleted are logged and skipped; the transcode and cache
@@ -14,6 +15,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::SystemTime;
 
+use foxden_core::ServerPaths;
 use foxden_model::generated::enums::TaskTriggerInfoType;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_model::generated::objects::TaskTriggerInfo;
@@ -72,21 +74,7 @@ impl FileCleanupTask {
                 prune: true,
                 old_files: OldFiles::Delete,
             }],
-            Self::Cache => vec![
-                Sweep {
-                    folder: paths.cache_dir.clone(),
-                    older_than: DAY * 30,
-                    prune: true,
-                    old_files: OldFiles::Delete,
-                },
-                Sweep {
-                    // `TempDirectory`.
-                    folder: std::env::temp_dir().join("jellyfin"),
-                    older_than: DAY,
-                    prune: true,
-                    old_files: OldFiles::Delete,
-                },
-            ],
+            Self::Cache => cache_sweeps(paths),
             Self::Logs => {
                 let days = u32::try_from(context.state.config.server().log_file_retention_days)
                     .unwrap_or(0);
@@ -108,6 +96,19 @@ impl FileCleanupTask {
             }
         }
     }
+}
+
+/// The cache cleanup's sweeps: only the server's own cache folder. The
+/// shared temporary folder is left alone (audit 2026-12-25): nothing here
+/// writes `<temp>/jellyfin`, and a local user who creates it, or a link by
+/// that name, would have the server delete files for them.
+fn cache_sweeps(paths: &ServerPaths) -> Vec<Sweep> {
+    vec![Sweep {
+        folder: paths.cache_dir.clone(),
+        older_than: DAY * 30,
+        prune: true,
+        old_files: OldFiles::Delete,
+    }]
 }
 
 impl ScheduledTask for FileCleanupTask {
@@ -313,6 +314,7 @@ mod tests {
     use std::time::Duration;
     use std::time::SystemTime;
 
+    use foxden_core::ServerPaths;
     use tokio_util::sync::CancellationToken;
 
     use super::OldFiles;
@@ -366,6 +368,22 @@ mod tests {
             left,
             ["log.2024-01-01.log", "log_20240101.log", "new.ts"],
             "old files and the emptied folders went"
+        );
+    }
+
+    #[test]
+    fn the_cache_cleanup_stays_in_the_cache_folder() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        let paths = ServerPaths::new(root, None, None, None, &root.join("web"));
+        let folders: Vec<std::path::PathBuf> = super::cache_sweeps(&paths)
+            .into_iter()
+            .map(|sweep| sweep.folder)
+            .collect();
+        assert_eq!(
+            folders,
+            [paths.cache_dir.as_path()],
+            "only the cache folder, never the shared temporary folder"
         );
     }
 

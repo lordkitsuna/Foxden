@@ -21,6 +21,10 @@
 //!   closed at once. Clients on loopback, private and shared networks
 //!   and the Unix socket are not counted: reverse proxies connect from
 //!   there and carry many clients (`CappedClients`).
+//!
+//! Both places are held by the socket (`PermittedIo`), so an HTTP/1.1
+//! WebSocket keeps them until it closes. An HTTP/2 connection carries
+//! at most [`MAX_HTTP2_STREAMS`] requests at once.
 
 use std::convert::Infallible;
 use std::net::IpAddr;
@@ -42,8 +46,8 @@ use hyper_util::rt::TokioIo;
 use hyper_util::rt::TokioTimer;
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulConnection;
-use tokio::net::TcpListener;
 #[cfg(unix)]
+use tokio::net::TcpListener;
 use tokio::net::UnixListener;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
@@ -59,6 +63,7 @@ use crate::connection_activity::ConnectionActivity;
 use crate::connection_activity::IdleWatch;
 use crate::connection_activity::TrackedBody;
 use crate::no_delay_listener::NoDelayListener;
+use crate::permitted_io::PermittedIo;
 
 /// How long a request's headers may take to arrive.
 pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -74,6 +79,10 @@ pub const MAX_CONNECTIONS_PER_CLIENT: usize = 64;
 const HTTP2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
 /// How long an HTTP/2 peer may take to answer a ping.
 const HTTP2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How many requests one HTTP/2 connection carries at once (hyper's
+/// default is 200, which times [`MAX_CONNECTIONS_PER_CLIENT`] let one
+/// client run thousands; audit, 2026-12-25). Browsers open a handful.
+pub const MAX_HTTP2_STREAMS: u32 = 32;
 
 /// The limits [`serve_with`] applies.
 #[derive(Debug, Clone, Copy)]
@@ -147,6 +156,7 @@ pub async fn serve_with(
         app,
         limits,
         connections: Arc::new(Semaphore::new(limits.max_connections)),
+        serving: Arc::new(Semaphore::new(limits.max_connections)),
         clients: Arc::new(ClientConnections::new(
             limits.max_connections_per_client,
             limits.capped_clients,
@@ -172,9 +182,10 @@ pub async fn serve_with(
     let unix = async {};
     tokio::join!(tcp, unix);
     // Every connection saw the cancellation and is closing; each gives
-    // its permit back when it is done.
+    // its permit back when it is done. Upgraded connections (WebSockets)
+    // are not waited for: they end with the runtime.
     let drained = async {
-        let _all = server.connections.acquire_many(all_connections).await;
+        let _all = server.serving.acquire_many(all_connections).await;
     };
     tokio::select! {
         () = drained => {}
@@ -189,7 +200,11 @@ pub async fn serve_with(
 struct Server {
     app: Router,
     limits: ServeLimits,
+    /// The places under `limits.max_connections`, held by each socket.
     connections: Arc<Semaphore>,
+    /// One per connection until hyper is done with it (an upgrade gives
+    /// its socket away), so the shutdown can wait for them.
+    serving: Arc<Semaphore>,
     clients: Arc<ClientConnections>,
     shutdown: CancellationToken,
 }
@@ -267,14 +282,19 @@ impl Server {
                     Ok::<_, Infallible>(response.map(|body| TrackedBody::new(body, open)))
                 }
             });
+            let io = PermittedIo::new(io, permit, client);
             let connection = builder
                 .serve_connection_with_upgrades(TokioIo::new(io), service)
                 .into_owned();
+            // Never short: each connection served holds a place in
+            // `connections` too. Without one the shutdown would only not
+            // wait for it.
+            let serving = Arc::clone(&self.serving).try_acquire_owned().ok();
             let shutdown = self.shutdown.clone();
             let idle_timeout = self.limits.idle_timeout;
             tokio::spawn(async move {
                 drive(connection, idle, idle_timeout, &shutdown).await;
-                drop((permit, client));
+                drop(serving);
             });
         }
     }
@@ -292,6 +312,7 @@ impl Server {
             .timer(TokioTimer::new())
             .keep_alive_interval(HTTP2_KEEP_ALIVE_INTERVAL)
             .keep_alive_timeout(HTTP2_KEEP_ALIVE_TIMEOUT)
+            .max_concurrent_streams(MAX_HTTP2_STREAMS)
             .enable_connect_protocol();
         builder
     }
@@ -356,6 +377,8 @@ async fn drive<C>(
 #[cfg(test)]
 mod tests {
     use axum::body::Bytes;
+    use axum::extract::WebSocketUpgrade;
+    use axum::response::Response;
     use axum::routing;
     use hyper::client::conn::http2;
     use tokio::io::AsyncReadExt;
@@ -372,7 +395,8 @@ mod tests {
             .route(
                 "/upload",
                 routing::post(|body: Bytes| async move { body.len().to_string() }),
-            );
+            )
+            .route("/socket", routing::get(socket));
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let address = listener.local_addr().expect("address");
         let shutdown = CancellationToken::new();
@@ -391,6 +415,17 @@ mod tests {
         });
         (address, shutdown)
     }
+
+    /// A WebSocket that stays open until its client goes away.
+    async fn socket(upgrade: WebSocketUpgrade) -> Response {
+        upgrade
+            .on_upgrade(|mut socket| async move { while let Some(Ok(_)) = socket.recv().await {} })
+    }
+
+    /// An HTTP/1.1 WebSocket handshake for `/socket`.
+    const SOCKET_REQUEST: &[u8] = b"GET /socket HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\n\
+        Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+        Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
 
     /// Reads what the server sends until it closes or `wait` passes.
     async fn read_for(stream: &mut TcpStream, wait: Duration) -> Option<String> {
@@ -452,6 +487,39 @@ mod tests {
         let answer = read_for(&mut second, Duration::from_secs(5))
             .await
             .expect("served once the first closed");
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        shutdown.cancel();
+    }
+
+    #[tokio::test]
+    async fn web_sockets_keep_their_connection_place() {
+        let limits = ServeLimits {
+            max_connections: 1,
+            ..ServeLimits::default()
+        };
+        let (address, shutdown) = start(limits).await;
+        let mut socket = TcpStream::connect(address).await.expect("connect");
+        socket.write_all(SOCKET_REQUEST).await.expect("sent");
+        let mut buffer = [0_u8; 256];
+        let read = tokio::time::timeout(Duration::from_secs(5), socket.read(&mut buffer))
+            .await
+            .expect("answered in time")
+            .expect("read");
+        let answer = String::from_utf8_lossy(&buffer[..read]).into_owned();
+        assert!(answer.starts_with("HTTP/1.1 101"), "{answer}");
+        let request = b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        let mut second = TcpStream::connect(address).await.expect("connect");
+        second.write_all(request).await.expect("sent");
+        assert!(
+            read_for(&mut second, Duration::from_millis(300))
+                .await
+                .is_none(),
+            "not served while the WebSocket is open"
+        );
+        drop(socket);
+        let answer = read_for(&mut second, Duration::from_secs(5))
+            .await
+            .expect("served once the WebSocket closed");
         assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
         shutdown.cancel();
     }

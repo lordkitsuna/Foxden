@@ -17,7 +17,9 @@ use crate::KeyGates;
 use crate::SubtitleExtractions;
 use crate::hls::gpu_fallbacks::GpuFallbacks;
 use crate::playback::stream_limit::StreamReservations;
+use crate::playback::stream_limit_routes::StreamingSettingsCache;
 use crate::playback::transcode_summaries::TranscodeSummaries;
+use crate::subtitles::converted_subtitles::ConvertedSubtitles;
 
 /// Transcoding, streaming and their caches.
 #[derive(Debug, Clone)]
@@ -43,8 +45,12 @@ pub struct MediaState {
     pub gpu_fallbacks: Arc<GpuFallbacks>,
     /// Streams let through the user limit whose jobs are starting.
     pub stream_reservations: Arc<StreamReservations>,
+    /// The stream limit's settings as last read.
+    pub streaming_settings: Arc<StreamingSettingsCache>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
+    /// The last subtitle answers made from local track files.
+    pub converted_subtitles: Arc<ConvertedSubtitles>,
     /// One font extraction per attachment folder at a time.
     pub attachment_extractions: Arc<KeyGates<PathBuf>>,
 }
@@ -67,7 +73,9 @@ impl MediaState {
             hls_jobs: Arc::new(HlsJobs::new()),
             gpu_fallbacks: Arc::new(GpuFallbacks::new()),
             stream_reservations: Arc::new(StreamReservations::default()),
+            streaming_settings: Arc::new(StreamingSettingsCache::default()),
             subtitle_extractions,
+            converted_subtitles: Arc::new(ConvertedSubtitles::new()),
             attachment_extractions: Arc::new(KeyGates::default()),
         }
     }

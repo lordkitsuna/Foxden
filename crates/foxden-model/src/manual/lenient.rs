@@ -32,6 +32,11 @@ use serde_json::Value;
 
 /// Parses `bytes` as JSON and reads it leniently as `T`.
 ///
+/// The whole document becomes a `serde_json::Value` first, many times
+/// the size of `bytes` (a `[0,0,...]` array over ten times): callers
+/// bound the input, and parse long input off the async workers
+/// (foxden-api's `JsonBody`).
+///
 /// # Errors
 /// The bytes are not JSON, or the JSON does not fit `T` even leniently.
 pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {

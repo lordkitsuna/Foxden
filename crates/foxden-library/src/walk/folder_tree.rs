@@ -16,6 +16,8 @@ pub struct FolderTree {
     folders: HashMap<PathBuf, Vec<ScannedEntry>>,
     /// Folders below the root that could not be listed, sorted.
     unreadable: Vec<PathBuf>,
+    /// The root held nothing when listed.
+    root_empty: bool,
 }
 
 impl FolderTree {
@@ -23,12 +25,14 @@ impl FolderTree {
         root: PathBuf,
         folders: HashMap<PathBuf, Vec<ScannedEntry>>,
         mut unreadable: Vec<PathBuf>,
+        root_empty: bool,
     ) -> Self {
         unreadable.sort();
         Self {
             root,
             folders,
             unreadable,
+            root_empty,
         }
     }
 
@@ -99,6 +103,14 @@ impl FolderTree {
         &self.unreadable
     }
 
+    /// Whether the root held nothing when the walk listed it, counting
+    /// the entries a walk limited to some of them left out (a media folder
+    /// that is empty is usually a share not mounted).
+    #[must_use]
+    pub fn root_was_empty(&self) -> bool {
+        self.root_empty
+    }
+
     /// How many folders the walk listed.
     #[must_use]
     pub fn folder_count(&self) -> usize {
@@ -120,6 +132,7 @@ impl FolderTree {
             }
         }
         Self {
+            root_empty: self.entries(root).is_empty(),
             root: root.to_path_buf(),
             folders,
             unreadable: self
@@ -158,6 +171,7 @@ impl FolderTree {
                 .filter(|folder| !removed(folder))
                 .cloned()
                 .collect(),
+            root_empty: self.root_empty,
         }
     }
 }

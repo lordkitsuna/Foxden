@@ -3,12 +3,14 @@
 //! the process lock makes it writable, so a folder over the media or over
 //! the server's own folders would lose them. Jellyfin only checks that the
 //! folder exists; Foxden also refuses those, when the setting is saved and
-//! again before the folder is emptied (a file edited by hand).
+//! again before the folder is emptied at startup (a file edited by hand, a
+//! link made since), comparing the paths with links resolved.
 
 use std::path::Component;
 use std::path::Path;
 
 use foxden_core::ServerPaths;
+use foxden_library::folder_overlap;
 
 /// Why `folder` cannot be the transcode folder (none when it can): it must
 /// be absolute and plain, apart from every library folder in `libraries`
@@ -26,10 +28,11 @@ pub fn problems(folder: &Path, libraries: &[&str], paths: &ServerPaths) -> Vec<S
     {
         return vec!["The folder must not contain . or .. parts.".to_owned()];
     }
+    // Compared as given and with links resolved (`folder_overlap`): a link
+    // must not lead the folder into a library, nor hold one.
     let mut problems = Vec::new();
     for location in libraries {
-        let media = Path::new(location);
-        if folder.starts_with(media) || media.starts_with(folder) {
+        if folder_overlap::overlaps(folder, Path::new(location)) {
             problems.push(format!(
                 "The folder overlaps the library folder {location}: the transcode folder is emptied at every start."
             ));
@@ -44,7 +47,7 @@ pub fn problems(folder: &Path, libraries: &[&str], paths: &ServerPaths) -> Vec<S
         paths.trickplay.root(),
     ];
     for server_folder in own {
-        if server_folder.starts_with(folder) {
+        if folder_overlap::is_within(server_folder, folder) {
             problems.push(format!(
                 "The folder holds the server folder {}: the transcode folder is emptied at every start.",
                 server_folder.display()
@@ -91,5 +94,38 @@ mod tests {
         ] {
             assert!(refused(folder), "{folder} is refused");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_into_the_media_are_refused() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let media = root.path().join("media");
+        std::fs::create_dir_all(media.join("Show")).expect("folders");
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(media.join("Show"), &link).expect("a link");
+        let server = root.path().join("server");
+        let paths = ServerPaths::new(&server, None, None, None, &server.join("web"));
+        let location = media.to_string_lossy().into_owned();
+        let libraries = [location.as_str()];
+        assert!(
+            !problems(&link, &libraries, &paths).is_empty(),
+            "a link to a folder in a library"
+        );
+        assert!(
+            !problems(&link.join("transcodes"), &libraries, &paths).is_empty(),
+            "a folder not made yet below one"
+        );
+        let to_server = root.path().join("to-server");
+        std::fs::create_dir_all(&server).expect("the server's folder");
+        std::os::unix::fs::symlink(&server, &to_server).expect("a link");
+        assert!(
+            !problems(&to_server, &libraries, &paths).is_empty(),
+            "a link holding the server's folders"
+        );
+        assert!(
+            problems(&root.path().join("transcodes"), &libraries, &paths).is_empty(),
+            "a folder of its own"
+        );
     }
 }

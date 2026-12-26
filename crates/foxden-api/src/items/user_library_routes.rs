@@ -371,6 +371,5 @@ async fn visible_ids(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let page = state.database.items().query(&query).await?;
-    Ok(page.items.iter().map(|item| item.id).collect())
+    Ok(state.database.items().query_ids(&query).await?)
 }

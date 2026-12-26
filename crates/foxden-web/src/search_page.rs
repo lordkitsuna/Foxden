@@ -3,10 +3,14 @@
 //! the items of the searched types, asked at once, grouped by type into
 //! sections in jellyfin-web's order. A plain GET form; `navigation.js`
 //! sends it while the user types (`data-live-search`) and keeps the
-//! field focused.
+//! field focused. Those searches (`X-Foxden-Live-Search`) ask for fewer
+//! results than jellyfin-web's (800 items): a page each pause in typing.
 
 use axum::extract::Query;
 use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
+use axum::http::header;
 use axum::response::Response;
 use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::objects::BaseItemDto;
@@ -69,6 +73,39 @@ const SECTION_ORDER: [&str; 16] = [
     "Collections",
 ];
 
+/// The header `navigation.js` sends with a search made while typing.
+const LIVE_SEARCH: &str = "x-foxden-live-search";
+
+/// How many results each search asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Limits {
+    /// Artists, people and other videos, each.
+    names: u32,
+    /// The items of the searched types, together.
+    items: u32,
+}
+
+impl Limits {
+    /// jellyfin-web's.
+    const FULL: Self = Self {
+        names: 100,
+        items: 800,
+    };
+    /// While the user types.
+    const LIVE: Self = Self {
+        names: 24,
+        items: 120,
+    };
+
+    fn for_request(headers: &HeaderMap) -> Self {
+        if headers.contains_key(LIVE_SEARCH) {
+            Self::LIVE
+        } else {
+            Self::FULL
+        }
+    }
+}
+
 /// The page's query.
 #[derive(Debug, Default, Deserialize)]
 pub struct SearchQuery {
@@ -80,8 +117,10 @@ pub struct SearchQuery {
 pub async fn show(
     State(state): State<WebState>,
     caller: Caller,
+    headers: HeaderMap,
     Query(query): Query<SearchQuery>,
 ) -> Result<Response, PageError> {
+    let limits = Limits::for_request(&headers);
     let shell = ShellData::load(&state.api, &caller)
         .await?
         .in_section(Section::Other);
@@ -89,7 +128,7 @@ pub async fn show(
     let sections = if term.is_empty() {
         Vec::new()
     } else {
-        search(&state.api, &caller, &term).await?
+        search(&state.api, &caller, &term, limits).await?
     };
     let text = caller.translations();
     let title = text.get("Search");
@@ -118,7 +157,12 @@ pub async fn show(
         spoilers,
         display,
     };
-    Ok(page_shell::render(page, body))
+    let mut response = page_shell::render(page, body);
+    // The same address answers a live search with fewer results.
+    response
+        .headers_mut()
+        .append(header::VARY, HeaderValue::from_static(LIVE_SEARCH));
+    Ok(response)
 }
 
 /// Asks the four searches at once and groups their answers.
@@ -126,20 +170,25 @@ async fn search(
     api: &ApiClient,
     caller: &Caller,
     term: &str,
+    limits: Limits,
 ) -> Result<Vec<CardSection>, ApiFailure> {
+    let Limits {
+        names,
+        items: item_limit,
+    } = limits;
     let term: String = form_urlencoded::byte_serialize(term.as_bytes()).collect();
     let types: Vec<String> = ITEM_TYPES.iter().map(ToString::to_string).collect();
-    let artists = format!("/Artists?SearchTerm={term}&Limit=100&{OPTIONS}");
-    let people = format!("/Persons?SearchTerm={term}&Limit=100&{OPTIONS}");
+    let artists = format!("/Artists?SearchTerm={term}&Limit={names}&{OPTIONS}");
+    let people = format!("/Persons?SearchTerm={term}&Limit={names}&{OPTIONS}");
     let videos = format!(
         "/Items?Recursive=true&MediaTypes=Video&ExcludeItemTypes=Movie,Episode,TvChannel\
-         &SearchTerm={term}&Limit=100&{OPTIONS}"
+         &SearchTerm={term}&Limit={names}&{OPTIONS}"
     );
     let items = format!(
-        "/Items?Recursive=true&IncludeItemTypes={}&IsMissing=false&SearchTerm={term}&Limit=800&{OPTIONS}",
+        "/Items?Recursive=true&IncludeItemTypes={}&IsMissing=false&SearchTerm={term}&Limit={item_limit}&{OPTIONS}",
         types.join(",")
     );
-    let (artists, people, videos, items) = futures_util::join!(
+    let (artists, people, videos, found) = futures_util::join!(
         api.get::<BaseItemDtoQueryResult>(caller, &artists),
         api.get::<BaseItemDtoQueryResult>(caller, &people),
         api.get::<BaseItemDtoQueryResult>(caller, &videos),
@@ -149,7 +198,7 @@ async fn search(
         artists: artists?.items,
         people: people?.items,
         videos: videos?.items,
-        items: items?.items,
+        items: found?.items,
     }))
 }
 
@@ -233,6 +282,23 @@ mod tests {
             name: Some(name.to_owned()),
             ..BaseItemDto::default()
         }
+    }
+
+    #[test]
+    fn searches_while_typing_ask_for_fewer() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(
+            Limits::for_request(&headers),
+            Limits::FULL,
+            "jellyfin-web's"
+        );
+        headers.insert(LIVE_SEARCH, HeaderValue::from_static("1"));
+        let live = Limits::for_request(&headers);
+        assert_eq!(live, Limits::LIVE, "navigation.js's live search");
+        assert!(
+            live.items < Limits::FULL.items && live.names < Limits::FULL.names,
+            "fewer: {live:?}"
+        );
     }
 
     #[test]

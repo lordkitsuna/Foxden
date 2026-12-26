@@ -2,6 +2,11 @@
 //! Jellyfin's `CorsPolicyProvider`: `*` (or nothing) allows any origin
 //! without credentials; a host list allows those origins with credentials.
 //! Any method and header are allowed.
+//!
+//! The web client's pages and files (`/web/`, but the API routes there)
+//! get no CORS headers: its pages carry the session's token, and no other
+//! site needs to read them (audit, 2026-12-25). Jellyfin serves its web
+//! client as static files, which hold no token.
 
 use axum::extract::Request;
 use axum::extract::State;
@@ -27,6 +32,9 @@ pub async fn cors(State(state): State<ShellState>, request: Request, next: Next)
     let Some(origin) = request.headers().get(header::ORIGIN).cloned() else {
         return next.run(request).await;
     };
+    if is_web_client_path(&state, request.uri().path()) {
+        return next.run(request).await;
+    }
     let hosts = state.app.config.server().cors_hosts.clone();
     let allowed = if hosts.is_empty() || hosts == ["*"] {
         Allowed::Any
@@ -70,6 +78,15 @@ pub async fn cors(State(state): State<ShellState>, request: Request, next: Next)
         allow_origin(response.headers_mut(), &allowed, origin);
     }
     response
+}
+
+/// Whether `path` (the base URL taken off) is the web client's, not an
+/// API route below `/web/` (`/web/ConfigurationPages`).
+fn is_web_client_path(state: &ShellState, path: &str) -> bool {
+    let web = path
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("/web/"));
+    web && !state.route_paths.is_api_route(path)
 }
 
 fn allow_origin(headers: &mut HeaderMap, allowed: &Allowed, origin: HeaderValue) {

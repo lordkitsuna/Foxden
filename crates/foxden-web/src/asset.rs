@@ -3,6 +3,7 @@
 //! hash in the name, so browsers keep them until they change.
 
 use axum::extract::Path;
+use axum::extract::State;
 use axum::http::HeaderValue;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -12,6 +13,7 @@ use axum::response::Response;
 use crate::caller;
 use crate::caller::Caller;
 use crate::caller::THEME_COOKIE;
+use crate::web_state::WebState;
 
 /// A static file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,14 +149,16 @@ pub async fn serve(Path(file): Path<String>, caller: Caller) -> Response {
     response
 }
 
-/// `GET /web/sw.js`: the service worker, its version the assets'
-/// versions (a new release installs a new worker), allowed to control
-/// the whole base URL (images live outside `/web/`).
-pub async fn service_worker(caller: Caller) -> Response {
+/// `GET /web/sw.js`: the service worker, its version the assets' and
+/// the WASM package's versions (a new release installs a new worker,
+/// which drops the old caches), allowed to control the whole base URL
+/// (images live outside `/web/`).
+pub async fn service_worker(State(state): State<WebState>, caller: Caller) -> Response {
     let mut versions = String::new();
     for asset in ALL {
         versions.push_str(&asset.version());
     }
+    versions.push_str(&state.package_version);
     let version = format!("{:016x}", fnv1a(versions.as_bytes()));
     let body = SERVICE_WORKER.replace("__VERSION__", &version);
     let scope = caller.base().href();

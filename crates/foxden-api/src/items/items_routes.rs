@@ -14,6 +14,7 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemPage;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
@@ -182,8 +183,7 @@ async fn find_items(
     user: Option<&UserDetails>,
     request: &mut ItemsRequest,
 ) -> Result<Listing, ApiError> {
-    let user_root = item_list::root(state, ItemKind::UserRootFolder).await?;
-    let Some(parent) = parent_item(state, user, request.parent_id, &user_root).await? else {
+    let Some(parent) = parent_item(state, user, request.parent_id).await? else {
         return Ok(Listing::Items(empty_page()));
     };
     let is_user_root = parent.kind == ItemKind::UserRootFolder;
@@ -200,7 +200,7 @@ async fn find_items(
     let folder = if parent.is_folder {
         Some(parent.id)
     } else {
-        user_root.map(|root| root.id)
+        item_list::root_id(state, ItemKind::UserRootFolder).await?
     };
     let collapse = collapsed_kinds(state, request, &parent, user.is_some());
     let query = &mut request.query;
@@ -269,20 +269,23 @@ fn page_in_memory(page: &mut ItemPage, start: u32, limit: Option<u32>) {
 
 /// `GetParentItem`: the named parent (400 when unknown), else the user
 /// root for a user or the root folder; `None` before anything is scanned.
+/// Only read (its kind, name and id), so loaded without its lists.
 async fn parent_item(
     state: &AppState,
     user: Option<&UserDetails>,
     parent_id: Option<uuid::Uuid>,
-    user_root: &Option<Item>,
 ) -> Result<Option<Item>, ApiError> {
-    match parent_id {
-        Some(id) => item_list::parent(state, user, ItemId::from_uuid(id))
-            .await?
-            .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))
-            .map(Some),
-        None if user.is_some() => Ok(user_root.clone()),
-        None => item_list::root(state, ItemKind::AggregateFolder).await,
-    }
+    let root = match parent_id {
+        Some(id) => {
+            return item_list::parent(state, user, ItemId::from_uuid(id))
+                .await?
+                .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))
+                .map(Some);
+        }
+        None if user.is_some() => ItemKind::UserRootFolder,
+        None => ItemKind::AggregateFolder,
+    };
+    item_list::root_with(state, root, ItemLists::BASIC).await
 }
 
 /// A playlist's or collection's items (`Playlist.GetChildren`: only

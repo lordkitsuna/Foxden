@@ -73,8 +73,9 @@ pub(crate) fn redirect_policy() -> redirect::Policy {
 }
 
 /// Whether `address` is on the public internet: not loopback, private,
-/// link-local, shared (carrier NAT), multicast, documentation, reserved
-/// or unspecified.
+/// link-local, site-local, shared (carrier NAT), multicast, documentation,
+/// discard-only, reserved or unspecified, nor a tunnel (6to4, Teredo,
+/// NAT64) that may lead to one.
 #[must_use]
 pub fn is_public(address: IpAddr) -> bool {
     match address {
@@ -100,6 +101,8 @@ fn is_public_v4(address: Ipv4Addr) -> bool {
         || (a == 100 && (64..128).contains(&b))
         // 192.0.0.0/24, protocol assignments.
         || (a == 192 && b == 0 && c == 0)
+        // 192.88.99.0/24, the old 6to4 relays.
+        || (a == 192 && b == 88 && c == 99)
         // 198.18.0.0/15, benchmarking.
         || (a == 198 && (b == 18 || b == 19))
         // 240.0.0.0/4, reserved.
@@ -108,7 +111,13 @@ fn is_public_v4(address: Ipv4Addr) -> bool {
 }
 
 fn is_public_v6(address: Ipv6Addr) -> bool {
-    let first = address.segments()[0];
+    let segments = address.segments();
+    let first = segments[0];
+    // 2002::/16, 6to4: the IPv4 address in bits 16 to 48 decides.
+    if first == 0x2002 {
+        let embedded = Ipv4Addr::from((u32::from(segments[1]) << 16) | u32::from(segments[2]));
+        return is_public_v4(embedded);
+    }
     let special = address.is_unspecified()
         || address.is_loopback()
         || address.is_multicast()
@@ -116,13 +125,19 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
         || (first & 0xfe00) == 0xfc00
         // fe80::/10, link-local.
         || (first & 0xffc0) == 0xfe80
+        // fec0::/10, site-local (deprecated, still routed inside sites).
+        || (first & 0xffc0) == 0xfec0
         // 2001:db8::/32, documentation.
-        || (first == 0x2001 && address.segments()[1] == 0x0db8)
+        || (first == 0x2001 && segments[1] == 0x0db8)
+        // 2001::/32, Teredo: it tunnels to an IPv4 address of any kind.
+        || (first == 0x2001 && segments[1] == 0)
+        // 100::/64, discard-only.
+        || (first == 0x0100 && segments[1..4].iter().all(|segment| *segment == 0))
         // 64:ff9b::/96 and 64:ff9b:1::/48, NAT64: the IPv4 address
         // inside decides, and may be private.
         || first == 0x0064
         // ::/96, IPv4-compatible (deprecated).
-        || address.segments()[..6].iter().all(|segment| *segment == 0);
+        || segments[..6].iter().all(|segment| *segment == 0);
     !special
 }
 
@@ -149,6 +164,16 @@ mod tests {
             "::ffff:127.0.0.1",
             "::ffff:192.168.1.1",
             "64:ff9b::7f00:1",
+            "192.88.99.1",
+            "2002:7f00:1::1",
+            "2002:c0a8:101::1",
+            "2002:a00:1::",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+            "2001::1",
+            "fec0::1",
+            "feff::1",
+            "100::1",
+            "100::ffff:ffff:ffff:ffff",
         ] {
             let parsed: IpAddr = address.parse().expect("an address");
             assert!(!is_public(parsed), "{address}");
@@ -158,6 +183,10 @@ mod tests {
             "1.1.1.1",
             "2606:4700::1111",
             "::ffff:1.1.1.1",
+            "2002:101:101::1",
+            "2001:4860:4860::8888",
+            "100:0:0:1::1",
+            "192.88.98.1",
         ] {
             let parsed: IpAddr = address.parse().expect("an address");
             assert!(is_public(parsed), "{address}");

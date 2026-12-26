@@ -1,6 +1,6 @@
 //! `web_router`: the web client under `/web/` (ADR 0032): its pages, the
-//! WASM package, `robots.txt` and the static assets, and jellyfin-web's own
-//! addresses leading to our pages.
+//! WASM package (`WasmPackage`), `robots.txt` and the static assets, and
+//! jellyfin-web's own addresses leading to our pages.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -16,6 +16,7 @@ use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing;
 use leptos::config::LeptosOptions;
+use tower::Layer;
 use tower_http::services::ServeDir;
 
 use crate::about_page;
@@ -57,6 +58,7 @@ use crate::page_branding;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::page_guard;
+use crate::page_shell;
 use crate::playlist_add_page;
 use crate::plugin_page;
 use crate::plugins_page;
@@ -77,14 +79,15 @@ use crate::user_data_change;
 use crate::user_edit_page;
 use crate::user_settings_page;
 use crate::users_page;
+use crate::wasm_package;
+use crate::wasm_package::PACKAGE_DIR;
+use crate::wasm_package::WasmPackage;
 use crate::web_state::WebState;
 use crate::webhooks_page;
 use crate::wizard_page;
 
 /// Where the web client lives below the base URL.
 const ROOT: &str = "/web";
-/// The WASM package's folder below the site folder and `ROOT`.
-const PACKAGE_DIR: &str = "pkg";
 /// The package's file names (`foxden_web.js`, `foxden_web_bg.wasm`; the lazy
 /// islands' chunks and `__wasm_split.js` sit beside them).
 const OUTPUT_NAME: &str = "foxden_web";
@@ -92,16 +95,26 @@ const OUTPUT_NAME: &str = "foxden_web";
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
 
 /// The pages, reading data through `api` (the API router alone), and the
-/// files below `site_dir/pkg` (`cargo xtask web-build`).
+/// files below `site_dir/pkg` (`cargo xtask web-build`), served below
+/// `web/pkg/<version>/`.
 pub fn web_router(api: Router, site_dir: &Path) -> Router {
+    let package_dir = site_dir.join(PACKAGE_DIR);
+    let package = WasmPackage::read(&package_dir);
     let options = LeptosOptions::builder()
         .output_name(OUTPUT_NAME)
         .site_root(site_dir.to_string_lossy().into_owned())
-        .site_pkg_dir(PACKAGE_DIR)
+        .site_pkg_dir(package.served_dir())
         .build();
+    let package_files = middleware::map_response(wasm_package::immutable).layer(
+        ServeDir::new(package_dir)
+            .precompressed_br()
+            .precompressed_gzip(),
+    );
+    let package_path = format!("{ROOT}/{}", package.served_dir());
     let state = WebState {
         api: ApiClient::new(api),
         options: Arc::new(options),
+        package_version: Arc::from(package.version()),
     };
     Router::new()
         .route(&format!("{ROOT}/"), routing::get(home_page::show))
@@ -109,6 +122,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .route(
             &format!("{ROOT}/library/{{id}}"),
             routing::get(library_page::show),
+        )
+        .route(
+            &format!("{ROOT}/library/{{id}}/filters"),
+            routing::get(library_page::show_filter_values),
         )
         .route(
             &format!("{ROOT}/item/{{id}}"),
@@ -140,10 +157,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/sw.js"),
             routing::get(asset::service_worker),
         )
-        .nest_service(
-            &format!("{ROOT}/{PACKAGE_DIR}"),
-            ServeDir::new(site_dir.join(PACKAGE_DIR)),
-        )
+        .nest_service(&package_path, package_files)
         .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(guest_redirect))
         .layer(middleware::from_fn(sign_in_redirect))
@@ -286,13 +300,16 @@ fn personal_routes() -> Router<WebState> {
             &format!("{ROOT}/settings/sign-in/{{providerId}}/unlink"),
             routing::post(sign_in_settings_page::unlink),
         )
+        // These list the group's guest links.
         .route(
             &format!("{ROOT}/syncplay"),
-            routing::get(sync_play_page::show),
+            routing::get(sync_play_page::show)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
         .route(
             &format!("{ROOT}/syncplay/room/{{id}}"),
-            routing::get(sync_play_room_page::show),
+            routing::get(sync_play_room_page::show)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
         .route(
             &format!("{ROOT}/syncplay/new"),
@@ -484,6 +501,7 @@ fn sign_in_routes() -> Router<WebState> {
             routing::get(sign_in_page::show_provider).post(sign_in_page::post_provider),
         )
         .route(&page("/{id}/{action}"), routing::post(sign_in_page::act))
+        .layer(middleware::map_response(page_shell::not_stored))
 }
 
 /// The dashboard's logs, devices and API keys (P15.13i).
@@ -510,19 +528,26 @@ fn dashboard_system_routes() -> Router<WebState> {
         )
         .route(
             &page("/keys"),
-            routing::get(api_keys_page::show).post(api_keys_page::create),
+            routing::get(api_keys_page::show)
+                .post(api_keys_page::create)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
         .route(
             &page("/keys/{key}/revoke"),
-            routing::post(api_keys_page::revoke),
+            routing::post(api_keys_page::revoke)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
+        // A new webhook's secret is shown once.
         .route(
             &page("/webhooks"),
-            routing::get(webhooks_page::show).post(webhooks_page::post),
+            routing::get(webhooks_page::show)
+                .post(webhooks_page::post)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
         .route(
             &page("/webhooks/{id}/{action}"),
-            routing::post(webhooks_page::act),
+            routing::post(webhooks_page::act)
+                .layer(middleware::map_response(page_shell::not_stored)),
         )
         .route(&page("/plugins"), routing::get(plugins_page::show))
         .route(

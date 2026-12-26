@@ -333,3 +333,32 @@ async fn wrong_codes_wait_like_failed_logins(pool: PgPool) {
         "the address waits, whatever the code"
     );
 }
+
+/// Audit (2026-12-25): one client cannot take every place for requests,
+/// and keeps only as much of its fields as a device does.
+#[foxden_test_database::test]
+async fn a_client_has_a_few_requests_waiting_at_most(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let long = format!(
+        "MediaBrowser Client=\"{}\", Device=\"{}\", DeviceId=\"{}\", Version=\"{}\"",
+        "c".repeat(100),
+        "d".repeat(100),
+        "i".repeat(1000),
+        "v".repeat(100),
+    );
+    let request = json(send(&fixture, "POST", "/QuickConnect/Initiate", &long, None).await).await;
+    assert_eq!(request["AppName"], "c".repeat(64));
+    assert_eq!(request["DeviceName"], "d".repeat(64));
+    assert_eq!(request["DeviceId"], "i".repeat(256));
+    assert_eq!(request["AppVersion"], "v".repeat(32));
+    for _ in 1..5 {
+        let response = send(&fixture, "POST", "/QuickConnect/Initiate", TV, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let response = send(&fixture, "POST", "/QuickConnect/Initiate", TV, None).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "five waiting from one address"
+    );
+}

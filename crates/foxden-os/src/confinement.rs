@@ -3,8 +3,10 @@
 //! parses media no one vetted; confined, an exploit in it can read only
 //! the system's libraries and the parts of `/etc` they need, and what the
 //! job names (the media's folder, the server's own folders), write only
-//! the job's output folder, and open no TCP connection unless the job
-//! reads from the network.
+//! regular files and folders in the job's output folder (no links, pipes,
+//! sockets or devices: the server sends files from there), and open no
+//! TCP connection unless the job reads from the network, then only to
+//! the web's ports and its input's.
 //!
 //! The child gets only the environment variables ffmpeg, the C library,
 //! fontconfig, TLS and the GPU drivers read ([`kept_variable`]), never the
@@ -41,14 +43,23 @@ pub enum Priority {
     Background,
 }
 
-/// Where the child may read and write, and whether it may use TCP.
+/// Where the child may read and write, and which TCP ports it may
+/// connect to (`None`: no network).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confinement {
     priority: Priority,
     reads: Vec<PathBuf>,
     writes: Vec<PathBuf>,
-    network: bool,
+    network: Option<Vec<u16>>,
 }
+
+/// The TCP ports a child reading from the network may always connect
+/// to: HTTP's and HTTPS's (an HLS playlist's segments), and DNS's (name
+/// lookups fall back to TCP for long answers).
+const NETWORK_PORTS: [u16; 3] = [80, 443, DNS_PORT];
+
+/// Name lookups (UDP, and TCP for long answers).
+const DNS_PORT: u16 = 53;
 
 /// What the system's programs need to run: libraries, the configuration
 /// they read, devices (the GPU), `/proc` and `/sys`, and font caches.
@@ -222,7 +233,7 @@ impl Confinement {
             priority,
             reads,
             writes: Vec::new(),
-            network: false,
+            network: None,
         }
     }
 
@@ -243,17 +254,30 @@ impl Confinement {
         }
     }
 
-    /// Lets the child create, change and delete files below `path`.
+    /// Lets the child create, change and delete regular files and folders
+    /// below `path` (never links, pipes, sockets or devices).
     #[must_use]
     pub fn write(mut self, path: impl Into<PathBuf>) -> Self {
         self.writes.push(path.into());
         self
     }
 
-    /// Lets the child use TCP (its input is a URL).
+    /// Lets the child read from the network, its inputs being the URLs
+    /// `inputs`: TCP connections to ports 80, 443 and 53 and to the ports
+    /// that `inputs` and ffmpeg's `http_proxy` name, and DNS over UDP.
+    /// Other ports stay closed (from Landlock ABI 4 for TCP, 10 for UDP).
     #[must_use]
-    pub const fn with_network(mut self) -> Self {
-        self.network = true;
+    pub fn with_network(mut self, inputs: &[&str]) -> Self {
+        let mut ports = self.network.take().unwrap_or_default();
+        let proxy = std::env::var("http_proxy").ok();
+        let named = inputs.iter().copied().chain(proxy.as_deref());
+        let named_ports: Vec<u16> = named.filter_map(url_port).collect();
+        for port in NETWORK_PORTS.into_iter().chain(named_ports) {
+            if !ports.contains(&port) {
+                ports.push(port);
+            }
+        }
+        self.network = Some(ports);
         self
     }
 
@@ -342,33 +366,79 @@ impl Confinement {
         use landlock::Access;
         use landlock::AccessFs;
         use landlock::AccessNet;
+        use landlock::NetPort;
         use landlock::Ruleset;
         use landlock::RulesetAttr;
         use landlock::RulesetCreatedAttr;
         use landlock::Scope;
 
         // The newest ABI checked here; older kernels get what they have.
-        // V9 keeps the child from connecting to Unix sockets outside its
-        // folders (the database's, a desktop session's), V10 from UDP.
+        // V9 keeps the child from connecting to Unix sockets (the
+        // database's, a desktop session's), V10 from UDP.
         let abi = ABI::V10;
-        let mut ruleset = Ruleset::default()
-            .handle_access(AccessFs::from_all(abi))?
-            .scope(Scope::from_all(abi))?;
-        if !self.network {
-            ruleset = ruleset.handle_access(AccessNet::from_all(abi))?;
-        }
         let read = AccessFs::from_read(abi);
         let all = AccessFs::from_all(abi);
-        ruleset
+        let mut ruleset = Ruleset::default()
+            .handle_access(all)?
+            .handle_access(AccessNet::from_all(abi))?
+            .scope(Scope::from_all(abi))?
             .create()?
             .add_rules(landlock::path_beneath_rules(&self.reads, read))?
             // Devices are read (`/dev/urandom`); only the GPU's nodes and
             // `/dev/null` are written to (and take ioctls).
             .add_rules(landlock::path_beneath_rules(["/dev"], read))?
             .add_rules(landlock::path_beneath_rules(device_writes(), all))?
-            .add_rules(landlock::path_beneath_rules(&self.writes, all))?
-            .restrict_self()
+            .add_rules(landlock::path_beneath_rules(&self.writes, folder_writes()))?;
+        if let Some(ports) = &self.network {
+            for port in ports {
+                ruleset = ruleset.add_rule(NetPort::new(*port, AccessNet::ConnectTcp))?;
+            }
+            // DNS over UDP: the kernel first binds the socket to a port
+            // of its choosing (port 0 in a rule).
+            ruleset = ruleset
+                .add_rule(NetPort::new(0, AccessNet::BindUdp))?
+                .add_rule(NetPort::new(DNS_PORT, AccessNet::ConnectSendUdp))?;
+        }
+        ruleset.restrict_self()
     }
+}
+
+/// What the child may do in its write folders: read, create, write,
+/// truncate and remove regular files and folders. Not symbolic links:
+/// the server sends files from the transcode folder, and a link that an
+/// exploited ffmpeg planted there would hand out any file the server
+/// can read (its environment file holds the database password). Nor
+/// pipes, sockets or devices, executing, or linking and moving files in
+/// from elsewhere (`Refer`). Kernels before ABI 3 drop `Truncate`, which
+/// they do not restrict either.
+#[cfg(target_os = "linux")]
+fn folder_writes() -> landlock::BitFlags<landlock::AccessFs> {
+    use landlock::AccessFs;
+
+    AccessFs::ReadFile
+        | AccessFs::ReadDir
+        | AccessFs::WriteFile
+        | AccessFs::Truncate
+        | AccessFs::MakeReg
+        | AccessFs::MakeDir
+        | AccessFs::RemoveFile
+        | AccessFs::RemoveDir
+}
+
+/// The port `url` names after its host (`http://host:8080/`, also
+/// `host:3128` without a scheme), if any.
+fn url_port(url: &str) -> Option<u16> {
+    let rest = url.split_once("://").map_or(url, |(_scheme, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_user, host)| host);
+    let (name, port) = host.rsplit_once(':')?;
+    // `[::1]` alone: that colon is the address's.
+    if name.starts_with('[') && !name.ends_with(']') {
+        return None;
+    }
+    port.parse::<u16>().ok()
 }
 
 /// Whether children are confined: `FOXDEN_SANDBOX=off` turns it off,
@@ -475,12 +545,14 @@ mod tests {
     fn tcp_needs_the_network_allowed() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a listener");
         let port = listener.local_addr().expect("its address").port();
-        let connect = format!("exec 3<>/dev/tcp/127.0.0.1/{port}");
+        let other = std::net::TcpListener::bind("127.0.0.1:0").expect("another listener");
+        let other_port = other.local_addr().expect("its address").port();
         let bash = Path::new("/bin/bash");
         if !bash.exists() {
             return;
         }
-        let run = |confinement: &Confinement| {
+        let run = |confinement: &Confinement, port: u16| {
+            let connect = format!("exec 3<>/dev/tcp/127.0.0.1/{port}");
             let mut command = std::process::Command::new(bash);
             command
                 .args(["-c", &connect])
@@ -494,11 +566,78 @@ mod tests {
                 .success()
         };
         let closed = Confinement::for_program(bash, Priority::Normal);
-        assert!(!run(&closed), "no TCP without the network");
-        assert!(run(&closed.with_network()), "TCP with the network");
+        assert!(!run(&closed, port), "no TCP without the network");
+        let input = format!("http://127.0.0.1:{port}/x/hls/video.m3u8");
+        let open = closed.with_network(&[input.as_str()]);
+        assert!(run(&open, port), "TCP to the input's port");
+        if kernel_handles(|ruleset| {
+            use landlock::RulesetAttr;
+
+            ruleset.handle_access(landlock::AccessNet::ConnectTcp)
+        }) {
+            assert!(!run(&open, other_port), "no TCP to another port");
+        }
     }
 
-    /// UDP and Unix sockets outside the child's folders are closed to it
+    #[test]
+    fn ports_of_urls() {
+        for (url, port) in [
+            ("http://tube.example:8080/x/hls/video.m3u8", Some(8080)),
+            ("https://tube.example/x/hls/video.m3u8", None),
+            ("http://user:secret@proxy.example:3128", Some(3128)),
+            ("proxy.example:3128", Some(3128)),
+            ("http://[::1]:8443/", Some(8443)),
+            ("http://[::1]/", None),
+            ("http://tube.example/a:b", None),
+            ("http://tube.example:http/", None),
+        ] {
+            assert_eq!(url_port(url), port, "{url}");
+        }
+    }
+
+    /// ffmpeg's output folder takes regular files and folders, never
+    /// symbolic links or named pipes: the server sends files from the
+    /// transcode folder (audit, 2026-12-25).
+    #[test]
+    fn write_folders_take_no_links_or_pipes() {
+        let output = folder("links");
+        let confinement =
+            Confinement::for_program(Path::new("/bin/sh"), Priority::Normal).write(&output);
+        let out = output.display();
+        assert!(
+            shell(
+                &confinement,
+                &format!(
+                    "mkdir {out}/part && echo x > {out}/part/a.ts && mv {out}/part/a.ts \
+                     {out}/part/b.ts && rm {out}/part/b.ts && rmdir {out}/part"
+                )
+            ),
+            "files and folders are made, renamed and removed"
+        );
+        if sandbox_enabled()
+            && kernel_handles(|ruleset| {
+                use landlock::RulesetAttr;
+
+                ruleset.handle_access(landlock::AccessFs::MakeSym)
+            })
+        {
+            assert!(
+                !shell(&confinement, &format!("ln -s /etc/hostname {out}/0.ts")),
+                "no symbolic link"
+            );
+            assert!(
+                std::fs::symlink_metadata(output.join("0.ts")).is_err(),
+                "the link was not made"
+            );
+            assert!(
+                !shell(&confinement, &format!("mkfifo {out}/pipe")),
+                "no named pipe"
+            );
+        }
+        drop(std::fs::remove_dir_all(&output));
+    }
+
+    /// UDP and Unix sockets are closed to it, its own folders' included
     /// (Landlock ABI 9 and 10; skipped on older kernels).
     #[test]
     fn udp_and_unix_sockets_are_closed() {
@@ -525,10 +664,14 @@ mod tests {
         if kernel_handles(|ruleset| ruleset.handle_access(landlock::AccessNet::ConnectSendUdp)) {
             assert!(sent.is_err(), "UDP without the network");
         }
-        let allowed = confinement
+        // Nor in its output folder, which takes only regular files and
+        // folders (audit, 2026-12-25).
+        let in_output = confinement
             .write(&folder)
             .on_own_thread(|| std::os::unix::net::UnixStream::connect(&socket).map(drop));
-        assert!(allowed.is_ok(), "a socket in a folder it may write to");
+        if kernel_handles(|ruleset| ruleset.handle_access(landlock::AccessFs::ResolveUnix)) {
+            assert!(in_output.is_err(), "a socket in a folder it may write to");
+        }
         drop(std::fs::remove_dir_all(&folder));
     }
 

@@ -12,6 +12,7 @@ use sqlx::Transaction;
 use tokio::io::AsyncRead;
 
 use crate::Error;
+use crate::database;
 use crate::table_export;
 
 /// The restore's transaction; nothing changes until `commit`.
@@ -37,6 +38,7 @@ impl TableImport {
     /// A statement fails.
     pub async fn begin(pool: &PgPool) -> Result<Self, Error> {
         let mut transaction = pool.begin().await?;
+        database::lift_request_limits(&mut transaction).await?;
         let tables: Vec<String> = sqlx::query_scalar(
             "SELECT tablename::text FROM pg_tables
              WHERE schemaname = current_schema() AND tablename <> '_sqlx_migrations'

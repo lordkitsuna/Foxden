@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::time::Duration;
 use std::time::Instant;
+use std::time::SystemTime;
 
 use foxden_core::ItemId;
 use foxden_core::ticks;
@@ -101,6 +102,13 @@ pub(crate) struct JobState {
     pub timer: KillTimer,
     /// The chunks of a segment-parallel job (none for one ffmpeg).
     pub parallel: Option<ParallelState>,
+    /// The newest HLS segment known written by this job (one ffmpeg):
+    /// the segment routes move it on by looking for the next file, so a
+    /// request need not list the transcode folder.
+    pub newest_segment: Option<i32>,
+    /// When the job started, by the clock file times are kept in: a file
+    /// older than this is one an earlier job left.
+    pub started_at: SystemTime,
 }
 
 impl JobState {
@@ -120,6 +128,8 @@ impl JobState {
             throttle: ThrottleState::default(),
             timer: KillTimer::default(),
             parallel,
+            newest_segment: None,
+            started_at: SystemTime::now(),
         }
     }
 }
@@ -255,6 +265,26 @@ impl TranscodingJob {
             .map(|parallel| parallel.frontier)
     }
 
+    /// The newest HLS segment recorded as written (`record_newest_segment`).
+    #[must_use]
+    pub fn newest_segment(&self) -> Option<i32> {
+        self.lock().newest_segment
+    }
+
+    /// Records that segment `index` is written; the newest never moves
+    /// back (a restart is another job).
+    pub fn record_newest_segment(&self, index: i32) {
+        let mut state = self.lock();
+        state.newest_segment = Some(state.newest_segment.map_or(index, |known| known.max(index)));
+    }
+
+    /// When the job started, by the wall clock (file times compare with
+    /// it).
+    #[must_use]
+    pub fn started_at(&self) -> SystemTime {
+        self.lock().started_at
+    }
+
     /// Whether the throttler has paused ffmpeg.
     #[must_use]
     pub fn throttle_paused(&self) -> bool {
@@ -356,6 +386,20 @@ impl TranscodingJob {
             let _ = self.kill.send(true);
             self.wait_exit().await;
         }
+    }
+
+    /// Ends the throttler and the segment cleaner and kills ffmpeg at
+    /// once: for a job another replaces (a seek's restart), whose last
+    /// segment the new one writes again, so `q`'s tidy end is not worth
+    /// waiting up to five seconds for.
+    pub async fn kill_now(&self) {
+        self.lock().throttle.stopped = true;
+        if self.has_exited() {
+            return;
+        }
+        tracing::info!(path = %self.identity.path.display(), "killing ffmpeg for a restart");
+        let _ = self.kill.send(true);
+        self.wait_exit().await;
     }
 }
 

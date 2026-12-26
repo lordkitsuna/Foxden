@@ -275,7 +275,7 @@ async fn latest_parents(
     {
         return Ok(vec![parent]);
     }
-    let Some(root) = item_list::root(state, ItemKind::UserRootFolder).await? else {
+    let Some(root) = item_list::root_id(state, ItemKind::UserRootFolder).await? else {
         return Ok(Vec::new());
     };
     let excluded: Vec<ItemId> = user
@@ -284,16 +284,18 @@ async fn latest_parents(
         .filter_map(|id| id.parse::<JfGuid>().ok())
         .map(|id| ItemId::from_uuid(id.into_uuid()))
         .collect();
+    // Only their kinds and ids are read.
     let libraries = ItemQuery {
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
-        parent: Some(ParentFilter::Children(root.id)),
+        parent: Some(ParentFilter::Children(root)),
         is_folder: Some(true),
         exclude_ids: excluded,
         total_count: TotalCount::Skip,
+        lists: ItemLists::BASIC,
         ..ItemQuery::default()
     };
-    Ok(state.database.items().query(&libraries).await?.items)
+    Ok(state.database.items().query_items(&libraries).await?)
 }
 
 /// Date added, then sort name, then year, all newest or last first.

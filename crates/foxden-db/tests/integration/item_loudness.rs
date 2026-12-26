@@ -2,6 +2,7 @@
 
 use foxden_core::ItemId;
 use foxden_db::Database;
+use foxden_db::LoudnessTrack;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -204,4 +205,69 @@ async fn tracks_joining_or_leaving_drop_the_albums_value(pool: PgPool) {
     let (albums, tracks) = m.unmeasured().await;
     assert!(albums.is_empty(), "one track left is no album");
     assert_eq!(tracks.len(), 3, "every track on its own");
+}
+
+/// The album's first track, as `unmeasured` lists it.
+async fn first_album_track(m: &Music) -> LoudnessTrack {
+    let found =
+        m.db.loudness()
+            .unmeasured(ItemId::from_uuid(m.library))
+            .await
+            .expect("lists");
+    found.albums[0].tracks[0].clone()
+}
+
+#[foxden_test_database::test]
+async fn a_failed_track_keeps_it_and_its_album_out_until_its_file_changes(pool: PgPool) {
+    let m = music(pool).await;
+    let broken = first_album_track(&m).await;
+    assert_eq!(broken.id.as_uuid(), m.tracks[0]);
+    m.db.loudness()
+        .record_failure(&broken)
+        .await
+        .expect("records");
+    let (albums, mut tracks) = m.unmeasured().await;
+    tracks.sort();
+    let mut expected = vec![m.tracks[1], m.single];
+    expected.sort();
+    assert!(albums.is_empty(), "the album would fail again");
+    assert_eq!(
+        tracks, expected,
+        "its other track on its own, not the failed one"
+    );
+    m.set(m.tracks[1]).await;
+    m.set(m.single).await;
+    assert_eq!(
+        m.unmeasured().await,
+        (vec![], vec![]),
+        "nothing to decode on the next run"
+    );
+
+    sqlx::query("UPDATE item_files SET file_modified = now() WHERE item_id = $1")
+        .bind(m.tracks[0])
+        .execute(&m.pool)
+        .await
+        .expect("the file changes");
+    let (albums, _) = m.unmeasured().await;
+    assert_eq!(albums, [m.album], "tried again with the changed file");
+
+    let broken = first_album_track(&m).await;
+    assert!(broken.file_modified.is_some(), "the scan's write time");
+    m.db.loudness()
+        .record_failure(&broken)
+        .await
+        .expect("records again");
+    assert!(m.unmeasured().await.0.is_empty(), "failed again");
+    sqlx::query("UPDATE loudness_failures SET failed_at = now() - interval '31 days'")
+        .execute(&m.pool)
+        .await
+        .expect("ages");
+    let (albums, _) = m.unmeasured().await;
+    assert_eq!(albums, [m.album], "tried again after 30 days");
+    m.set(m.tracks[0]).await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM loudness_failures")
+        .fetch_one(&m.pool)
+        .await
+        .expect("counts");
+    assert_eq!(left, 0, "a value forgets the failure");
 }

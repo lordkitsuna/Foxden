@@ -84,14 +84,12 @@ async fn legacy_audio_segment(
         mime_types::mime_type_or_octet_stream(&file.to_string_lossy()),
         ServedTypes::Media,
     );
-    file_response::physical_file(
-        &request.method,
-        &request.headers,
-        &file,
-        &content_type,
-        None,
-    )
-    .await
+    let served = ServedFile {
+        path: &file,
+        content_type: &content_type,
+        download_name: None,
+    };
+    file_response::ffmpeg_output(&request.method, &request.headers, served).await
 }
 
 /// `GetHlsPlaylistLegacy`: the file it would send always ends in
@@ -147,26 +145,28 @@ async fn legacy_video_segment(
         content_type: &content_type,
         download_name: None,
     };
-    file_response::physical_file_keeping(&request.method, &request.headers, served, keep).await
+    file_response::ffmpeg_output_keeping(&request.method, &request.headers, served, keep).await
 }
 
 /// A file of the transcode folder whose name contains `playlist_id`
 /// (ignoring case) and ends in `extension` or `.m3u8`, the playlist
-/// first.
+/// first. Jellyfin matches the whole path, so a `playlistId` that is
+/// part of the folder's own path matched every file; the name alone is
+/// matched here.
 async fn playback_file(folder: &Path, playlist_id: &str, extension: &str) -> Option<PathBuf> {
     let mut entries = tokio::fs::read_dir(folder).await.ok()?;
+    let extension = extension.to_lowercase();
     let mut segment = None;
     while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        let name = path.to_string_lossy().to_lowercase();
+        let name = entry.file_name().to_string_lossy().to_lowercase();
         if !name.contains(playlist_id) {
             continue;
         }
         if name.ends_with(".m3u8") {
-            return Some(path);
+            return Some(entry.path());
         }
-        if segment.is_none() && name.ends_with(&extension.to_lowercase()) {
-            segment = Some(path);
+        if segment.is_none() && name.ends_with(&extension) {
+            segment = Some(entry.path());
         }
     }
     segment

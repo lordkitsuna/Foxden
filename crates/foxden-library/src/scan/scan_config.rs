@@ -75,6 +75,7 @@ impl ScanConfig {
             content_types: &self.content_types,
             refresh: &[],
             disc_folders: self.disc_folders,
+            folders: None,
         }
     }
 }

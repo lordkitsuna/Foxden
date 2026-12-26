@@ -6,6 +6,7 @@
 //! whole (`GetContentTypeOverride(path, inherit: true)`); the innermost
 //! override wins.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -59,22 +60,23 @@ impl ContentTypeOverride {
     }
 }
 
-/// A part of a walked tree and the type it is resolved as.
+/// A part of a walked tree and the type it is resolved as: the walked
+/// tree itself (borrowed) when no override splits it.
 #[derive(Debug)]
-pub struct TreePart {
+pub struct TreePart<'a> {
     pub library_type: Option<LibraryType>,
-    pub tree: FolderTree,
+    pub tree: Cow<'a, FolderTree>,
 }
 
 /// `tree` in parts: the tree without its overridden folders, as
 /// `library_type` (or the innermost override containing its root), then
 /// each overridden folder's part, recursively.
 #[must_use]
-pub fn partition(
-    tree: &FolderTree,
+pub fn partition<'a>(
+    tree: &'a FolderTree,
     library_type: Option<LibraryType>,
     overrides: &[ContentTypeOverride],
-) -> Vec<TreePart> {
+) -> Vec<TreePart<'a>> {
     let root_type =
         containing(tree.root(), overrides).map_or(library_type, |found| found.library_type);
     let mut inner: Vec<&Path> = Vec::new();
@@ -95,15 +97,21 @@ pub fn partition(
     if topmost.is_empty() {
         return vec![TreePart {
             library_type: root_type,
-            tree: tree.clone(),
+            tree: Cow::Borrowed(tree),
         }];
     }
     let mut parts = vec![TreePart {
         library_type: root_type,
-        tree: tree.without(&topmost),
+        tree: Cow::Owned(tree.without(&topmost)),
     }];
     for folder in &topmost {
-        parts.extend(partition(&tree.subtree(folder), root_type, overrides));
+        let subtree = tree.subtree(folder);
+        for part in partition(&subtree, root_type, overrides) {
+            parts.push(TreePart {
+                library_type: part.library_type,
+                tree: Cow::Owned(part.tree.into_owned()),
+            });
+        }
     }
     parts
 }
@@ -117,4 +125,43 @@ fn containing<'a>(
         .iter()
         .filter(|found| path.starts_with(&found.path))
         .max_by_key(|found| found.path.components().count())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::borrow::Cow;
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use foxden_core::LibraryType;
+
+    use super::ContentTypeOverride;
+    use crate::walk::FolderTree;
+
+    #[test]
+    fn a_tree_no_override_splits_is_not_copied() {
+        let root = PathBuf::from("/media/movies");
+        let folders = HashMap::from([(root.clone(), Vec::new()), (root.join("Heat"), Vec::new())]);
+        let tree = FolderTree::new(root.clone(), folders, Vec::new(), false);
+        let elsewhere = [ContentTypeOverride {
+            path: PathBuf::from("/media/shows/Show"),
+            library_type: Some(LibraryType::TvShows),
+        }];
+        let parts = super::partition(&tree, Some(LibraryType::Movies), &elsewhere);
+        assert_eq!(parts.len(), 1, "one part");
+        assert!(matches!(parts[0].tree, Cow::Borrowed(_)), "borrowed");
+        assert_eq!(parts[0].library_type, Some(LibraryType::Movies));
+        let inside = [ContentTypeOverride {
+            path: root.join("Heat"),
+            library_type: Some(LibraryType::TvShows),
+        }];
+        let parts = super::partition(&tree, Some(LibraryType::Movies), &inside);
+        assert_eq!(parts.len(), 2, "the rest and the overridden folder");
+        assert_eq!(parts[1].library_type, Some(LibraryType::TvShows));
+        assert_eq!(parts[1].tree.root(), root.join("Heat").as_path());
+        assert!(
+            !parts[0].tree.contains(&root.join("Heat")),
+            "cut from the rest"
+        );
+    }
 }

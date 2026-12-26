@@ -95,7 +95,11 @@ pub async fn probe_media(
 ) {
     let sidecars =
         sidecar_folders::find_sidecars(items, options.metadata_dir, options.walked).await;
-    let jobs = plan_probes(items, stored, sidecars, options);
+    let plan = plan_probes(items, stored, sidecars, options);
+    let mut jobs = plan.probes;
+    if !plan.sidecars_only.is_empty() {
+        jobs.extend(renumber_sidecars(items, plan.sidecars_only, options).await);
+    }
     let mut probes = start_probes(jobs, options.permits, options.hook);
     // Pictures wait to be written in batches; each result is applied as
     // its probe ends, so the scan never holds every file's pictures.
@@ -162,16 +166,28 @@ pub async fn probe_media(
     pictures.save_into(items).await;
 }
 
+/// What a scan probes.
+struct ProbePlan {
+    /// Files probed whole.
+    probes: Vec<ProbeJob>,
+    /// Unchanged videos whose sidecars changed: only the sidecars are
+    /// probed.
+    sidecars_only: Vec<ProbeJob>,
+}
+
 /// The files to probe: new and changed ones (`ProbeProvider.HasChanged`);
-/// unchanged ones keep their stored facts.
+/// unchanged ones keep their stored facts, and an unchanged video with
+/// other sidecars (a subtitle downloaded beside it) has only those probed
+/// when the stored streams can be read.
 fn plan_probes(
     items: &mut [ScannedItem],
     stored: &HashMap<ItemId, Item>,
     mut sidecars: HashMap<usize, Sidecars>,
     options: &ProbeOptions<'_>,
-) -> Vec<ProbeJob> {
+) -> ProbePlan {
     let refresh = options.refresh;
     let mut jobs = Vec::new();
+    let mut sidecars_only = Vec::new();
     for (index, scanned) in items.iter_mut().enumerate() {
         let stored_file = stored
             .get(&scanned.item.id)
@@ -201,6 +217,27 @@ fn plan_probes(
                 keep_facts(item, previous);
                 keep_tag_gain(item, stored.get(&item.id));
             }
+            Some(previous)
+                if unchanged(previous, item.file.as_ref())
+                    && media == ProbedItem::Video
+                    && options.database.is_some() =>
+            {
+                keep_facts(item, previous);
+                if let Some(file) = &mut item.file {
+                    file.sidecar_files = paths;
+                }
+                if let Some(path) = &item.path {
+                    sidecars_only.push(ProbeJob {
+                        index,
+                        item: item.id,
+                        path: PathBuf::from(path),
+                        media,
+                        sidecars: found,
+                        lyrics_target: None,
+                        embedded_subtitles: options.embedded_subtitles,
+                    });
+                }
+            }
             _ => {
                 if let Some(file) = &mut item.file {
                     // Recorded as matched, so a sidecar that does not probe
@@ -226,7 +263,108 @@ fn plan_probes(
             }
         }
     }
-    jobs
+    ProbePlan {
+        probes: jobs,
+        sidecars_only,
+    }
+}
+
+/// Probes the sidecars of unchanged videos whose sidecars changed, and
+/// numbers their streams before the stored streams of the file, which is
+/// not read again (as a probe of the whole file numbers them,
+/// `sidecar_streams::numbered`). The videos whose stored streams cannot
+/// be numbered so, or not read, are returned to be probed whole.
+async fn renumber_sidecars(
+    items: &mut [ScannedItem],
+    jobs: Vec<ProbeJob>,
+    options: &ProbeOptions<'_>,
+) -> Vec<ProbeJob> {
+    let Some(database) = options.database else {
+        return jobs;
+    };
+    let ids: Vec<ItemId> = jobs.iter().map(|job| job.item).collect();
+    let mut stored = match database.items().media_of(&ids).await {
+        Ok(stored) => stored,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read stored streams; probing the videos again");
+            return jobs;
+        }
+    };
+    let all_embedded_kept = options.embedded_subtitles == EmbeddedSubtitleOptions::AllowAll;
+    let mut whole = Vec::new();
+    let mut tasks = JoinSet::new();
+    for job in jobs {
+        let Some(media) = stored
+            .remove(&job.item)
+            .filter(|media| !media.streams.is_empty())
+        else {
+            whole.push(job);
+            continue;
+        };
+        let permits = options.permits.clone();
+        tasks.spawn(async move {
+            let _permit = permits.acquire().await;
+            let sidecars = job.sidecars.clone();
+            let external = background::spawn_blocking(move || sidecars.streams()).await;
+            (job, media, external.ok())
+        });
+    }
+    while let Some(joined) = tasks.join_next().await {
+        let Ok((job, media, external)) = joined else {
+            continue;
+        };
+        let renumbered =
+            external.and_then(|external| renumbered(media, external, all_embedded_kept));
+        let Some(media) = renumbered else {
+            whole.push(job);
+            continue;
+        };
+        let scanned = &mut items[job.index];
+        if let Some(file) = &mut scanned.item.file {
+            file.has_subtitles = media
+                .streams
+                .iter()
+                .any(|stream| stream.kind == MediaStreamType::Subtitle);
+        }
+        scanned.media = Some(media);
+    }
+    whole
+}
+
+/// The stored `media` of an unchanged video with its sidecars' streams
+/// `external` (numbered from 0) before its own, numbered as a probe of
+/// the whole file would: by position after the sidecars, or by the probe
+/// without any. None when the stored numbers do not tell those: the own
+/// streams kept the probe's numbers (no sidecars before) and some may
+/// have been left out (`all_embedded_kept` false), or no sidecar stream
+/// is left.
+fn renumbered(
+    mut media: ItemMedia,
+    external: Vec<MediaStream>,
+    all_embedded_kept: bool,
+) -> Option<ItemMedia> {
+    let (before, own): (Vec<MediaStream>, Vec<MediaStream>) = media
+        .streams
+        .into_iter()
+        .partition(|stream| stream.is_external);
+    let old_start = sidecar_streams::next_index(&before);
+    let new_start = sidecar_streams::next_index(&external);
+    media.streams = match (old_start, new_start) {
+        (0, 0) => own,
+        // The probe's numbers, the file's streams in their order.
+        (0, _) if all_embedded_kept => sidecar_streams::numbered(external, own),
+        (0, _) | (_, 0) => return None,
+        _ => {
+            // Positions after the sidecars, gaps of left-out subtitles kept.
+            let mut streams = external;
+            for mut stream in own {
+                stream.index = stream.index - old_start + new_start;
+                streams.push(stream);
+            }
+            streams
+        }
+    };
+    Some(media)
 }
 
 /// Where the lyrics of a track's tags are saved: `<track name>.lrc` in its

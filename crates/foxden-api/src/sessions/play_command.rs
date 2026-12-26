@@ -52,7 +52,7 @@ pub async fn send_play(
     mut request: PlayRequest,
 ) -> Result<(), ApiError> {
     let target = remote_control::target(state, session_id)?;
-    let user_id = target.user_id.into_uuid();
+    let user_id = target.info().user_id.into_uuid();
     let user = if user_id.is_nil() {
         None
     } else {

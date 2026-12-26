@@ -215,6 +215,22 @@ async fn branding_keeps_the_uploaded_splashscreen(pool: PgPool) {
         "kept"
     );
 
+    // Through `{key}` (an escaped letter misses the literal route), a
+    // posted location is ignored too (audit 2026-12-25).
+    let update = json!({"SplashscreenLocation": "/etc/passwd"});
+    for path in [
+        "/System/Configuration/%62randing",
+        "/System/Configuration/Branding",
+    ] {
+        let (status, body) = common::post(&f, "admin-token", path, &update).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {body}");
+        assert_eq!(
+            f.config.branding().splashscreen_location.as_deref(),
+            Some("/data/splashscreen-upload.png"),
+            "{path}: only the upload sets the location"
+        );
+    }
+
     let (status, body) = common::get(
         &f,
         "admin-token",

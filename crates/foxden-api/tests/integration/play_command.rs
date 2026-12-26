@@ -6,6 +6,7 @@ use crate::common;
 use axum::http::Method;
 use axum::http::StatusCode;
 use foxden_api::Outgoing;
+use foxden_api::SocketOwner;
 use foxden_core::Item;
 use foxden_core::ItemKind;
 use serde_json::Value;
@@ -36,7 +37,7 @@ async fn admin_session(f: &Fixture) -> (String, Receiver<Outgoing>) {
     let session = list[0]["Id"].as_str().expect("session id").to_owned();
     let (outgoing, received) = mpsc::channel(64);
     f.session_sockets
-        .attach(&f.sessions, &session, None, outgoing)
+        .attach(&f.sessions, &session, SocketOwner::default(), outgoing)
         .expect("the session exists");
     (session, received)
 }

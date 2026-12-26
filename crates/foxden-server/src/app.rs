@@ -35,6 +35,8 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
         .layer(compression::layer())
         // Inside the client origin: the pages pass it on to the API.
         .layer(middleware::from_fn(foxden_web::keep_api_extensions))
+        // Outside it: one authentication for all of a page's API calls.
+        .layer(middleware::from_fn(foxden_api::share_page_auth))
         // Inside the client origin, which it reads; any path (Jellyfin's
         // `WebSocketHandlerMiddleware`).
         .layer(middleware::from_fn_with_state(

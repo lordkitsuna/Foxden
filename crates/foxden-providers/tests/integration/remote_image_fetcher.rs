@@ -1,13 +1,20 @@
 //! `RemoteImageFetcher` against a local HTTP server.
 
 use std::io::Cursor;
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
+use axum::response::Redirect;
 use axum::routing;
 use foxden_providers::FetchError;
 use foxden_providers::RemoteImageFetcher;
+use foxden_providers::RustpipedOrigin;
 use image::RgbImage;
+use tokio::task::JoinSet;
 
 fn png() -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
@@ -220,4 +227,121 @@ async fn environment_proxies_are_not_used() {
         stdout.contains("1 passed"),
         "the child ran the test: {stdout}"
     );
+}
+
+#[tokio::test]
+async fn only_the_first_three_urls_of_a_list_are_tried() {
+    let base = server().await;
+    let cache = tempfile::tempdir().expect("temp dir");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
+    let fourth = format!("{base}/gone|{base}/gone|{base}/forbidden|{base}/poster.png");
+    let fetched = fetcher.fetch(&fourth).await;
+    assert!(
+        matches!(fetched, Err(FetchError::Gone)),
+        "the fourth URL is not asked: {fetched:?}"
+    );
+    let third = format!("{base}/gone|{base}/forbidden|{base}/poster.png|{base}/gone");
+    assert!(fetcher.fetch(&third).await.is_ok(), "the third is");
+}
+
+/// A server whose `/slow.png` answers after a moment, counting its
+/// requests; its base URL and the count.
+async fn counting_server() -> (String, Arc<AtomicUsize>) {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&asked);
+    let app = Router::new().route(
+        "/slow.png",
+        routing::get(move || {
+            let counted = Arc::clone(&counted);
+            async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                png()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (format!("http://{address}"), asked)
+}
+
+#[tokio::test]
+async fn one_download_per_image_at_a_time() {
+    let (base, asked) = counting_server().await;
+    let cache = tempfile::tempdir().expect("temp dir");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
+    let url = format!("{base}/slow.png");
+    let mut running = JoinSet::new();
+    for _ in 0..5 {
+        let fetcher = fetcher.clone();
+        let url = url.clone();
+        running.spawn(async move { fetcher.fetch(&url).await });
+    }
+    while let Some(fetched) = running.join_next().await {
+        let fetched = fetched.expect("joins");
+        assert!(fetched.is_ok(), "every request gets the image: {fetched:?}");
+    }
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        1,
+        "the others waited for the first download"
+    );
+}
+
+/// A server with `/poster.png`, `/here.png` redirecting to it and
+/// `/away.png` redirecting to `target`; its base URL.
+async fn redirecting_server(target: String) -> String {
+    let app = Router::new()
+        .route("/poster.png", routing::get(|| async { png() }))
+        .route(
+            "/away.png",
+            routing::get(move || {
+                let target = target.clone();
+                async move { Redirect::temporary(&target) }
+            }),
+        )
+        .route(
+            "/here.png",
+            routing::get(|| async { Redirect::temporary("/poster.png") }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn rustpiped_pictures_come_only_from_its_address() {
+    let elsewhere = server().await;
+    let rustpiped = redirecting_server(format!("{elsewhere}/poster.png")).await;
+    let origin = RustpipedOrigin::from_address(&rustpiped).expect("an address");
+    let cache = tempfile::tempdir().expect("temp dir");
+    let fetcher =
+        RemoteImageFetcher::reaching_local_addresses(cache.path(), "foxden test").expect("client");
+    let own = fetcher
+        .fetch_from(&format!("{rustpiped}/poster.png"), &origin)
+        .await;
+    assert!(own.is_ok(), "rustpiped's own picture: {own:?}");
+    let within = fetcher
+        .fetch_from(&format!("{rustpiped}/here.png"), &origin)
+        .await;
+    assert!(within.is_ok(), "a redirect within rustpiped: {within:?}");
+    for refused in [
+        format!("{elsewhere}/poster.png"),
+        format!("{rustpiped}/away.png"),
+        "/etc/hostname".to_owned(),
+    ] {
+        let fetched = fetcher.fetch_from(&refused, &origin).await;
+        assert!(
+            matches!(fetched, Err(FetchError::Failed(_))),
+            "{refused}: {fetched:?}"
+        );
+    }
 }

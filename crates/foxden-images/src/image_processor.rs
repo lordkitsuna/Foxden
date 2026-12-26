@@ -220,12 +220,12 @@ fn recompress_jpeg(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// The largest image side decoded, in pixels.
-const MAX_SIDE: u32 = 16_384;
+pub(crate) const MAX_SIDE: u32 = 16_384;
 /// The most memory a decoder may take: a 64-megapixel image in RGBA.
 /// `image`'s default is 512 MiB, and pixels in another layout are
 /// converted for resizing: an image in a media folder could ask for
 /// gigabytes.
-const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Decodes the image at `path` (format from its content), turned as its
 /// orientation says, within [`MAX_SIDE`] and [`MAX_DECODE_BYTES`].

@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use foxden_images::ImageFacts;
+use image::DynamicImage;
 use image::ExtendedColorType;
 use image::ImageEncoder;
 use image::RgbImage;
@@ -71,6 +72,59 @@ fn the_exif_orientation_is_applied() {
     jpeg(&plain, &gradient(200, 100), &[]);
     let facts = ImageFacts::read(&plain).expect("reads");
     assert_eq!((facts.width, facts.height), (200, 100));
+}
+
+/// The average colour a BlurHash carries (its DC term, characters 2 to 5
+/// in base 83).
+fn average_colour(blurhash: &str) -> [i32; 3] {
+    const DIGITS: &str =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+    let mut value = 0_i32;
+    for character in blurhash[2..6].chars() {
+        let digit = DIGITS.find(character).expect("a base 83 digit");
+        value = value * 83 + i32::try_from(digit).expect("small");
+    }
+    [value >> 16, (value >> 8) & 0xFF, value & 0xFF]
+}
+
+/// Two hashes of one picture: the same components and nearly the same
+/// average colour.
+fn assert_close(found: &str, expected: &str) {
+    assert_eq!(found.len(), expected.len(), "{found} / {expected}");
+    assert_eq!(
+        found[..1],
+        expected[..1],
+        "components: {found} / {expected}"
+    );
+    let (found_colour, expected_colour) = (average_colour(found), average_colour(expected));
+    for (left, right) in found_colour.iter().zip(expected_colour) {
+        assert!(
+            (left - right).abs() <= 6,
+            "average colour {found_colour:?} / {expected_colour:?}"
+        );
+    }
+}
+
+/// A large JPEG is hashed from a reduced decode: its size from the
+/// header, its hash close to the one of its full pixels, turned as its
+/// orientation says.
+#[test]
+fn large_jpegs_hash_from_a_reduced_decode() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = gradient(2000, 1000);
+    let plain = dir.path().join("backdrop.jpg");
+    jpeg(&plain, &source, &[]);
+    let facts = ImageFacts::read(&plain).expect("reads");
+    assert_eq!((facts.width, facts.height), (2000, 1000));
+    let full = ImageFacts::from_image(&DynamicImage::ImageRgb8(source.clone()));
+    assert_close(&facts.blurhash, &full.blurhash);
+
+    let rotated = dir.path().join("portrait.jpg");
+    jpeg(&rotated, &source, EXIF_ROTATE_90);
+    let facts = ImageFacts::read(&rotated).expect("reads");
+    assert_eq!((facts.width, facts.height), (1000, 2000), "shown upright");
+    let full = ImageFacts::from_image(&DynamicImage::ImageRgb8(source).rotate90());
+    assert_close(&facts.blurhash, &full.blurhash);
 }
 
 #[test]

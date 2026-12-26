@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
@@ -23,6 +24,17 @@ const TIMEOUT_MINUTES: i64 = 10;
 /// typed wrong could match another's; this keeps that chance under one in
 /// 900 and memory bounded (Jellyfin has no limit).
 const MAX_REQUESTS: usize = 1_000;
+/// The most requests waiting for a code from one client address (IPv6 by
+/// its /64), so one client cannot take every place in [`MAX_REQUESTS`]
+/// (audit, 2026-12-25). Authorized requests do not count.
+const MAX_REQUESTS_PER_CLIENT: usize = 5;
+/// The longest client fields kept, in characters: the device columns'
+/// limits (`devices.app_name`, `app_version`, `device_name`,
+/// `device_id`), which a session started from the request keeps too.
+const MAX_APP_CHARS: usize = 64;
+const MAX_APP_VERSION_CHARS: usize = 32;
+const MAX_DEVICE_NAME_CHARS: usize = 64;
+const MAX_DEVICE_ID_CHARS: usize = 256;
 /// Wrong codes the server takes in a minute, from anyone; past them every
 /// code waits (outside review, 2026-12-24). The login throttle holds back
 /// one address; this bounds guessing from many: at most 200 guesses of
@@ -38,7 +50,8 @@ pub enum QuickConnectError {
     /// 409 (Jellyfin: `InvalidOperationException`, 500).
     #[error("Request is already authorized")]
     AlreadyAuthorized,
-    /// [`MAX_REQUESTS`] are pending: 503 (ours).
+    /// [`MAX_REQUESTS`] are pending, or [`MAX_REQUESTS_PER_CLIENT`] from
+    /// the client's address: 503 (ours).
     #[error("Too many Quick Connect requests are pending")]
     Busy,
     /// [`MAX_WRONG_CODES_PER_MINUTE`] wrong codes in the last minute: 429
@@ -54,10 +67,18 @@ struct AuthorizedSecret {
     result: AuthenticationResult,
 }
 
+/// A current request and the client address that made it.
+#[derive(Debug, Clone)]
+struct CurrentRequest {
+    request: QuickConnectResult,
+    /// By its /64 for IPv6 (`foxden_auth::address_key`).
+    client: IpAddr,
+}
+
 #[derive(Debug, Default)]
 struct Requests {
     /// Pending (and recently authorized) requests by code.
-    current: HashMap<String, QuickConnectResult>,
+    current: HashMap<String, CurrentRequest>,
     /// Logins by secret.
     authorized: HashMap<String, AuthorizedSecret>,
     /// When the wrong codes of the last minute were tried, oldest first.
@@ -70,7 +91,7 @@ impl Requests {
     fn expire(&mut self, now: DateTime<Utc>) {
         let minimum = now - Duration::minutes(TIMEOUT_MINUTES);
         self.current
-            .retain(|_, request| request.date_added.into_datetime() >= minimum);
+            .retain(|_, current| current.request.date_added.into_datetime() >= minimum);
         self.authorized
             .retain(|_, secret| secret.authorized_at >= minimum);
     }
@@ -115,6 +136,11 @@ fn secret() -> String {
     text
 }
 
+/// The first `max_chars` characters of `text`.
+fn clipped(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
 /// `GenerateCode`: six digits from 100000 to 999999, scaled from a random
 /// `u32` other than `u32::MAX`.
 fn code() -> String {
@@ -147,21 +173,30 @@ impl QuickConnect {
         self.requests.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `TryConnect`: a new request for this client, under a code no
-    /// current request has (Jellyfin replaces the request holding it, so
-    /// a flood of requests could take over the code a user is about to
-    /// authorize).
+    /// `TryConnect`: a new request for this client, from `address`, under
+    /// a code no current request has (Jellyfin replaces the request
+    /// holding it, so a flood of requests could take over the code a user
+    /// is about to authorize). Its client fields are cut to the device
+    /// columns' lengths (Jellyfin keeps them whole).
     ///
     /// # Errors
-    /// [`MAX_REQUESTS`] are current.
+    /// [`MAX_REQUESTS`] are current, or [`MAX_REQUESTS_PER_CLIENT`] from
+    /// the address wait for a code.
     pub fn initiate(
         &self,
         client: &ClientFields,
+        address: IpAddr,
         now: DateTime<Utc>,
     ) -> Result<QuickConnectResult, QuickConnectError> {
+        let address = foxden_auth::address_key(address);
         let mut requests = self.lock();
         requests.expire(now);
-        if requests.current.len() >= MAX_REQUESTS {
+        let waiting = requests
+            .current
+            .values()
+            .filter(|current| current.client == address && !current.request.authenticated)
+            .count();
+        if requests.current.len() >= MAX_REQUESTS || waiting >= MAX_REQUESTS_PER_CLIENT {
             return Err(QuickConnectError::Busy);
         }
         let code = loop {
@@ -171,18 +206,20 @@ impl QuickConnect {
             }
         };
         let request = QuickConnectResult {
-            app_name: client.app.clone(),
-            app_version: client.app_version.clone(),
+            app_name: clipped(&client.app, MAX_APP_CHARS),
+            app_version: clipped(&client.app_version, MAX_APP_VERSION_CHARS),
             authenticated: false,
             code,
             date_added: now.into(),
-            device_id: client.device_id.clone(),
-            device_name: client.device_name.clone(),
+            device_id: clipped(&client.device_id, MAX_DEVICE_ID_CHARS),
+            device_name: clipped(&client.device_name, MAX_DEVICE_NAME_CHARS),
             secret: secret(),
         };
-        requests
-            .current
-            .insert(request.code.clone(), request.clone());
+        let current = CurrentRequest {
+            request: request.clone(),
+            client: address,
+        };
+        requests.current.insert(request.code.clone(), current);
         Ok(request)
     }
 
@@ -200,8 +237,8 @@ impl QuickConnect {
         requests
             .current
             .values()
-            .find(|request| request.secret == secret)
-            .cloned()
+            .find(|current| current.request.secret == secret)
+            .map(|current| current.request.clone())
             .ok_or(QuickConnectError::NotFound)
     }
 
@@ -224,10 +261,11 @@ impl QuickConnect {
         requests.expire(now);
         requests.check_wrong_codes(now)?;
         let requests = &mut *requests;
-        let Some(request) = requests.current.get_mut(code) else {
+        let Some(current) = requests.current.get_mut(code) else {
             requests.wrong_codes.push_back(now);
             return Err(QuickConnectError::NotFound);
         };
+        let request = &mut current.request;
         if request.authenticated {
             return Err(QuickConnectError::AlreadyAuthorized);
         }
@@ -252,10 +290,10 @@ impl QuickConnect {
             },
         );
         if let Some(current) = requests.current.get_mut(&request.code)
-            && current.secret == request.secret
+            && current.request.secret == request.secret
         {
-            current.authenticated = true;
-            current.date_added = request.date_added;
+            current.request.authenticated = true;
+            current.request.date_added = request.date_added;
         }
     }
 
@@ -291,6 +329,10 @@ mod tests {
         }
     }
 
+    fn address() -> IpAddr {
+        IpAddr::from([203, 0, 113, 7])
+    }
+
     #[test]
     fn codes_and_secrets_look_like_jellyfins() {
         for _ in 0..200 {
@@ -310,7 +352,9 @@ mod tests {
     fn requests_expire_after_ten_minutes() {
         let quick_connect = QuickConnect::new();
         let start = Utc::now();
-        let request = quick_connect.initiate(&client(), start).expect("room");
+        let request = quick_connect
+            .initiate(&client(), address(), start)
+            .expect("room");
         let later = start + Duration::minutes(9);
         assert_eq!(
             quick_connect.status(&request.secret, later),
@@ -327,7 +371,9 @@ mod tests {
     fn authorizing_extends_the_request_and_keeps_the_login() {
         let quick_connect = QuickConnect::new();
         let start = Utc::now();
-        let request = quick_connect.initiate(&client(), start).expect("room");
+        let request = quick_connect
+            .initiate(&client(), address(), start)
+            .expect("room");
         let at = start + Duration::minutes(9);
         let pending = quick_connect
             .begin_authorize(&request.code, at)
@@ -355,28 +401,89 @@ mod tests {
         let quick_connect = QuickConnect::new();
         let start = Utc::now();
         let mut codes = std::collections::HashSet::new();
-        for _ in 0..MAX_REQUESTS {
-            let request = quick_connect.initiate(&client(), start).expect("room");
+        for index in 0..u32::try_from(MAX_REQUESTS).expect("fits") {
+            let from = IpAddr::from(index.to_be_bytes());
+            let request = quick_connect
+                .initiate(&client(), from, start)
+                .expect("room");
             assert!(
                 codes.insert(request.code),
                 "a code in use is not given again"
             );
         }
         assert_eq!(
-            quick_connect.initiate(&client(), start),
+            quick_connect.initiate(&client(), address(), start),
             Err(QuickConnectError::Busy)
         );
         let later = start + Duration::minutes(11);
         assert!(
-            quick_connect.initiate(&client(), later).is_ok(),
+            quick_connect.initiate(&client(), address(), later).is_ok(),
             "room again once they expire"
         );
+    }
+
+    #[test]
+    fn one_client_waits_for_a_few_codes_at_most() {
+        let quick_connect = QuickConnect::new();
+        let start = Utc::now();
+        let one: IpAddr = "2001:db8:1:2::1".parse().expect("an address");
+        let first = quick_connect.initiate(&client(), one, start).expect("room");
+        for _ in 1..MAX_REQUESTS_PER_CLIENT {
+            quick_connect.initiate(&client(), one, start).expect("room");
+        }
+        let same_network: IpAddr = "2001:db8:1:2::99".parse().expect("an address");
+        assert_eq!(
+            quick_connect.initiate(&client(), same_network, start),
+            Err(QuickConnectError::Busy),
+            "the same /64"
+        );
+        assert!(
+            quick_connect.initiate(&client(), address(), start).is_ok(),
+            "another client still gets a code"
+        );
+        let pending = quick_connect
+            .begin_authorize(&first.code, start)
+            .expect("pending");
+        quick_connect.complete_authorize(&pending, AuthenticationResult::default(), start);
+        assert!(
+            quick_connect.initiate(&client(), one, start).is_ok(),
+            "an authorized request waits no more"
+        );
+        let later = start + Duration::minutes(11);
+        assert!(
+            quick_connect.initiate(&client(), one, later).is_ok(),
+            "room again once they expire"
+        );
+    }
+
+    #[test]
+    fn client_fields_are_cut_to_the_device_columns() {
+        let quick_connect = QuickConnect::new();
+        let long = ClientFields {
+            app: "a".repeat(100),
+            app_version: "é".repeat(100),
+            device_id: "d".repeat(1000),
+            device_name: "n".repeat(100),
+        };
+        let request = quick_connect
+            .initiate(&long, address(), Utc::now())
+            .expect("room");
+        assert_eq!(request.app_name, "a".repeat(MAX_APP_CHARS));
+        assert_eq!(request.app_version, "é".repeat(MAX_APP_VERSION_CHARS));
+        assert_eq!(request.device_id, "d".repeat(MAX_DEVICE_ID_CHARS));
+        assert_eq!(request.device_name, "n".repeat(MAX_DEVICE_NAME_CHARS));
+        let status = quick_connect
+            .status(&request.secret, Utc::now())
+            .expect("kept");
+        assert_eq!(status, request, "kept as answered");
     }
     #[test]
     fn wrong_codes_from_anyone_hold_back_every_code() {
         let quick_connect = QuickConnect::new();
         let now = Utc::now();
-        let request = quick_connect.initiate(&client(), now).expect("room");
+        let request = quick_connect
+            .initiate(&client(), address(), now)
+            .expect("room");
         let wrong = if request.code == "100000" {
             "100001"
         } else {

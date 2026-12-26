@@ -111,6 +111,7 @@ impl BenchLibrary {
             content_types: &[],
             disc_folders: true,
             refresh: &[],
+            folders: None,
         };
         let scan = async |library| {
             foxden_library::scan::scan_library(&self.database, library, &settings, &|_| {})

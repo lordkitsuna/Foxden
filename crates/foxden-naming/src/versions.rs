@@ -4,6 +4,8 @@
 //! names its extra versions' files so; Plex and Jellyfin group a movie's
 //! versions by the same ending.
 
+use std::collections::HashMap;
+
 use foxden_core::ordinal_ignore_case;
 
 /// What comes between a main file's stem and a version's name.
@@ -26,20 +28,52 @@ pub fn version_name<'a>(main_stem: &str, stem: &'a str) -> Option<&'a str> {
 /// `x - y`) and every group has one main file.
 #[must_use]
 pub fn main_files(stems: &[&str]) -> Vec<Option<usize>> {
+    // A main stem is a stem's start up to a ` - `, ignoring case: each
+    // stem looks up its starts by their folded text instead of trying
+    // every other stem.
+    let mut by_folded: HashMap<String, Vec<usize>> = HashMap::with_capacity(stems.len());
+    for (index, stem) in stems.iter().enumerate() {
+        by_folded
+            .entry(ordinal_ignore_case::fold(stem))
+            .or_default()
+            .push(index);
+    }
     let mut mains = Vec::with_capacity(stems.len());
     for (index, stem) in stems.iter().enumerate() {
         let mut main: Option<usize> = None;
-        for (candidate, main_stem) in stems.iter().enumerate() {
-            if candidate == index || version_name(main_stem, stem).is_none() {
+        for start in separator_positions(stem) {
+            let folded = ordinal_ignore_case::fold(&stem[..start]);
+            let Some(candidates) = by_folded.get(&folded) else {
                 continue;
-            }
-            if main.is_none_or(|found| main_stem.len() < stems[found].len()) {
-                main = Some(candidate);
+            };
+            for &candidate in candidates {
+                if candidate == index || version_name(stems[candidate], stem).is_none() {
+                    continue;
+                }
+                // The shortest; of equal ones the first, as listed.
+                let better = main.is_none_or(|found| {
+                    let (length, found_length) = (stems[candidate].len(), stems[found].len());
+                    length < found_length || (length == found_length && candidate < found)
+                });
+                if better {
+                    main = Some(candidate);
+                }
             }
         }
         mains.push(main);
     }
     mains
+}
+
+/// Where ` - ` starts in `stem` (overlapping ones included).
+fn separator_positions(stem: &str) -> Vec<usize> {
+    let mut positions = Vec::new();
+    for (start, window) in stem.as_bytes().windows(SEPARATOR.len()).enumerate() {
+        if window == SEPARATOR.as_bytes() {
+            positions.push(start);
+        }
+    }
+    positions
 }
 
 /// `text` without `prefix` at its start, compared character by character
@@ -94,6 +128,50 @@ mod tests {
             "Movie (2020) - Cut",
         ];
         assert_eq!(main_files(&stems), [Some(1), None, Some(1), None, Some(1)]);
+    }
+
+    /// `main_files` as it was: every stem tried against every other.
+    fn tried_pairwise(stems: &[&str]) -> Vec<Option<usize>> {
+        let mut mains = Vec::with_capacity(stems.len());
+        for (index, stem) in stems.iter().enumerate() {
+            let mut main: Option<usize> = None;
+            for (candidate, main_stem) in stems.iter().enumerate() {
+                if candidate == index || version_name(main_stem, stem).is_none() {
+                    continue;
+                }
+                if main.is_none_or(|found| main_stem.len() < stems[found].len()) {
+                    main = Some(candidate);
+                }
+            }
+            mains.push(main);
+        }
+        mains
+    }
+
+    #[test]
+    fn looking_up_starts_finds_what_pairs_found() {
+        let stems = [
+            "Movie (2020) - 2160p",
+            "movie (2020)",
+            "Movie (2020)",
+            "MOVIE (2020) - Cut - 2160p",
+            "Movie (2020) - Cut",
+            "Movie (2020) -  ",
+            "Movie (2020) - - Dub",
+            "Movie (2020) -",
+            "",
+            " - Lone",
+            " - ",
+            "Émile",
+            "émile - 4K",
+            "Show - S01E01",
+            "Show - S01E01 - Dub",
+            "show - s01e01 - dub",
+            "Show",
+            "Other (2021) - x",
+        ];
+        assert_eq!(main_files(&stems), tried_pairwise(&stems));
+        assert_eq!(main_files(&[]), Vec::<Option<usize>>::new());
     }
 
     #[test]

@@ -34,6 +34,7 @@ use crate::sessions::session_registry::SessionEvent;
 use crate::sessions::session_sockets;
 use crate::sessions::session_sockets::Outgoing;
 use crate::sessions::session_sockets::SocketKey;
+use crate::sessions::session_sockets::SocketOwner;
 use crate::sessions::web_socket_message::InboundMessage;
 use crate::users::user_checks;
 
@@ -61,14 +62,16 @@ pub(crate) async fn serve(
             return;
         }
     };
-    let session_id = session.id.unwrap_or_default();
+    let session_id = session.id().to_owned();
     let (outgoing, queued) = mpsc::channel(session_sockets::QUEUE_LENGTH);
-    let Some(key) = state.session_sockets.attach(
-        &state.sessions,
-        &session_id,
-        auth.token.as_deref(),
-        outgoing,
-    ) else {
+    let owner = SocketOwner {
+        token: auth.token.as_deref(),
+        user_id: auth.user_id.filter(|id| !id.is_nil()),
+    };
+    let Some(key) = state
+        .session_sockets
+        .attach(&state.sessions, &session_id, owner, outgoing)
+    else {
         return;
     };
     tracing::info!(%remote_ip, "WS request");
@@ -103,6 +106,7 @@ pub(crate) async fn serve(
         .session_sockets
         .end_if_unused(&state.sessions, &connection.key.session_id)
     {
+        state.automatic_progress.stop(&connection.key.session_id);
         session_events::publish(&state, SessionEvent::Ended);
         let member = foxden_sync_play::SessionId::new(&connection.key.session_id);
         state
@@ -111,9 +115,9 @@ pub(crate) async fn serve(
                 groups.session_ended(&member, now, out);
             });
         if let Some(session) = ending {
-            let details = server_events::session_details(&session);
+            let details = server_events::session_details(session.info());
             server_events::publish(&state, ServerEvent::SessionEnd(details));
-            session_events::log_session_end(&state, &session).await;
+            session_events::log_session_end(&state, session.info()).await;
         }
     }
 }

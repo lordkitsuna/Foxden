@@ -56,6 +56,8 @@ needless_for_each = "warn"               # [Iteration] a for loop instead of .fo
 axum = { version = "0.8.9", features = ["ws", "macros", "http2"] }
 anyhow = "1.0.104"
 base64 = "0.22.1"
+# web-build's precompressed copies of the WASM package (xtask).
+brotli = "9.1.1"
 ebur128 = "0.1.11"
 # Build-time bindings of system C libraries (foxden-placebo-sys, ADR 0042).
 bindgen = { version = "0.73.2", default-features = false, features = ["runtime"] }
@@ -80,6 +82,9 @@ image = { version = "0.25.10", default-features = false, features = [
     "webp",
 ] }
 fast_image_resize = "6.2.0"
+# `image`'s JPEG decoder, used directly for reduced-size decodes
+# (blurhash samples); 0.5.17 added them.
+zune-jpeg = "0.5.17"
 opus-pure = "0.2.6"
 flacenc = { version = "0.5.1", default-features = false }
 # Unreleased master (2026-11-27): its FFT-based MDCT and table-driven bit

@@ -19,6 +19,15 @@ pub struct PictureSizes {
     pub sizes: &'static str,
 }
 
+impl PictureSizes {
+    /// The plain `src`'s width (the middle one): what a browser without
+    /// `srcset` loads, and what another picture of the same image takes
+    /// to be the same request (the player's poster, the hero's backdrop).
+    pub fn middle_width(self) -> u32 {
+        self.widths[self.widths.len() / 2]
+    }
+}
+
 /// Grid and row posters (about 170 px, wider on large screens or with
 /// the size slider).
 pub const POSTER: PictureSizes = PictureSizes {
@@ -49,7 +58,7 @@ pub fn CardPicture(
     loading: Loading,
     #[prop(optional)] class: Option<&'static str>,
 ) -> impl IntoView {
-    let src = image.src(size.widths[size.widths.len() / 2]);
+    let src = image.src(size.middle_width());
     let lazy = (loading == Loading::Lazy).then_some("lazy");
     view! {
         <img

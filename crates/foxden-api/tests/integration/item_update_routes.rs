@@ -192,12 +192,36 @@ async fn locking_a_folder_locks_everything_below(pool: PgPool) {
         update(&f, "admin-token", &f.movies, &dto).await,
         StatusCode::NO_CONTENT
     );
-    assert!(stored(&f, &f.heat).await.is_locked);
+    let heat = stored(&f, &f.heat).await;
+    assert!(heat.is_locked);
+    assert!(heat.dates.date_last_saved.is_some(), "saved now");
+    assert_eq!(heat.values.genres, ["Crime"], "nothing else changes");
+    assert_eq!(heat.overview, f.heat.overview, "nothing else changes");
     assert!(stored(&f, &f.alien).await.is_locked);
     assert!(!stored(&f, &f.bluey).await.is_locked, "another library");
     dto["LockData"] = json!(false);
     update(&f, "admin-token", &f.movies, &dto).await;
     assert!(!stored(&f, &f.heat).await.is_locked, "unlocked again");
+}
+
+/// Below a folder that is not a library (found by its ancestor rows, not
+/// its top parent): a series' season and episodes.
+#[foxden_test_database::test]
+async fn locking_a_series_locks_its_seasons_and_episodes(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (series, season, episodes) = show_with_season(&f).await;
+    let mut dto = item_json(&f, &series).await;
+    dto["LockData"] = json!(true);
+    assert_eq!(
+        update(&f, "admin-token", &series, &dto).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(stored(&f, &season).await.is_locked, "the season");
+    for episode in &episodes {
+        let saved = stored(&f, episode).await;
+        assert!(saved.is_locked, "{}", saved.names.name);
+    }
+    assert!(!stored(&f, &f.heat).await.is_locked, "not below the series");
 }
 
 #[foxden_test_database::test]

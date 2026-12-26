@@ -23,7 +23,8 @@ naming policy.
 2. Inside `Map(BaseUrl)`: unhandled exceptions → status by exception type,
    `text/plain` body `Error processing request.`; CORS per request from
    `CorsHosts` (`*` or empty: any origin, no credentials; else the listed
-   origins with credentials; any method/header); `/emby` and
+   origins with credentials; any method/header; Foxden sends none on its
+   web client's pages, which carry the token); `/emby` and
    `/mediabrowser` prefixes are stripped (`UsePathTrim` =
    `LegacyEmbyRouteRewriteMiddleware`).
 3. `/web` static files (`/web` → `301 /web/`; `index.html` with
@@ -140,8 +141,13 @@ naming policy.
   - `FirstTimeSetupOrDefault` (= `...OrIgnoreParentalControl`): open while
     the wizard is incomplete, else any authenticated principal (plus the
     Default remote-access check). `FirstTimeSetupOrElevated`: open during
-    the wizard, else admins only.
-  - `RequiresElevation`: Administrator role only (no remote-access check).
+    the wizard, else admins only. Foxden (not Jellyfin): during the
+    wizard, an anonymous request a browser sent from another origin
+    (`Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin`
+    not the request's own) is not let in (401).
+  - `RequiresElevation`: Administrator role only. Jellyfin has no
+    remote-access check here; Foxden refuses an administrator without
+    `EnableRemoteAccess` off the LAN, as `[Authorize]` does.
   - `LocalAccessOrRequiresElevation`: LAN or admin. `AnonymousLanAccess`:
     LAN only. Neither is used here (the one route, `/System/Restart`,
     needs an administrator). Permission policies: API keys, or users with
@@ -209,7 +215,9 @@ its sender with `{"Address":..., "Id":..., "Name":...,
 best bind address, as `LocalAddress` without the by-request option),
 `Id` the server id, `Name` the server name (else the machine name).
 Other datagrams get no answer; a port already taken is logged and
-discovery stays off.
+discovery stays off. Foxden (not Jellyfin) answers only senders on the
+LAN (`LocalNetworkSubnets`, else loopback and the private ranges, plus
+IPv4 link-local), so the server cannot be used to reflect floods.
 
 ## Response formatting (MVC output formatters)
 
@@ -440,13 +448,17 @@ Sources: `UserController.AuthenticateUserByName`,
   `EnabledDevices` (ignoring case) or the device's capabilities lack a
   persistent identifier (none reported before P4.6: they have one); 403
   when `MaxActiveSessions` ≥ 1 and the user's active sessions reach it.
-- Token: the user's devices with this exact DeviceId are deleted (and every
-  session whose DeviceId matches ignoring case ends), then a device with a
-  new GUID "N" token. Device values longer than their columns (app name
+- Token: the user's devices with this exact DeviceId are deleted (and the
+  user's sessions whose DeviceId matches ignoring case end; Jellyfin ends
+  every user's, so signing in with another's device id signed them out),
+  then a device with a new GUID "N" token. Device values longer than their columns (app name
   64, version 32, device name 64, id 256) are clipped when stored (SQLite
   never enforced Jellyfin's `MaxLength`).
-- Session: key Client + DeviceId ignoring case; `Id` = `GetMD5(key)` "N"
-  (MD5 of UTF-16LE, read as a .NET Guid). New sessions: DeviceName ""
+- Session: key Client + DeviceId ignoring case, and the user (Jellyfin's
+  key has no user: another user on the same device id took the session
+  over); `Id` = `GetMD5(Client + DeviceId)` "N" (MD5 of UTF-16LE, read
+  as a .NET Guid) for a session without a user, `GetMD5(Client +
+  DeviceId + user id "N")` for a user's. New sessions: DeviceName ""
   → "Network Device" (custom names: P4.6), `IsActive` true,
   `SupportsMediaControl`/`SupportsRemoteControl` false, default
   `Capabilities` (`SupportsPersistentIdentifier` true, empty lists),
@@ -466,7 +478,9 @@ Sources: `UserController.AuthenticateUserByName`,
   another's). A check in progress counts as a failure until it ends, so parallel
   attempts wait as if made one after another; IPv6 addresses count by
   their /64 (security review, 2026-12-13). Each account also counts its
-  failures from every address: ten free, then 1, 2, 4 … (at most 10)
+  failures from every address, under its name as the user lookup
+  normalizes it (per-character upper case, so `admın` and `ſam` are
+  `ADMIN` and `SAM`; audit, 2026-12-25): ten free, then 1, 2, 4 … (at most 10)
   seconds, the same `429` (audit, 2026-12-22). That wait never holds back
   the local network (`LocalNetworkSubnets`, or the private ranges) or an
   address (by its /64) that signed in to the account in the last 30 days
@@ -570,6 +584,15 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   WebSocket, announced as any ended session. Jellyfin keeps every session
   until logout, so a client naming itself anew on each request grows the
   list without end.
+- `/Sessions/Logout` and a new login end only the caller's user's
+  sessions on the device. The capabilities kept per device id (for the
+  next session there) are dropped once the device has no session left,
+  and at most 1024 devices (32 MiB) are kept, the least recently used
+  going first. A `DeviceProfile` larger than 256 KiB (as JSON) is not
+  kept (the rest of the capabilities are).
+- A SyncPlay guest's session has no user. It is shown (`GET /Sessions`)
+  and may be controlled only by its link's creator, the users in its
+  SyncPlay group and administrators (Jellyfin has no guests).
 - A new session takes the device's `CustomName` (`device_options`) with
   `HasCustomDeviceName` true, else the client's name ("Network Device"
   when empty), and the capabilities last reported for that device id
@@ -614,7 +637,10 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   (`WebSocketController.SendMessage`). At most 512 messages wait for a
   socket; a client that stops reading is closed once its queue is full.
   A client message may be at most 1 MiB (tungstenite's default, 64 MiB,
-  is buffered whole).
+  is buffered whole). A session has at most 4 open sockets: another one
+  closes the least recently active. A change of a user's policy closes
+  the user's sockets (their subscriptions were allowed under the old
+  one); clients reconnect.
 - `SessionsStart` (data `"<initial delay ms>,<interval ms>"`; anything
   else is logged and dropped) subscribes the socket to session lists,
   `SessionsStop` (or closing) ends it; a second `SessionsStart` on the
@@ -742,7 +768,11 @@ In memory; `QuickConnectAvailable` (server configuration) switches it.
   AppName, AppVersion, DateAdded}`. **Ours:** a code no current request
   has (Jellyfin replaces the request holding a repeated code, so a flood
   of anonymous requests could take over the one a user is authorizing),
-  and at most 1,000 requests at once: past that, `503`.
+  and at most 1,000 requests at once, at most 5 of them waiting for a code
+  from one client address (IPv6 by its /64; authorized ones do not
+  count): past either, `503` (audit, 2026-12-25). The four client fields
+  are cut to the device columns' lengths (Client and Device 64
+  characters, Version 32, DeviceId 256); Jellyfin keeps them whole.
 - `GET /QuickConnect/Connect?secret=`: disabled → 401 string; unknown →
   404 "Unknown secret" (string); else the request.
 - `POST /QuickConnect/Authorize?code=&userId=` (`[Authorize]`): another
@@ -1436,7 +1466,9 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   report carrying `Item` uses that. `PlayState` takes the report's
   values (`MediaSourceId` normalized), `PlaylistItemId` is replaced,
   `NowPlayingQueue` replaced when non-empty and different (with
-  `NowPlayingQueueFullItems`: every field, no user data),
+  `NowPlayingQueueFullItems`: every field, no user data; of the first
+  100 distinct items, those the session's user may see, none for a session
+  without a user: Jellyfin builds every id sent, unchecked),
   `LastPlaybackCheckIn` and `LastActivityDate` are now,
   `LastPausedDate` is set when a pause begins and cleared when playing,
   `TranscodingInfo` cleared unless transcoding. The session list
@@ -1514,8 +1546,9 @@ P14.3a (`foxden_api::task_manager`, `task_worker`, `task_trigger_dto`,
 - Maintenance tasks (P14.3c1; category `Maintenance`, Jellyfin's ids):
   "Clean Transcode Directory" (`DeleteTranscodeFiles`, at startup and
   daily: transcode files older than a day), "Clean Cache Directory"
-  (`DeleteCacheFiles`, daily: cache files older than 30 days and files in
-  `<temp>/jellyfin` older than a day), "Clean Log Directory"
+  (`DeleteCacheFiles`, daily: cache files older than 30 days; Jellyfin's
+  sweep of `<temp>/jellyfin` is left out, since Foxden never writes there
+  and a local user could plant a link by that name), "Clean Log Directory"
   (`CleanLogFiles`, daily: log files older than `LogFileRetentionDays`,
   never the logger's own `log_*`/`log.*` files; its description names
   the days), "Clean Activity Log" (`CleanActivityLog`, no default
@@ -1730,7 +1763,9 @@ ignored). Segments come from chapter names:
   the post-scan tasks. It fingerprints the first and last quarter (at
   most 10 minutes each) of every episode file of a season with an
   episode new or changed (`date_modified`) since the season was last
-  analysed (`segment_analysis`), compares the season, and rewrites the
+  analysed (`segment_analysis`; fingerprints kept per episode in
+  `episode_fingerprints`, so only new or changed files are decoded),
+  compares the season, and rewrites the
   provider's rows of each episode only when they differ. An episode
   without a run time or readable audio gets none; a season of one
   episode gets none until another arrives.
@@ -1762,7 +1797,12 @@ ignored). Segments come from chapter names:
   `DefaultPasswordResetProvider`. For a user found by name (ignoring
   case) and a request from the local network, a PIN is written to
   `<data>/passwordreset<md5 of the upper-cased name, N>.json`, valid 30
-  minutes; a remote request is only logged. **Deviation (outside review,
+  minutes; a remote request is only logged. **Ours (audit, 2026-12-25):**
+  the file is mode 0600 on Unix; an address the login throttle holds back
+  gets its `429` here too (asking counts as no failure); a name longer
+  than 1024 bytes is answered as an unknown name without a lookup (the
+  `PinFile` named is that of its first 1024 bytes); the remote request's
+  warning is logged at most once a minute per address (by its /64). **Deviation (outside review,
   2026-12-24):** the PIN is 16 random bytes, `A1B2C3D4-...` (four groups
   of eight hex digits); Jellyfin's is four bytes, `A1-B2-C3-D4`. Clients
   take it as typed text. The answer is always
@@ -1775,9 +1815,10 @@ ignored). Segments come from chapter names:
   PIN as entered and is deleted; expired files are deleted. No match is
   404. **Deviation (M1 review, C):** wrong PINs count against the address
   like failed logins (429 with `Retry-After` after three); Jellyfin
-  allows unlimited guesses of the 32-bit PIN. 100 wrong PINs within 30
-  minutes, from anyone, delete every reset file under way (logged as a
-  warning): a new reset must be asked for. Unreadable reset files are
+  allows unlimited guesses of the 32-bit PIN. Ours is 128 random bits,
+  so guesses from many addresses get nowhere either (a global count that
+  cancelled every reset after 100 wrong PINs was dropped: it only let
+  anyone cancel others' resets; audit, 2026-12-25). Unreadable reset files are
   skipped with a warning (Jellyfin fails the request). Ours deletes the
   file before changing the password and fails (500) when it cannot, so
   a PIN works once (Jellyfin ignores a failed delete), and signs the
@@ -2079,9 +2120,12 @@ P9.1b (`foxden_api::image_tags`).
 
 ## User images (`/UserImage`, hidden `/Users/{userId}/Images/...`)
 - Uploads (`POST`): the body is the image in base64 (white space
-  ignored); `Content-Type` must be an image type (`Incorrect
-  ContentType.` 400 otherwise); stored as
-  `<config>/users/<name>/profile.<ext>`, replacing the previous file.
+  ignored); `Content-Type` must be a raster image type and the bytes a
+  raster image (`Incorrect ContentType.` 400 otherwise: no SVG, unlike
+  Jellyfin; the extension follows the bytes); stored as
+  `<config>/users/<name>/profile.<ext>` (`<id>` for a name that cannot
+  be a folder name), replacing the previous file. Only a file below
+  `<config>/users` is served or deleted.
   Other users need administrator rights (403 from `GetUserId`); users
   without `EnableUserPreferenceAccess` get 403 `User is not allowed to
   update the image.` (`... delete the image.` for `DELETE`).
@@ -2105,13 +2149,15 @@ P9.1b (`foxden_api::image_tags`).
   image) and are fetched on first request.
 
 ## Item image edits (`POST`/`DELETE /Items/{itemId}/Images/...`, ADR 0018)
-- Administrators only. Uploads: base64 body with an image
-  `Content-Type` (else `Incorrect ContentType.` 400); a singular kind
+- Administrators only. Uploads: base64 body with a raster image
+  `Content-Type` and raster bytes, as for user images (else `Incorrect
+  ContentType.` 400); a singular kind
   replaces the item's image of that kind, a backdrop is appended (the
   route's index is ignored, as in Jellyfin). Stored under
   `<data>/metadata/library/<2 hex>/<id>/`, never in media folders.
 - `DELETE` of a missing image: 204 and nothing changes. Deleting an
-  upload deletes its file; deleting library artwork hides it from the
+  upload deletes its file when it is below the item's metadata folder
+  (else the file stays); deleting library artwork hides it from the
   item for good, never deleting the file.
 - `.../{imageIndex}/Index?newIndex=`: swaps two backdrops (or
   screenshots) in the stored order; a singular kind is 400, a missing
@@ -2127,6 +2173,9 @@ P9.1b (`foxden_api::image_tags`).
   cached copy; ADR 0012).
 - `POST` (administrators): base64 image as for other uploads, stored as
   `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.
+  Only that file is served or deleted: of `SplashscreenLocation` only the
+  file name counts, and `POST /System/Configuration/branding` keeps the
+  stored location whatever the body says.
 - The drawn file (P14.3c2, `foxden_images::SplashscreenBuilder`): after each
   full library scan, the first Primary image of 30 random movies and
   series rated at most 10 (unrated included), and the first Thumb of 30
@@ -2837,6 +2886,12 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   makes it seek, wait to be ready, pause and send `Ready` with
   `IsPlaying: false`, which the catch-up relies on. Its own sync
   correction has been off by default since 10.9.
+- A group's queue holds at most 10 000 entries (`MAX_QUEUE_LENGTH`;
+  Jellyfin has no limit): `SetNewQueue` keeps the first ones, `Queue`
+  adds what fits, and `RemoveFromPlaylist` reads that many ids.
+- `GET /foxden/SyncPlay/GuestLinks` lists the caller's own links (an
+  administrator: all of the group's): a code lets anyone in with its
+  creator's access.
 - `List` and `{id}` show only groups whose queue the caller may see
   (`{id}` answers 404 otherwise). An unknown item in a queue counts as
   unseen (Jellyfin throws).

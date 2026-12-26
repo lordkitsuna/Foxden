@@ -55,17 +55,17 @@ impl std::fmt::Debug for dyn LocalMetadataProvider + '_ {
 /// the rest by their `order` (`GetMetadataProvidersInternal`; the sort is
 /// stable, so equal ones keep their registration order).
 #[must_use]
-pub fn ordered<'a>(
-    providers: &'a [Arc<dyn LocalMetadataProvider>],
+pub fn ordered(
+    providers: &[Arc<dyn LocalMetadataProvider>],
     reader_order: Option<&[String]>,
-) -> Vec<&'a dyn LocalMetadataProvider> {
-    let mut sorted: Vec<&dyn LocalMetadataProvider> = providers.iter().map(AsRef::as_ref).collect();
+) -> Vec<Arc<dyn LocalMetadataProvider>> {
+    let mut sorted: Vec<Arc<dyn LocalMetadataProvider>> = providers.to_vec();
     let configured = |provider: &dyn LocalMetadataProvider| {
         reader_order
             .and_then(|order| order.iter().position(|name| name == provider.name()))
             .unwrap_or(usize::MAX)
     };
-    sorted.sort_by_key(|provider| (configured(*provider), provider.order()));
+    sorted.sort_by_key(|provider| (configured(provider.as_ref()), provider.order()));
     sorted
 }
 

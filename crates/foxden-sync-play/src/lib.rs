@@ -40,6 +40,7 @@ pub use message::GroupState;
 pub use message::Message;
 pub use message::QueueSnapshot;
 pub use message::QueueUpdateReason;
+pub use play_queue::MAX_QUEUE_LENGTH;
 pub use play_queue::PlayQueue;
 pub use play_queue::PlaylistItemId;
 pub use play_queue::QueueEntry;

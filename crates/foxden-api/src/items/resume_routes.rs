@@ -171,20 +171,19 @@ async fn included_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<
     if excluded.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(root) = item_list::root(state, ItemKind::UserRootFolder).await? else {
+    let Some(root) = item_list::root_id(state, ItemKind::UserRootFolder).await? else {
         return Ok(Vec::new());
     };
     let libraries = ItemQuery {
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
-        parent: Some(ParentFilter::Children(root.id)),
+        parent: Some(ParentFilter::Children(root)),
         is_folder: Some(true),
         exclude_ids: excluded,
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let page = state.database.items().query(&libraries).await?;
-    Ok(page.items.iter().map(|library| library.id).collect())
+    Ok(state.database.items().query_ids(&libraries).await?)
 }
 
 /// What the user's sessions are playing (`excludeActiveSessions`).

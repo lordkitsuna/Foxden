@@ -43,6 +43,7 @@ pub use login_attempt::LoginAttempt;
 pub use login_throttle::ClientNetwork;
 pub use login_throttle::LoginThrottle;
 pub use login_throttle::RetryAfter;
+pub use login_throttle::address_key;
 pub use oidc_client::OidcCallback;
 pub use oidc_client::OidcCheck;
 pub use oidc_client::OidcClient;

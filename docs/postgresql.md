@@ -46,6 +46,17 @@ password of letters and digits (`openssl rand -hex 24`): other
 characters must be percent-encoded in a URL, and `+`, `&`, `#` or `=`
 break the `?password=` form below.
 
+The server sets two time limits on the connections that serve
+requests, in the connection's startup options: a statement may run 30
+seconds (`statement_timeout`) and a transaction may sit idle 60 seconds
+(`idle_in_transaction_session_timeout`). A request that is cancelled
+does not stop its query on the server; the limit does, and frees the
+connection. Migrations and library scans (on a pool of their own) run
+without limits, and backups, restores and the Jellyfin import lift them
+for their transaction. A role or database
+setting of these (`ALTER ROLE ... SET statement_timeout`) is overridden
+for requests and applies to the rest.
+
 The server's `/health` answers `Unhealthy` (503) while the database
 cannot be reached, as Jellyfin's does, and the server reconnects by
 itself when it comes back. If PostgreSQL is not up when the server

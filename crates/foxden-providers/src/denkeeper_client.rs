@@ -2,8 +2,11 @@
 //! Sonarr-shaped `/api/v5`) that Foxden asks about episodes (ADR 0081).
 //!
 //! Every request carries the key as `X-Api-Key`. Requests are short:
-//! they are made while a page is built, so a slow Denkeeper must not
-//! hold it up.
+//! a player waits for them, so a slow Denkeeper must not hold it up.
+//!
+//! Redirects are not followed: reqwest would send `X-Api-Key` on to
+//! whatever host one names, also from https to http. A 3xx answer is
+//! [`DenkeeperError::Redirected`].
 
 use std::fmt;
 use std::time::Duration;
@@ -16,6 +19,7 @@ use reqwest::StatusCode;
 use reqwest::Url;
 use reqwest::header;
 use reqwest::header::HeaderValue;
+use reqwest::redirect::Policy;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -85,9 +89,26 @@ impl fmt::Debug for DenkeeperClient {
 }
 
 impl DenkeeperClient {
+    /// The HTTP client `DenkeeperClient`s use: its own, following no
+    /// redirects, as the key would go with them.
+    ///
+    /// # Errors
+    /// The HTTP client cannot be built.
+    pub fn http_client(user_agent: &str) -> Result<Client, DenkeeperError> {
+        // reqwest's rustls needs a process-wide provider: ring, as sqlx
+        // uses. Already installed is fine.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        Client::builder()
+            .user_agent(user_agent)
+            .timeout(TIMEOUT)
+            .redirect(Policy::none())
+            .build()
+            .map_err(|error| DenkeeperError::Network(error_chain::error_chain(&error)))
+    }
+
     /// A client for the instance at `base_url` (such as
     /// `https://denkeeper.example.org`, or one below a path) with `key`,
-    /// over `client`.
+    /// over `client` (from [`Self::http_client`]).
     ///
     /// # Errors
     /// `InvalidAddress`: not an http(s) URL, one carrying a user name or
@@ -281,6 +302,10 @@ impl DenkeeperClient {
             DenkeeperError::Network(error_chain::error_chain(&error.without_url()))
         })?;
         let status = response.status();
+        if status.is_redirection() {
+            // Not followed (`http_client`); its body is not read.
+            return Err(DenkeeperError::Redirected);
+        }
         let body = read_body(&mut response).await?;
         if status.is_success() {
             return Ok(body);
@@ -317,11 +342,9 @@ async fn read_body(response: &mut Response) -> Result<Vec<u8>, DenkeeperError> {
 mod tests {
     use super::*;
 
-    use crate::RustpipedClient;
-
     /// A client with the crypto provider installed, as the server's.
     fn http() -> Client {
-        RustpipedClient::http_client("foxden-test").expect("an HTTP client")
+        DenkeeperClient::http_client("foxden-test").expect("an HTTP client")
     }
 
     fn client(address: &str) -> Result<DenkeeperClient, DenkeeperError> {

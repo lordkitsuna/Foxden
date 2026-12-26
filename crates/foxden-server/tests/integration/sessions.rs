@@ -438,3 +438,64 @@ async fn custom_device_names_and_providers(pool: PgPool) {
     .await;
     assert_eq!(reset[0]["Name"], "Default Password Reset Provider");
 }
+
+#[foxden_test_database::test]
+async fn another_user_on_the_same_device_id_gets_a_session_of_its_own(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let (erin, erin_session) = login(&fixture, "erin", "shared-dev").await;
+    let (kim, kim_session) = login(&fixture, "kim", "shared-dev").await;
+    let erin_id = erin_session["Id"].as_str().expect("id").to_owned();
+    let kim_id = kim_session["Id"].as_str().expect("id").to_owned();
+    assert_ne!(erin_id, kim_id, "one session per user");
+    let listed = json(
+        send(
+            &fixture,
+            "GET",
+            "/Sessions?deviceId=shared-dev",
+            "admin-token",
+            None,
+        )
+        .await,
+    )
+    .await;
+    let erin_listed = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .find(|session| session["Id"] == erin_id.as_str())
+        .cloned()
+        .expect("erin's session outlives kim's sign-in");
+    assert_eq!(
+        erin_listed["UserId"], erin_session["UserId"],
+        "still erin's"
+    );
+    assert_eq!(
+        send(&fixture, "GET", "/Sessions", &erin, None)
+            .await
+            .status(),
+        StatusCode::OK,
+        "kim's sign-in left erin's token alone"
+    );
+    let uri = format!("/Sessions/{erin_id}/Message");
+    let answer = send(&fixture, "POST", &uri, &kim, Some(json!({"Text": "Hi"}))).await;
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN, "erin's session");
+
+    assert_eq!(
+        send(&fixture, "POST", "/Sessions/Logout", &kim, None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let left = ids(&json(
+        send(
+            &fixture,
+            "GET",
+            "/Sessions?deviceId=shared-dev",
+            "admin-token",
+            None,
+        )
+        .await,
+    )
+    .await);
+    assert_eq!(left, [erin_id], "kim's logout ends only kim's session");
+}

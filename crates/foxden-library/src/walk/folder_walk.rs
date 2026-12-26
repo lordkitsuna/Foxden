@@ -5,15 +5,19 @@
 //! above it (up to the file system root, as Jellyfin searches). A folder is
 //! judged by the rules found from the folder itself, so a folder holding an
 //! empty `.ignore` is skipped whole. Folders are read in parallel, within
-//! the scan's `IoPermits`; a symbolic link back to a folder already listed
-//! is not followed again. Extras folders below the top level are ignored
-//! as items but still listed, since their files are the owner's extras.
-//! A folder below the root that cannot be listed (whole) is in the tree as
-//! empty and named in `FolderTree::unreadable`, so a scan knows its files
-//! are not gone.
+//! the scan's `IoPermits`, each listed and its entries looked up in one
+//! blocking task; a folder reached again (the same device and inode,
+//! through a symbolic link) is not listed again. Extras folders below the
+//! top level are ignored as items but still listed, since their files are
+//! the owner's extras. A folder below the root that cannot be listed
+//! (whole) is in the tree as empty and named in `FolderTree::unreadable`,
+//! so a scan knows its files are not gone. A walk limited to some entries
+//! of the root (`WalkOptions::only`) leaves the root's other entries out
+//! of the tree, and does not list below them.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -21,6 +25,7 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use chrono::Utc;
+use foxden_os::background;
 use tokio::task::JoinSet;
 
 use crate::IoPermits;
@@ -36,6 +41,25 @@ const IGNORE_FILE: &str = ".ignore";
 pub struct WalkOptions {
     /// The file operations it may run at once (one per folder listed).
     pub permits: IoPermits,
+    /// Only these entries of the root are listed and walked (the
+    /// top-level folders the library monitor saw change); none walks the
+    /// whole tree.
+    pub only: Option<Vec<PathBuf>>,
+}
+
+/// What tells a folder from the others when links lead to it again.
+#[cfg(unix)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct FolderKey {
+    device: u64,
+    inode: u64,
+}
+
+/// What tells a folder from the others when links lead to it again.
+#[cfg(not(unix))]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct FolderKey {
+    canonical: PathBuf,
 }
 
 /// A folder to list.
@@ -55,8 +79,18 @@ struct FolderListing {
     effective: Option<Arc<DotIgnoreRules>>,
     /// Folders ignored only as extras folders (still listed).
     extras_folders: HashSet<PathBuf>,
+    /// The key of each folder among the entries.
+    folder_keys: HashMap<PathBuf, FolderKey>,
     /// The folder could not be listed (whole); `entries` is empty.
     unreadable: bool,
+    /// The folder held nothing, entries left out by `only` included.
+    empty: bool,
+}
+
+/// What the walk's root gave: its listing and its key.
+struct RootListing {
+    listing: FolderListing,
+    key: Option<FolderKey>,
 }
 
 /// Lists `root` and every folder below it that is not ignored.
@@ -65,13 +99,17 @@ struct FolderListing {
 /// `root` cannot be read. Folders below it that cannot be read are logged,
 /// listed as empty and named in the tree's `unreadable`.
 pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
-    let first = list_folder(FolderJob {
-        path: root.to_path_buf(),
-        entry_parent: ParentKind::Library,
-        inherited: nearest_ignore_above(root).await.map(Arc::new),
-    })
-    .await?;
-    let mut visited = HashSet::from([tokio::fs::canonicalize(root).await?]);
+    let root_path = root.to_path_buf();
+    let only: Option<HashSet<PathBuf>> = options.only.map(|folders| folders.into_iter().collect());
+    let listed = background::spawn_blocking(move || list_root(root_path, only.as_ref()))
+        .await
+        .map_err(io::Error::other)?;
+    let RootListing {
+        listing: first,
+        key: root_key,
+    } = listed?;
+    let root_empty = first.empty;
+    let mut visited: HashSet<FolderKey> = root_key.into_iter().collect();
     let mut folders = HashMap::new();
     let mut skipped_folders = HashSet::new();
     let mut unreadable = Vec::new();
@@ -86,7 +124,7 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
                 skipped_folders.insert(listing.path);
                 continue;
             }
-            for job in child_jobs(&listing, &mut visited).await {
+            for job in child_jobs(&listing, &mut visited) {
                 let permits = options.permits.clone();
                 tasks.spawn(async move {
                     let _permit = permits.acquire().await;
@@ -107,11 +145,30 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
             }
         }
     }
-    Ok(FolderTree::new(root.to_path_buf(), folders, unreadable))
+    Ok(FolderTree::new(
+        root.to_path_buf(),
+        folders,
+        unreadable,
+        root_empty,
+    ))
+}
+
+/// The root's listing (with the `.ignore` rules above it) and its key.
+/// Blocking.
+fn list_root(root: PathBuf, only: Option<&HashSet<PathBuf>>) -> io::Result<RootListing> {
+    let job = FolderJob {
+        inherited: nearest_ignore_above(&root).map(Arc::new),
+        path: root,
+        entry_parent: ParentKind::Library,
+    };
+    let listing = list_folder(job, only)?;
+    let metadata = fs::metadata(&listing.path)?;
+    let key = folder_key(&listing.path, &metadata);
+    Ok(RootListing { listing, key })
 }
 
 /// The folders to list next: kept folders not reached before.
-async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> Vec<FolderJob> {
+fn child_jobs(listing: &FolderListing, visited: &mut HashSet<FolderKey>) -> Vec<FolderJob> {
     let mut jobs = Vec::new();
     for entry in &listing.entries {
         let listed = !entry.ignored
@@ -120,10 +177,10 @@ async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> 
         if !entry.is_directory || !listed {
             continue;
         }
-        let Ok(canonical) = tokio::fs::canonicalize(&entry.path).await else {
+        let Some(key) = listing.folder_keys.get(&entry.path) else {
             continue;
         };
-        if visited.insert(canonical) {
+        if visited.insert(key.clone()) {
             jobs.push(FolderJob {
                 path: entry.path.clone(),
                 entry_parent: ParentKind::Folder,
@@ -134,12 +191,16 @@ async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> 
     jobs
 }
 
-/// Lists a folder below the root; a failure leaves it empty and marked
-/// unreadable (entries read before an error mid-listing are dropped too).
+/// Lists a folder below the root on a blocking thread; a failure leaves
+/// it empty and marked unreadable (entries read before an error
+/// mid-listing are dropped too).
 async fn read_or_empty(job: FolderJob) -> FolderListing {
     let path = job.path.clone();
     let effective = job.inherited.clone();
-    match list_folder(job).await {
+    let listed = background::spawn_blocking(move || list_folder(job, None))
+        .await
+        .unwrap_or_else(|error| Err(io::Error::other(error)));
+    match listed {
         Ok(listing) => listing,
         Err(error) => {
             tracing::warn!(folder = %path.display(), %error, "cannot read folder");
@@ -149,20 +210,41 @@ async fn read_or_empty(job: FolderJob) -> FolderListing {
                 skipped: false,
                 effective,
                 extras_folders: HashSet::new(),
+                folder_keys: HashMap::new(),
                 unreadable: true,
+                empty: true,
             }
         }
     }
 }
 
-async fn list_folder(job: FolderJob) -> io::Result<FolderListing> {
+/// Lists a folder and looks up each entry (one lookup each, following
+/// links), keeping only the entries in `only` when given, and the
+/// folder's `.ignore` file, whose rules apply all the same. Blocking.
+fn list_folder(job: FolderJob, only: Option<&HashSet<PathBuf>>) -> io::Result<FolderListing> {
     let mut entries = Vec::new();
-    let mut reader = tokio::fs::read_dir(&job.path).await?;
+    let mut folder_keys = HashMap::new();
     let mut own_rules = None;
-    while let Some(dir_entry) = reader.next_entry().await? {
-        let entry = scanned_entry(dir_entry.path()).await;
-        if !entry.is_directory && dir_entry.file_name() == IGNORE_FILE {
-            own_rules = Some(Arc::new(read_rules(&entry.path).await));
+    let mut empty = true;
+    for dir_entry in fs::read_dir(&job.path)? {
+        let dir_entry = dir_entry?;
+        empty = false;
+        let path = dir_entry.path();
+        let is_ignore_file = dir_entry.file_name() == IGNORE_FILE;
+        if !is_ignore_file && only.is_some_and(|kept| !kept.contains(&path)) {
+            continue;
+        }
+        let metadata = entry_metadata(&dir_entry, &path);
+        let entry = scanned_entry(path, metadata.as_ref());
+        if entry.is_directory
+            && let Some(key) = metadata
+                .as_ref()
+                .and_then(|metadata| folder_key(&entry.path, metadata))
+        {
+            folder_keys.insert(entry.path.clone(), key);
+        }
+        if !entry.is_directory && is_ignore_file {
+            own_rules = Some(Arc::new(read_rules(&entry.path)));
         }
         entries.push(entry);
     }
@@ -191,7 +273,9 @@ async fn list_folder(job: FolderJob) -> io::Result<FolderListing> {
         skipped,
         effective,
         extras_folders,
+        folder_keys,
         unreadable: false,
+        empty,
     })
 }
 
@@ -211,20 +295,50 @@ fn is_extras_folder(entry: &ScannedEntry) -> bool {
         && !crate::ignore::is_ignored_path(&entry.path.to_string_lossy())
 }
 
-/// The entry at `path`, following symbolic links (a broken link is a
-/// file).
-async fn scanned_entry(path: PathBuf) -> ScannedEntry {
-    let metadata = match tokio::fs::metadata(&path).await {
-        Ok(metadata) => Some(metadata),
-        Err(_) => tokio::fs::symlink_metadata(&path).await.ok(),
-    };
-    let is_directory = metadata.as_ref().is_some_and(std::fs::Metadata::is_dir);
+/// The metadata of a listed entry, following a symbolic link (a broken
+/// link keeps its own). Blocking.
+fn entry_metadata(entry: &fs::DirEntry, path: &Path) -> Option<fs::Metadata> {
+    // The listing gives the file type without a lookup; for anything but
+    // a link, the entry's own metadata is the followed one.
+    let plain = entry.file_type().is_ok_and(|kind| !kind.is_symlink());
+    if plain {
+        entry.metadata().ok()
+    } else {
+        fs::metadata(path)
+            .or_else(|_| fs::symlink_metadata(path))
+            .ok()
+    }
+}
+
+/// The folder's device and inode.
+#[cfg(unix)]
+fn folder_key(_path: &Path, metadata: &fs::Metadata) -> Option<FolderKey> {
+    use std::os::unix::fs::MetadataExt;
+
+    Some(FolderKey {
+        device: metadata.dev(),
+        inode: metadata.ino(),
+    })
+}
+
+/// The folder's canonical path. Blocking.
+#[cfg(not(unix))]
+fn folder_key(path: &Path, _metadata: &fs::Metadata) -> Option<FolderKey> {
+    fs::canonicalize(path)
+        .ok()
+        .map(|canonical| FolderKey { canonical })
+}
+
+/// The entry at `path` with its (followed) `metadata`; a broken link is a
+/// file.
+fn scanned_entry(path: PathBuf, metadata: Option<&fs::Metadata>) -> ScannedEntry {
+    let is_directory = metadata.is_some_and(fs::Metadata::is_dir);
     // A broken link's own metadata says "symlink", not "file".
-    let is_file = metadata.as_ref().is_some_and(std::fs::Metadata::is_file);
+    let is_file = metadata.is_some_and(fs::Metadata::is_file);
     let length = if is_directory {
         0
     } else {
-        metadata.as_ref().map_or(0, std::fs::Metadata::len)
+        metadata.map_or(0, fs::Metadata::len)
     };
     // Microseconds, as PostgreSQL stores them (sqlx truncates), so times
     // read back compare equal to fresh ones.
@@ -247,20 +361,18 @@ async fn scanned_entry(path: PathBuf) -> ScannedEntry {
 
 /// A `.ignore` file's rules; unreadable files read as empty, which
 /// ignores everything, as Jellyfin does for empty and broken files.
-async fn read_rules(path: &Path) -> DotIgnoreRules {
-    let content = tokio::fs::read_to_string(path).await.unwrap_or_default();
+/// Blocking.
+fn read_rules(path: &Path) -> DotIgnoreRules {
+    let content = fs::read_to_string(path).unwrap_or_default();
     DotIgnoreRules::parse(&content)
 }
 
-/// The nearest `.ignore` file in a folder above `root`.
-async fn nearest_ignore_above(root: &Path) -> Option<DotIgnoreRules> {
+/// The nearest `.ignore` file in a folder above `root`. Blocking.
+fn nearest_ignore_above(root: &Path) -> Option<DotIgnoreRules> {
     for folder in root.ancestors().skip(1) {
         let candidate = folder.join(IGNORE_FILE);
-        if tokio::fs::metadata(&candidate)
-            .await
-            .is_ok_and(|metadata| metadata.is_file())
-        {
-            return Some(read_rules(&candidate).await);
+        if fs::metadata(&candidate).is_ok_and(|metadata| metadata.is_file()) {
+            return Some(read_rules(&candidate));
         }
     }
     None

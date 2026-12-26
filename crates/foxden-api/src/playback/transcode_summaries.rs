@@ -22,6 +22,9 @@ use foxden_model::generated::objects::TranscodingInfo;
 
 /// A summary not refreshed for this long is forgotten at the next record.
 const FORGET_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+/// Devices kept at most (device ids come from clients); the least
+/// recently recorded goes first.
+const MAX_SUMMARIES: usize = 1024;
 
 /// What one device's transcode makes.
 #[derive(Debug, Clone)]
@@ -105,7 +108,27 @@ impl TranscodeSummaries {
         };
         let mut summaries = self.lock();
         summaries.retain(|_, summary| now.duration_since(summary.recorded) < FORGET_AFTER);
+        if !summaries.contains_key(&device_id) && summaries.len() >= MAX_SUMMARIES {
+            let oldest = summaries
+                .iter()
+                .min_by_key(|(_, summary)| summary.recorded)
+                .map(|(device, _)| device.clone());
+            if let Some(oldest) = oldest {
+                summaries.remove(&oldest);
+            }
+        }
         summaries.insert(device_id, summary);
+    }
+
+    /// How many devices have a summary.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// The `TranscodingInfo` of `device_id`'s transcode, with the live
@@ -169,6 +192,42 @@ mod tests {
             ]
         );
         assert!(reasons(None).is_empty());
+    }
+
+    #[test]
+    fn summaries_are_kept_for_a_bounded_number_of_devices() {
+        use foxden_core::ItemId;
+        use foxden_media::EncodingRequest;
+        use foxden_media::MediaSource;
+        use foxden_media::encoding_job::EncoderOptions;
+        use foxden_media::encoding_job::TranscodePermissions;
+        use foxden_media::transcoding_job::TranscodingJobKind;
+        use uuid::Uuid;
+
+        let summaries = TranscodeSummaries::new();
+        for index in 0..MAX_SUMMARIES + 10 {
+            let mut request = EncodingRequest::new(ItemId::from_uuid(Uuid::from_u128(1)));
+            request.device_id = Some(format!("device-{index}"));
+            let job = EncodingJob::new(
+                request,
+                MediaSource::new("m".to_owned()),
+                false,
+                TranscodingJobKind::Progressive,
+                "mp3",
+                TranscodePermissions {
+                    video: true,
+                    audio: true,
+                },
+                EncoderOptions::default(),
+            );
+            summaries.record(&ServedRequest {
+                job: &job,
+                backend: BackendKind::Ffmpeg,
+                container: "mp3",
+                position_ticks: None,
+            });
+        }
+        assert_eq!(summaries.len(), MAX_SUMMARIES, "the oldest devices went");
     }
 
     #[test]

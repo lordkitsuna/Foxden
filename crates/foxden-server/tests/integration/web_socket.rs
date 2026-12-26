@@ -46,7 +46,11 @@ pub async fn fixture(pool: PgPool) -> Fixture {
 /// The same, with sessions ending `grace` after their last socket.
 async fn fixture_with_grace(pool: PgPool, grace: Duration) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
-    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    // The server's folders apart from the media (`add_movie_library`):
+    // a library inside them is refused.
+    let server_dir = dirs.path().join("server");
+    std::fs::create_dir(&server_dir).expect("server folder");
+    let config = Arc::new(ConfigStore::open(&server_dir).expect("config"));
     let mut server = (*config.server()).clone();
     server.is_startup_wizard_completed = true;
     // Library changes are sent at once.
@@ -82,11 +86,11 @@ async fn fixture_with_grace(pool: PgPool, grace: Duration) -> Fixture {
         Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+        Arc::new(ServerEnvironment::for_dir(&server_dir)),
     );
     state.session_sockets = Arc::new(SessionSockets::with_grace(grace));
     spawn_background_tasks(&state);
-    let app = foxden_server::app(state.clone(), &dirs.path().join("web"));
+    let app = foxden_server::app(state.clone(), &server_dir.join("web"));
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let address = listener.local_addr().expect("address").to_string();
     let served = app.clone();

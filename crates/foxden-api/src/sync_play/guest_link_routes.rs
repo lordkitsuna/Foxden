@@ -71,7 +71,9 @@ pub const GUEST_LINK_DOCS: &[FoxdenDoc] = &[
     FoxdenDoc {
         method: Method::GET,
         path: "/foxden/SyncPlay/GuestLinks",
-        summary: "The links into the caller's SyncPlay group, oldest first.",
+        summary: "The caller's links into its SyncPlay group, oldest first (an administrator: \
+                  all of the group's links). A link's code lets guests act with its creator's \
+                  access, so other members do not see it.",
         access: Access::User,
         query: &[],
         body: None,
@@ -265,13 +267,19 @@ async fn create(
     Ok(Json(dto).into_response())
 }
 
-/// `GET /foxden/SyncPlay/GuestLinks`.
+/// `GET /foxden/SyncPlay/GuestLinks`: the caller's own links (every link
+/// for an administrator; none for a guest). A code acts with its
+/// creator's access, so it is not shown to the group's other members.
 async fn list(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
     origin: ClientOrigin,
 ) -> Result<Response, ApiError> {
     let caller = sync_play_access::caller(&state, &authorized, &origin, Need::Member).await?;
+    if caller.guest.is_some() {
+        return Ok(Json(Vec::<GuestLinkDto>::new()).into_response());
+    }
+    let is_admin = caller.user.has_permission(PermissionKind::IsAdministrator);
     let session_id = caller.session_id();
     let now = Utc::now();
     let links = state.sync_play.read(|groups| {
@@ -280,7 +288,9 @@ async fn list(
         };
         let mut links = Vec::new();
         for listed in groups.guest_links(group.info(now).id) {
-            links.push(link_dto(&listed.link, listed.guests));
+            if is_admin || listed.link.creator_id == caller.user.id {
+                links.push(link_dto(&listed.link, listed.guests));
+            }
         }
         links
     });

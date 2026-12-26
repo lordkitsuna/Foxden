@@ -147,6 +147,63 @@ impl<'pool> ItemRepository<'pool> {
         Ok(ids)
     }
 
+    /// The items of the page of `query` (with the lists `query.lists`
+    /// asks for), never counted and outside a snapshot: the ids, then the
+    /// items as [`Self::get_many_with`] loads them, on one connection.
+    /// For single-item lookups and pages whose total is not shown, where
+    /// [`Self::query`]'s transaction would only add two statements; an
+    /// item changed between the two reads is seen as `get_many` sees it.
+    ///
+    /// # Errors
+    /// A query fails or a stored value is not valid.
+    pub async fn query_items(&self, query: &ItemQuery) -> Result<Vec<Item>, Error> {
+        use sqlx::Row;
+
+        let mut connection = self.pool.acquire().await?;
+        let query = known_libraries::fill(&mut *connection, query).await?;
+        let rows = query
+            .page_sql(TotalCount::Skip)
+            .build()
+            .fetch_all(&mut *connection)
+            .await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in &rows {
+            ids.push(ItemId::from_uuid(row.try_get::<Uuid, _>("id")?));
+        }
+        if ids.is_empty() {
+            // Nothing matched: no item or list statements for no ids.
+            return Ok(Vec::new());
+        }
+        fetch_items(&mut connection, &ids, query.lists).await
+    }
+
+    /// Sets `is_locked` and stamps `date_last_saved` on every item below
+    /// `folder` (its descendants, found by ancestor rows or, for a
+    /// library, by top parent) in one statement; the folder itself is
+    /// left alone. Returns how many items were written.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn lock_descendants(
+        &self,
+        folder: ItemId,
+        is_locked: bool,
+        saved: DateTime<Utc>,
+    ) -> Result<u64, Error> {
+        let result = sqlx::query!(
+            "UPDATE items SET is_locked = $2, date_last_saved = $3
+             WHERE id IN (SELECT item_id FROM item_ancestors WHERE ancestor_id = $1
+                          UNION
+                          SELECT id FROM items WHERE top_parent_id = $1 AND id <> $1)",
+            folder.as_uuid(),
+            is_locked,
+            saved,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     /// Inserts or updates `item` and its side-table rows (a side table
     /// whose data is `None` loses the item's row), in one transaction.
     /// Returns how many rows were written: 0 when nothing changed.

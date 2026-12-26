@@ -208,3 +208,43 @@ async fn sets_move_to_a_new_trickplay_folder(pool: PgPool) {
         "served from the new folder"
     );
 }
+
+/// A set only beside the media (one Jellyfin left, not yet copied in) is
+/// served from there, read only (ADR 0070); the server's folder wins.
+#[foxden_test_database::test]
+async fn sheets_beside_the_media_are_read(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let info = heat_set(&f).await;
+    let media = tempfile::tempdir().expect("a folder");
+    let file = media.path().join("Heat (1995).mkv");
+    std::fs::write(&file, b"x").expect("a file");
+    let mut heat = f.heat.clone();
+    heat.path = Some(file.to_string_lossy().into_owned());
+    f.database.items().save(&heat).await.expect("saved");
+    let beside = file.with_extension("trickplay").join(info.folder_name());
+    std::fs::create_dir_all(&beside).expect("a folder");
+    std::fs::write(beside.join("0.jpg"), b"beside zero").expect("a sheet");
+    std::fs::write(beside.join("1.jpg"), b"beside one").expect("a sheet");
+    assert_eq!(
+        sheet_zero(&f.app, &f).await,
+        (StatusCode::OK, b"sheet zero".to_vec()),
+        "the server's sheet first"
+    );
+    let id = f.heat.id.as_uuid().simple();
+    let (status, body) = common::get(
+        &f,
+        "admin-token",
+        &format!("/Videos/{id}/Trickplay/320/1.jpg"),
+    )
+    .await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::OK, "beside one"),
+        "a sheet only beside the media"
+    );
+    assert_eq!(
+        std::fs::read(beside.join("1.jpg")).expect("still there"),
+        b"beside one",
+        "left as it is"
+    );
+}

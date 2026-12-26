@@ -21,7 +21,6 @@ use std::time::Instant;
 use axum::body::Body;
 use axum::http::HeaderValue;
 use axum::http::Method;
-use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
 use foxden_core::mime_types;
@@ -37,6 +36,7 @@ use foxden_media::job_pacing::StreamInput;
 use foxden_media::media_backend::BackendKind;
 use foxden_media::media_source::MediaProtocol;
 use foxden_media::transcode_manager;
+use foxden_media::transcode_manager::JobFiles;
 use foxden_media::transcode_manager::JobStart;
 use foxden_media::transcode_manager::TranscodeManager;
 use foxden_media::transcoding_job::JobIdentity;
@@ -53,6 +53,7 @@ use crate::config::encoding_settings::EncodingSettings;
 use crate::http::file_response;
 use crate::http::file_response::ServedTypes;
 use crate::playback::stream_limit;
+use crate::playback::stream_limit::StreamKey;
 use crate::playback::stream_routes;
 use crate::playback::transcode_summaries::ServedRequest;
 use crate::subtitles::burn_in_files;
@@ -151,12 +152,6 @@ pub(crate) async fn transcode(
     if *call.method == Method::HEAD {
         return response(Body::empty(), &content_type);
     }
-    state.media.transcode_summaries.record(&ServedRequest {
-        job,
-        backend: BackendKind::Ffmpeg,
-        container,
-        position_ticks: job.request.start_time_ticks,
-    });
     let ffmpeg = state
         .media
         .ffmpeg
@@ -167,9 +162,17 @@ pub(crate) async fn transcode(
     let running = if tokio::fs::try_exists(&output).await.unwrap_or(false) {
         manager.begin_request(&output, TranscodingJobKind::Progressive)
     } else {
+        let _reservation = stream_limit::check(state, &job.request)?;
+        replace_earlier(&manager, job, &output).await;
         Some(Box::pin(start_job(&call, job, container, &output, &ffmpeg)).await?)
     };
-    let file = tokio::fs::File::open(&output)
+    state.media.transcode_summaries.record(&ServedRequest {
+        job,
+        backend: BackendKind::Ffmpeg,
+        container,
+        position_ticks: job.request.start_time_ticks,
+    });
+    let file = file_response::open_ffmpeg_output(&output)
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     drop(lock);
@@ -185,6 +188,27 @@ pub(crate) async fn transcode(
     response(file_response::body_from_reader(reader), &content_type)
 }
 
+/// Stops the user's progressive jobs of the same stream (play session,
+/// device and item) that write another output: the output's name also
+/// holds the user agent and the container, so without this one stream
+/// could start any number of ffmpeg jobs, each let through the user's
+/// limit as the stream going on. A stream has one progressive job; the
+/// newest request wins, as a player asking again wants the new answer.
+async fn replace_earlier(manager: &TranscodeManager, job: &EncodingJob, output: &Path) {
+    let Some(user_id) = job.request.user_id else {
+        return;
+    };
+    let stream = StreamKey::of_request(&job.request);
+    let earlier = |running: &TranscodingJob| {
+        let identity = &running.identity;
+        identity.kind == TranscodingJobKind::Progressive
+            && identity.user_id == Some(user_id)
+            && identity.path.as_path() != output
+            && StreamKey::of_identity(identity) == stream
+    };
+    manager.kill_where(earlier, JobFiles::Delete).await;
+}
+
 /// Starts ffmpeg writing `output` (subtitle files and fonts made ready
 /// first, the preset planned).
 async fn start_job(
@@ -195,7 +219,6 @@ async fn start_job(
     ffmpeg: &FfmpegBinary,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = call.state;
-    let _reservation = stream_limit::check(state, &job.request)?;
     let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
     let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
@@ -222,10 +245,7 @@ async fn start_job(
         .transcodes
         .start(ffmpeg, start)
         .await
-        .map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
-        })
+        .map_err(stream_routes::start_error)
 }
 
 /// `FileStreamResult`: 200 with the type and `Accept-Ranges: none`,

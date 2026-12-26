@@ -150,6 +150,8 @@ async fn refresh(state: &AppState, mut item: Item) -> Result<Item, RemotePlaybac
         item.overview = Some(description);
         items.save(&item).await?;
     }
+    // Only addresses on rustpiped's own: a path would be read as a file.
+    let origin = rustpiped_routes::origin(state);
     let chapters: Vec<Chapter> = detail
         .chapters
         .iter()
@@ -161,10 +163,14 @@ async fn refresh(state: &AppState, mut item: Item) -> Result<Item, RemotePlaybac
             name: Some(chapter.title.clone()),
             // The picture's address, fetched through the remote image
             // cache when asked for; a fixed date keeps its tag.
-            image: chapter.image.clone().map(|path| ChapterImage {
-                path,
-                date_modified: DateTime::UNIX_EPOCH,
-            }),
+            image: chapter
+                .image
+                .clone()
+                .filter(|path| origin.as_ref().is_some_and(|origin| origin.holds(path)))
+                .map(|path| ChapterImage {
+                    path,
+                    date_modified: DateTime::UNIX_EPOCH,
+                }),
         })
         .collect();
     let stored = items.media_of(&[item.id]).await?.remove(&item.id);

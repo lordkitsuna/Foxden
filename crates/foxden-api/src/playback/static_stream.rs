@@ -3,19 +3,25 @@
 //! request that sends the file as it is.
 
 use std::borrow::Cow;
+use std::cmp::Reverse;
+use std::iter;
 
 use axum::http::StatusCode;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_core::MediaType;
 use foxden_core::mime_types;
 use foxden_media::EncodingRequest;
 use foxden_media::MediaSource;
+use foxden_media::static_media_source;
+use foxden_media::static_media_source::SourceItem;
 use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
 use crate::MediaBatch;
 use crate::StreamRequest;
+use crate::dto::media_batch;
 use crate::http::file_response;
 use crate::http::file_response::ServedTypes;
 use crate::playback::playback_info;
@@ -52,6 +58,66 @@ pub async fn source_of(
         playlist.play_directly(&mut source, VariantLimits::default());
     }
     Ok(source)
+}
+
+/// The source a request for the file as it is sends: `source_of`'s
+/// source without its streams, built from the item and its other
+/// versions alone, so a player's range requests (each seek one) load no
+/// stream, chapter or attachment rows.
+///
+/// # Errors
+/// As `source_of`.
+pub async fn file_source_of(
+    state: &AppState,
+    item: &Item,
+    choice: SourceChoice<'_>,
+) -> Result<MediaSource, ApiError> {
+    if choice
+        .live_stream_id
+        .is_some_and(|id| !id.trim().is_empty())
+    {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    let mut sources = Vec::new();
+    if media_batch::has_media_sources(item) {
+        let mut versions = if item.media_type == Some(MediaType::Video) {
+            state.database.items().versions_of(&[item.id]).await?
+        } else {
+            Vec::new()
+        };
+        // In the order `MediaBatch` lists them: the widest first.
+        versions.sort_by_key(|version| Reverse(version.file.as_ref().and_then(|file| file.width)));
+        for file_item in iter::once(item).chain(versions.iter()) {
+            let source = file_source(item, file_item);
+            if source.path.as_deref().is_some_and(|path| !path.is_empty()) {
+                sources.push(source);
+            }
+        }
+    }
+    let mut source = choose_source(sources, choice.media_source_id, item.id)?;
+    if let Some(playlist) = remote_playback::playlist(state, item).await? {
+        playlist.play_directly(&mut source, VariantLimits::default());
+    }
+    Ok(source)
+}
+
+/// The stream-less source of `file_item` (`item` or one of its versions),
+/// as `MediaBatch` builds it without a user.
+fn file_source(item: &Item, file_item: &Item) -> MediaSource {
+    let file = file_item.file.as_ref();
+    let source_item = SourceItem {
+        id: file_item.id,
+        path: file_item.path.as_deref(),
+        container: file.and_then(|file| file.container.as_deref()),
+        size: file.and_then(|file| file.size),
+        run_time_ticks: file_item.run_time_ticks,
+        total_bitrate: file.and_then(|file| file.total_bitrate),
+        peak_bitrate: file.and_then(|file| file.peak_bitrate),
+        is_video: item.media_type == Some(MediaType::Video),
+        timestamp: file.and_then(|file| file.timestamp),
+        streams: &[],
+    };
+    static_media_source::media_source(&source_item)
 }
 
 /// Points a rustpiped video's `source` (from `source_of`) at what the

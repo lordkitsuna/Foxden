@@ -221,8 +221,10 @@ impl<K: Eq + Hash> Table<K> {
     }
 }
 
-/// An account as the throttle keeps it: a keyed hash of its name in
-/// lower case, so what a key costs does not depend on the name.
+/// An account as the throttle keeps it: a keyed hash of its name as the
+/// user lookup normalizes it (`foxden_core::normalize_username`), so every
+/// spelling that finds a user counts as that user (`admın` and `ſam` too),
+/// and what a key costs does not depend on the name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct AccountKey(u64);
 
@@ -266,7 +268,8 @@ impl Accounts {
         if account.len() > MAX_USERNAME_BYTES {
             return None;
         }
-        Some(AccountKey(self.hasher.hash_one(account.to_lowercase())))
+        let normalized = foxden_core::normalize_username(account);
+        Some(AccountKey(self.hasher.hash_one(normalized)))
     }
 
     fn trusts(&self, account: AccountKey, address: IpAddr, now: DateTime<Utc>) -> bool {
@@ -528,8 +531,11 @@ fn make_room<K, V>(
     true
 }
 
-/// The address failures count under: IPv4 as it is, IPv6 by its /64.
-fn address_key(address: IpAddr) -> IpAddr {
+/// The address failures count under: IPv4 as it is, IPv6 by its /64
+/// (which one host usually holds whole). Other per-client limits key
+/// clients by it too.
+#[must_use]
+pub fn address_key(address: IpAddr) -> IpAddr {
     match address.to_canonical() {
         IpAddr::V6(address) => {
             let network = u128::from(address) & !u128::from(u64::MAX);
@@ -807,6 +813,37 @@ mod tests {
         assert_eq!(
             throttle.begin_account("erin", last, ClientNetwork::Remote, now),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn an_account_counts_every_spelling_the_lookup_finds() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        // The lookup upper-cases each character: `ı` (dotless) and `i`
+        // are both `I`, `ſ` (long s) and `s` both `S`.
+        for _ in 0..30 {
+            throttle.record_account_failure("admın", now);
+        }
+        assert_eq!(
+            throttle.begin_account("ADMIN", attacker(), ClientNetwork::Remote, now),
+            Err(RetryAfter { seconds: 10 }),
+            "one budget for every spelling of the user"
+        );
+        let remote = ClientNetwork::Remote;
+        throttle.record_account_success("sam", address(), now);
+        throttle_account(&throttle, "ſam", now);
+        assert_eq!(
+            throttle.begin_account("SAM", address(), remote, now),
+            Ok(()),
+            "trusted under every spelling"
+        );
+        throttle.release_account("Sam");
+        throttle.forget_trusted("ſAM", None);
+        assert_eq!(
+            throttle.begin_account("sam", address(), remote, now),
+            Err(RetryAfter { seconds: 10 }),
+            "and forgotten under every spelling"
         );
     }
 

@@ -10,6 +10,8 @@ use foxden_os::Confinement;
 use foxden_os::Priority;
 use tokio::process::Command;
 
+use crate::ffmpeg_input;
+
 /// Which part of the audio to fingerprint, in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AudioPart {
@@ -43,14 +45,14 @@ pub async fn fingerprint(
         AudioPart::Start { seconds } => {
             command
                 .arg("-i")
-                .arg(file)
+                .arg(ffmpeg_input::local_file(file))
                 .args(["-t", &format!("{seconds:.3}")]);
         }
         AudioPart::End { seconds } => {
             command
                 .args(["-sseof", &format!("-{seconds:.3}")])
                 .arg("-i")
-                .arg(file);
+                .arg(ffmpeg_input::local_file(file));
         }
     }
     command

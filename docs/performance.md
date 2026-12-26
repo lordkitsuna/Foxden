@@ -49,6 +49,22 @@ summed over the scan's connections (`pg_stat_get_backend_wal`) after a
 
 The times are noisy (other builds ran alongside); the WAL is not.
 
+Since the 2026-12-25 audit (not measured yet):
+- The library monitor scans the changed top-level folders, not their
+  library: an *arr import walks, loads and compares one series or movie
+  folder, and the post-scan passes run only when it changed something.
+- The walk lists and looks up a whole folder in one blocking task (one
+  `stat` per entry, links followed; loops told by device and inode, no
+  `canonicalize`), and NFO write times come from the walk.
+- NFOs are parsed on blocking threads as they are read; only the
+  parsed metadata waits for the merge, which runs off the async workers.
+- Sidecar candidates come from each folder's sorted folded stems (a
+  binary search per video), and `versions::main_files` looks up each
+  stem's starts instead of trying every pair.
+- The built-in ignore patterns are split once; a fixed-length pattern
+  is matched against the path's last segments only.
+- A new sidecar beside an unchanged video probes the sidecar only.
+
 ## A large library end to end (Phase 24)
 
 `scripts/measure-large-library.py --work DIR` (P24.1) writes a synthetic
@@ -340,6 +356,34 @@ rescan's CPU time now runs lowered (37 of 44 s), and the requests
 during it nearly keep their idle times; on a machine with spare cores
 nothing changes, the scan included.
 
+Their disk priority comes from nice 19 alone: best-effort level 7,
+which only BFQ tells apart (mq-deadline honours classes but not
+levels). The idle I/O class would need `ioprio_set`, which rustix does
+not wrap, and unsafe code is kept to the FFI crates (docs/architecture.md),
+so the 2026-12-25 audit left it out. The trickplay and chapter samplers hand their pictures to the
+lowered encoding thread through a channel of 16, so a slow encoder
+holds ffmpeg back instead of piling raw frames up in memory.
+
+## Background tasks remember what they did (2026-12-25 audit)
+
+Daily and per-scan tasks no longer redo work for files that did not
+change (not measured):
+- Intro and credits detection keeps each episode's fingerprints
+  (`episode_fingerprints`, ADR 0031): a season with one new episode
+  decodes that episode, not all of them.
+- Audio Normalization records a track it cannot measure by path and
+  write time (`loudness_failures`, migration 0049); its album is then
+  skipped instead of having every track decoded again each day. After
+  30 days the track is tried again.
+- Extract Chapter Images asks the database which videos have chapter
+  work (`ChapterPictureRepository`): in libraries that extract, a
+  chapter without a picture named for the file as it is; elsewhere, a
+  link to drop. Before, it loaded every video with its media and library
+  and listed its folder. The failures file is written once a run.
+- BlurHashes of large JPEGs come from a reduced decode (an eighth, a
+  quarter or a half, from the DCT blocks; `zune-jpeg`), their size
+  from the header.
+
 ## Build optimisation (Phase 27)
 
 The Phase 24 library (94,000 files, 120k items) run twice for each
@@ -400,6 +444,14 @@ now loads all the series' episodes and the user's data for them in two
 statements and picks each series' next episode in memory, with the
 ordering the per-series SQL had (nulls first ascending, last descending,
 then the id).
+
+Lookups before a list's own query (audit, 2026-12-25): the parent, the
+root folder and the visibility checks loaded whole items with every list
+in a snapshot, about 20 statements before the page on `/Items`, latest,
+next up, resume and the user views, and 8 to 10 for each image request.
+They now read ids (`query_ids`) or items without lists outside a
+snapshot (`query_items`): an anonymous image request runs 4 statements
+(`query_counts::an_image_request_reads_its_item_once`).
 
 ## Query plans (P8.x2)
 
@@ -489,7 +541,8 @@ twentieth without a date played) beside 20 users who played everything
 
 The sort-name and date fixes need both changes: with `i.kind = $n` and
 `NULLS FIRST` the plans stayed as before. Pages under one library
-(`top_parent_id`) and counted pages read every match as before.
+(`top_parent_id`) and counted pages read every match as before (pages
+by date added under one library: "Sorted pages under a library" below).
 
 ## Lists loaded for the fields asked (2026-12-23)
 
@@ -511,6 +564,60 @@ fields runs two statements fewer, its related items two fewer again.
 Everything else (a play command's instant mix, single items) loads every
 list: an item loaded without one must never
 be saved, as saving makes the stored lists match the item's.
+
+## Sorted pages under a library (2026-12-25)
+
+From the fifth audit's database findings; not measured yet (no plan in
+hand), so each change is built on the rules above, not on a timing:
+
+- Latest under one library (jellyfin-web asks per library, without item
+  kinds) wrote `i.top_parent_id = ANY(..)` of one library, and no index
+  gave the library's items by date added: every item was read and
+  sorted for 16. One library is now written `= $n`, and
+  `items_library_date_created` (migration 0048) gives them newest first.
+  Latest over several libraries, and the grouped rows' cutoff (P24.2d),
+  still read every match.
+- A user's rows newest played first: `user_data_played_date` (user,
+  `last_played_date DESC NULLS LAST`, the sort's order). A page sorted by
+  date played walks it only when a filter drops items without user data
+  (`IsPlayed=true`, favourites): otherwise every candidate item is
+  joined. `PlayCount` sorts `coalesce(ud.play_count, 0)` and has no index.
+- Next Up's recently played series start from the user's played rows
+  (that index) and, when every folder asked for is a library, check each
+  episode's `top_parent_id` instead of an ancestor probe per episode. The
+  series' episodes are found by `series_id` (`items_series_order`), not
+  through `item_ancestors`.
+- `Album`, `Artist`, `AlbumArtist`, `Studio` and `VideoBitRate` sorts
+  join their value (`sort_spec::sort_join`) instead of a subquery per
+  candidate row. The first artist, album artist or studio is one pass
+  over that kind's links (`DISTINCT ON` by position), whatever the
+  page: cheaper for the songs list (every track of a library), about the
+  same for a few thousand albums.
+
+## Web client requests (2026-12-25)
+
+Not measured; what changed in the requests a page makes:
+
+- The WASM package is served below `web/pkg/<version>/`, the version a
+  hash of its files read once at start (`WasmPackage`), as `immutable`
+  for a year, and `web-build` writes Brotli and gzip copies next to
+  each file, which the server sends instead. The service worker keeps it cache-first per version,
+  and returns every response before it stores a copy.
+- A page's own API calls share one authentication (`PageAuth`, by
+  credentials): a page of six calls looks the token up once, not six
+  times. A token revoked mid-page still works for the rest of that page.
+- The home page reads its sections from the shell's display
+  preferences (one call fewer), a video page its player settings from
+  the shell's user and preferences (two fewer). An artist's songs, a
+  SyncPlay room's groups, guest links and target load in parallel.
+- A library page no longer asks `/Items/Filters` (a pass over the whole
+  library): the filter dialog fetches its values when it first opens.
+- Live search asks for 24 names and 120 items per kind while typing
+  (100 and 800 on submit), and a new keystroke aborts the last one.
+- The player's poster takes the hero backdrop's middle width, so the
+  item page downloads one picture, not two.
+- ASS fonts: only the tables naming the font (a few hundred bytes) are
+  copied into WASM, and the faces share one buffer.
 
 ## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 

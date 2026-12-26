@@ -23,6 +23,7 @@ jxl-encoder = { workspace = true, optional = true }
 libwebp-sys = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+zune-jpeg = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

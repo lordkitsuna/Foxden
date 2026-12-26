@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH cleared AS (DELETE FROM loudness_failures WHERE item_id = $1)\n             INSERT INTO item_loudness (item_id, lufs)\n             SELECT id, $2 FROM items WHERE id = $1\n             ON CONFLICT (item_id) DO UPDATE SET lufs = EXCLUDED.lufs",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95dd12e155ea5c72bc41af5b1787ae15cf28f163005f1ae4de69ed41cd0b8ce9"
+}

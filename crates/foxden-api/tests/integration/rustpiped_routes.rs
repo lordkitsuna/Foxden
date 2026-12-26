@@ -193,6 +193,53 @@ async fn a_linked_user_alone_sees_their_library(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn another_instance_unlinks_everyone(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let address = fake_rustpiped().await;
+    let settings = "/foxden/Rustpiped/Settings";
+    common::post(&f, "admin-token", settings, &json!({"Address": address})).await;
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
+    let (status, body) =
+        common::post(&f, "erin-token", &link, &json!({"ApiKey": "good-key"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let library = json_body(&body)["LibraryId"].clone();
+
+    let below = json!({"Address": format!("{address}/base")});
+    let (status, _) = common::post(&f, "admin-token", settings, &below).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = common::get(&f, "erin-token", &link).await;
+    assert_eq!(
+        json_body(&body)["Linked"],
+        true,
+        "another path on the same server keeps the link"
+    );
+
+    let other = fake_rustpiped().await;
+    let (status, _) = common::post(&f, "admin-token", settings, &json!({"Address": other})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = common::get(&f, "erin-token", &link).await;
+    assert_eq!(
+        json_body(&body)["Linked"],
+        false,
+        "the key was for the old instance: {body}"
+    );
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM rustpiped_accounts")
+        .fetch_one(f.database.pool())
+        .await
+        .expect("count");
+    assert_eq!(stored, 0, "no key is kept");
+    let (status, body) =
+        common::post(&f, "erin-token", &link, &json!({"ApiKey": "good-key"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json_body(&body)["LibraryId"],
+        library,
+        "linking again keeps the library"
+    );
+}
+
+#[foxden_test_database::test]
 async fn a_deleted_user_takes_their_library(pool: PgPool) {
     let f = common::fixture(pool).await;
     let [_, erin] = f.users;

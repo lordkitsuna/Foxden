@@ -6,6 +6,10 @@
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 
 use chrono::Utc;
 use foxden_library::build::BuildContext;
@@ -68,7 +72,44 @@ pub enum SyncKind {
 }
 
 /// The live broadcasts of the users synced, as last seen.
-pub type LiveSeen = std::sync::Mutex<HashMap<Uuid, BTreeSet<String>>>;
+pub type LiveSeen = Mutex<HashMap<Uuid, BTreeSet<String>>>;
+
+/// The users whose sync after linking is queued or running: linking
+/// again meanwhile starts no other (each waits for the one sync turn).
+#[derive(Debug, Default)]
+pub struct LinkSyncs {
+    users: Mutex<HashSet<Uuid>>,
+}
+
+/// A user's sync after linking, queued or running; the user is let go
+/// on drop.
+pub struct LinkSync {
+    syncs: Arc<LinkSyncs>,
+    user_id: Uuid,
+}
+
+impl LinkSyncs {
+    /// The sync of `user_id` to run, or `None` when one is queued or
+    /// running already.
+    #[must_use = "the user stays queued only while the LinkSync is held"]
+    pub fn begin(syncs: &Arc<Self>, user_id: Uuid) -> Option<LinkSync> {
+        let mut users = syncs.users.lock().unwrap_or_else(PoisonError::into_inner);
+        users.insert(user_id).then(|| LinkSync {
+            syncs: Arc::clone(syncs),
+            user_id,
+        })
+    }
+}
+
+impl Drop for LinkSync {
+    fn drop(&mut self) {
+        self.syncs
+            .users
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.user_id);
+    }
+}
 
 /// Syncs every linked user (or only those `kind` asks for), until
 /// `cancel`; per-user failures are logged and counted. `progress` hears
@@ -252,4 +293,29 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         "rustpiped subscriptions synced"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_sync_after_linking_at_a_time() {
+        let syncs = Arc::new(LinkSyncs::default());
+        let user = Uuid::from_u128(1);
+        let first = LinkSyncs::begin(&syncs, user).expect("the first sync");
+        assert!(
+            LinkSyncs::begin(&syncs, user).is_none(),
+            "linking again meanwhile queues no other"
+        );
+        assert!(
+            LinkSyncs::begin(&syncs, Uuid::from_u128(2)).is_some(),
+            "another user's is their own"
+        );
+        drop(first);
+        assert!(
+            LinkSyncs::begin(&syncs, user).is_some(),
+            "once it ended, a new link syncs again"
+        );
+    }
 }

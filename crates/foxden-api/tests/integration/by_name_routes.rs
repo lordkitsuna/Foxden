@@ -189,6 +189,21 @@ async fn people_by_credit(pool: PgPool) {
     assert_eq!(common::names(&one), ["Al Pacino"]);
 }
 
+/// `appearsInItemId` lists the credits of an item the caller may see,
+/// else no one (Jellyfin lists them to anyone); an API key sees every
+/// item.
+#[foxden_test_database::test]
+async fn people_of_hidden_items_are_not_listed(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    with_names(&f).await;
+    let in_alien = format!("/Persons?appearsInItemId={}", f.alien.id);
+    let erin = common::list(&f, "erin-token", &in_alien).await;
+    assert!(common::names(&erin).is_empty(), "Erin sees only Kids");
+    assert_eq!(erin["TotalRecordCount"], 0);
+    let key = common::list(&f, "key-token", &in_alien).await;
+    assert_eq!(common::names(&key), ["Sigourney Weaver"]);
+}
+
 #[foxden_test_database::test]
 async fn one_by_name_item(pool: PgPool) {
     let f = common::fixture(pool).await;

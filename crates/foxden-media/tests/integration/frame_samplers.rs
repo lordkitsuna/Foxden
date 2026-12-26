@@ -6,6 +6,8 @@
 //! video device (unless `FOXDEN_REQUIRE_GPU`).
 
 use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
 
 use foxden_media::ffmpeg_frame_sampler;
 use foxden_media::ffmpeg_frame_sampler::FfmpegFrameSampler;
@@ -105,6 +107,56 @@ fn ffmpeg_samples_every_window_at_every_size() {
         .map(SamplePoint::keyframe_only)
         .collect();
     assert_eq!(alone, [true, false, true, false]);
+}
+
+/// Through a channel of one slot to a slow consumer, as trickplay and
+/// chapter pictures hand them over: each point waits for room, none is
+/// lost, and no more than the slot and the one being sent are ever out.
+#[test]
+fn ffmpeg_waits_for_a_slow_consumer() {
+    let Some(ffmpeg) = ffmpeg() else {
+        eprintln!("jellyfin-ffmpeg not found");
+        return;
+    };
+    let clip = clip("gpu_h264_aac.mp4");
+    let sampler = FfmpegFrameSampler {
+        ffmpeg,
+        file: clip.path.clone(),
+        stream: 0,
+        start_ticks: ffmpeg_frame_sampler::start_ticks(&clip.probe),
+        prefilter: None,
+    };
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<SampledPoint>(1);
+    let consumer = std::thread::spawn(move || {
+        let mut positions = Vec::new();
+        while let Some(point) = receiver.blocking_recv() {
+            thread::sleep(Duration::from_millis(50));
+            positions.push(point.position);
+        }
+        positions
+    });
+    let mut most_waiting = 0;
+    let sending = &sender;
+    let waiting = &mut most_waiting;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(sampler.sample_awaiting(&clip.points, &clip.sizes, |point| {
+            *waiting = (*waiting).max(sending.max_capacity() - sending.capacity());
+            async move {
+                sending.send(point).await.expect("the consumer runs");
+            }
+        }))
+        .expect("ffmpeg samples");
+    drop(sender);
+    let positions = consumer.join().expect("the consumer ends");
+    let every: Vec<usize> = (0..clip.points.len()).collect();
+    assert_eq!(positions, every, "every point, in order");
+    assert!(
+        most_waiting <= 1,
+        "at most the slot was full: {most_waiting}"
+    );
 }
 
 #[cfg(feature = "gpu")]

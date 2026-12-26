@@ -211,11 +211,17 @@ async fn refresh_item(
     item.images.retain(|image| !is_generated(image));
     item.images.extend(image);
     database.items().save_images(&item).await?;
+    // Only collages this pass wrote, in the item's metadata folder: a
+    // path from the database (an import, a restored backup) may name
+    // anything (audit 2026-12-25).
+    let folder = ServerPaths::item_metadata_dir(&ServerPaths::metadata_dir_of(data_dir), item.id);
     for old in generated {
+        let path = Path::new(&old.path);
         if old.source == ImageSource::Collage
             && !item.images.iter().any(|image| image.path == old.path)
+            && path.parent() == Some(folder.as_path())
         {
-            let _ = tokio::fs::remove_file(&old.path).await;
+            let _ = tokio::fs::remove_file(path).await;
         }
     }
     Ok(true)

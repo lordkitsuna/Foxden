@@ -43,12 +43,12 @@ mod player;
 mod player_keys;
 mod player_osd;
 mod player_stats;
-mod poster_grid;
 mod profile_limits;
 mod remote_command;
 mod section_order;
 mod segment_skipper;
 mod sleep_timer;
+mod sparse_font;
 mod subtitle_style;
 mod subtitle_track;
 mod subtitles;
@@ -132,7 +132,6 @@ mod filter_panel;
 mod folder_browser;
 #[cfg(feature = "ssr")]
 mod forgot_password_page;
-#[cfg(feature = "ssr")]
 mod gap_verdict;
 #[cfg(feature = "ssr")]
 mod guest_page;
@@ -267,6 +266,8 @@ mod posted_form;
 #[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]
+mod poster_grid;
+#[cfg(feature = "ssr")]
 mod profile_settings_page;
 #[cfg(feature = "ssr")]
 mod provider_button;
@@ -335,6 +336,8 @@ mod users_page;
 #[cfg(feature = "ssr")]
 mod version_choice;
 #[cfg(feature = "ssr")]
+mod wasm_package;
+#[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;
@@ -356,5 +359,7 @@ pub use base_path::BasePath;
 pub use client_host::ClientHost;
 #[cfg(feature = "ssr")]
 pub use https_request::HttpsRequest;
+#[cfg(feature = "ssr")]
+pub use wasm_package::WasmPackage;
 #[cfg(feature = "ssr")]
 pub use web_router::web_router;

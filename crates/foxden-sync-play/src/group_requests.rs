@@ -78,8 +78,7 @@ impl Group {
                 }
             }
             Request::Queue { items, mode } => {
-                if !items.is_empty() {
-                    self.queue.add(&items, mode);
+                if self.queue.add(&items, mode) {
                     let reason = match mode {
                         QueueMode::Queue => QueueUpdateReason::Queue,
                         QueueMode::QueueNext => QueueUpdateReason::QueueNext,

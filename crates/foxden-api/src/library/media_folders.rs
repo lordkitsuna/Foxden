@@ -2,9 +2,9 @@
 //! never writes into them (ADR 0018, ADR 0023, ADR 0070). Settings and
 //! checks that name a folder to write to ask here first.
 
-use std::fs;
 use std::path::Path;
-use std::path::PathBuf;
+
+use foxden_library::folder_overlap;
 
 use crate::ApiError;
 use crate::AppState;
@@ -24,44 +24,26 @@ pub async fn locations(state: &AppState) -> Result<Vec<String>, ApiError> {
 /// The library folder in `locations` that `folder` is, or is inside.
 #[must_use]
 pub fn holding<'a>(folder: &Path, locations: &'a [String]) -> Option<&'a str> {
-    let folders = forms(folder);
-    locations.iter().map(String::as_str).find(|location| {
-        let media = forms(Path::new(location));
-        folders
-            .iter()
-            .any(|folder| media.iter().any(|media| folder.starts_with(media)))
-    })
+    locations
+        .iter()
+        .map(String::as_str)
+        .find(|location| folder_overlap::is_within(folder, Path::new(location)))
 }
 
 /// The library folder in `locations` that `folder` is, is inside or
 /// holds.
 #[must_use]
 pub fn overlapping<'a>(folder: &Path, locations: &'a [String]) -> Option<&'a str> {
-    let folders = forms(folder);
-    locations.iter().map(String::as_str).find(|location| {
-        let media = forms(Path::new(location));
-        folders.iter().any(|folder| {
-            media
-                .iter()
-                .any(|media| folder.starts_with(media) || media.starts_with(folder))
-        })
-    })
-}
-
-/// `path` as given and, when it exists, with `..` and links resolved
-/// (a link or `..` would otherwise lead into a library unseen).
-fn forms(path: &Path) -> Vec<PathBuf> {
-    let mut forms = vec![path.to_path_buf()];
-    if let Ok(resolved) = fs::canonicalize(path)
-        && resolved != path
-    {
-        forms.push(resolved);
-    }
-    forms
+    locations
+        .iter()
+        .map(String::as_str)
+        .find(|location| folder_overlap::overlaps(folder, Path::new(location)))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[cfg(unix)]
@@ -88,5 +70,13 @@ mod tests {
             "a folder holding it overlaps"
         );
         assert!(overlapping(&elsewhere, &locations).is_none());
+        assert!(
+            found(&link.join("not-made-yet").join("transcodes")),
+            "a folder not made yet below a link into it"
+        );
+        assert!(
+            !found(&elsewhere.join("not-made-yet")),
+            "a folder not made yet of its own"
+        );
     }
 }

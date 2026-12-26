@@ -1,6 +1,8 @@
 //! `ImageController`'s user images: one profile image per user, uploaded
 //! as base64 and stored as `<config>/users/<name>/profile.<ext>`.
 
+use std::io::ErrorKind;
+use std::path::Path;
 use std::path::PathBuf;
 
 use axum::body::Bytes;
@@ -166,6 +168,12 @@ async fn serve(
     else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
+    // Anyone may ask for a user's image: a path from an import or restore
+    // that leads out of the users folder is not served.
+    if !image_upload::is_below(Path::new(&path), &users_folder(state)) {
+        tracing::info!(file = %path, "a profile image outside the users folder is not served");
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
     let request = ImageRequest {
         tag: params.get("tag").map(str::to_owned),
         format: params.optional_enum("format"),
@@ -272,16 +280,17 @@ async fn upload(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let Some(extension) = image_upload::image_extension(content_type) else {
-        let text = "Incorrect ContentType.";
+    let text = "Incorrect ContentType.";
+    if image_upload::image_extension(content_type).is_none() {
+        return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
+    }
+    let bytes = image_upload::decode_base64(body)?;
+    // The extension follows the bytes, which must be a raster image: an
+    // SVG declared as a PNG is refused too.
+    let Some(extension) = image_upload::raster_extension(&bytes) else {
         return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
     };
-    let bytes = image_upload::decode_base64(body)?;
-    let folder = foxden_core::user_folder(
-        &state.environment.paths.config_dir.join("users"),
-        &user.username,
-        user.id,
-    );
+    let folder = foxden_core::user_folder(&users_folder(state), &user.username, user.id);
     let path = folder.join(format!("profile{extension}"));
     image_upload::write_image(&folder, &path, bytes).await?;
     if let Some(old) = user
@@ -289,7 +298,7 @@ async fn upload(
         .as_deref()
         .filter(|old| *old != path.to_string_lossy())
     {
-        let _ = tokio::fs::remove_file(old).await;
+        delete_profile_file(state, old).await;
     }
     let modified = Utc::now().trunc_subsecs(6);
     let path_text = path.to_string_lossy();
@@ -345,9 +354,7 @@ async fn remove(
         Err(response) => return Ok(response),
     };
     if let Some(path) = &user.profile_image_path {
-        if let Err(error) = tokio::fs::remove_file(path).await {
-            tracing::warn!(file = %path, %error, "cannot delete a profile image");
-        }
+        delete_profile_file(state, path).await;
         state
             .database
             .users()
@@ -355,4 +362,29 @@ async fn remove(
             .await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `<config>/users`, where the users' folders are.
+fn users_folder(state: &AppState) -> PathBuf {
+    state.environment.paths.config_dir.join("users")
+}
+
+/// Deletes the profile image file `path` names, but only below
+/// `<config>/users`, where uploads and imports put them: the path comes
+/// from the database, which an import or a restore filled, so one
+/// elsewhere stays on disk (audit 2026-12-25).
+async fn delete_profile_file(state: &AppState, path: &str) {
+    if !image_upload::is_below(Path::new(path), &users_folder(state)) {
+        tracing::info!(
+            file = path,
+            "a profile image outside the users folder is not deleted"
+        );
+        return;
+    }
+    match tokio::fs::remove_file(path).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            tracing::warn!(file = path, %error, "cannot delete a profile image");
+        }
+        _ => {}
+    }
 }

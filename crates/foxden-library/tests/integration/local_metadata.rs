@@ -53,6 +53,9 @@ struct Scan {
     library: Library,
     /// The local providers in registration order (the NFO readers).
     providers: Vec<Arc<dyn LocalMetadataProvider>>,
+    /// Whether the files' write times come from the walk (else each is
+    /// looked up).
+    walked: bool,
 }
 
 impl Scan {
@@ -75,6 +78,7 @@ impl Scan {
             root,
             library,
             providers: vec![Arc::new(NfoProvider), Arc::new(SeriesNfoSeasonProvider)],
+            walked: true,
         }
     }
 
@@ -113,7 +117,8 @@ impl Scan {
             content_types: &[],
             metadata_language: "",
         };
-        let mut items = foxden_library::build::library_items(&context, &[tree]);
+        let trees = [tree];
+        let mut items = foxden_library::build::library_items(&context, &trees);
         let scopes: Vec<RefreshScope> = scope.into_iter().copied().collect();
         let refresh = RefreshTargets::of(
             &scopes,
@@ -133,6 +138,7 @@ impl Scan {
             permits: &foxden_library::IoPermits::new(4),
             now: time(now),
             refresh: &refresh,
+            walked: if self.walked { &trees } else { &[] },
         };
         foxden_library::build::apply_local_metadata(&mut items, stored, &options).await;
         foxden_library::build::assign_keys(&mut items, &context);
@@ -232,6 +238,28 @@ async fn an_unchanged_nfo_is_not_read_again() {
         "not refreshed"
     );
     assert_eq!(movie, &previous[&movie_id], "nothing changes");
+}
+
+#[tokio::test]
+async fn write_times_the_walk_did_not_see_are_looked_up() {
+    let mut scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+        ],
+    );
+    scan.walked = false;
+    scan.touch("Heat (1995)/Heat (1995).nfo", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let previous = stored(&first);
+    let refreshed = |items: &[ScannedItem]| find(items, ItemKind::Movie).dates.date_last_refreshed;
+    assert_eq!(refreshed(&first), Some(time(100)), "a new item reads it");
+    let second = scan.run(&previous, 200).await;
+    assert_eq!(refreshed(&second), Some(time(100)), "unchanged: not read");
+    scan.touch("Heat (1995)/Heat (1995).nfo", 150);
+    let third = scan.run(&previous, 200).await;
+    assert_eq!(refreshed(&third), Some(time(200)), "newer: read again");
 }
 
 #[tokio::test]

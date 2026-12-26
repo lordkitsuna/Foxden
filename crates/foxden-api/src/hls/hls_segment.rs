@@ -84,14 +84,11 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     }
     let backend = stream_routes::choose_backend(&call.state, &job)?;
     let state = &call.state;
-    let keyframes = state
-        .database
-        .items()
-        .keyframes_of(job.source_item_id())
-        .await?;
+    // The stored keyframes shape only the segment plan, which only a
+    // playback's first segment needs (`plan_for`).
     let variant = HlsVariant {
         job: &job,
-        keyframes: keyframes.as_ref(),
+        keyframes: None,
         user_agent: call.user_agent(),
     };
     let fmp4 = variant.is_fmp4();
@@ -106,13 +103,6 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         }
         chosen => chosen,
     };
-    let segment_ticks = i64::from(variant.segment_length_seconds()) * ticks::PER_SECOND;
-    state.media.transcode_summaries.record(&ServedRequest {
-        job: &job,
-        backend,
-        container: if fmp4 { "mp4" } else { "ts" },
-        position_ticks: Some(i64::from(name.segment_id.max(0)) * segment_ticks),
-    });
     let request = SegmentRequest {
         segment_id: name.segment_id,
         segment_length: variant.segment_length_seconds(),
@@ -121,12 +111,23 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     if backend == BackendKind::Ffmpeg {
         return Box::pin(hls_transcode::segment(call, job, request)).await;
     }
-    let plan = variant
-        .plan()
-        .ok_or(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;
     let modified = source_modified(&job).await;
     let reservation = stream_limit::check(state, &job.request)?;
+    let segment_ticks = i64::from(variant.segment_length_seconds()) * ticks::PER_SECOND;
+    state.media.transcode_summaries.record(&ServedRequest {
+        job: &job,
+        backend,
+        container: if fmp4 { "mp4" } else { "ts" },
+        position_ticks: Some(i64::from(name.segment_id.max(0)) * segment_ticks),
+    });
     let slot = state.media.hls_jobs.slot(&key, Instant::now());
+    let plan = match plan_for(state, &job, &variant, &slot).await {
+        Ok(plan) => plan,
+        Err(error) => {
+            state.media.hls_jobs.remove(&key, &slot);
+            return Err(error);
+        }
+    };
     // ffmpeg finds a burnt-in subtitle's file itself.
     let unprepared = (backend == BackendKind::Gpu).then(|| job.clone());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
@@ -299,12 +300,50 @@ async fn with_subtitle_file(
     backend: BackendKind,
     slot: &PlaybackSlot,
 ) -> Result<EncodingJob, ApiError> {
-    let opening = slot.lock().map_or(true, |open| open.is_none());
-    if backend != BackendKind::Gpu || !opening || job.burnt_text_subtitle().is_none() {
+    if backend != BackendKind::Gpu || job.burnt_text_subtitle().is_none() || is_open(slot) {
         return Ok(job);
     }
     let prepared = Box::pin(burn_in_files::prepare(state, &job)).await?;
     Ok(prepared.map_or(job, |prepared| *prepared))
+}
+
+/// Whether `slot` is seen holding an open playback, without waiting: a
+/// segment being made holds it for as long as that takes, so a busy
+/// slot counts as not open yet (the caller then prepares what an
+/// opening needs, which does no harm when it is open after all).
+fn is_open(slot: &PlaybackSlot) -> bool {
+    slot.try_lock().is_ok_and(|open| open.is_some())
+}
+
+/// The segment plan the playback in `slot` opens with, from the source's
+/// stored keyframes; `None` when it is open already (its plan is kept
+/// with it), so later segments need not load them.
+///
+/// # Errors
+/// The keyframes cannot be loaded, or the source has no segment length
+/// or runtime to plan by (500).
+async fn plan_for(
+    state: &AppState,
+    job: &EncodingJob,
+    variant: &HlsVariant<'_>,
+    slot: &PlaybackSlot,
+) -> Result<Option<SegmentPlan>, ApiError> {
+    if is_open(slot) {
+        return Ok(None);
+    }
+    let keyframes = state
+        .database
+        .items()
+        .keyframes_of(job.source_item_id())
+        .await?;
+    let variant = HlsVariant {
+        keyframes: keyframes.as_ref(),
+        ..*variant
+    };
+    let plan = variant
+        .plan()
+        .ok_or(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;
+    Ok(Some(plan))
 }
 
 /// One segment request's work, done on a blocking thread.
@@ -347,13 +386,19 @@ impl SegmentMaker {
     }
 
     /// Segment `segment_id` of the playback in `slot`, opening its
-    /// source (cut by `plan`) on first use: a remux's made here, a GPU
-    /// playback's left to its lanes.
-    fn make(self, slot: &PlaybackSlot, plan: SegmentPlan) -> Result<Made, SegmentFailure> {
+    /// source (cut by `plan`, given whenever the slot was not seen open)
+    /// on first use: a remux's made here, a GPU playback's left to its
+    /// lanes.
+    fn make(self, slot: &PlaybackSlot, plan: Option<SegmentPlan>) -> Result<Made, SegmentFailure> {
         let mut guard = slot
             .lock()
             .map_err(|_| SegmentFailure::Broken("an earlier segment failed".to_owned()))?;
         if guard.is_none() {
+            // A slot seen open stays open: only a request that saw it
+            // empty (or busy) comes without a plan.
+            let plan = plan.ok_or_else(|| {
+                SegmentFailure::Broken("the playback has no segment plan".to_owned())
+            })?;
             let source = self.open_once_more(&plan)?;
             *guard = Some(OpenPlayback { source, plan });
         }

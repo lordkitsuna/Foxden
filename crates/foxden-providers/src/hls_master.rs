@@ -3,8 +3,15 @@
 //! variant's playlist, size, bandwidth and codecs, and the audio
 //! renditions a variant points to. A media playlist (no variants) is
 //! one variant of unknown size.
+//!
+//! Every playlist address must be on rustpiped's own origin: ffmpeg and
+//! the clients fetch them, so a master naming another host would send
+//! them there (ADR 0010: rustpiped proxies everything). The segments
+//! inside the variants are ffmpeg's to fetch and are not checked here.
 
 use reqwest::Url;
+
+use crate::RustpipedOrigin;
 
 /// A master playlist, its addresses resolved.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,26 +50,36 @@ pub struct HlsAudio {
 
 impl HlsMaster {
     /// Reads `text`, fetched from `address` (which relative URIs are
-    /// resolved against).
+    /// resolved against), which with every address it names must be on
+    /// `origin`, rustpiped's.
     ///
     /// # Errors
-    /// Not a playlist (no `#EXTM3U` first), or a URI that cannot be
-    /// resolved.
-    pub fn parse(text: &str, address: &Url) -> Result<Self, String> {
+    /// Not a playlist (no `#EXTM3U` first), `address` elsewhere than
+    /// `origin`, or a URI that cannot be resolved, is not HTTP(S) or is
+    /// on another origin.
+    pub fn parse(text: &str, address: &Url, origin: &RustpipedOrigin) -> Result<Self, String> {
+        if !origin.holds(address.as_str()) {
+            return Err("the playlist is not on rustpiped's address".to_owned());
+        }
         let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
         if lines.next() != Some("#EXTM3U") {
             return Err("not an HLS playlist".to_owned());
         }
-        // HTTP(S) only: the addresses go to ffmpeg.
+        // HTTP(S) on rustpiped's origin only: the addresses go to ffmpeg
+        // and the clients.
         let resolve = |uri: &str| {
             let resolved = address
                 .join(uri)
                 .map_err(|error| format!("playlist address {uri}: {error}"))?;
-            if matches!(resolved.scheme(), "http" | "https") {
-                Ok(resolved)
-            } else {
-                Err(format!("playlist address {uri}: not HTTP"))
+            if !matches!(resolved.scheme(), "http" | "https") {
+                return Err(format!("playlist address {uri}: not HTTP"));
             }
+            if !origin.holds(resolved.as_str()) {
+                return Err(format!(
+                    "playlist address {uri}: not on rustpiped's address"
+                ));
+            }
+            Ok(resolved)
         };
         let mut master = Self {
             variants: Vec::new(),
@@ -226,9 +243,14 @@ mod tests {
     use reqwest::Url;
 
     use super::HlsMaster;
+    use crate::RustpipedOrigin;
 
     fn address() -> Url {
         Url::parse("https://tube.example/x/hls/abc.m3u8?maxHeight=720").expect("url")
+    }
+
+    fn origin() -> RustpipedOrigin {
+        RustpipedOrigin::from_address("https://tube.example").expect("an address")
     }
 
     #[test]
@@ -241,7 +263,7 @@ mod tests {
             /x/hls/v/720.m3u8\n\
             #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e\",AUDIO=\"aud\"\n\
             360.m3u8\n";
-        let master = HlsMaster::parse(text, &address()).expect("parses");
+        let master = HlsMaster::parse(text, &address(), &origin()).expect("parses");
         assert_eq!(master.variants.len(), 2, "two variants");
         let first = &master.variants[0];
         assert_eq!(
@@ -281,7 +303,7 @@ mod tests {
     #[test]
     fn a_media_playlist_is_one_variant() {
         let text = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nsegment0.ts\n";
-        let master = HlsMaster::parse(text, &address()).expect("parses");
+        let master = HlsMaster::parse(text, &address(), &origin()).expect("parses");
         assert_eq!(master.variants.len(), 1, "itself");
         assert_eq!(master.variants[0].playlist, address(), "its own address");
         assert!(!master.variants[0].has_video(), "of unknown content");
@@ -290,15 +312,53 @@ mod tests {
     #[test]
     fn addresses_are_http_only() {
         let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nfile:///etc/passwd\n";
-        assert!(HlsMaster::parse(text, &address()).is_err(), "file refused");
+        assert!(
+            HlsMaster::parse(text, &address(), &origin()).is_err(),
+            "file refused"
+        );
         let audio = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"ftp://x/a.m3u8\"\n";
-        assert!(HlsMaster::parse(audio, &address()).is_err(), "ftp refused");
+        assert!(
+            HlsMaster::parse(audio, &address(), &origin()).is_err(),
+            "ftp refused"
+        );
+    }
+
+    #[test]
+    fn addresses_stay_on_rustpipeds_origin() {
+        for uri in [
+            "https://elsewhere.example/v.m3u8",
+            "http://tube.example/v.m3u8",
+            "https://tube.example:8443/v.m3u8",
+            "//elsewhere.example/v.m3u8",
+        ] {
+            let variant = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{uri}\n");
+            assert!(
+                HlsMaster::parse(&variant, &address(), &origin()).is_err(),
+                "variant {uri} refused"
+            );
+            let audio = format!("#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"{uri}\"\n");
+            assert!(
+                HlsMaster::parse(&audio, &address(), &origin()).is_err(),
+                "audio {uri} refused"
+            );
+        }
+        let own = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://tube.example/proxy/v.m3u8\n";
+        assert!(
+            HlsMaster::parse(own, &address(), &origin()).is_ok(),
+            "an absolute address on the origin"
+        );
+        let moved = Url::parse("https://elsewhere.example/x/hls/abc.m3u8").expect("url");
+        let relative = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n360.m3u8\n";
+        assert!(
+            HlsMaster::parse(relative, &moved, &origin()).is_err(),
+            "a master answered from elsewhere is refused"
+        );
     }
 
     #[test]
     fn not_a_playlist() {
         assert!(
-            HlsMaster::parse("{\"error\":\"no\"}", &address()).is_err(),
+            HlsMaster::parse("{\"error\":\"no\"}", &address(), &origin()).is_err(),
             "JSON refused"
         );
     }

@@ -1,7 +1,8 @@
 //! `run`: the "Up next" card's search for missing episodes (ADR 0081),
 //! in the browser: Denkeeper is asked to search
 //! (`/foxden/Denkeeper/Search`), then followed every two seconds
-//! (`/foxden/Denkeeper/Commands/{id}`) for up to three minutes.
+//! (`/foxden/Denkeeper/Commands/{id}`) for up to three minutes, or
+//! until the player leaves its page.
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -32,29 +33,37 @@ struct SearchAnswer {
     progress: String,
 }
 
-/// Runs `search` and returns what to say of how it ended (or that it is
-/// still searching, when it takes longer than the card follows it).
-pub async fn run(api: &BrowserApi, search: &EpisodeSearch) -> String {
-    let body = SearchBody {
-        episode_ids: &search.episode_ids,
-    };
+/// Searches for `episode_ids` and returns what to say of how it ended
+/// (in `search`'s words; that it is still searching, when it takes
+/// longer than the card follows it). `None` once `left` says the player
+/// left its page: the search is no longer followed.
+pub async fn run(
+    api: &BrowserApi,
+    episode_ids: &[i64],
+    search: &EpisodeSearch,
+    left: impl Fn() -> bool,
+) -> Option<String> {
+    let body = SearchBody { episode_ids };
     let Ok(mut answer) = api
         .post_json::<_, SearchAnswer>("foxden/Denkeeper/Search", &body)
         .await
     else {
-        return search.failed.clone();
+        return Some(search.failed.clone());
     };
     let mut polls = 0;
     while answer.progress == "Searching" && polls < MAX_POLLS {
         browser_time::sleep(POLL_MILLISECONDS).await;
+        if left() {
+            return None;
+        }
         polls += 1;
         let path = format!("foxden/Denkeeper/Commands/{}", answer.command_id);
         match api.get_json::<SearchAnswer>(&path).await {
             Ok(next) => answer = next,
-            Err(_) => return search.failed.clone(),
+            Err(_) => return Some(search.failed.clone()),
         }
     }
-    words(search, &answer.progress).to_owned()
+    Some(words(search, &answer.progress).to_owned())
 }
 
 /// The words for `progress`.

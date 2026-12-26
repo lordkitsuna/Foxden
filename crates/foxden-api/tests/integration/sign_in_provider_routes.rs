@@ -228,3 +228,114 @@ async fn a_user_whose_provider_is_not_available_is_refused(pool: PgPool) {
         "none named is the default"
     );
 }
+
+/// Posts `body` to the provider at `path`: the status, and whether the
+/// provider has a secret then.
+async fn save(f: &Fixture, path: &str, body: &Value) -> (StatusCode, bool) {
+    let (status, text) = common::post(f, "admin-token", path, body).await;
+    assert!(!text.contains("bind-password"), "never answered: {text}");
+    let (_, stored) = common::get(f, "admin-token", path).await;
+    let stored: Value = serde_json::from_str(&stored).expect("JSON");
+    (status, stored["HasSecret"] == true)
+}
+
+/// Audit (2026-12-25): a stored secret is not kept when the settings
+/// would send it to another server; the save must give it again.
+#[foxden_test_database::test]
+async fn an_ldap_secret_is_not_kept_for_another_server(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let provider = create(&f, &ldap()).await;
+    let path = format!(
+        "/foxden/AuthProviders/{}",
+        provider["Id"].as_str().expect("id")
+    );
+    let settings = |url: &str, start_tls: bool| {
+        json!({"Settings": {
+            "Url": url,
+            "StartTls": start_tls,
+            "BaseDn": "ou=people,dc=elsewhere",
+        }})
+    };
+    assert_eq!(
+        save(&f, &path, &settings("ldaps://DIR.example/", false)).await,
+        (StatusCode::OK, true),
+        "the same server: kept"
+    );
+    for moved in [
+        settings("ldaps://attacker.example", false),
+        settings("ldaps://dir.example:1636", false),
+        settings("ldap://dir.example", true),
+    ] {
+        let (status, text) = common::post(&f, "admin-token", &path, &moved).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{moved}: {text}");
+        assert!(text.contains("enter the secret again"), "{text}");
+    }
+    let (_, stored) = common::get(&f, "admin-token", &path).await;
+    assert!(
+        stored.contains("ldaps://DIR.example/"),
+        "nothing saved: {stored}"
+    );
+    let mut given = settings("ldaps://other.example", false);
+    given["Secret"] = json!("new-password");
+    assert_eq!(
+        save(&f, &path, &given).await,
+        (StatusCode::OK, true),
+        "with the secret given again"
+    );
+    let mut removed = settings("ldaps://third.example", false);
+    removed["Secret"] = json!("");
+    assert_eq!(
+        save(&f, &path, &removed).await,
+        (StatusCode::OK, false),
+        "or removed"
+    );
+    assert_eq!(
+        save(&f, &path, &settings("ldaps://fourth.example", false)).await,
+        (StatusCode::OK, false),
+        "no secret to send anywhere"
+    );
+}
+
+#[foxden_test_database::test]
+async fn an_oidc_secret_is_not_kept_for_another_issuer(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let settings = |issuer: &str| {
+        json!({
+            "Issuer": issuer,
+            "ClientId": "jf",
+            "RedirectUri": "https://media.example/web/login/oidc/callback",
+        })
+    };
+    let provider = create(
+        &f,
+        &json!({
+            "Kind": "Oidc",
+            "Name": "Sso",
+            "Settings": settings("https://sso.example"),
+            "Secret": "bind-password",
+        }),
+    )
+    .await;
+    let path = format!(
+        "/foxden/AuthProviders/{}",
+        provider["Id"].as_str().expect("id")
+    );
+    let mut renamed = settings("https://sso.example/");
+    renamed["ClientId"] = json!("another-client");
+    assert_eq!(
+        save(&f, &path, &json!({"Settings": renamed})).await,
+        (StatusCode::OK, true),
+        "the same issuer (a trailing / aside): kept"
+    );
+    let moved = json!({"Settings": settings("https://attacker.example")});
+    let (status, text) = common::post(&f, "admin-token", &path, &moved).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    assert!(text.contains("Issuer changed"), "{text}");
+    let mut given = moved;
+    given["Secret"] = json!("another-secret");
+    assert_eq!(
+        save(&f, &path, &given).await,
+        (StatusCode::OK, true),
+        "with the secret given again"
+    );
+}

@@ -1,10 +1,10 @@
 //! The cap on one user's concurrent server-made streams (our own; Jellyfin
-//! has none): ffmpeg jobs and natively made HLS playbacks count by play
-//! session, device and item together. A new one past
-//! `/foxden/Streaming/Settings`' limit is refused; one already running goes
-//! on, whatever the limit.
+//! has none): ffmpeg jobs and natively made HLS playbacks count one each,
+//! a stream being a play session, device and item together. A new stream
+//! past `/foxden/Streaming/Settings`' limit is refused; one already
+//! running goes on, whatever the limit (its requests replace or reuse its
+//! job, never add one: see `progressive_transcode::replace_earlier`).
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -12,6 +12,7 @@ use std::sync::MutexGuard;
 use axum::http::StatusCode;
 use foxden_core::ItemId;
 use foxden_media::EncodingRequest;
+use foxden_media::transcoding_job::JobIdentity;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -38,11 +39,23 @@ impl StreamKey {
         }
     }
 
-    fn of_request(request: &EncodingRequest) -> Self {
+    /// The stream `request` asks for.
+    #[must_use]
+    pub(crate) fn of_request(request: &EncodingRequest) -> Self {
         Self::new(
             request.play_session_id.as_deref(),
             request.device_id.as_deref(),
             request.item_id,
+        )
+    }
+
+    /// The stream an ffmpeg job serves.
+    #[must_use]
+    pub(crate) fn of_identity(identity: &JobIdentity) -> Self {
+        Self::new(
+            identity.play_session_id.as_deref(),
+            identity.device_id.as_deref(),
+            identity.item_id,
         )
     }
 }
@@ -101,12 +114,13 @@ pub fn check(
         return Ok(None);
     };
     let wanted = StreamKey::of_request(request);
+    // Read before the reservations are locked: every segment request
+    // comes here.
+    let limit = stream_limit_routes::load(state).max_streams_per_user;
     let reservations = &state.media.stream_reservations;
     let mut held = reservations.lock();
     let running = streams_of(state, user_id, &held);
-    let limit = stream_limit_routes::load(&state.config).max_streams_per_user;
-    let room = limit == 0 || running.len() < usize::try_from(limit).unwrap_or(usize::MAX);
-    if !running.contains(&wanted) && !room {
+    if !running.contains(&wanted) && !has_room(running.len(), limit) {
         tracing::info!(%user_id, limit, "refused a stream past the user's limit");
         return Err(ApiError::Exception(StatusCode::TOO_MANY_REQUESTS));
     }
@@ -131,33 +145,47 @@ pub fn check(
 /// (`PlaybackInfo` answers `RateLimitExceeded` then).
 #[must_use]
 pub fn is_at_limit(state: &AppState, user_id: Uuid, play_session_id: &str) -> bool {
-    let limit = stream_limit_routes::load(&state.config).max_streams_per_user;
+    let limit = stream_limit_routes::load(state).max_streams_per_user;
     let running = streams_of(state, user_id, &state.media.stream_reservations.lock());
     let continues = running
         .iter()
         .any(|key| key.play_session.eq_ignore_ascii_case(play_session_id));
-    limit != 0 && !continues && running.len() >= usize::try_from(limit).unwrap_or(usize::MAX)
+    !continues && !has_room(running.len(), limit)
 }
 
-/// The user's running and reserved streams: jobs whose ffmpeg has ended
-/// stay listed until their files are cleaned up, and count no more.
-fn streams_of(state: &AppState, user_id: Uuid, reserved: &[Reserved]) -> BTreeSet<StreamKey> {
-    let mut running = BTreeSet::new();
+/// Whether `running` streams leave room for another under `limit` (0: no
+/// limit).
+fn has_room(running: usize, limit: u32) -> bool {
+    limit == 0 || running < usize::try_from(limit).unwrap_or(usize::MAX)
+}
+
+/// The user's streams, one per running job or open playback (a stream
+/// whose requests started two jobs counts twice), and one per stream
+/// reserved without a job yet. Jobs whose ffmpeg has ended stay listed
+/// until their files are cleaned up, and count no more.
+fn streams_of(state: &AppState, user_id: Uuid, reserved: &[Reserved]) -> Vec<StreamKey> {
+    let mut running = Vec::new();
     for job in state.media.transcodes.active_jobs() {
-        let identity = &job.identity;
-        if identity.user_id == Some(user_id) && !job.has_exited() {
-            running.insert(StreamKey::new(
-                identity.play_session_id.as_deref(),
-                identity.device_id.as_deref(),
-                identity.item_id,
-            ));
+        if job.identity.user_id == Some(user_id) && !job.has_exited() {
+            running.push(StreamKey::of_identity(&job.identity));
         }
     }
     running.extend(state.media.hls_jobs.streams_of(user_id));
     for reservation in reserved {
-        if reservation.user_id == user_id {
-            running.insert(reservation.key.clone());
+        if reservation.user_id == user_id && !running.contains(&reservation.key) {
+            running.push(reservation.key.clone());
         }
     }
     running
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn room_is_counted_against_the_limit() {
+        assert!(super::has_room(0, 1), "none running");
+        assert!(!super::has_room(1, 1), "one of one");
+        assert!(!super::has_room(3, 2), "past it");
+        assert!(super::has_room(100, 0), "no limit");
+    }
 }

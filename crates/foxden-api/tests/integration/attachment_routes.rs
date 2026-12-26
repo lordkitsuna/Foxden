@@ -118,6 +118,29 @@ async fn attached_fonts_are_served(pool: PgPool) {
         "then from the folder"
     );
 
+    // Sent as a file: its length and time, kept by the client a while,
+    // revalidated by its time.
+    let request = Request::builder()
+        .uri(format!("{base}/3"))
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    let headers = response.headers().clone();
+    assert_eq!(headers[header::CACHE_CONTROL], "private, max-age=86400");
+    assert_eq!(headers[header::CONTENT_LENGTH], font.len().to_string());
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "inert");
+    let modified = headers
+        .get(header::LAST_MODIFIED)
+        .expect("Last-Modified")
+        .clone();
+    let request = Request::builder()
+        .uri(format!("{base}/3"))
+        .header(header::IF_MODIFIED_SINCE, modified)
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "revalidated");
+
     for (uri, why) in [
         (format!("{base}/4"), "mjpeg is refused"),
         (format!("{base}/9"), "no such attachment"),

@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::ConfigError;
 use crate::ConfigStore;
+use crate::library::media_folders;
 
 /// The file naming the folder the sets are in.
 const RECORD_FILE: &str = "trickplay-root";
@@ -99,12 +100,34 @@ struct MoveCounts {
 /// Moves every item's sets from the previous trickplay folder to the
 /// current one (nothing without a move), an item at a time under the
 /// trickplay turn, then records the current folder. Stops early at
-/// `cancel`; the next start goes on.
+/// `cancel`; the next start goes on. Nothing moves while either folder
+/// overlaps a library folder, compared with links resolved: the move
+/// deletes from the one and writes to the other (ADR 0070).
 pub async fn move_sets(state: &AppState, cancel: &CancellationToken) {
     let store = &state.environment.paths.trickplay;
     let Some(previous) = store.previous() else {
         return;
     };
+    let locations = match media_folders::locations(state).await {
+        Ok(locations) => locations,
+        Err(error) => {
+            tracing::error!(
+                ?error,
+                "Cannot read the libraries; trickplay sets do not move"
+            );
+            return;
+        }
+    };
+    for folder in [previous, store.root()] {
+        if let Some(location) = media_folders::overlapping(folder, &locations) {
+            tracing::error!(
+                folder = %folder.display(),
+                location,
+                "A trickplay folder overlaps a library folder; trickplay sets do not move"
+            );
+            return;
+        }
+    }
     tracing::info!(
         from = %previous.display(),
         to = %store.root().display(),

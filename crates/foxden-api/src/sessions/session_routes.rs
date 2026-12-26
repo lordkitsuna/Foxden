@@ -3,6 +3,8 @@
 //! authentication provider lists. "Now viewing" and remote control are
 //! in `session_control_routes`.
 
+use std::collections::HashSet;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -21,7 +23,6 @@ use foxden_model::generated::enums::MediaType;
 use foxden_model::generated::enums::PlayMethod;
 use foxden_model::generated::objects::ClientCapabilitiesDto;
 use foxden_model::generated::objects::NameIdPair;
-use foxden_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -45,6 +46,7 @@ use crate::sessions::session_activity;
 use crate::sessions::session_events;
 use crate::sessions::session_registry;
 use crate::sessions::session_registry::SessionEvent;
+use crate::sessions::session_registry::SharedSession;
 use crate::users::user_checks;
 
 /// The Session routes implemented so far.
@@ -111,7 +113,8 @@ fn session_error(error: &SessionError) -> ApiError {
 
 /// `GET /Sessions?controllableByUserId=&deviceId=&activeWithinSeconds=`
 /// (`[Authorize]`): administrators and API keys see every session, users
-/// their own and anonymous ones. Naming another user as
+/// their own and anonymous ones (a guest's only when it is in a SyncPlay
+/// group with them or came in through their link). Naming another user as
 /// `controllableByUserId` needs an administrator (`SecurityException`, 403).
 async fn sessions(
     _: Authorized<DefaultPolicy>,
@@ -162,14 +165,26 @@ async fn sessions(
             },
         });
     }
+    let all = state.sessions.all_shared();
+    let mut guests_in_groups = HashSet::new();
+    if !caller_id.is_nil() {
+        for session in &all {
+            if session.guest_owner().is_some()
+                && remote_control::shares_group(&state, session.id(), caller_id)
+            {
+                guests_in_groups.insert(session.id().to_owned());
+            }
+        }
+    }
     let filter = SessionFilter {
         device_id: device_id.as_deref(),
         caller,
         controllable_by: controllable,
         active_within_seconds,
         now: Utc::now(),
+        guests_in_callers_groups: &guests_in_groups,
     };
-    let mut sessions = session_registry::filter_sessions(state.sessions.all(), &filter);
+    let mut sessions = session_registry::filter_sessions(all, &filter);
     for session in &mut sessions {
         fill_transcoding_info(&state, session);
     }
@@ -178,19 +193,21 @@ async fn sessions(
 
 /// `TranscodingInfo` of a session playing by transcode, from its
 /// device's transcode (Jellyfin's `ReportTranscodingProgress`).
-fn fill_transcoding_info(state: &AppState, session: &mut SessionInfoDto) {
-    let transcoding = session
+fn fill_transcoding_info(state: &AppState, session: &mut SharedSession) {
+    let info = session.info();
+    let transcoding = info
         .play_state
         .as_ref()
         .is_some_and(|play| play.play_method == Some(PlayMethod::Transcode));
-    if !transcoding || session.now_playing_item.is_none() {
+    if !transcoding || info.now_playing_item.is_none() {
         return;
     }
-    if let Some(device_id) = session.device_id.as_deref() {
-        session.transcoding_info = state
+    if let Some(device_id) = info.device_id.clone() {
+        let transcoding_info = state
             .media
             .transcode_summaries
-            .info(device_id, &state.media.transcodes);
+            .info(&device_id, &state.media.transcodes);
+        session.set_transcoding_info(transcoding_info);
     }
 }
 
@@ -233,7 +250,7 @@ async fn target_session_id(
         return Ok(id.to_owned());
     }
     let session = session_activity::current_session(state, principal, origin.remote_ip).await?;
-    let own = session.id.unwrap_or_default();
+    let own = session.id().to_owned();
     match named {
         Some(id) if !id.eq_ignore_ascii_case(&own) => {
             Err(ApiError::Exception(StatusCode::FORBIDDEN))
@@ -293,13 +310,15 @@ async fn post_full_capabilities(
 }
 
 /// `POST /Sessions/Logout`: deletes the caller's device (by token; an API
-/// key has none) and ends that device's sessions.
+/// key has none) and ends the caller's sessions on that device (another
+/// user's session there stays; Jellyfin ends every user's).
 async fn logout(
     _: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     auth: RequestAuth,
 ) -> Result<Response, ApiError> {
-    let token = principal(&auth)?.token.clone().unwrap_or_default();
+    let principal = principal(&auth)?;
+    let token = principal.token.clone().unwrap_or_default();
     if token.is_empty() {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
@@ -309,7 +328,12 @@ async fn logout(
         .delete_by_access_token(&token)
         .await?
     {
-        session_events::end_device_sessions(&state, &device_id);
+        match principal.user_id.filter(|id| !id.is_nil()) {
+            Some(user_id) => {
+                session_events::end_user_device_sessions(&state, user_id, &device_id);
+            }
+            None => session_events::end_device_sessions(&state, &device_id),
+        }
     }
     Ok(no_content())
 }
@@ -346,7 +370,8 @@ async fn remove_user(
     let caller = user_checks::principal_user_id(principal);
     let target = remote_control::target(&state, &session_id)?;
     let allowed = user_checks::is_admin(principal)
-        || (!caller.is_nil() && (caller == user_id || target.user_id == JfGuid::from(caller)));
+        || (!caller.is_nil()
+            && (caller == user_id || target.info().user_id == JfGuid::from(caller)));
     if !allowed {
         return Err(ApiError::Exception(StatusCode::FORBIDDEN));
     }

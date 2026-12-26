@@ -266,10 +266,17 @@ pub async fn playlist(
         let message = "the playlist has no variant".to_owned();
         return Err(RustpipedError::InvalidAnswer(message).into());
     }
-    // Subtitles are a bonus: playback goes on without them.
+    // Subtitles are a bonus: playback goes on without them. Only those
+    // on rustpiped's own address: the subtitle routes fetch them, and
+    // would read a path as a file.
+    let origin = client.origin();
     let subtitles = match remote_detail::detail(state, item).await {
         Ok(detail) => detail
-            .map(|detail| detail.subtitles.clone())
+            .map(|detail| {
+                let mut own = detail.subtitles.clone();
+                own.retain(|subtitle| origin.holds(&subtitle.url));
+                own
+            })
             .unwrap_or_default(),
         Err(error) => {
             tracing::warn!(%error, "no subtitles for a rustpiped video");
@@ -471,6 +478,7 @@ mod tests {
     use foxden_media::MediaProtocol;
     use foxden_media::MediaSource;
     use foxden_providers::HlsMaster;
+    use foxden_providers::RustpipedOrigin;
     use reqwest::Url;
 
     use super::Playlist;
@@ -511,7 +519,8 @@ mod tests {
             1080.m3u8\n\
             #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\n\
             720.m3u8\n";
-        let master = HlsMaster::parse(text, &address).expect("parses");
+        let origin = RustpipedOrigin::from_address("https://tube.example").expect("an address");
+        let master = HlsMaster::parse(text, &address, &origin).expect("parses");
         Playlist {
             address,
             master,

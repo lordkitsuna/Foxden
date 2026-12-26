@@ -3,6 +3,8 @@
 pub mod build;
 mod collection_items;
 mod collections_library;
+mod cpu_work;
+pub mod folder_overlap;
 pub mod ignore;
 mod io_permits;
 pub mod metadata;

@@ -38,17 +38,27 @@ pub enum PlaybackReport {
     },
 }
 
+/// A user and the report's item as the caller already loaded them (the
+/// item `None` when the user may not see it).
+#[derive(Debug, Clone, Copy)]
+pub struct KnownUserItem<'a> {
+    pub user: &'a UserDetails,
+    pub item: Option<&'a Item>,
+}
+
 /// `GetUsers(session)`: the report changes the data of the session's
 /// user and its additional users, for items each may see. Jellyfin takes
 /// any item by id; we take only items the user may see.
 /// `media_source_id` names the source played, which may be another
-/// version of the item (ADR 0080).
+/// version of the item (ADR 0080). `known` is a user and the item
+/// already loaded for `item_id`, which are not loaded again.
 pub async fn apply_to_users(
     state: &AppState,
     session: &SessionInfoDto,
     item_id: JfGuid,
     report: PlaybackReport,
     media_source_id: Option<&str>,
+    known: Option<KnownUserItem<'_>>,
 ) -> Result<(), ApiError> {
     if item_id.is_nil() {
         return Ok(());
@@ -60,33 +70,43 @@ pub async fn apply_to_users(
     let id = ItemId::from_uuid(item_id.into_uuid());
     let settings = resume_settings(state);
     for user_id in users.into_iter().filter(|id| !id.is_nil()) {
-        let Some(user) = user_checks::find_user(state, user_id).await? else {
-            continue;
+        let loaded_user;
+        let loaded_item;
+        let (user, item) = match known.filter(|known| known.user.id == user_id) {
+            Some(known) => (known.user, known.item),
+            None => {
+                let Some(user) = user_checks::find_user(state, user_id).await? else {
+                    continue;
+                };
+                loaded_user = user;
+                loaded_item = item_list::visible_item(state, &loaded_user, id).await?;
+                (&loaded_user, loaded_item.as_ref())
+            }
         };
-        let Some(item) = item_list::visible_item(state, &user, id).await? else {
+        let Some(item) = item else {
             continue;
         };
         if report == PlaybackReport::Start {
-            show_again(state, &user, &item).await?;
+            show_again(state, user, item).await?;
         }
-        let credits = credits_start(state, &item, report, media_source_id).await?;
+        let credits = credits_start(state, item, report, media_source_id).await?;
         let _turn = state.user_data_changes.turn(user.id).await;
-        let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
-        if update(&mut data, &item, &user, report, settings) {
+        let mut data = user_data_batch::stored_user_data(state, user, item).await?;
+        if update(&mut data, item, user, report, settings) {
             played_by_credits(&mut data, report, credits);
             state.database.user_data().save(user.id, &data).await?;
             // A start says nothing new, and would overwrite rustpiped's
             // resume point with the start.
             if report != PlaybackReport::Start {
                 let stopped = matches!(report, PlaybackReport::Stopped { .. });
-                rustpiped_history::after_playback(state, user.id, &item, &data, stopped);
+                rustpiped_history::after_playback(state, user.id, item, &data, stopped);
             }
             let reason = match report {
                 PlaybackReport::Start => UserDataReason::PlaybackStart,
                 PlaybackReport::Progress { .. } => UserDataReason::PlaybackProgress,
                 PlaybackReport::Stopped { .. } => UserDataReason::PlaybackFinished,
             };
-            server_events::user_data_saved(state, user.id, std::slice::from_ref(&item), reason);
+            server_events::user_data_saved(state, user.id, std::slice::from_ref(item), reason);
         }
     }
     Ok(())

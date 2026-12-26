@@ -16,9 +16,15 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   tower-http 0.7.1 ServeDir: no append_index;
   append_index_html_on_directories defaults true.
 - axum reads `Bytes`/`Json` bodies only up to 2 MB unless told
-  otherwise; `foxden_api::api_router` sets Kestrel's 30 000 000 bytes
-  (`DefaultBodyLimit`), which Jellyfin keeps (base64 image uploads).
-  A handler that reads a raw `Body` applies its own cap.
+  otherwise; `foxden_api::api_router` sets 1 MiB for every route, and
+  its `BODY_LIMITS` table gives others theirs (`DefaultBodyLimit` per
+  route row): 64 KiB for anonymous routes, 4 MiB for JSON documents,
+  Kestrel's 30 000 000 bytes for uploads (base64 images, subtitles,
+  lyrics). A new route taking a larger body needs a row there; an
+  anonymous one taking a body should get the small limit. `JsonBody`
+  parses a body over 256 KiB on a blocking thread (the lenient reader
+  builds a `serde_json::Value`, many times the body's size). A handler
+  that reads a raw `Body` applies its own cap.
 - `/health` takes a pooled connection (`Database::check_connection`),
   as Jellyfin's `DbContextFactoryHealthCheck` connects: 503 `Unhealthy`
   when it cannot, but a pool busy past its timeout counts as healthy.
@@ -82,6 +88,13 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - .NET `OrdinalIgnoreCase` uppercases one character at a time (simple
   mapping): `ß` never equals `SS`. Use `foxden_core::ordinal_ignore_case`, not
   Unicode case folding, wherever Jellyfin compares ignoring case.
+- Anything kept per user name (the login throttle's accounts) keys the
+  name by `foxden_core::normalize_username`, as the user lookup does, not
+  `to_lowercase`: `ı` (dotless) and `ſ` (long s) upper-case to `I` and
+  `S`, so lower-casing gives one user several keys.
+- Files that may hold secrets (configuration TOML, password-reset PINs)
+  are written with `config_store::write_private` (mode 0600 whatever the
+  umask), not `fs::write`.
 - `TimeSpan.FromSeconds(double)` truncates to ticks (.NET Core 3.0+), and
   `Math.Round` rounds half to even.
 - Tag dates follow `DateTime.TryParse` only for ISO 8601 and invariant
@@ -198,6 +211,15 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - Item list endpoint tests live in `foxden-api/tests` and use
   `foxden_api::api_router` (foxden-server may not depend on foxden-model, which the
   shape checks need).
+- An `ItemQuery` with empty `ids` has no id filter: it matches every
+  item. Return early before building one from a list that may be empty
+  (`item_list::visible_items`, playlist expansion, collection checks).
+- `ItemRepository::query` runs in a repeatable-read snapshot (two
+  statements more) so the page and its total agree. Lookups without a
+  total use `query_items` (the items) or `query_ids` (ids only);
+  `item_list::root_id`, `parent_id` and `visible` answer with ids alone,
+  and `parent` and the image routes' lookup load `ItemLists::BASIC`
+  (never to be saved whole; the image routes save only images).
 
 ## Query plans on large libraries (Phase 24)
 - sqlx prepares every statement once per connection, and PostgreSQL
@@ -232,6 +254,15 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   order even for one value. Sort never-null keys with the plain
   direction, write one value as `=`, and build an index for a nullable
   sort key in the query's order (`user_data_resume`, migration 0047).
+- The request pool's connections stop a statement after 30 s and a
+  transaction idle for 60 s (`Database::connect_with`). Work that runs
+  longer on it in one transaction (backups, restores, the Jellyfin
+  import) calls `database::lift_request_limits` first; scans use the
+  background pool, which has no limits. Tests' pools (`from_pool`) have
+  none either, so a test does not show a statement the limit would cut.
+- A sort key read from another table is a join (`sort_spec::sort_join`),
+  each unique per item: a join that could match twice would list the
+  item twice on a page.
 - An item loaded with `ItemLists` short of `ALL` (pages of DTOs) has
   empty lists where it skipped them; saving it would delete those rows.
 - Migrations: adding a CHECK or foreign key locks the table while every
@@ -387,9 +418,22 @@ SQL were never affected.
   holding the refreshed items (the item's `top_parent_id`, or the
   library itself); a refresh of the root, a user root or an item not
   found scans every library. Full scan requests (`request_scan`, the
-  interval) always cover every library. The library monitor asks for a
-  refresh of each library whose folders changed, forcing nothing, so
-  only those are scanned; a change under no watched folder scans all.
+  interval) always cover every library.
+- The library monitor asks for folder scans (`request_folder_scan`):
+  the top-level folders of a media folder (series, movie or artist
+  folders) that changed are walked, only the stored items at and below
+  their paths are loaded, and only those can be removed. A folder
+  removed whole is still dropped: the media folder's listing is not
+  empty. A change to a media folder itself, or to a file directly in
+  one, refreshes the library whole (forcing nothing); a change under no
+  watched folder scans all; an inotify overflow (an event with the
+  `Rescan` flag and no paths) refreshes every watched library. Folder
+  scans apply to movie, music video, TV and music libraries only; the
+  other types (mixed, home videos) are scanned whole, as their
+  top-level folders are not known to hold their items alone. A folder
+  scan of a library that a refresh or full scan of the same run covers
+  is dropped for it. The watcher asks for no open or close events
+  (`EventKindMask::CORE`): every read of a file would be one.
 - Forced NFO reads go through the same merge as a changed NFO
   (`apply_local_metadata`: the NFO's values win, the stored ones fill the
   rest, locked fields stay); only `ReplaceAllMetadata` uses
@@ -432,6 +476,10 @@ SQL were never affected.
   an empty media folder as inaccessible (`IsLibraryFolderAccessible`).
   A library emptied on purpose keeps its items until it holds a file
   again or is removed.
+- A folder scan (the library monitor's) lists only some entries of a
+  media folder, so "empty" there means the media folder's whole listing
+  (`FolderTree::root_was_empty`), not the entries kept: a series folder
+  removed from a media folder that holds others is removed.
 
 ## Versions (ADR 0080)
 - An item owned by another with no extra type is a version of it
@@ -552,6 +600,19 @@ SQL were never affected.
   that a final cluster lands in one second and inflates the peak by half
   on a 30 s file). Clusters of unknown size or without a timestamp among
   their first four children (ffmpeg writes a CRC-32 first) give none.
+- Matroska with `Cues` pointing at the first cluster: the sizes come from
+  the cue points, without reading the clusters (walking them cost one
+  scattered read per cluster, at every scan and every native remux or
+  GPU playback start). The bytes from one cued cluster to the next (the
+  last to the first known element after it, else the segment's end)
+  start at the earliest cue time in that cluster, which is a keyframe's,
+  not the cluster's timestamp. With video, ffmpeg and mkvmerge cue only
+  keyframes, so one run can span several clusters; a run longer than the
+  peak window (5 s) by its cue times would average a burst away, so its
+  clusters are walked as above, and the next cued cluster's timestamp
+  read. Runs within the window come out as the walk's to within the
+  keyframe's offset in its cluster; with cues at every cluster's
+  timestamp the buckets are the walk's exactly.
 - Checked against ffprobe's packet sizes per second on generated files
   (constant and bursty x264 + AAC, MP4 and Matroska): within 1.3%.
 - Times come from the file: a span is spread only up to 48 hours
@@ -600,6 +661,10 @@ SQL were never affected.
 - Seeking goes to the last cluster starting at or before the time; ffmpeg
   starts clusters every 5 s, not at keyframes, so a reader seeks to the
   keyframe's time and skips the packets before it.
+- The demuxer reads the `Cues` once, at its first seek (or cued read),
+  not at every seek. Without Cues it keeps the clusters a seek stepped
+  over, so a later seek goes on from the last one known instead of
+  walking from the first cluster again.
 - `SegmentLayout` must follow the SeekHead to `Cues`: ffmpeg and mkvmerge
   write them after the clusters. Until P11.2a it did not, and keyframes
   came from the block walk for every file.
@@ -843,10 +908,17 @@ recurse without limit (a stack overflow aborts the whole server).
 - Scans find sidecars in the video's folder and its internal metadata
   folder (`<data>/metadata/library/<id[..2]>/<id>`), subtitles then
   external audio, and probe them with the video. The matched paths are
-  kept in `item_files.sidecar_files`: another set probes an unchanged
-  video again (`ProbeProvider.HasChanged`). We store the matched set, not
-  the probed one as Jellyfin's `SubtitleFiles` does, so a sidecar that
-  fails to probe does not make every scan probe the video. An edited
+  kept in `item_files.sidecar_files`: another set makes the video's
+  streams change (`ProbeProvider.HasChanged`). An unchanged video (same
+  size and write time) is not probed again for it: only its sidecars
+  are, and its stored streams are numbered after them as a whole probe
+  would number them (`probing::renumbered`: after earlier sidecars the
+  stored numbers less the old sidecar count; after none, by position,
+  only when the library keeps every embedded subtitle). When those do
+  not tell the numbers (all sidecars gone, or none before and embedded
+  subtitles filtered), the video is probed whole. We store the matched
+  set, not the probed one as Jellyfin's `SubtitleFiles` does, so a
+  sidecar that fails to probe does not make every scan probe it. An edited
   sidecar with the same name is not noticed (Jellyfin neither).
   The video's folder's files come from the scan's walk
   (`ProbeOptions::walked`, regular files and links to them only:
@@ -1334,10 +1406,13 @@ recurse without limit (a stack overflow aborts the whole server).
 - Reactive text inside `<style>` renders but does not hydrate (no marker
   is possible there): the island never updates it. Bind a reactive
   `style` attribute instead.
-- Island export names (`PosterGrid_<hash>`) are hashed in the macro;
+- Island export names (`VideoPlayer_<hash>`) are hashed in the macro;
   server and WASM builds agree as long as both come from the same
   source, so rebuild the package (`cargo xtask web-build`) with the
-  server.
+  server. The server hashes the package's files once at start
+  (`WasmPackage`) and serves them below `web/pkg/<version>/` as
+  `immutable`: restart it after a web-build, or browsers keep the old
+  files under the old address.
 - `leptos` without features compiles (the workspace's host builds turn on
   `ssr` through foxden-server); island props need `serde` as a normal
   dependency, since the macro derives through it.
@@ -1371,11 +1446,18 @@ recurse without limit (a stack overflow aborts the whole server).
 - A service worker's scope cannot reach above its script's folder unless
   the script's response says `Service-Worker-Allowed`; `web/sw.js` allows
   the base URL so poster images (`/Items/...`) are cached.
-- When the first page has no islands, `navigation.js` runs that page's
-  Leptos island loader for the next one, and the loader hydrates every
-  `leptos-island` under `<body>` itself: mark them `$$hydrated` then, or
-  a docked player returning to its page is hydrated a second time over
-  its live DOM (a hydration panic, `unreachable` in release WASM).
+- When the first page has no islands, `navigation.js` loads the package
+  itself for the next one, from the addresses every page's `<body>`
+  names (`data-package-js`, `data-package-wasm`), never running script
+  text from a fetched page, and hydrates the new islands as Leptos's
+  loader would (document order, a nested island after its parent's
+  `$$on_hydrate`). Islands are marked `$$hydrated` and skipped after,
+  or a docked player returning to its page is hydrated a second time
+  over its live DOM (a hydration panic, `unreachable` in release WASM).
+- Islands keep their state for the tab's life (the swaps never unmount
+  them): an island holding page content as `children` keeps every copy
+  it was given. The library grid's card size slider is plain HTML that
+  `navigation.js` drives for that reason (`poster_grid`).
 - An island's typed view sits inside the server page's: the player
   island (P15.9c) pushed `item_page`'s view type past rustc's default
   query depth in the release build only (debug and clippy built), hence
@@ -2205,8 +2287,9 @@ recurse without limit (a stack overflow aborts the whole server).
   "Jellyfin's folders" means below its program data, configuration or
   metadata folder with no `.` or `..` part (`SourceFolders::holds`), for
   item, chapter and profile images alike; profile images go to
-  `foxden_core::user_folder`, which gives the user names `.` and `..`
-  (valid ones) their id instead. Trickplay sets (`TrickplayInfos`) are imported,
+  `foxden_core::user_folder`, which gives names that cannot be folder
+  names (`.`, `..`, invalid user names such as ones with `/`, over 255
+  bytes) their id instead, with a note. Trickplay sets (`TrickplayInfos`) are imported,
   and their sheets in Jellyfin's data folder
   (`data/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`) are copied under
   the item's id here (it changes when the media moved) in the trickplay
@@ -2303,13 +2386,17 @@ recurse without limit (a stack overflow aborts the whole server).
   ffmpeg run (killed) but a GPU sampling already started finishes on its
   thread.
 
-## Trickplay upkeep (foxden-library `extracted_data`, foxden-api `move_sets`, P19.1c2)
+## Trickplay upkeep (foxden-library `extracted_data`, foxden-api `copy_sets_from_media`, P19.1c2)
 
+- Sets live only in the server's trickplay folder, whatever
+  `SaveTrickplayWithMedia` says, lock or no lock (ADR 0070, 2026-12-25).
+  A `<video>.trickplay` folder beside the media is read (a sheet the
+  server's folder lacks is served from there) and copied in, never
+  written, moved from, pruned or deleted (`trickplay_placement`).
 - Jellyfin prunes extracted data when a refresh sees a new write time
   (`MetadataService`, `item.HasChanged`): both trickplay folders and the
-  rows, for videos only. Here the folder beside the media goes only
-  when the library keeps its sets there (`trickplay_placement`, ADR
-  0070); any other set there is not the server's. Here the scan's probe planning flags
+  rows, for videos only. Here only the server's folder goes; the set
+  beside the media is not the server's. Here the scan's probe planning flags
   `file_changed` for videos (write time only, as Jellyfin; a size change
   alone does not count, nor a time that cannot be read) and the scan
   prunes after saving. The change hook then queues the video, which gets
@@ -2321,16 +2408,21 @@ recurse without limit (a stack overflow aborts the whole server).
 - The pruning does not take the trickplay lock: a set being made for
   the same video at that moment is saved after it and kept, made from
   the old file. The next change or a replace fixes it.
-- Jellyfin's move (`MoveGeneratedTrickplayDataAsync`) moves a set only
-  when its old folder has files, and skips it when the new folder
-  exists but is empty (its `Directory.Move` would fail); here a set
-  with files replaces whatever is at the new place, through
-  `<folder>.partial` so a failed copy leaves the old set whole. After a
-  move the old place's item folder is removed only when empty (Jellyfin's
-  non-recursive delete): files of the user's beside the media keep it.
-  Moving into the data folder copies a set beside the media and leaves
-  it (ADR 0070), once: a set already in the data folder is not copied
-  again, so the task does not repeat the copy on every run.
+- Jellyfin's move (`MoveGeneratedTrickplayDataAsync`) moves sets either
+  way; here "Migrate Trickplay Image Location" only copies a set with
+  files beside the media into the server's folder, through
+  `<folder>.partial` so a failed copy leaves the old set whole, and
+  once: a set already in the server's folder is not copied again.
+- The daily "Generate Trickplay Images" reads the libraries once and
+  visits only videos in libraries with extraction on; the others' rows
+  go in one statement (`TrickplayRepository::delete_items`) and only the
+  videos that had rows lose their folders (a folder without a row there
+  stays until the video is refreshed).
+- Nothing is written, removed or moved in a trickplay folder that
+  overlaps a library folder (`trickplay_refresh`'s check, with links
+  resolved): `TrickplayPath` is checked on save, but a link made later
+  or a hand-edited `storage.toml` would otherwise lead the writes into
+  the media.
 
 ## Chapter pictures (P19.1d)
 
@@ -2365,7 +2457,17 @@ recurse without limit (a stack overflow aborts the whole server).
   first, then the pictures taken, the first missing one ending the
   writes. A failed video goes into `chapter-failures.txt` (cache folder,
   `path + DateModified ticks`, `|`-separated, as Jellyfin's) and the task
-  skips its extraction until the file changes.
+  skips its extraction until the file changes. The file is written once,
+  when a run ends (also a cancelled one).
+- The daily task does not visit every video as Jellyfin's does: the
+  database lists those with work (`ChapterPictureRepository`), a
+  chapter before the run time without a picture or linked to one not
+  named `{DateModified ticks}_{start}.jpg` in a library that extracts, or
+  any link in one that does not. A picture deleted by hand while its
+  link stays is therefore not taken again by the task until the file
+  changes. Videos whose chapters are under a second apart on
+  average, or that have no video stream, stay on the list and cost a
+  folder listing a day.
 - Jellyfin's `SaveChapters` also drops chapters past the run time; here
   only the picture columns are written.
 - The scan-time path: Jellyfin's probe calls `RefreshChapterImages` with
@@ -2475,7 +2577,21 @@ recurse without limit (a stack overflow aborts the whole server).
 - Anything a client can repeat must not add up: a `<Name>Start` replaces
   the socket's subscription, a socket's queue is bounded
   (`session_sockets::QUEUE_LENGTH`, the socket is closed when full) and a
-  user's sessions are capped (`MAX_SESSIONS_PER_USER`).
+  user's sessions are capped (`MAX_SESSIONS_PER_USER`), as are a
+  session's sockets (`MAX_SOCKETS_PER_SESSION`), the kept device
+  capabilities and the SyncPlay queue (`MAX_QUEUE_LENGTH`).
+- A session belongs to one user: its key and id include the user, so
+  code that ends a user's sessions on a device calls
+  `session_events::end_user_device_sessions`, not `end_device_sessions`
+  (every user's, for a device deleted outright).
+- The registry is read on every request and report: a session's large
+  parts (capabilities, queue, the queue's items) are behind `Arc`s in
+  `SharedSession`. Code that only reads a session takes a
+  `SharedSession` (`get`, `all_shared`) and serializes it as it is;
+  `all()` copies every session whole.
+- A guest's session has no user but is not "everyone's": session lists
+  and remote control check `SharedSession::guest_owner` before treating
+  a user-less session as shared.
 - The web client's session token lives in an HttpOnly cookie; a server
   route must not send the browser on to an `?api_key=` URL (proxy logs,
   history). A file the browser downloads comes through the web route,
@@ -2514,10 +2630,19 @@ recurse without limit (a stack overflow aborts the whole server).
   addresses (`foxden_providers::public_addresses`): a resolver drops the
   private, loopback and link-local addresses a name resolves to, address
   literals and the scheme are checked, and so is every redirect. An
-  administrator's URL (`RemoteImages/Download`) and rustpiped's pictures
-  (a service the administrator set up, often on the same machine) may
-  name any address (`RemoteImageFetcher::fetch_trusted`). Tests against a local server use
+  administrator's URL (`RemoteImages/Download`) may name any address
+  (`RemoteImageFetcher::fetch_trusted`). Tests against a local server use
   `RemoteImageFetcher::reaching_local_addresses`.
+- Addresses in rustpiped's answers (pictures, chapter pictures,
+  subtitle tracks, the HLS master's variants and audio) are used only
+  when they are on the configured instance's origin (scheme, host and
+  port: `foxden_providers::RustpipedOrigin`), as rustpiped proxies
+  everything; its HTTP clients follow redirects only within the origin
+  a request started at. An answer's "picture" that is not an http(s)
+  address counts as none: a path there would be served as a file of
+  this machine. A changed rustpiped address (another origin, or none)
+  unlinks every user, as their keys were made for the old instance;
+  their libraries stay for when they link again.
 - reqwest reads `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` unless the
   builder says `.no_proxy()`; through a proxy the proxy resolves the
   name and the public resolver is never asked. A client with
@@ -2525,12 +2650,49 @@ recurse without limit (a stack overflow aborts the whole server).
   itself as a child with a proxy set, since the environment is the
   process's).
 - A failed image fetch is not retried for ten minutes: a dead host would
-  otherwise hold every page showing the image for the 60 second timeout.
+  otherwise hold every page showing the image for the timeout. NFO
+  URLs are anyone's, so one fetch runs per image path (others wait and
+  take its copy), at most six download at once (a request waiting over
+  20 s goes without), a `|` list is tried for its first three URLs, and
+  a fetch ends within 60 s (30 s per URL).
 - A remote ffmpeg input (rustpiped's HLS, its separate audio) gets
   `-protocol_whitelist http,https,tcp,tls,crypto,hls,httpproxy`, and
   `HlsMaster` refuses non-HTTP addresses: a playlist could otherwise name
-  `file:` URLs. Local files are always given as `file:<path>`; an
-  absolute path cannot be read as a protocol anyway.
+  `file:` URLs. It also gets `-rw_timeout 30000000` (microseconds): a
+  server that stops answering would otherwise hold the job forever.
+  Local files are always given as `file:<path>`
+  (`ffmpeg_input::local_file` where the path is a `Path`), the
+  background jobs' included: a relative name such as `concat:a|b`
+  would otherwise be read as a protocol.
+
+## Paths the server did not choose (audit, 2026-12-25)
+
+- A path stored in the database or a configuration file may come from
+  an import, a restored backup or a hand edit. Before deleting or
+  serving it, check that it is below the folder the server writes such
+  files to: uploaded item images below the item's metadata folder
+  (`image_upload::delete_uploaded_file`), profile images below
+  `<config>/users`, the splash screen only as
+  `<data>/splashscreen-upload.<ext>` (only the file name is taken from
+  `SplashscreenLocation`). `Path::starts_with` compares components but
+  keeps `..`, so `image_upload::is_below` also refuses `..` parts.
+- A user's folder is `foxden_core::user_folder`: the name when
+  `is_folder_name` (a valid user name, at most 255 bytes, not `.` or
+  `..`), else the id. The importer uses the same function and notes the
+  users whose names fall back.
+- Cleanups touch only the server's own folders: nothing sweeps the
+  shared temporary folder, where another local user can create the
+  folder or a link by any name.
+- Uploads are raster images (`image_upload::raster_extension` reads the
+  first bytes; the stored extension follows them). SVG is refused
+  whatever type the client declares: served from the server's origin it
+  could run script.
+- A restore refuses an archive that expands past 16 GiB in one entry or
+  100 times its own size in all (at least 1 GiB): first by the declared
+  sizes, before anything is written, then by the bytes really written.
+  The restored `encoding.toml` keeps the `EncoderAppPath` from before
+  the restore, and a `TranscodingTempPath` that is no folder or that
+  `transcode_folder::problems` refuses goes back to the default.
 
 ## Denkeeper connection (ADR 0081, Phase 33)
 
@@ -2548,16 +2710,31 @@ recurse without limit (a stack overflow aborts the whole server).
 - The key is a limited one (GET on series, episode, calendar, wanted,
   queue and `command/{id}`; POST `command` for searches only): a
   refused route answers an empty 403, a wrong key an empty 401.
-- The player's page waits at most 3 s for the whole lookup
-  (`/foxden/Denkeeper/Episodes`), and only when the numbers show a gap;
-  answers are kept a minute (series ten, an unknown series one) and
-  forgotten when the settings are saved.
+- The page does not wait for Denkeeper: it gives the player island the
+  question (`GapQuestion`: the route, the numbers' warning and the
+  words), and the island asks `/foxden/Denkeeper/Episodes` when
+  playback starts, showing the numbers' warning until the answer comes.
+  At the end of the episode, autoplay waits at most 2 s for an answer
+  not in yet, then the numbers decide. The route waits 3 s; a slower
+  lookup goes on in a task of its own and fills the cache. Answers are
+  kept a minute (series ten, an unknown series one), a failure 30 s per
+  series, one lookup per series runs at a time, and all is forgotten
+  when the settings are saved. The route takes only the episode's own
+  season and the next (the ones the player asks about).
+- The Denkeeper client has its own HTTP client, which follows no
+  redirect: reqwest strips only `Authorization` and cookies on a
+  redirect to another host, so `X-Api-Key` would go along, also from
+  https to http. A 3xx is `DenkeeperError::Redirected`, which the
+  settings page shows. Saving another scheme, host or port with the key
+  left blank is refused: the stored key goes only to the server it was
+  saved for.
 - A search (`EpisodeSearch`) answers 201 with the command, or the same
   command when one for those episodes is already queued or running. It
   ends `completed` also when it grabbed nothing: only its message says
   how many it grabbed ("0 episode(s) grabbed"), so the count is read
   from the message's first word, and a message without one is just
-  "ended". The card follows a search every 2 s for up to 3 minutes.
+  "ended". The card follows a search every 2 s for up to 3 minutes, and
+  stops when the player leaves its page.
 - `denkeeper.toml` holds the key. `/System/Configuration/{key}` serves
   only the named configurations it lists, so the file is not readable
   through it.
@@ -2610,13 +2787,15 @@ recurse without limit (a stack overflow aborts the whole server).
   access, schedules): unlike Jellyfin, administrators still need the
   permission. Stricter is kept wherever the API stays the same.
 - The web client's forms are refused unless `Sec-Fetch-Site` says
-  `same-origin` or `none` (`foxden_web::page_guard`). `SameSite=Lax` does not
+  `same-origin` or `none` (`foxden_web::page_guard`); without it, the
+  `Origin` must name the host the browser reached (a post with neither
+  is refused). `SameSite=Lax` does not
   stop sibling subdomains or other ports of the same host, which count as
   the same site. The guard also sets the anti-framing and referrer
   headers on every page.
 - A path built from a user's name needs more than `valid_file_name`: `..`
   passes it. Playlists turn names of dots into underscores, and
-  `item_deletion::disk_target` refuses any path with `..`.
+  `item_deletion::own_path` refuses any path with `..`.
 - Image paths can come from NFOs in a library and name any file. The
   image route sends an unprocessed original only when its extension is an
   image type. Processed sizes are bounded by
@@ -2629,8 +2808,8 @@ recurse without limit (a stack overflow aborts the whole server).
   and `<style>` need `nonce=use_nonce()`; Leptos's hydration script adds
   it itself. The nonce is an HMAC of the page (under a key made at
   start), so the same page keeps its `ETag` and a 304 stays right.
-  `navigation.js` copies the nonce onto the hydration script of a page
-  it swaps in. There is no `form-action`: the OIDC sign-in form posts
+  `navigation.js` loads the islands of a page it swaps in itself (it is
+  `'self'`), so no inline script is ever added after the page loads. There is no `form-action`: the OIDC sign-in form posts
   on to the identity provider.
 - Cards share one "⋯" menu (`item_menu`, in the shell): each card's
   button carries `data-menu-*` (its id, played and favourite states,
@@ -2642,11 +2821,16 @@ recurse without limit (a stack overflow aborts the whole server).
   place: the swap only replaces `<main>`.
 - The service worker empties its page cache whenever the sign-in page
   opens (sign-out, or a revoked or expired token sending the browser
-  there), as cached pages carry the token their islands use.
+  there), as cached pages carry the token their islands use. Pages that
+  show other secrets (API keys, a webhook's new secret, guest links,
+  sign-in providers) are `Cache-Control: private, no-store`
+  (`page_shell::not_stored`), which the worker does not store either.
 - The processed-image cache (`resized-images`) is named by the request,
   so anyone asking for many sizes would fill the disk: `CacheBudget`
   keeps it within 4 GiB, deleting the least recently used files (a read
-  marks a file used at most daily) down to three quarters.
+  marks a file used at most daily) down to three quarters. Marking moves
+  the file's time, so a processed image's `ETag` and `Last-Modified`
+  come from its cache path and the original's date, never the file's.
 - MKV attachments carry their own MIME type: active types (HTML, XML,
   SVG, scripts) are sent as `application/octet-stream`, always with
   `nosniff` and `Content-Security-Policy: sandbox`.
@@ -2656,9 +2840,11 @@ recurse without limit (a stack overflow aborts the whole server).
   stream's container (`stream.html?static=true`) and a library names
   its files, and Jellyfin's `MimeTypes` maps `.html`, `.svg` or `.mpp`
   to types a browser opens as a page of the server's origin.
-  `physical_file`, `memory_file`, progressive transcodes and
-  `/System/Logs/Log` always add `make_inert`; a new route sending file
-  bytes must do both.
+  `physical_file`, `memory_file`, progressive transcodes,
+  `/System/Logs/Log` and the image routes (`image_routes::respond`)
+  always add `make_inert`; a new route sending file bytes must do both.
+  An SVG original (an NFO or upload may name one) goes out as
+  `application/octet-stream`, never `image/svg+xml`.
 - Deleting a playlist is for its owner or an administrator
   (`Playlist.CanDelete`), not for content deletion permissions.
 - Jellyfin leaves several session routes open to any user: remote
@@ -2725,6 +2911,18 @@ library that reads another `/etc` file fails as above; add that file.
 The child's environment is cleaned the same way (`kept_variable`: the
 C library's, fontconfig's, TLS's, proxies' and the GPU drivers'
 variables); a driver setting with another prefix must be added there.
+Write folders get only what regular files and folders need
+(`confinement::folder_writes`), never `MakeSym`, `MakeFifo`,
+`MakeSock`, the device rights or `Refer`: the server sends files from
+the transcode folder, and a link planted there would hand out any file
+the server reads (audit, 2026-12-25). The server side holds without
+the sandbox too: whatever sends a file ffmpeg wrote opens it with
+`file_response::open_ffmpeg_output` (or sends it with
+`file_response::ffmpeg_output`), which refuses links and anything but
+a regular file; `physical_file` follows links, as library files may be
+linked in. A network input may connect only to ports 80, 443 and 53
+and the ports its URLs and `http_proxy` name (`Confinement::with_network`);
+an input on another port must be passed there.
 
 ## Socket options on axum's TCP listener
 
@@ -2751,8 +2949,18 @@ in `NoDelayListener` instead, with its own `Connected` impl.
   runs on it without a request of ours open.
 - hyper-util's `GracefulShutdown` takes only its own sealed connection
   types, so `serve` stops connections itself (`drive`: the shutdown
-  token, then `graceful_shutdown`) and waits for the semaphore to fill
-  up again rather than for a watcher count.
+  token, then `graceful_shutdown`) and waits for the `serving`
+  semaphore to fill up again rather than for a watcher count.
+- hyper resolves an HTTP/1.1 connection's future once it upgrades and
+  hands the socket to the upgraded connection. The connection's places
+  (the 1024 and the per-client cap) therefore live in the socket
+  (`PermittedIo`), not in the task driving the future: dropped with
+  the future, every WebSocket escaped both limits (audit, 2026-12-25).
+  The shutdown waits on a second semaphore taken per driven connection,
+  as open WebSockets do not end with it.
+- HTTP/2 connections carry at most `MAX_HTTP2_STREAMS` (32) requests at
+  once; hyper's default of 200 times the per-client cap let one client
+  open thousands.
 - Request bodies are wrapped in tower-http's `TimeoutBody`, which times
   each frame (reset after every one), not the whole body.
 - The per-client cap keys IPv6 by /64: a single host can use any
@@ -2779,12 +2987,27 @@ not affected.
   encode speed (ADR 0025) is therefore learned by the reader at the end of
   the log, not when ffmpeg exits; on a busy host the exit-time sample was
   often still empty.
+- The lock is defence in depth: the server's code keeps off the media
+  itself (no media deletion, no trickplay beside the media, folder
+  settings checked), because tests, `FOXDEN_SANDBOX=off`, kernels
+  without Landlock and other systems run unlocked. Never make a rule
+  about the media depend on `process_lock::is_active`.
 - A folder a setting names joins the write set only when the server
   writes there, and the setting is checked against the library folders
   when it is saved (`transcode_folder::problems`, storage's
   `folder_problems`): a setting naming a media folder would make it
   writable for the whole process. `MetadataPath` is not in the set
-  (metadata always goes to `<data>/metadata`).
+  (metadata always goes to `<data>/metadata`). The checks compare paths
+  with links and `..` resolved as far as they exist
+  (`foxden_library::folder_overlap`): a text `starts_with` lets a link,
+  or a folder not made yet below one, through.
+- Library folders must be absolute and apart from the server's folders
+  (data, config, cache, log, transcode, trickplay; `VirtualFolders`
+  with `with_server_folders`): a library inside the cache would be
+  swept by the cache cleanup. The Collections library's folder is in
+  the data folder; it is made with `VirtualFolders::insert`, which does
+  not check, and deleting a collection leaves that folder out of the
+  library folders it compares with.
 - A write check (a probe file written and deleted) never goes into a
   library folder (`library::media_folders::holding`): `CachePath` and
   `MetadataPath` on save refuse library folders first (400), and
@@ -2829,6 +3052,38 @@ not affected.
   skips `.partial` leftovers; attachments are copied in pieces.
 - Superseded kill timers are separate sleeping tasks that exit at their
   deadline by the generation check; that is cheap and left as is.
+
+## Stream limits and HLS job upkeep (audit 2026-12-25)
+- The per-user limit counts jobs and open playbacks, and lets a stream
+  it already counts go on. That is only safe while one stream (play
+  session, device, item) has one job: a progressive output's name also
+  holds the user agent and container, so a new progressive output
+  stops the user's other progressive jobs of the same stream
+  (`progressive_transcode::replace_earlier`); HLS restarts stop the
+  play session's jobs already.
+- `TranscodeManager` caps running ffmpeg jobs server wide (two per
+  logical core, at least four; `with_encode_limit` in tests). A start
+  waits up to 2 s for a place, so a seek's restart gets the one its old
+  job frees; past that it is `TranscodeError::Busy`, answered 429 like
+  the user limit.
+- `JobFiles::Keep` (seek restarts, preset changes) kills ffmpeg at once;
+  only `Delete` (the playback ends) asks it to quit with `q` and waits.
+- A single-ffmpeg HLS job keeps its newest segment index
+  (`TranscodingJob::newest_segment`): segment requests move it on by
+  looking for the next file written since the job started, and list
+  the transcode folder only for a job with none recorded. Do not go
+  back to a folder listing per request: the folder is shared by every
+  playback.
+- `streaming.toml` is read at most every 5 s (and again after a save);
+  the stream limit reads it on every segment request.
+- Natively made playbacks (`HlsJobs`) idle out after 5 minutes without
+  segment requests; pings and progress reports must call
+  `HlsJobs::ping`, or a pause longer than that reopens the playback.
+  Entries leaving the list are dropped after its lock is released, on a
+  blocking thread.
+- Subtitle answers made from local files are kept (16, 64 MiB at most)
+  by file, file stamp and conversion (`ConvertedSubtitles`); remote
+  tracks are fetched each time.
 
 ## GPU device and libplacebo (audit 2026-12-22)
 - Every libplacebo device shares one process-wide `pl_cache` (64 MiB,
@@ -2909,8 +3164,9 @@ not affected.
   and device loss fail inside making a segment, never when a lane
   opens. Lane failures must be handled where segments are made
   (`LaneState::fail`), not only where a lane opens.
-- Opening a lane from scratch re-probes the file (for Matroska that
-  walks every cluster header for the peak bit rate) and, with a text
+- Opening a lane from scratch re-probes the file (for Matroska without
+  close enough Cues that walks every cluster header for the peak bit
+  rate) and, with a text
   subtitle burnt in, reads the system's fonts and up to 256 MiB of
   attachments again. Spare lanes open from the first lane's
   `TranscodeParts` instead (probe and `FontFaces` shared through `Arc`;

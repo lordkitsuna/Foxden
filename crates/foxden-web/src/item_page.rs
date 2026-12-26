@@ -96,20 +96,22 @@ pub async fn show(
             None => Ok(None),
         }
     };
-    let (sections, list, target, theme) = futures_util::join!(
+    let songs = async {
+        if item.r#type == BaseItemKind::MusicArtist {
+            artist_songs(&state.api, &caller, &item).await.map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let (sections, list, target, theme, songs) = futures_util::join!(
         ItemSections::load(&state.api, &caller, &item),
         ListEntries::load(&state.api, &caller, &item, &shell),
-        video_target(
-            &state.api,
-            &caller,
-            &item,
-            &shell.user_id,
-            query.version.as_deref()
-        ),
+        video_target(&state.api, &caller, &item, &shell, query.version.as_deref()),
         theme,
+        songs,
     );
     let (sections, list, target, theme) = (sections?, list?, target?, theme?);
-    let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
+    let music_queue = music_queue(&item, &sections.music.tracks, songs?.as_deref());
     let shell = if music_queue.is_some() {
         shell.with_music_player(&caller)
     } else {
@@ -172,47 +174,56 @@ pub async fn show(
 }
 
 /// The video player's target for `item`, if it is a video, playing
-/// its media source `version` (its own without one).
+/// its media source `version` (its own without one), for the user the
+/// page's `shell` read.
 async fn video_target(
     api: &ApiClient,
     caller: &Caller,
     item: &BaseItemDto,
-    user_id: &str,
+    shell: &ShellData,
     version: Option<&str>,
 ) -> Result<Option<PlaybackTarget>, ApiFailure> {
     match caller.token() {
         Some(token) if item.media_type == MediaType::Video => {
-            let user_id = user_id.to_owned();
-            let target = playback_target::load(api, caller, item, token, user_id, version).await?;
+            let user_id = shell.user_id.clone();
+            let settings = shell.settings.clone();
+            let target =
+                playback_target::load(api, caller, item, token, user_id, version, settings).await?;
             Ok(Some(target))
         }
         _ => Ok(None),
     }
 }
 
-/// What "Play" hands the music player (ADR 0035): an album's tracks
-/// (`tracks`), a track, or an artist's songs by album; `None` for other
-/// items.
-async fn music_queue(
+/// An artist's songs by album, for its "Play".
+async fn artist_songs(
     api: &ApiClient,
     caller: &Caller,
+    artist: &BaseItemDto,
+) -> Result<Vec<BaseItemDto>, ApiFailure> {
+    let path = format!(
+        "/Items?ArtistIds={}&IncludeItemTypes=Audio&Recursive=true\
+         &SortBy=ProductionYear,Album,ParentIndexNumber,IndexNumber,SortName&Limit={ARTIST_SONGS}",
+        artist.id
+    );
+    let songs: BaseItemDtoQueryResult = api.get(caller, &path).await?;
+    Ok(songs.items)
+}
+
+/// What "Play" hands the music player (ADR 0035): an album's tracks
+/// (`tracks`), a track, or an artist's songs (`artist_songs`); `None`
+/// for other items.
+fn music_queue(
     item: &BaseItemDto,
     tracks: &[BaseItemDto],
-) -> Result<Option<String>, ApiFailure> {
-    Ok(match item.r#type {
+    artist_songs: Option<&[BaseItemDto]>,
+) -> Option<String> {
+    match item.r#type {
         BaseItemKind::MusicAlbum => music_entries::json(tracks),
         BaseItemKind::Audio => music_entries::json(std::slice::from_ref(item)),
-        BaseItemKind::MusicArtist => {
-            let path = format!(
-                "/Items?ArtistIds={}&IncludeItemTypes=Audio&Recursive=true\
-                 &SortBy=ProductionYear,Album,ParentIndexNumber,IndexNumber,SortName&Limit={ARTIST_SONGS}",
-                item.id
-            );
-            let songs: BaseItemDtoQueryResult = api.get(caller, &path).await?;
-            music_entries::json(&songs.items)
-        }
+        BaseItemKind::MusicArtist => artist_songs.and_then(music_entries::json),
         _ => None,
-    })
+    }
 }
 
 /// The special features and more like this rows.

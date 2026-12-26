@@ -1,6 +1,7 @@
 //! `VirtualFolders`: Jellyfin's library rules on the `libraries` table.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
@@ -228,4 +229,46 @@ fn file_names_lose_invalid_characters() {
         "a b c d e f g\u{7f}",
         "DEL stays"
     );
+}
+
+/// A media folder must be absolute and apart from the server's folders,
+/// when added with a library, to one, or through its options (ADR 0070).
+#[foxden_test_database::test]
+async fn media_folders_stay_apart_from_the_servers(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let cache = fixture.folder("cache");
+    let own = [PathBuf::from(&cache.path)];
+    let folders = fixture.folders().with_server_folders(&own);
+    let refused =
+        |result: Result<(), LibraryError>| matches!(result, Err(LibraryError::InvalidArgument(_)));
+    let music = folders
+        .add("Music", None, fixture.options(&["music"]))
+        .await
+        .unwrap();
+    let inside = fixture.folder("cache/music");
+    let holding = MediaPathInfo::new(&fixture.media.path().to_string_lossy());
+    for path in [inside, holding, MediaPathInfo::new("relative/music")] {
+        let options = LibraryOptions {
+            path_infos: vec![path.clone()],
+            ..LibraryOptions::default()
+        };
+        let added = folders.add("Films", None, options.clone()).await;
+        assert!(
+            refused(added.map(|_| ())),
+            "{} for a new library",
+            path.path
+        );
+        let added = folders.add_path("Music", path.clone()).await;
+        assert!(refused(added), "{} added to a library", path.path);
+        let updated = folders.update_options(music.id, options).await;
+        assert!(refused(updated.map(|_| ())), "{} in the options", path.path);
+    }
+    let in_data = folders
+        .add_path("Music", MediaPathInfo::new(&format!("{DATA_DIR}/metadata")))
+        .await;
+    assert!(refused(in_data), "in the data folder");
+    folders
+        .add_path("Music", fixture.folder("more-music"))
+        .await
+        .unwrap();
 }

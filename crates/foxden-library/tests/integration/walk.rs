@@ -197,6 +197,7 @@ async fn parallelism_does_not_change_the_result() {
         &root,
         WalkOptions {
             permits: foxden_library::IoPermits::new(1),
+            only: None,
         },
     )
     .await
@@ -205,11 +206,43 @@ async fn parallelism_does_not_change_the_result() {
         &root,
         WalkOptions {
             permits: foxden_library::IoPermits::new(16),
+            only: None,
         },
     )
     .await
     .expect("walk");
     assert_eq!(serial, parallel, "same tree");
+}
+
+#[tokio::test]
+async fn a_walk_limited_to_some_entries_lists_only_them() {
+    let (dir, root) = library();
+    let heat = root.join("Heat (1995)");
+    let limited = |folder: PathBuf| WalkOptions {
+        only: Some(vec![folder]),
+        ..WalkOptions::default()
+    };
+    let tree = walk(&root, limited(heat.clone())).await.expect("walk");
+    assert_eq!(
+        names(&tree, &root),
+        pairs(&[("Heat (1995)", false)]),
+        "the root's other entries left out"
+    );
+    assert_eq!(
+        tree.entries(&heat),
+        walked(&root).await.entries(&heat),
+        "listed below as a whole walk lists it"
+    );
+    assert!(!tree.contains(&root.join("Extras")), "not listed");
+    assert!(!tree.root_was_empty(), "the root holds more");
+    let gone = walk(&root, limited(root.join("Gone"))).await.expect("walk");
+    assert!(
+        gone.entries(&root).is_empty() && !gone.root_was_empty(),
+        "a folder gone from a media folder that holds others"
+    );
+    let empty = dir.path().join("empty");
+    fs::create_dir_all(&empty).expect("folder");
+    assert!(walked(&empty).await.root_was_empty(), "nothing in it");
 }
 
 #[tokio::test]

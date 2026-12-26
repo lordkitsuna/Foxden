@@ -513,8 +513,12 @@ async fn a_finished_encode_teaches_its_speed() {
         learned.speed > 1.0,
         "a tiny picture encodes fast: {learned:?}"
     );
-    let again = EncoderSpeeds::open(&temp.path().join("speeds.txt"), "test host");
-    assert_eq!(again.speed(&key), Some(learned), "kept on disk");
+    // Learned in memory first, then written: wait for the file.
+    let file = temp.path().join("speeds.txt");
+    wait_until("kept on disk", || {
+        EncoderSpeeds::open(&file, "test host").speed(&key) == Some(learned)
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -573,4 +577,61 @@ async fn a_start_given_up_on_is_stopped_by_its_timer() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(stopped, "the kill timer stops a job nobody received");
+}
+
+#[tokio::test]
+async fn jobs_past_the_servers_cap_are_refused() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let settings = Arc::new(PacingSettings::default);
+    let manager =
+        Arc::new(TranscodeManager::new_with_timings(settings, timings()).with_encode_limit(1));
+    assert_eq!(manager.encode_limit(), 1);
+    let first_folder = temp.path().join("first");
+    let second_folder = temp.path().join("second");
+    let first = manager
+        .start(&ffmpeg, hls_start(&first_folder, "first"))
+        .await
+        .expect("ffmpeg starts");
+    let refused = manager
+        .start(&ffmpeg, hls_start(&second_folder, "second"))
+        .await
+        .expect_err("past the cap");
+    assert!(
+        matches!(refused, TranscodeError::Busy { limit: 1 }),
+        "{refused:?}"
+    );
+    // A stopped job frees its place.
+    manager
+        .kill_jobs("device-1", Some("first"), JobFiles::Delete)
+        .await;
+    assert!(first.has_exited(), "stopped");
+    let second = manager
+        .start(&ffmpeg, hls_start(&second_folder, "second"))
+        .await
+        .expect("room again");
+    assert!(!second.has_exited(), "the second runs");
+    manager.kill_jobs("device-1", None, JobFiles::Delete).await;
+}
+
+#[tokio::test]
+async fn a_restart_kills_the_old_job_at_once() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("transcodes");
+    let manager = fast();
+    let job = manager
+        .start(&ffmpeg, hls_start(&folder, "seek"))
+        .await
+        .expect("ffmpeg starts");
+    manager
+        .kill_jobs("device-1", Some("seek"), JobFiles::Keep)
+        .await;
+    assert!(job.has_exited(), "stopped");
+    assert_eq!(
+        job.exit_code(),
+        None,
+        "killed by a signal, not asked to quit"
+    );
+    assert!(folder.join("abc.m3u8").exists(), "its files kept");
 }

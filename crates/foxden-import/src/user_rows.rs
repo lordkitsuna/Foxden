@@ -527,6 +527,14 @@ fn read_profile_images(
             ));
             continue;
         }
+        if !foxden_core::is_folder_name(&user.username) {
+            // The server's own rule, so it finds the file where it looks.
+            rows.notes.push(format!(
+                "{}'s name cannot be a folder name; their profile image goes into the folder {}",
+                user.username.escape_debug(),
+                user_id.simple()
+            ));
+        }
         let to = foxden_core::user_folder(&config_dir.join("users"), &user.username, user_id)
             .join(file_name);
         images.insert(

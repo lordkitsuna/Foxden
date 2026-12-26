@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::path::Path;
 use std::path::PathBuf;
 
 use foxden_core::EmbeddedSubtitleOptions;
@@ -26,9 +27,6 @@ use foxden_db::Database;
 use foxden_db::ItemAncestors;
 use foxden_db::ItemKeyframes;
 use foxden_db::ItemMedia;
-use foxden_os::thread_priority;
-
-use tokio::runtime::RuntimeFlavor;
 use tokio::task::JoinSet;
 
 use crate::LibraryError;
@@ -38,6 +36,7 @@ use crate::build::LocalMetadataOptions;
 use crate::build::ProbeOptions;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
+use crate::cpu_work;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::CustomDelimiters;
 use crate::metadata::EmbeddedVideoOptions;
@@ -48,8 +47,8 @@ use crate::scan::ScanReport;
 use crate::scan::ScanSettings;
 use crate::scan::extracted_data;
 use crate::scan::item_carry_over;
-use crate::trickplay_placement;
 use crate::walk;
+use crate::walk::FolderTree;
 use crate::walk::WalkOptions;
 
 /// Items saved per transaction.
@@ -68,8 +67,10 @@ pub async fn scan_library(
     let mut report = ScanReport::default();
     let walk = WalkOptions {
         permits: settings.permits.clone(),
+        only: None,
     };
-    let trees = walk_media_folders(library, &walk, &mut report).await;
+    let scope = scoped_folders(library, settings.folders);
+    let trees = walk_media_folders(library, &walk, scope.as_deref(), &mut report).await;
     progress(10.0);
     let context = BuildContext {
         data_dir: settings.data_dir,
@@ -80,16 +81,16 @@ pub async fn scan_library(
         content_types: settings.content_types,
         metadata_language: settings.metadata_language,
     };
-    let mut items = cpu_bound(|| build::library_items(&context, &trees));
+    let mut items = cpu_work::cpu_bound(|| build::library_items(&context, &trees));
     let refresh = RefreshTargets::of(
         settings.refresh,
         &items,
         library.options.automatic_refresh_interval_days,
     );
-    let stored = stored_items(database, library.id, &items).await?;
+    let stored = stored_items(database, library.id, scope.as_deref(), &items).await?;
     item_carry_over::from_stored(&mut items, &stored, &refresh);
     progress(20.0);
-    read_local_metadata(&mut items, &stored, library, settings, &refresh).await;
+    read_local_metadata(&mut items, &stored, library, settings, &refresh, &trees).await;
     progress(40.0);
     let metadata_dir = settings.data_dir.join("metadata");
     let mut probe = probe_options(settings, &metadata_dir, tag_options(library));
@@ -97,10 +98,11 @@ pub async fn scan_library(
     probe.embedded_subtitles = library.options.allow_embedded_subtitles;
     probe.embedded_video = embedded_video_options(library);
     probe.walked = &trees;
+    probe.database = Some(database);
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
-    cpu_bound(|| {
+    cpu_work::cpu_bound(|| {
         if settings.disc_folders {
             build::fix_disc_folders(&mut items);
         }
@@ -122,15 +124,7 @@ pub async fn scan_library(
     report.unmatched = unmatched(&items);
     report.changes = changes(&stored, &items);
     report.rows_written = save(database, &stored, &items).await?;
-    let location = trickplay_placement::location(&library.options);
-    extracted_data::prune_changed(
-        database,
-        settings.data_dir,
-        settings.trickplay,
-        location,
-        &items,
-    )
-    .await?;
+    extracted_data::prune_changed(database, settings.data_dir, settings.trickplay, &items).await?;
     if report.unreadable_folders.is_empty() {
         report.removed = remove_gone(database, &stored, &items, &mut report.changes).await?;
         let gone: Vec<ItemId> = report.changes.removed.iter().map(|item| item.id).collect();
@@ -147,6 +141,7 @@ async fn read_local_metadata(
     library: &Library,
     settings: &ScanSettings<'_>,
     refresh: &RefreshTargets,
+    walked: &[FolderTree],
 ) {
     let providers = build::ordered(
         settings.local_providers,
@@ -161,33 +156,57 @@ async fn read_local_metadata(
         permits: settings.permits,
         now: settings.now,
         refresh,
+        walked,
     };
     build::apply_local_metadata(items, stored, &local).await;
 }
 
-/// Runs CPU-bound `work` at background priority (a thread of its own,
-/// `thread_priority::run_lowered`) without holding up the other tasks
-/// of an async worker thread (`block_in_place` on a multi-threaded
-/// runtime; directly on a current-thread one, where that is not
-/// allowed).
-fn cpu_bound<T: Send>(work: impl FnOnce() -> T + Send) -> T {
-    let multi_threaded = tokio::runtime::Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread);
-    if multi_threaded {
-        tokio::task::block_in_place(|| thread_priority::run_lowered(work))
-    } else {
-        thread_priority::run_lowered(work)
+/// The folders a scan is limited to (`ScanSettings::folders`): those
+/// directly in one of the library's media folders. None, the whole
+/// library, without a limit or for a library type whose items a
+/// top-level folder may not hold whole (only a movie, series or artist
+/// folder is known to hold its items, and nothing outside them refers
+/// to them).
+fn scoped_folders(library: &Library, folders: Option<&[PathBuf]>) -> Option<Vec<PathBuf>> {
+    let folders = folders?;
+    let held_whole = matches!(
+        library.library_type,
+        Some(
+            LibraryType::Movies
+                | LibraryType::MusicVideos
+                | LibraryType::TvShows
+                | LibraryType::Music
+        )
+    );
+    if !held_whole {
+        return None;
     }
+    let mut kept = Vec::new();
+    for folder in folders {
+        let in_media_folder = folder.parent().is_some_and(|parent| {
+            library
+                .options
+                .path_infos
+                .iter()
+                .any(|info| Path::new(&info.path) == parent)
+        });
+        if in_media_folder && !kept.contains(folder) {
+            kept.push(folder.clone());
+        }
+    }
+    Some(kept)
 }
 
-/// Walks every media folder, side by side within the scan's budget;
-/// unreadable and empty ones, and the unreadable folders below them, go
-/// into the report. The trees keep the folders' order.
+/// Walks every media folder, side by side within the scan's budget, or
+/// with `scope` only the folders of it, below the media folders holding
+/// them; unreadable and empty ones, and the unreadable folders below
+/// them, go into the report. The trees keep the folders' order.
 async fn walk_media_folders(
     library: &Library,
     options: &WalkOptions,
+    scope: Option<&[PathBuf]>,
     report: &mut ScanReport,
-) -> Vec<walk::FolderTree> {
+) -> Vec<FolderTree> {
     if library.library_type == Some(LibraryType::BoxSets) {
         // Its folder holds no files here (ADR 0016).
         return Vec::new();
@@ -195,7 +214,18 @@ async fn walk_media_folders(
     let mut walks = JoinSet::new();
     for (index, info) in library.options.path_infos.iter().enumerate() {
         let folder = PathBuf::from(&info.path);
-        let options = options.clone();
+        let mut options = options.clone();
+        if let Some(scope) = scope {
+            let inside: Vec<PathBuf> = scope
+                .iter()
+                .filter(|path| path.parent() == Some(folder.as_path()))
+                .cloned()
+                .collect();
+            if inside.is_empty() {
+                continue;
+            }
+            options.only = Some(inside);
+        }
         walks.spawn(async move {
             let walked = walk::walk(&folder, options).await;
             (index, folder, walked)
@@ -212,7 +242,7 @@ async fn walk_media_folders(
     let mut trees = Vec::new();
     for (_, folder, result) in walked {
         match result {
-            Ok(tree) if tree.entries(tree.root()).is_empty() => {
+            Ok(tree) if tree.root_was_empty() => {
                 tracing::warn!(
                     folder = %folder.display(),
                     "media folder is empty (not mounted?); nothing is removed from the library"
@@ -234,13 +264,29 @@ async fn walk_media_folders(
     trees
 }
 
-/// The stored items of the library and those with the ids just built.
+/// The stored items of the library, or with `scope` those at and below
+/// its folders, and those with the ids just built.
 async fn stored_items(
     database: &Database,
     library: ItemId,
+    scope: Option<&[PathBuf]>,
     items: &[ScannedItem],
 ) -> Result<HashMap<ItemId, Item>, LibraryError> {
-    let mut ids = database.items().library_item_ids(library).await?;
+    let mut ids = match scope {
+        None => database.items().library_item_ids(library).await?,
+        Some(folders) => {
+            let mut ids = Vec::new();
+            for folder in folders {
+                let below = database
+                    .items()
+                    .ids_under_path(&folder.to_string_lossy())
+                    .await?;
+                ids.extend(below);
+            }
+            ids
+        }
+    };
+    let built: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
     let known: HashSet<ItemId> = ids.iter().copied().collect();
     for scanned in items {
         if !known.contains(&scanned.item.id) {
@@ -248,7 +294,18 @@ async fn stored_items(
         }
     }
     let stored = database.items().get_many(&ids).await?;
-    Ok(stored.into_iter().map(|item| (item.id, item)).collect())
+    let mut by_id = HashMap::with_capacity(stored.len());
+    for item in stored {
+        // A path can hold another library's items (two libraries over one
+        // folder): only this library's are the scan's to keep or remove.
+        let ours = scope.is_none()
+            || built.contains(&item.id)
+            || item.links.top_parent_id == Some(library);
+        if ours {
+            by_id.insert(item.id, item);
+        }
+    }
+    Ok(by_id)
 }
 
 /// Deletes the stored items the scan no longer found (into
@@ -323,6 +380,7 @@ pub(crate) fn probe_options<'a>(
         embedded_subtitles: EmbeddedSubtitleOptions::AllowAll,
         embedded_video: EmbeddedVideoOptions::default(),
         walked: &[],
+        database: None,
     }
 }
 
@@ -420,28 +478,4 @@ async fn save(
 /// values, people and images).
 fn is_new_or_changed(stored: &HashMap<ItemId, Item>, item: &Item) -> bool {
     stored.get(&item.id) != Some(item)
-}
-
-#[cfg(test)]
-mod tests {
-
-    #[test]
-    fn cpu_bound_work_runs_on_either_runtime() {
-        let multi = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .build()
-            .expect("runtime");
-        let on_multi =
-            multi.block_on(async { tokio::spawn(async { super::cpu_bound(|| 6 * 7) }).await });
-        assert_eq!(on_multi.expect("the task ends"), 42, "multi-threaded");
-        let single = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("runtime");
-        assert_eq!(
-            single.block_on(async { super::cpu_bound(|| 6 * 7) }),
-            42,
-            "current-thread"
-        );
-        assert_eq!(super::cpu_bound(|| 6 * 7), 42, "no runtime");
-    }
 }

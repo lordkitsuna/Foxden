@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT item_id, date_modified, run_time_ticks, start_points, end_points,\n                    end_offset_ticks\n             FROM episode_fingerprints WHERE item_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "date_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "date_modified"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "run_time_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "run_time_ticks"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "start_points",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "start_points"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "end_points",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "end_points"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "end_offset_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "episode_fingerprints",
+            "name": "end_offset_ticks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8b0c9ee29183fc81536e102e0df404df741a2dfdd31cc1feeb86157985b3ec14"
+}

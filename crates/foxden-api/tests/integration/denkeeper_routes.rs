@@ -10,10 +10,12 @@ use axum::extract::Path;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Redirect;
 use axum::routing;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
+use tokio::net::TcpListener;
 
 /// A Denkeeper whose status route takes the key `good-key`, and that
 /// searches for episode 412 as command 31 (completed: nothing found);
@@ -57,9 +59,7 @@ async fn fake_denkeeper() -> String {
                 }
             }),
         );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("binds");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("binds");
     let address = listener.local_addr().expect("address");
     tokio::spawn(async move { axum::serve(listener, app).await });
     format!("http://{address}/denkeeper")
@@ -186,4 +186,52 @@ async fn administrators_start_and_follow_searches(pool: PgPool) {
     }
     let (status, _) = common::get(&f, "erin-token", "/foxden/Denkeeper/Commands/31").await;
     assert_eq!(status, StatusCode::FORBIDDEN, "administrators only");
+}
+
+/// A server redirecting every request to `target`; its address.
+async fn redirecting_denkeeper(target: String) -> String {
+    let app = Router::new().fallback(move || {
+        let target = target.clone();
+        async move { Redirect::temporary(&target) }
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    format!("http://{address}")
+}
+
+#[foxden_test_database::test]
+async fn the_saved_key_goes_only_to_its_own_server(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let first = fake_denkeeper().await;
+    let connect = json!({"Address": first, "ApiKey": "good-key"});
+    let (status, body) = common::post(&f, "admin-token", SETTINGS, &connect).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let second = fake_denkeeper().await;
+    let moved = json!({"Address": second});
+    let (status, body) = common::post(&f, "admin-token", SETTINGS, &moved).await;
+    assert_eq!(
+        (status, body.contains("Enter the API key again")),
+        (StatusCode::BAD_REQUEST, true),
+        "another port: the key is asked for again: {body}"
+    );
+    let (_, body) = common::get(&f, "admin-token", SETTINGS).await;
+    assert_eq!(
+        json_body(&body)["Address"],
+        json!(first),
+        "nothing was saved"
+    );
+    let retyped = json!({"Address": second, "ApiKey": "good-key"});
+    let (status, body) = common::post(&f, "admin-token", SETTINGS, &retyped).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "typed again: {body}");
+
+    let redirecting = redirecting_denkeeper(format!("{second}/api/v5/system/status")).await;
+    let redirected = json!({"Address": redirecting, "ApiKey": "good-key"});
+    let (status, body) = common::post(&f, "admin-token", SETTINGS, &redirected).await;
+    assert_eq!(
+        (status, body.contains("redirect")),
+        (StatusCode::BAD_REQUEST, true),
+        "a redirect is not followed with the key: {body}"
+    );
 }

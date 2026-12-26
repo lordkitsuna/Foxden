@@ -14,6 +14,7 @@ use foxden_api::ClientOrigin;
 use foxden_api::ConfigStore;
 use foxden_api::DefaultPolicy;
 use foxden_api::FirstTimeSetupOrElevated;
+use foxden_api::PageAuth;
 use foxden_api::RequiresElevation;
 use foxden_api::ServerEnvironment;
 use foxden_core::ServerIdentity;
@@ -234,5 +235,63 @@ async fn lan_rules_use_the_client_origin(pool: PgPool) {
         status(&fixture, "/default", Some("user-token"), lan).await,
         StatusCode::OK,
         "from the LAN"
+    );
+}
+
+/// `GET uri` with `token`, as one of a web page's requests (`page`).
+async fn page_status(fixture: &Fixture, uri: &str, token: &str, page: &PageAuth) -> StatusCode {
+    let mut request = Request::get(uri)
+        .header("Authorization", format!("MediaBrowser Token=\"{token}\""))
+        .body(Body::empty())
+        .expect("request");
+    request.extensions_mut().insert(page.clone());
+    let response = fixture
+        .app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("infallible");
+    response.status()
+}
+
+/// The requests of one web page look their credentials up once: the
+/// page's later requests keep that answer, other credentials get their
+/// own, and the next page looks again.
+#[foxden_test_database::test]
+async fn a_page_authenticates_once(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let page = PageAuth::default();
+    assert_eq!(
+        page_status(&fixture, "/default", "user-token", &page).await,
+        StatusCode::OK
+    );
+    sqlx::query("DELETE FROM devices WHERE token_hash = sha256(convert_to('user-token', 'UTF8'))")
+        .execute(&fixture.pool)
+        .await
+        .expect("signed out elsewhere");
+    assert_eq!(
+        page_status(&fixture, "/default", "user-token", &page).await,
+        StatusCode::OK,
+        "the rest of the page keeps its answer"
+    );
+    assert_eq!(
+        page_status(&fixture, "/admin", "admin-token", &page).await,
+        StatusCode::OK,
+        "other credentials are looked up for themselves"
+    );
+    assert_eq!(
+        page_status(&fixture, "/admin", "user-token", &page).await,
+        StatusCode::FORBIDDEN,
+        "and do not lend theirs"
+    );
+    assert_eq!(
+        page_status(&fixture, "/default", "user-token", &PageAuth::default()).await,
+        StatusCode::UNAUTHORIZED,
+        "the next page sees the token gone"
+    );
+    assert_eq!(
+        status(&fixture, "/default", Some("user-token"), None).await,
+        StatusCode::UNAUTHORIZED,
+        "as does any other request"
     );
 }

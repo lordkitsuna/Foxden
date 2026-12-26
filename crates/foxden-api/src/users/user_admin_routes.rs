@@ -248,7 +248,7 @@ async fn delete_user(
             return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
         }
     };
-    user_checks::end_sessions(&state, &device_ids);
+    user_checks::end_sessions(&state, user_id, &device_ids);
     activity_log::log_user_change(&state, UserChange::Deleted, user_id, &user.username).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

@@ -142,12 +142,16 @@ async fn upload(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let Some(extension) = image_upload::image_extension(content_type) else {
-        let text = "Incorrect ContentType.";
+    let text = "Incorrect ContentType.";
+    if image_upload::image_extension(content_type).is_none() {
         return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
-    };
+    }
     let bytes = image_upload::decode_base64(body)?;
-    image_upload::attach_image(state, &mut item, kind, bytes, extension).await?;
+    if image_upload::raster_extension(&bytes).is_none() {
+        // The declared type is not what the bytes are (an SVG, say).
+        return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
+    }
+    image_upload::attach_image(state, &mut item, kind, bytes).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -242,9 +246,8 @@ async fn remove(
     };
     let image = item.images.remove(position);
     if image.source == ImageSource::Uploaded {
-        if let Err(error) = tokio::fs::remove_file(&image.path).await {
-            tracing::warn!(file = %image.path, %error, "cannot delete an uploaded image");
-        }
+        let data_dir = &state.environment.paths.data_dir;
+        image_upload::delete_uploaded_file(data_dir, item.id, &image.path).await;
     } else {
         // Library artwork: the file stays, scans leave it out.
         item.hidden_images.push(HiddenImage {

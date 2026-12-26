@@ -20,6 +20,7 @@ use crate::sleep_timer;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::SubtitleSize;
 use crate::trickplay;
+use crate::trickplay::TrickplaySheet;
 
 /// The controls of `player`.
 #[component]
@@ -163,7 +164,7 @@ fn SeekBar(player: Player) -> impl IntoView {
         <div class="seek">
             <span class="osd-time">{move || clock(player.position.get())}</span>
             <div class="seek-track" node_ref=track on:pointermove=pointed on:pointerleave=move |_| hover.set(None)>
-                {move || hover.get().map(|seconds| view! { <SeekBubble player=player seconds=seconds chapters=chapters.clone() left=percent(seconds)/> })}
+                <SeekBubble player=player hover=hover chapters=chapters/>
                 <div class="seek-rail">
                     {move || player.buffered.get().into_iter().map(|range| {
                         let (start, end) = (percent(range.start), percent(range.end));
@@ -185,15 +186,16 @@ fn SeekBar(player: Player) -> impl IntoView {
     }
 }
 
-/// The bubble over the seek bar at `left` percent: the thumbnail of
-/// `seconds` (the trickplay sheet about a fifth of the display wide, as
-/// jellyfin-web picks), its chapter's name and the time.
+/// The bubble over the seek bar while the pointer is over it (`hover`,
+/// the moment under it): the thumbnail of that moment (the trickplay
+/// sheet about a fifth of the display wide, as jellyfin-web picks), its
+/// chapter's name and the time. Built once: a pointer move changes its
+/// place, text and thumbnail tile, never its elements.
 #[component]
 fn SeekBubble(
     player: Player,
-    seconds: f64,
+    hover: RwSignal<Option<f64>>,
     chapters: Vec<ChapterMark>,
-    left: f64,
 ) -> impl IntoView {
     let (sheets, item_id, source_id, api_key) = player.target.with_value(|target| {
         (
@@ -203,42 +205,75 @@ fn SeekBubble(
             target.api_key.clone(),
         )
     });
-    let max_width = web_sys::window().map_or(0.0, |window| {
+    let shown = Memo::new(move |_| hover.with(Option::is_some));
+    // Chosen as the bubble appears (for the window's width then), kept
+    // while it moves.
+    let sheet = Memo::new(move |previous: Option<&Option<TrickplaySheet>>| {
+        if shown.get() {
+            trickplay::choose(&sheets, thumbnail_width())
+        } else {
+            previous.copied().flatten()
+        }
+    });
+    let chapter = Memo::new(move |_| {
+        let seconds = hover.get()?;
+        chapters
+            .iter()
+            .take_while(|chapter| chapter.start_seconds <= seconds)
+            .last()
+            .map(|chapter| chapter.name.clone())
+            .filter(|name| !name.is_empty())
+    });
+    // Half the bubble's width, to keep it over the bar at either end.
+    let half = move || sheet.get().map_or(40, |sheet| sheet.width / 2 + 8);
+    let place = move || {
+        let Some(seconds) = hover.get() else {
+            return String::new();
+        };
+        let duration = player.duration.get().max(0.001);
+        let left = (seconds / duration * 100.0).clamp(0.0, 100.0);
+        let half = half();
+        format!("left:clamp({half}px, {left:.3}%, calc(100% - {half}px))")
+    };
+    let thumbnail = move || {
+        let sheet = sheet.get()?;
+        let (item_id, source_id, api_key) = (item_id.clone(), source_id.clone(), api_key.clone());
+        let tile = move || {
+            let Some(seconds) = hover.get() else {
+                return String::new();
+            };
+            let spot = sheet.spot(seconds);
+            let src = format!(
+                "Videos/{item_id}/Trickplay/{}/{}.jpg?ApiKey={api_key}&MediaSourceId={source_id}",
+                sheet.width, spot.image
+            );
+            format!(
+                "width:{}px;height:{}px;background-image:url('{src}');background-position:-{}px -{}px",
+                sheet.width, sheet.height, spot.x, spot.y
+            )
+        };
+        Some(view! { <div class="seek-thumb" style=tile></div> })
+    };
+    view! {
+        <div class="seek-bubble" hidden=move || !shown.get() style=place>
+            {thumbnail}
+            {move || chapter.get().map(|name| view! { <span class="seek-bubble-chapter">{name}</span> })}
+            <span class="seek-bubble-time">{move || hover.get().map(clock).unwrap_or_default()}</span>
+        </div>
+    }
+}
+
+/// The widest trickplay sheet the bubble shows: a fifth of the display,
+/// in device pixels.
+fn thumbnail_width() -> f64 {
+    web_sys::window().map_or(0.0, |window| {
         let width = window
             .inner_width()
             .ok()
             .and_then(|width| width.as_f64())
             .unwrap_or(0.0);
         width * window.device_pixel_ratio() * 0.2
-    });
-    let sheet = trickplay::choose(&sheets, max_width);
-    // Half the bubble's width, to keep it over the bar at either end.
-    let half = sheet.map_or(40, |sheet| sheet.width / 2 + 8);
-    let thumbnail = sheet.map(|sheet| {
-        let spot = sheet.spot(seconds);
-        let src = format!(
-            "Videos/{item_id}/Trickplay/{}/{}.jpg?ApiKey={api_key}&MediaSourceId={source_id}",
-            sheet.width, spot.image
-        );
-        let style = format!(
-            "width:{}px;height:{}px;background-image:url('{src}');background-position:-{}px -{}px",
-            sheet.width, sheet.height, spot.x, spot.y
-        );
-        view! { <div class="seek-thumb" style=style></div> }
-    });
-    let chapter = chapters
-        .into_iter()
-        .take_while(|chapter| chapter.start_seconds <= seconds)
-        .last()
-        .map(|chapter| chapter.name)
-        .filter(|name| !name.is_empty());
-    view! {
-        <div class="seek-bubble" style=format!("left:clamp({half}px, {left:.3}%, calc(100% - {half}px))")>
-            {thumbnail}
-            {chapter.map(|name| view! { <span class="seek-bubble-chapter">{name}</span> })}
-            <span class="seek-bubble-time">{clock(seconds)}</span>
-        </div>
-    }
+    })
 }
 
 /// The sleep timer's choices: off, after this episode, after 2 to 5.

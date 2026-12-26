@@ -232,21 +232,14 @@ async fn children(
     Ok(state.database.items().query(&query).await?.items)
 }
 
-/// `LockData` changed on a folder: every item below it takes the lock.
+/// `LockData` changed on a folder: every item below it takes the lock
+/// and is saved now, in one statement (only those two columns change).
 async fn lock_descendants(state: &AppState, folder: &Item) -> Result<(), ApiError> {
-    let query = ItemQuery {
-        parent: Some(ParentFilter::Descendants(folder.id)),
-        total_count: TotalCount::Skip,
-        ..ItemQuery::default()
-    };
-    let items = state.database.items();
-    let mut descendants = items.query(&query).await?.items;
-    let now = Utc::now();
-    for descendant in &mut descendants {
-        descendant.is_locked = folder.is_locked;
-        descendant.dates.date_last_saved = Some(now);
-    }
-    items.save_many(&descendants).await?;
+    state
+        .database
+        .items()
+        .lock_descendants(folder.id, folder.is_locked, Utc::now())
+        .await?;
     Ok(())
 }
 

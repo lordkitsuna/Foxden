@@ -2,14 +2,20 @@
 //! `LibraryMonitor`). The media folders of libraries with
 //! `EnableRealtimeMonitor` on are watched; a change (not a read, not a
 //! path the built-in ignore patterns skip) starts a quiet period of
-//! `LibraryMonitorDelay`, and when it ends the libraries whose folders
-//! changed are scanned (a refresh of each that forces nothing; Jellyfin
-//! refreshes the changed folder's parent). The scan is incremental, so a
-//! changed NFO is re-read and only changed media files are probed again.
-//! The watch list follows library changes within a minute.
+//! `LibraryMonitorDelay`, and when it ends the top-level folders that
+//! changed (a series, movie or artist folder in a media folder) are
+//! scanned (`request_folder_scan`; Jellyfin refreshes the changed
+//! folder's parent): only they are walked, loaded and pruned, so an
+//! *arr import does not rescan the library. A change to a media folder
+//! itself or to a file directly in it scans its library whole (a refresh
+//! that forces nothing), and lost events (an inotify queue overflow)
+//! every watched library. The scan is incremental, so a changed NFO is
+//! re-read and only changed media files are probed again. The watch list
+//! follows library changes within a minute.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -20,9 +26,11 @@ use foxden_core::RefreshOptions;
 use foxden_db::Database;
 use notify::Event;
 use notify::EventKind;
+use notify::EventKindMask;
 use notify::RecommendedWatcher;
 use notify::RecursiveMode;
 use notify::Watcher;
+use notify::event::RemoveKind;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -56,7 +64,10 @@ pub async fn run_library_monitor(
     shutdown: CancellationToken,
 ) {
     let (sender, mut events) = mpsc::unbounded_channel();
-    let watcher = match RecommendedWatcher::new(sender, notify::Config::default()) {
+    // Not the opens and closes the default reports: every read of a file
+    // (a scan's, a stream's) would be one, and none is a change.
+    let config = notify::Config::default().with_event_kinds(EventKindMask::CORE);
+    let watcher = match RecommendedWatcher::new(sender, config) {
         Ok(watcher) => watcher,
         Err(error) => {
             tracing::error!(%error, "file system monitoring is unavailable");
@@ -85,45 +96,111 @@ pub async fn run_library_monitor(
             },
             () = tokio::time::sleep_until(quiet_end), if deadline.is_some() => {
                 deadline = None;
-                std::mem::take(&mut changed).request(&scans);
+                std::mem::take(&mut changed).request(&scans, &watched).await;
             }
         }
     }
 }
 
-/// The libraries changed during a quiet period.
+/// What changed during a quiet period.
 #[derive(Debug, Default)]
 struct Changed {
-    libraries: HashSet<ItemId>,
+    libraries: HashMap<ItemId, LibraryChange>,
     /// A change under no watched folder (a moved root): every library.
     unknown: bool,
+    /// Events were lost (an inotify queue overflow): every watched
+    /// library, whole.
+    rescan: bool,
+}
+
+/// What changed in one library's media folders.
+#[derive(Debug, Default)]
+struct LibraryChange {
+    /// A media folder itself changed: the library is scanned whole.
+    whole: bool,
+    /// Top-level folders with changes inside them.
+    folders: HashSet<PathBuf>,
+    /// Top-level entries that changed themselves: a folder is scanned as
+    /// the others, a file directly in a media folder scans the library
+    /// whole (told apart when the quiet period ends).
+    entries: HashMap<PathBuf, EntryChange>,
+}
+
+/// How a top-level entry changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryChange {
+    /// Removed, and it was a folder.
+    RemovedFolder,
+    Other,
 }
 
 impl Changed {
     fn add(&mut self, event: &Event, watched: &HashMap<PathBuf, ItemId>) {
+        if event.need_rescan() {
+            self.rescan = true;
+        }
+        let removed_folder = matches!(event.kind, EventKind::Remove(RemoveKind::Folder));
         for path in &event.paths {
             let mut found = false;
             for (folder, library) in watched {
-                if path.starts_with(folder) {
-                    self.libraries.insert(*library);
-                    found = true;
+                let Ok(relative) = path.strip_prefix(folder) else {
+                    continue;
+                };
+                found = true;
+                let change = self.libraries.entry(*library).or_default();
+                let mut components = relative.components();
+                match (components.next(), components.next()) {
+                    (None, _) => change.whole = true,
+                    (Some(top), Some(_)) => {
+                        change.folders.insert(folder.join(top));
+                    }
+                    (Some(top), None) => {
+                        let entry = change
+                            .entries
+                            .entry(folder.join(top))
+                            .or_insert(EntryChange::Other);
+                        if removed_folder {
+                            *entry = EntryChange::RemovedFolder;
+                        }
+                    }
                 }
             }
             self.unknown |= !found;
         }
     }
 
-    fn request(self, scans: &ScanCoordinator) {
-        if self.unknown || self.libraries.is_empty() {
+    async fn request(self, scans: &ScanCoordinator, watched: &HashMap<PathBuf, ItemId>) {
+        if self.unknown || (self.libraries.is_empty() && !self.rescan) {
             tracing::info!("media folders changed, scanning");
             scans.request_scan();
             return;
         }
+        let mut whole: HashSet<ItemId> = HashSet::new();
+        if self.rescan {
+            tracing::info!("file system events were lost, scanning the monitored libraries");
+            whole.extend(watched.values().copied());
+        }
+        let mut scoped = 0;
+        for (library, change) in self.libraries {
+            if whole.contains(&library) {
+                continue;
+            }
+            match change.into_folders().await {
+                Some(folders) => {
+                    scoped += folders.len();
+                    scans.request_folder_scan(library, folders);
+                }
+                None => {
+                    whole.insert(library);
+                }
+            }
+        }
         tracing::info!(
-            libraries = self.libraries.len(),
-            "media folders changed, scanning their libraries"
+            libraries = whole.len(),
+            folders = scoped,
+            "media folders changed, scanning them"
         );
-        for library in self.libraries {
+        for library in whole {
             scans.request_refresh(RefreshScope {
                 root: library,
                 options: RefreshOptions::default(),
@@ -132,14 +209,38 @@ impl Changed {
     }
 }
 
-/// A change worth a rescan: not a read, and on a path not skipped by
-/// the built-in ignore patterns.
+impl LibraryChange {
+    /// The top-level folders to scan; none when the library is scanned
+    /// whole (a media folder changed, or a file directly in one).
+    async fn into_folders(self) -> Option<Vec<PathBuf>> {
+        if self.whole {
+            return None;
+        }
+        let mut folders = self.folders;
+        for (path, change) in self.entries {
+            match tokio::fs::metadata(&path).await {
+                Ok(metadata) if metadata.is_dir() => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::NotFound
+                        && change == EntryChange::RemovedFolder => {}
+                // A file, or something gone that may have been one.
+                _ => return None,
+            }
+            folders.insert(path);
+        }
+        Some(folders.into_iter().collect())
+    }
+}
+
+/// A change worth a rescan: lost events, or not a read and on a path not
+/// skipped by the built-in ignore patterns.
 fn is_relevant(event: &Event) -> bool {
-    !matches!(event.kind, EventKind::Access(_))
-        && event
-            .paths
-            .iter()
-            .any(|path| !crate::ignore::is_ignored_path(&path.to_string_lossy()))
+    event.need_rescan()
+        || (!matches!(event.kind, EventKind::Access(_))
+            && event
+                .paths
+                .iter()
+                .any(|path| !crate::ignore::is_ignored_path(&path.to_string_lossy())))
 }
 
 /// Watches the media folders of monitored libraries and stops watching
@@ -210,13 +311,18 @@ async fn update_watches(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::Path;
     use std::path::PathBuf;
 
     use foxden_core::ItemId;
     use notify::Event;
     use notify::EventKind;
+    use notify::event::AccessKind;
+    use notify::event::Flag;
+    use notify::event::RemoveKind;
 
     use super::Changed;
+    use super::EntryChange;
 
     #[test]
     fn changes_name_the_libraries_holding_them() {
@@ -230,9 +336,93 @@ mod tests {
         let created = |path: &str| Event::new(EventKind::Any).add_path(PathBuf::from(path));
         changed.add(&created("/media/movies/A (2000)/A.mkv"), &watched);
         assert_eq!(changed.libraries.len(), 1);
-        assert!(changed.libraries.contains(&movies));
+        assert!(changed.libraries.contains_key(&movies));
         assert!(!changed.unknown);
         changed.add(&created("/media/movies-old/B.mkv"), &watched);
         assert!(changed.unknown, "a sibling folder is not the library's");
+    }
+
+    #[test]
+    fn changes_name_the_top_level_folders_holding_them() {
+        let shows = ItemId::from_uuid(uuid::Uuid::from_u128(2));
+        let watched = HashMap::from([(PathBuf::from("/media/shows"), shows)]);
+        let mut changed = Changed::default();
+        let event = |kind: EventKind, path: &str| Event::new(kind).add_path(PathBuf::from(path));
+        changed.add(
+            &event(EventKind::Any, "/media/shows/Alpha/Season 01/E01.mkv"),
+            &watched,
+        );
+        changed.add(
+            &event(EventKind::Any, "/media/shows/Alpha/tvshow.nfo"),
+            &watched,
+        );
+        changed.add(
+            &event(EventKind::Remove(RemoveKind::Folder), "/media/shows/Bravo"),
+            &watched,
+        );
+        changed.add(&event(EventKind::Any, "/media/shows/loose.mkv"), &watched);
+        let change = &changed.libraries[&shows];
+        assert!(!change.whole, "no media folder changed itself");
+        assert!(
+            change.folders.len() == 1 && change.folders.contains(Path::new("/media/shows/Alpha")),
+            "one folder for changes at any depth: {:?}",
+            change.folders
+        );
+        assert_eq!(
+            change.entries.get(Path::new("/media/shows/Bravo")),
+            Some(&EntryChange::RemovedFolder)
+        );
+        assert_eq!(
+            change.entries.get(Path::new("/media/shows/loose.mkv")),
+            Some(&EntryChange::Other)
+        );
+        changed.add(&event(EventKind::Any, "/media/shows"), &watched);
+        assert!(changed.libraries[&shows].whole, "the media folder itself");
+        assert!(!changed.rescan);
+    }
+
+    #[test]
+    fn lost_events_are_relevant_and_rescan() {
+        let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert!(super::is_relevant(&lost), "an overflow has no paths");
+        let mut changed = Changed::default();
+        changed.add(&lost, &HashMap::new());
+        assert!(changed.rescan, "every watched library");
+        assert!(!changed.unknown, "no path under no folder");
+        let read = Event::new(EventKind::Access(AccessKind::Any))
+            .add_path(PathBuf::from("/media/shows/Alpha/E01.mkv"));
+        assert!(!super::is_relevant(&read), "reads are not changes");
+    }
+
+    #[tokio::test]
+    async fn a_top_level_file_scans_the_library_whole() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let media = dir.path().join("shows");
+        std::fs::create_dir_all(media.join("Alpha")).expect("folder");
+        std::fs::write(media.join("loose.mkv"), "x").expect("file");
+        let library = ItemId::from_uuid(uuid::Uuid::from_u128(2));
+        let watched = HashMap::from([(media.clone(), library)]);
+        let event = |kind: EventKind, path: &Path| Event::new(kind).add_path(path.to_path_buf());
+        let mut folders = Changed::default();
+        folders.add(&event(EventKind::Any, &media.join("Alpha")), &watched);
+        folders.add(
+            &event(EventKind::Remove(RemoveKind::Folder), &media.join("Gone")),
+            &watched,
+        );
+        let change = folders.libraries.remove(&library).expect("changed");
+        let mut found = change.into_folders().await.expect("folders");
+        found.sort();
+        assert_eq!(found, [media.join("Alpha"), media.join("Gone")]);
+        let mut file = Changed::default();
+        file.add(&event(EventKind::Any, &media.join("loose.mkv")), &watched);
+        let change = file.libraries.remove(&library).expect("changed");
+        assert_eq!(change.into_folders().await, None, "the whole library");
+        let mut gone = Changed::default();
+        gone.add(
+            &event(EventKind::Remove(RemoveKind::File), &media.join("old.mkv")),
+            &watched,
+        );
+        let change = gone.libraries.remove(&library).expect("changed");
+        assert_eq!(change.into_folders().await, None, "a removed file");
     }
 }

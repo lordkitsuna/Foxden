@@ -15,6 +15,7 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::ordinal_ignore_case;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ParentFilter;
 use foxden_db::TotalCount;
@@ -86,7 +87,8 @@ async fn get_user_views(
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     };
     let include_hidden = params.optional_bool("includeHidden")?.unwrap_or(false);
-    let mut views = user_libraries(&state, &user).await?;
+    let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
+    let mut views = user_libraries(&state, &user, options.item_lists()).await?;
     if let Some(folders) = folders_view::view(&state).await? {
         views.push(folders);
     }
@@ -106,7 +108,6 @@ async fn get_user_views(
             .cmp(&position(right))
             .then_with(|| sort_name_order(left, right))
     });
-    let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
     let items = item_list::item_dtos(&state, &views, &options, Some(&user)).await?;
     let result = BaseItemDtoQueryResult {
         start_index: 0,
@@ -126,7 +127,8 @@ async fn get_grouping_options(
 ) -> Result<Response, ApiError> {
     let user = user_library_routes::target_user(&state, &authorized, target).await?;
     let types = item_list::collection_types(&state).await?;
-    let mut options: Vec<SpecialViewOptionDto> = user_libraries(&state, &user)
+    // Only their kinds, names and ids are read.
+    let mut options: Vec<SpecialViewOptionDto> = user_libraries(&state, &user, ItemLists::BASIC)
         .await?
         .iter()
         .filter(|library| eligible_for_grouping(library, &types))
@@ -142,20 +144,26 @@ async fn get_grouping_options(
     negotiation.json(&options)
 }
 
-/// The user root folder's folders the user may see: the libraries.
-async fn user_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<Item>, ApiError> {
-    let Some(root) = item_list::root(state, ItemKind::UserRootFolder).await? else {
+/// The user root folder's folders the user may see: the libraries, with
+/// the lists `lists` asks for.
+async fn user_libraries(
+    state: &AppState,
+    user: &UserDetails,
+    lists: ItemLists,
+) -> Result<Vec<Item>, ApiError> {
+    let Some(root) = item_list::root_id(state, ItemKind::UserRootFolder).await? else {
         return Ok(Vec::new());
     };
     let query = ItemQuery {
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
-        parent: Some(ParentFilter::Children(root.id)),
+        parent: Some(ParentFilter::Children(root)),
         is_folder: Some(true),
         total_count: TotalCount::Skip,
+        lists,
         ..ItemQuery::default()
     };
-    let mut views = state.database.items().query(&query).await?.items;
+    let mut views = state.database.items().query_items(&query).await?;
     if let Some(folder) = visible_playlists_folder(state, user).await? {
         views.push(playlists_view::view(state, user.id, &folder));
     }
@@ -169,7 +177,8 @@ async fn visible_playlists_folder(
     user: &UserDetails,
 ) -> Result<Option<Item>, ApiError> {
     let id = playlist_routes::playlists_folder_id(state);
-    let Some(folder) = item_list::item(state, id).await? else {
+    // The view takes only its names and dates.
+    let Some(folder) = item_list::basic_item(state, id).await? else {
         return Ok(None);
     };
     let query = ItemQuery {
@@ -181,7 +190,7 @@ async fn visible_playlists_folder(
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let any = !state.database.items().query(&query).await?.items.is_empty();
+    let any = !state.database.items().query_ids(&query).await?.is_empty();
     Ok(any.then_some(folder))
 }
 

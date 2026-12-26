@@ -9,7 +9,10 @@
 //! P11.5d. Jellyfin's empty-format branch (`PhysicalFile`) cannot be
 //! reached: the route needs a format and an empty query value is none.
 
+use std::io;
 use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
@@ -45,6 +48,9 @@ use crate::items::item_list;
 use crate::playback::media_info_routes;
 use crate::playback::static_stream;
 use crate::playback::static_stream::SourceChoice;
+use crate::rustpiped::rustpiped_routes;
+use crate::subtitles::converted_subtitles::ConvertedKey;
+use crate::subtitles::converted_subtitles::FileStamp;
 use crate::subtitles::subtitle_extractions::CacheTarget;
 use crate::users::user_checks;
 
@@ -182,14 +188,14 @@ async fn serve(
         live_stream_id: None,
     };
     let source = static_stream::source_of(state, &item, choice).await?;
-    let (bytes, input_format) = readable_track(state, &source, request.index).await?;
+    let track = readable_track(state, &source, request.index).await?;
     let conversion = request.conversion;
     let content_type =
         mime_types::mime_type_or_octet_stream(&format!("file.{}", conversion.format)).into_owned();
-    let converted = tokio::task::spawn_blocking(move || conversion.apply(bytes, &input_format))
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
+    let converted = match track {
+        TrackFile::Fetched { bytes, format } => convert(conversion, bytes, format).await?,
+        TrackFile::Local(local) => converted_local(state, local, conversion).await?,
+    };
     // The cues come from a media file: a browser opening the answer
     // must not take it for a page of the server's origin.
     let mut response = file_response::content(converted, &content_type)?;
@@ -197,14 +203,103 @@ async fn serve(
     Ok(response)
 }
 
-/// `GetReadableFile` for stream `index` of `source`: the bytes and their
-/// format. Embedded tracks and `.mks` tracks come from the subtitle cache;
-/// other sidecars are read as they are (`GetSubtitleStream`).
+/// Where a track's readable bytes are.
+enum TrackFile {
+    /// A file of the subtitle cache, or a sidecar.
+    Local(LocalTrack),
+    /// Bytes fetched for this request (a remote track).
+    Fetched { bytes: Vec<u8>, format: String },
+}
+
+/// A track file on disk and how it reads.
+struct LocalTrack {
+    path: PathBuf,
+    format: String,
+    origin: TrackOrigin,
+}
+
+/// Which kind of local file a track is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrackOrigin {
+    /// The subtitle cache's (UTF-8 already).
+    Cache,
+    /// A sidecar text file, re-encoded to UTF-8 (ADR 0022).
+    SidecarText,
+    /// A PGS sidecar, read as it is.
+    SidecarPicture,
+}
+
+/// The answer for a local track: the one kept for its file, stamp and
+/// `conversion` (`ConvertedSubtitles`), else read and converted now and
+/// kept.
+async fn converted_local(
+    state: &AppState,
+    track: LocalTrack,
+    conversion: SubtitleConversion,
+) -> Result<Vec<u8>, ApiError> {
+    let metadata = tokio::fs::metadata(&track.path)
+        .await
+        .map_err(|error| read_error(track.origin, &error))?;
+    let key = FileStamp::from_metadata(&metadata).map(|stamp| ConvertedKey {
+        file: track.path.clone(),
+        stamp,
+        conversion: conversion.clone(),
+    });
+    let cache = &state.media.converted_subtitles;
+    if let Some(kept) = key.as_ref().and_then(|key| cache.get(key)) {
+        return Ok(kept.to_vec());
+    }
+    let bytes = tokio::fs::read(&track.path)
+        .await
+        .map_err(|error| read_error(track.origin, &error))?;
+    let bytes = if track.origin == TrackOrigin::SidecarText {
+        tokio::task::spawn_blocking(move || text_encoding::to_utf8(bytes))
+            .await
+            .map_err(|error| ApiError::Internal(error.to_string()))?
+    } else {
+        bytes
+    };
+    let converted = convert(conversion, bytes, track.format).await?;
+    if let Some(key) = key {
+        cache.put(key, Arc::new(converted.clone()));
+    }
+    Ok(converted)
+}
+
+/// `bytes` in `input_format` converted as asked, on a blocking thread.
+///
+/// # Errors
+/// The track cannot be parsed or written in the format (400).
+async fn convert(
+    conversion: SubtitleConversion,
+    bytes: Vec<u8>,
+    input_format: String,
+) -> Result<Vec<u8>, ApiError> {
+    tokio::task::spawn_blocking(move || conversion.apply(bytes, &input_format))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?
+        .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))
+}
+
+/// A local track file that cannot be read: a missing sidecar is
+/// Jellyfin's `FileNotFoundException` (404).
+fn read_error(origin: TrackOrigin, error: &io::Error) -> ApiError {
+    if origin != TrackOrigin::Cache && error.kind() == io::ErrorKind::NotFound {
+        ApiError::Exception(StatusCode::NOT_FOUND)
+    } else {
+        ApiError::Internal(error.to_string())
+    }
+}
+
+/// `GetReadableFile` for stream `index` of `source`: where its bytes are
+/// and their format. Embedded tracks and `.mks` tracks come from the
+/// subtitle cache; other sidecars are read as they are
+/// (`GetSubtitleStream`).
 async fn readable_track(
     state: &AppState,
     source: &MediaSource,
     index: i32,
-) -> Result<(Vec<u8>, String), ApiError> {
+) -> Result<TrackFile, ApiError> {
     // Jellyfin's `First` fails (500); the stream is simply not there.
     let stream = source
         .streams
@@ -216,9 +311,10 @@ async fn readable_track(
         Some(target) => target,
         None => match stream.path.as_deref().filter(|_| stream.is_external) {
             Some(path) if path.starts_with("http://") || path.starts_with("https://") => {
-                return remote_track(state, path).await;
+                let (bytes, format) = remote_track(state, path).await?;
+                return Ok(TrackFile::Fetched { bytes, format });
             }
-            Some(path) => return sidecar_file(path).await,
+            Some(path) => return sidecar_file(path).map(TrackFile::Local),
             None => return Err(ApiError::Internal("the source has no path".to_owned())),
         },
     };
@@ -241,24 +337,30 @@ async fn readable_track(
     // index), not by the source's numbering, which counts sidecars first.
     let position = file_position::file_position(&source.streams, index)
         .ok_or_else(|| ApiError::Internal(format!("stream {index} has no file position")))?;
-    let bytes = tokio::fs::read(cache.track_path(position, format))
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    Ok((bytes, format.format().to_owned()))
+    Ok(TrackFile::Local(LocalTrack {
+        path: cache.track_path(position, format),
+        format: format.format().to_owned(),
+        origin: TrackOrigin::Cache,
+    }))
 }
 
 /// A remote WebVTT track (a rustpiped video's, P20.9e), fetched as
-/// asked for: its address does not last.
+/// asked for: its address does not last. Only from rustpiped's own
+/// address (the shared client follows no redirect away from it).
 async fn remote_track(state: &AppState, address: &str) -> Result<(Vec<u8>, String), ApiError> {
     const MAX_BYTES: usize = 8 * 1024 * 1024;
     let failed = |error: &dyn std::fmt::Display| {
         tracing::warn!(%error, "a remote subtitle track cannot be fetched");
         ApiError::Exception(StatusCode::BAD_GATEWAY)
     };
+    let Some(url) = rustpiped_routes::origin(state).and_then(|origin| origin.own_url(address))
+    else {
+        return Err(failed(&"the track is not on rustpiped's address"));
+    };
     let response = state
         .rustpiped
         .http
-        .get(address)
+        .get(url)
         .send()
         .await
         .map_err(|error| failed(&error.without_url()))?;
@@ -275,10 +377,10 @@ async fn remote_track(state: &AppState, address: &str) -> Result<(Vec<u8>, Strin
     Ok((bytes, "vtt".to_owned()))
 }
 
-/// A sidecar file read as `GetReadableFile` and `GetSubtitleStream` read
-/// it: PGS as it is (`pgssub`); a text format the parser reads re-encoded
-/// to UTF-8 (ADR 0022), its format the extension.
-async fn sidecar_file(path: &str) -> Result<(Vec<u8>, String), ApiError> {
+/// A sidecar file as `GetReadableFile` and `GetSubtitleStream` read it:
+/// PGS as it is (`pgssub`); a text format the parser reads re-encoded to
+/// UTF-8 (ADR 0022), its format the extension.
+fn sidecar_file(path: &str) -> Result<LocalTrack, ApiError> {
     let format = Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -291,21 +393,16 @@ async fn sidecar_file(path: &str) -> Result<(Vec<u8>, String), ApiError> {
             ".{format} subtitles need ffmpeg, which arrives with Phase 12"
         )));
     }
-    let bytes = tokio::fs::read(path).await.map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            // Jellyfin's `FileNotFoundException`.
-            ApiError::Exception(StatusCode::NOT_FOUND)
-        } else {
-            ApiError::Internal(error.to_string())
-        }
-    })?;
-    if is_pgs {
-        return Ok((bytes, "pgssub".to_owned()));
-    }
-    let bytes = tokio::task::spawn_blocking(move || text_encoding::to_utf8(bytes))
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    Ok((bytes, format))
+    let (format, origin) = if is_pgs {
+        ("pgssub".to_owned(), TrackOrigin::SidecarPicture)
+    } else {
+        (format, TrackOrigin::SidecarText)
+    };
+    Ok(LocalTrack {
+        path: PathBuf::from(path),
+        format,
+        origin,
+    })
 }
 
 /// `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8`

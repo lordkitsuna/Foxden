@@ -19,6 +19,7 @@ use foxden_model::generated::objects::UtcTimeResponse;
 use foxden_sync_play::CreatorPlayback;
 use foxden_sync_play::Delivery;
 use foxden_sync_play::GroupId;
+use foxden_sync_play::MAX_QUEUE_LENGTH;
 use foxden_sync_play::Message;
 use foxden_sync_play::Ticks;
 use uuid::Uuid;
@@ -85,7 +86,7 @@ async fn creator_playback(
     state: &AppState,
     caller: &SyncPlayCaller,
 ) -> Result<Option<CreatorPlayback>, ApiError> {
-    let Some(playing) = caller.session.now_playing_item.as_ref() else {
+    let Some(playing) = caller.session.info().now_playing_item.as_ref() else {
         return Ok(None);
     };
     if playing.id.is_nil() {
@@ -93,7 +94,7 @@ async fn creator_playback(
     }
     let playing_id = ItemId::from_uuid(playing.id.into_uuid());
     let mut ids = Vec::new();
-    for entry in caller.session.now_playing_queue.iter().flatten() {
+    for entry in caller.session.queue().iter().take(MAX_QUEUE_LENGTH) {
         ids.push(ItemId::from_uuid(entry.id.into_uuid()));
     }
     if ids.is_empty() {
@@ -103,7 +104,7 @@ async fn creator_playback(
         return Ok(None);
     };
     let items = sync_play_access::queue_items(state, &ids, &[caller.user.id]).await?;
-    let play_state = caller.session.play_state.as_ref();
+    let play_state = caller.session.info().play_state.as_ref();
     Ok(items.map(|items| CreatorPlayback {
         items,
         index,

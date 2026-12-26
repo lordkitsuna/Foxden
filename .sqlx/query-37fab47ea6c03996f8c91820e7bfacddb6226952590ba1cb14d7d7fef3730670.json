@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO loudness_failures (item_id, path, file_modified)\n             SELECT id, $2::text, $3::timestamptz FROM items WHERE id = $1\n             ON CONFLICT (item_id) DO UPDATE SET\n                 path = EXCLUDED.path, file_modified = EXCLUDED.file_modified,\n                 failed_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37fab47ea6c03996f8c91820e7bfacddb6226952590ba1cb14d7d7fef3730670"
+}

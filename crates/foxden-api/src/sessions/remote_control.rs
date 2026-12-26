@@ -19,10 +19,12 @@ use foxden_model::generated::objects::PlaystateMessage;
 use foxden_model::generated::objects::PlaystateRequest;
 use foxden_model::generated::objects::SessionInfoDto;
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
 use crate::sessions::session_registry;
+use crate::sessions::session_registry::SharedSession;
 use crate::sessions::web_socket_connection;
 use crate::users::user_checks;
 
@@ -104,7 +106,7 @@ pub fn send_message(
 ///
 /// # Errors
 /// No such session (404).
-pub fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiError> {
+pub fn target(state: &AppState, session_id: &str) -> Result<SharedSession, ApiError> {
     state
         .sessions
         .get(session_id)
@@ -116,14 +118,15 @@ pub fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiE
 /// administrators and API keys any session; other users a session they
 /// are in, one without a user with `EnableSharedDeviceControl`, and
 /// another user's with `EnableRemoteControlOfOtherUsers`, each only on a
-/// device they may use.
+/// device they may use. A guest's session (which has no user) only its
+/// link's creator and the users in its SyncPlay group control.
 ///
 /// # Errors
 /// The caller may not control `target` (403); the user lookup fails.
 pub async fn check_control(
     state: &AppState,
     principal: &AuthorizationInfo,
-    target: &SessionInfoDto,
+    target: &SharedSession,
 ) -> Result<(), ApiError> {
     let forbidden = ApiError::Exception(StatusCode::FORBIDDEN);
     if principal.is_guest {
@@ -139,13 +142,18 @@ pub async fn check_control(
     let Some(user) = user_checks::find_user(state, caller_id).await? else {
         return Err(forbidden);
     };
-    let allowed = if target.user_id.is_nil() {
-        user.has_permission(PermissionKind::EnableSharedDeviceControl)
-    } else {
-        session_registry::contains_user(target, JfGuid::from(caller_id))
-            || user.has_permission(PermissionKind::EnableRemoteControlOfOtherUsers)
+    let info = target.info();
+    let allowed = match target.guest_owner() {
+        Some(owner) => owner == caller_id || shares_group(state, target.id(), caller_id),
+        None if info.user_id.is_nil() => {
+            user.has_permission(PermissionKind::EnableSharedDeviceControl)
+        }
+        None => {
+            session_registry::contains_user(info, JfGuid::from(caller_id))
+                || user.has_permission(PermissionKind::EnableRemoteControlOfOtherUsers)
+        }
     };
-    let device_allowed = target
+    let device_allowed = info
         .device_id
         .as_deref()
         .is_none_or(|id| id.trim().is_empty() || user_checks::can_access_device(state, &user, id));
@@ -154,6 +162,18 @@ pub async fn check_control(
     } else {
         Err(forbidden)
     }
+}
+
+/// Whether the session `session_id` is in a SyncPlay group with a
+/// session of `user_id`.
+#[must_use]
+pub fn shares_group(state: &AppState, session_id: &str, user_id: Uuid) -> bool {
+    let member = foxden_sync_play::SessionId::new(session_id);
+    state.sync_play.read(|groups| {
+        groups
+            .group_of(&member)
+            .is_some_and(|group| group.user_ids().contains(&user_id))
+    })
 }
 
 /// Sends `message` to the session's latest socket, if it has one.

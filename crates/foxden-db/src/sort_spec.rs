@@ -142,21 +142,53 @@ const fn is_never_null(field: ItemSortField) -> bool {
     )
 }
 
-/// The first linked value of a kind, by list position.
-macro_rules! first_value {
-    ($kind:literal) => {
+/// A join of the first linked value of a kind (by list position) of
+/// every item that has one, as `$alias.clean_value`: one pass over the
+/// kind's links, where a subquery in the `ORDER BY` probed them once per
+/// candidate row (all of a library's tracks for the songs list).
+macro_rules! first_value_join {
+    ($kind:literal, $alias:literal) => {
         concat!(
-            "(SELECT v.clean_value FROM item_value_links l JOIN item_values v ON v.id = l.value_id \
-             WHERE l.item_id = i.id AND v.kind = '",
+            " LEFT JOIN (SELECT DISTINCT ON (l.item_id) l.item_id, v.clean_value \
+             FROM item_value_links l JOIN item_values v ON v.id = l.value_id \
+             WHERE v.kind = '",
             $kind,
-            "' ORDER BY l.position LIMIT 1)"
+            "' ORDER BY l.item_id, l.position) ",
+            $alias,
+            " ON ",
+            $alias,
+            ".item_id = i.id"
         )
     };
 }
 
-const FIRST_ARTIST: &str = first_value!("Artist");
-const FIRST_ALBUM_ARTIST: &str = first_value!("AlbumArtist");
-const FIRST_STUDIO: &str = first_value!("Studio");
+/// The joins the sort keys read, each once.
+pub(crate) fn push_joins(sort: &[SortSpec], sql: &mut QueryBuilder<Postgres>) {
+    let mut joined: Vec<&str> = Vec::new();
+    for spec in sort {
+        if let Some(join) = sort_join(spec.field)
+            && !joined.contains(&join)
+        {
+            sql.push(join);
+            joined.push(join);
+        }
+    }
+}
+
+/// The join a sort key's expression reads, if any. Each joined row is
+/// unique per item, so no item is listed twice.
+const fn sort_join(field: ItemSortField) -> Option<&'static str> {
+    let join = match field {
+        ItemSortField::SeriesSortName => " LEFT JOIN items series ON series.id = i.series_id",
+        ItemSortField::Album => " LEFT JOIN audio_items album ON album.item_id = i.id",
+        ItemSortField::VideoBitRate => " LEFT JOIN item_files bitrate ON bitrate.item_id = i.id",
+        ItemSortField::Artist => first_value_join!("Artist", "first_artist"),
+        ItemSortField::AlbumArtist => first_value_join!("AlbumArtist", "first_album_artist"),
+        ItemSortField::Studio => first_value_join!("Studio", "first_studio"),
+        _ => return None,
+    };
+    Some(join)
+}
 
 /// The SQL for a sort key (Jellyfin's `OrderMapper`); `None` for a
 /// per-user key without user data.
@@ -185,13 +217,12 @@ const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'stat
         ItemSortField::ParentIndexNumber => "i.parent_index_number",
         ItemSortField::IsFolder => "i.is_folder",
         ItemSortField::Random => "random()",
-        ItemSortField::Album => "(SELECT a.album FROM audio_items a WHERE a.item_id = i.id)",
-        ItemSortField::Artist => FIRST_ARTIST,
-        ItemSortField::AlbumArtist => FIRST_ALBUM_ARTIST,
-        ItemSortField::Studio => FIRST_STUDIO,
-        ItemSortField::VideoBitRate => {
-            "(SELECT f.total_bitrate FROM item_files f WHERE f.item_id = i.id)"
-        }
+        // Joined by `sort_join`.
+        ItemSortField::Album => "album.album",
+        ItemSortField::Artist => "first_artist.clean_value",
+        ItemSortField::AlbumArtist => "first_album_artist.clean_value",
+        ItemSortField::Studio => "first_studio.clean_value",
+        ItemSortField::VideoBitRate => "bitrate.total_bitrate",
         ItemSortField::DatePlayed => "ud.last_played_date",
         ItemSortField::PlayCount => "coalesce(ud.play_count, 0)",
         ItemSortField::IsPlayed => "coalesce(ud.played, false)",

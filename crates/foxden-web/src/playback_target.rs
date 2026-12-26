@@ -18,8 +18,10 @@ use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::card_picture;
 use crate::episode_gap::EpisodeGap;
-use crate::gap_verdict::GapVerdict;
+use crate::gap_verdict::GapQuestion;
+use crate::gap_verdict::GapWords;
 use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
@@ -38,9 +40,10 @@ use crate::ticks;
 use crate::translations::Translations;
 use crate::trickplay::TrickplaySheet;
 
-/// The player's target for `item`, played by `user_id` with `token`;
-/// `version` names the media source to play (ADR 0080), the item's own
-/// when it names none of them.
+/// The player's target for `item`, played by `user_id` with `token`
+/// and `settings` (as the page's shell read them); `version` names the
+/// media source to play (ADR 0080), the item's own when it names none of
+/// them.
 pub async fn load(
     api: &ApiClient,
     caller: &Caller,
@@ -48,29 +51,28 @@ pub async fn load(
     token: &str,
     user_id: String,
     version: Option<&str>,
+    settings: SettingsStore,
 ) -> Result<PlaybackTarget, ApiFailure> {
     let text = caller.translations();
     let source = Source::of(item, version);
-    let (segments, next, settings, chapters) = futures_util::join!(
+    let (segments, next, chapters) = futures_util::join!(
         segments(api, caller, item, text),
         episode_after(api, caller, item),
-        SettingsStore::load(api, caller),
         source.chapters(api, caller, item),
     );
     let next = next?;
-    let gap = match next
+    // Denkeeper is asked by the player (ADR 0081): the page does not
+    // wait for it.
+    let gap = next
         .as_ref()
         .and_then(|episode| EpisodeGap::between(item, episode))
-    {
-        Some(gap) => GapVerdict::load(api, caller, &item.id.to_string(), gap, text).await,
-        None => None,
-    };
+        .map(|gap| gap_question(&item.id.to_string(), gap, text));
     let viewer = Viewer {
         user_id,
         segments: segments?,
         next,
         gap,
-        settings: settings?,
+        settings,
         reports: true,
     };
     Ok(assemble(caller, item, &source, &chapters?, token, viewer))
@@ -154,9 +156,9 @@ struct Viewer {
     user_id: String,
     segments: Vec<SkipSegment>,
     next: Option<BaseItemDto>,
-    /// What the gap before `next` is, if there is one that stops
-    /// autoplay (P23.8o, ADR 0081).
-    gap: Option<GapVerdict>,
+    /// The gap the numbers show before `next`, if any (P23.8o), and
+    /// what to ask Denkeeper about it (ADR 0081).
+    gap: Option<GapQuestion>,
     settings: SettingsStore,
     reports: bool,
 }
@@ -178,12 +180,9 @@ fn assemble(
         image: spoilers
             .image(&episode, item_image::landscape(&episode))
             .map(|image| image.src(480)),
-        missing: viewer.gap.as_ref().map(|gap| gap.warning.clone()),
-        search: viewer
-            .gap
-            .as_ref()
-            .filter(|gap| !gap.search_ids.is_empty())
-            .map(|gap| episode_search(gap.search_ids.clone(), text)),
+        missing: viewer.gap.as_ref().map(|gap| gap.numbers_warning.clone()),
+        search: viewer.gap.as_ref().map(|_| episode_search(text)),
+        gap: viewer.gap.clone(),
     });
     let mut chapters = Vec::new();
     for chapter in chapter_list {
@@ -223,10 +222,11 @@ fn assemble(
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),
         // Something to look at before play: a wide picture, else the
-        // poster itself (letterboxed) rather than a black box.
+        // poster itself (letterboxed) rather than a black box. At the
+        // hero's backdrop width, so that both are one download.
         poster: item_image::backdrop(item)
             .or_else(|| item_image::landscape(item))
-            .map(|image| image.src(1280)),
+            .map(|image| image.src(card_picture::BACKDROP.middle_width())),
         icons: asset::ICONS.href(),
         user_id: viewer.user_id,
         segments: viewer.segments,
@@ -302,12 +302,38 @@ async fn episode_after(
     Ok(after.cloned())
 }
 
-/// The search for `episode_ids` the "Up next" card offers, in the
-/// page's language.
-fn episode_search(episode_ids: Vec<i64>, text: Translations) -> EpisodeSearch {
+/// What the player asks Denkeeper about `gap` before the episode after
+/// `episode_id`, in the page's language.
+fn gap_question(episode_id: &str, gap: EpisodeGap, text: Translations) -> GapQuestion {
+    let path = match gap {
+        EpisodeGap::Episodes {
+            season,
+            first,
+            last,
+        } => format!(
+            "foxden/Denkeeper/Episodes?episodeId={episode_id}&season={season}&first={first}&last={last}"
+        ),
+        EpisodeGap::Season(season) => {
+            format!("foxden/Denkeeper/Episodes?episodeId={episode_id}&season={season}")
+        }
+    };
+    let label = |key: &'static str| text.get(key).to_owned();
+    GapQuestion {
+        path,
+        numbers_warning: gap.warning(text),
+        words: GapWords {
+            missing: label("FoxdenMissingEpisodes"),
+            not_scanned: label("FoxdenEpisodesNotScanned"),
+            not_wanted: label("FoxdenEpisodesNotWanted"),
+        },
+    }
+}
+
+/// The words of the search the "Up next" card offers, in the page's
+/// language.
+fn episode_search(text: Translations) -> EpisodeSearch {
     let label = |key: &'static str| text.get(key).to_owned();
     EpisodeSearch {
-        episode_ids,
         start: label("FoxdenSearchForIt"),
         searching: label("FoxdenSearching"),
         found: label("FoxdenSearchFound"),

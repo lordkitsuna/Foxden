@@ -244,8 +244,11 @@ async fn update_reports_ask_for_a_scan(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "an update without a path");
 }
 
+/// The server never deletes media (ADR 0070), lock or no lock (tests
+/// never run locked): a movie answers as a refused delete, even to an
+/// administrator allowed to delete content, and its files stay.
 #[foxden_test_database::test]
-async fn deleting_removes_files_and_items(pool: PgPool) {
+async fn deleting_media_is_refused_and_leaves_the_files(pool: PgPool) {
     let f = common::fixture(pool).await;
     let media = tempfile::tempdir().expect("a folder");
     let root = media.path().join("movies");
@@ -255,7 +258,6 @@ async fn deleting_removes_files_and_items(pool: PgPool) {
     std::fs::write(own_folder.join("Heat.nfo"), b"x").expect("a file");
     std::fs::write(root.join("Alien.mkv"), b"x").expect("a file");
     std::fs::write(root.join("Alien.en.srt"), b"x").expect("a file");
-    std::fs::write(root.join("Aliens.mkv"), b"x").expect("a file");
 
     let mut movies = f
         .database
@@ -280,70 +282,65 @@ async fn deleting_removes_files_and_items(pool: PgPool) {
     for movie in [&heat, &alien] {
         f.database.items().save(movie).await.expect("saved");
     }
-    theme(
-        &f,
-        &heat,
-        &own_folder.join("theme.mp3").to_string_lossy(),
-        "Theme",
-        ExtraType::ThemeSong,
-    )
-    .await;
     sqlx::query("UPDATE users SET enable_content_deletion = true WHERE id = $1")
         .bind(f.users[0])
         .execute(f.database.pool())
         .await
         .expect("granted");
 
-    let (status, _) = common::send(
-        &f,
-        axum::http::Method::DELETE,
-        "erin-token",
-        &format!("/Items/{}", f.heat.id),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "not erin's to see");
-    let (status, _) = common::send(
-        &f,
-        axum::http::Method::DELETE,
-        "admin-token",
-        &format!("/Items/{}", f.heat.id),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(!own_folder.exists(), "a movie alone: its folder");
-    assert!(
-        f.database
-            .items()
-            .get(f.heat.id)
-            .await
-            .expect("reads")
-            .is_none(),
-        "gone from the library"
+    let delete = |token: &'static str, uri: String| {
+        let f = &f;
+        async move {
+            common::send(f, axum::http::Method::DELETE, token, &uri, None)
+                .await
+                .0
+        }
+    };
+    assert_eq!(
+        delete("erin-token", format!("/Items/{}", f.heat.id)).await,
+        StatusCode::NOT_FOUND,
+        "not erin's to see"
     );
-
-    let (status, _) = common::send(
-        &f,
-        axum::http::Method::DELETE,
-        "admin-token",
-        &format!("/Items?ids={}", f.alien.id),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(!root.join("Alien.mkv").exists(), "the file");
-    assert!(!root.join("Alien.en.srt").exists(), "its subtitles");
-    assert!(root.join("Aliens.mkv").exists(), "media beside it stays");
-    assert!(root.exists(), "the library folder stays");
-
-    let (status, _) = common::send(
-        &f,
-        axum::http::Method::DELETE,
-        "admin-token",
-        &format!("/Items/{}", f.movies.id),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "libraries never");
+    assert_eq!(
+        delete("admin-token", format!("/Items/{}", f.heat.id)).await,
+        StatusCode::UNAUTHORIZED,
+        "an administrator allowed to delete content"
+    );
+    assert_eq!(
+        delete("key-token", format!("/Items/{}", f.heat.id)).await,
+        StatusCode::UNAUTHORIZED,
+        "an API key"
+    );
+    assert_eq!(
+        delete("admin-token", format!("/Items?ids={}", f.alien.id)).await,
+        StatusCode::UNAUTHORIZED,
+        "several at once"
+    );
+    assert_eq!(
+        delete("admin-token", format!("/Items/{}", f.movies.id)).await,
+        StatusCode::UNAUTHORIZED,
+        "libraries never"
+    );
+    for kept in [
+        own_folder.join("Heat.mkv"),
+        own_folder.join("Heat.nfo"),
+        root.join("Alien.mkv"),
+        root.join("Alien.en.srt"),
+    ] {
+        assert!(kept.exists(), "{} stays", kept.display());
+    }
+    for movie in [f.heat.id, f.alien.id] {
+        assert!(
+            f.database
+                .items()
+                .get(movie)
+                .await
+                .expect("reads")
+                .is_some(),
+            "still in the library"
+        );
+    }
+    let uri = format!("/Items?ids={}&fields=CanDelete", f.heat.id);
+    let list = common::list(&f, "admin-token", &uri).await;
+    assert_eq!(list["Items"][0]["CanDelete"], false, "and says so");
 }

@@ -315,6 +315,33 @@ async fn sidecar_files(pool: PgPool) {
     );
 }
 
+/// A converted track is answered again from memory, until its file
+/// changes.
+#[foxden_test_database::test]
+async fn converted_tracks_are_kept_until_their_file_changes(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    clip_heat(&f).await;
+    let srt = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("subtitle_routes_kept.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nFirst\n").expect("write");
+    add_sidecars(&f, std::slice::from_ref(&srt)).await;
+    let converted = &f.state.media.converted_subtitles;
+    let first = get(&f, &subtitles(&f, "0/Stream.vtt"), None).await;
+    assert_eq!(first.status, StatusCode::OK);
+    assert!(first.text().contains("First"), "{}", first.text());
+    assert_eq!(converted.len(), 1, "kept");
+    let again = get(&f, &subtitles(&f, "0/Stream.vtt"), None).await;
+    assert_eq!(again.body, first.body, "the same answer");
+    assert_eq!(converted.len(), 1, "from memory");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nSecond, longer\n").expect("write");
+    let changed = get(&f, &subtitles(&f, "0/Stream.vtt"), None).await;
+    assert!(
+        changed.text().contains("Second, longer"),
+        "the changed file: {}",
+        changed.text()
+    );
+    assert_eq!(converted.len(), 1, "the older answer replaced");
+}
+
 /// Cue text is never markup of a TTML answer, and no subtitle answer is
 /// a page a browser would run.
 #[foxden_test_database::test]

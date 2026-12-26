@@ -140,6 +140,48 @@ async fn users_without_a_normalized_name_get_one(pool: PgPool) {
     }
 }
 
+/// A user name that cannot be a folder name (audit 2026-12-25): the
+/// profile image goes into a folder named after the user's id, as the
+/// server's own uploads do, never above `<config>/users`.
+#[foxden_test_database::test]
+async fn a_name_with_a_slash_keeps_the_image_below_users(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute_batch(
+            "UPDATE Users SET Username = '../../escape', NormalizedUsername = '../../ESCAPE'
+             WHERE Username = 'viewer';",
+        )
+        .expect("renames");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = imported_from(&source_at(program_data), &database, folder.path()).await;
+    assert!(
+        import
+            .notes()
+            .iter()
+            .any(|note| note.contains("cannot be a folder name")),
+        "{:?}",
+        import.notes()
+    );
+    let users = database.users().details(&[VIEWER]).await.expect("reads");
+    let viewer = users.first().expect("viewer");
+    let image = viewer.profile_image_path.as_deref().expect("an image");
+    let expected = folder
+        .path()
+        .join("config/users")
+        .join(VIEWER.simple().to_string())
+        .join("profile.png");
+    assert_eq!(Path::new(image), expected);
+    assert!(expected.is_file(), "the image file was copied");
+    assert!(
+        !folder.path().join("escape").exists() && !installation.path().join("escape").exists(),
+        "nothing written above the users folder"
+    );
+}
+
 #[foxden_test_database::test]
 async fn sessions_and_api_keys_stay_valid(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");

@@ -204,3 +204,79 @@ async fn bodies_follow_mvc(pool: PgPool) {
     .await;
     assert_eq!(no_user.status(), StatusCode::NOT_FOUND);
 }
+
+/// `request` with the headers a browser adds: the page's `origin`, and
+/// `Sec-Fetch-Site` when `site` is given.
+async fn send_from(
+    fixture: &Fixture,
+    method: &str,
+    uri: &str,
+    origin: &str,
+    site: Option<&str>,
+) -> StatusCode {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::HOST, "media.example:8096")
+        .header(header::ORIGIN, origin);
+    if let Some(site) = site {
+        request = request.header("sec-fetch-site", site);
+    }
+    let response = fixture
+        .app
+        .clone()
+        .oneshot(request.body(Body::empty()).expect("request"))
+        .await
+        .expect("infallible");
+    response.status()
+}
+
+#[foxden_test_database::test]
+async fn other_sites_cannot_drive_the_open_wizard(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    for uri in ["/Startup/Configuration", "/Environment/Drives"] {
+        let cross_site = send_from(
+            &fixture,
+            "GET",
+            uri,
+            "https://evil.example",
+            Some("cross-site"),
+        )
+        .await;
+        assert_eq!(cross_site, StatusCode::UNAUTHORIZED, "{uri}, cross-site");
+        let other_origin = send_from(&fixture, "GET", uri, "https://evil.example", None).await;
+        assert_eq!(
+            other_origin,
+            StatusCode::UNAUTHORIZED,
+            "{uri}, another origin without fetch metadata"
+        );
+        let own = send_from(&fixture, "GET", uri, "http://media.example:8096", None).await;
+        assert_eq!(own, StatusCode::OK, "{uri}, the server's own origin");
+        let same_origin = send_from(
+            &fixture,
+            "GET",
+            uri,
+            "https://media.example",
+            Some("same-origin"),
+        )
+        .await;
+        assert_eq!(
+            same_origin,
+            StatusCode::OK,
+            "{uri}, the browser says same-origin (behind a proxy)"
+        );
+    }
+    let completed = send_from(
+        &fixture,
+        "POST",
+        "/Startup/Complete",
+        "https://evil.example",
+        Some("cross-site"),
+    )
+    .await;
+    assert_eq!(completed, StatusCode::UNAUTHORIZED);
+    assert!(
+        !fixture.config.server().is_startup_wizard_completed,
+        "still open"
+    );
+}

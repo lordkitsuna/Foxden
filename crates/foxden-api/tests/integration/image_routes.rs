@@ -3,6 +3,10 @@
 
 use crate::common;
 
+use std::fs::File;
+use std::time::Duration;
+use std::time::SystemTime;
+
 use axum::body::Body;
 use axum::http::HeaderMap;
 use axum::http::Method;
@@ -10,6 +14,7 @@ use axum::http::Request;
 use axum::http::StatusCode;
 use chrono::TimeZone;
 use chrono::Utc;
+use foxden_core::ImageSource;
 use foxden_core::ImageType;
 use foxden_core::Item;
 use foxden_core::ItemImage;
@@ -154,6 +159,8 @@ async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
     assert_eq!(header_text(&answer, "cache-control"), "public");
     assert_eq!(header_text(&answer, "vary"), "Accept");
     assert_eq!(header_text(&answer, "content-disposition"), "attachment");
+    assert_eq!(header_text(&answer, "x-content-type-options"), "nosniff");
+    assert_eq!(header_text(&answer, "content-security-policy"), "sandbox");
     assert_eq!(
         header_text(&answer, "last-modified"),
         "Mon, 01 Jan 2024 00:00:00 GMT"
@@ -287,8 +294,95 @@ async fn entity_tags_revalidate_images(pool: PgPool) {
     assert_eq!(encoded.status, StatusCode::NOT_MODIFIED, "an encoded file");
     assert_eq!(
         header_text(&encoded, "last-modified"),
-        header_text(&webp, "last-modified"),
-        "dated by the cache file"
+        "Mon, 01 Jan 2024 00:00:00 GMT",
+        "dated by the original"
+    );
+}
+
+/// Dates every file of the processed-image cache `age` back, as if
+/// unused since: the next read marks it used (`CacheBudget::read`).
+fn age_processed_images(f: &Fixture, age: Duration) -> usize {
+    let folder = f
+        .state
+        .environment
+        .paths
+        .cache_dir
+        .join("images")
+        .join("resized-images");
+    let mut aged = 0;
+    for entry in std::fs::read_dir(&folder).expect("cache folder").flatten() {
+        for cached in std::fs::read_dir(entry.path()).expect("folder").flatten() {
+            let file = File::options()
+                .write(true)
+                .open(cached.path())
+                .expect("cache file");
+            file.set_modified(SystemTime::now() - age).expect("dated");
+            aged += 1;
+        }
+    }
+    aged
+}
+
+/// A processed image keeps its validators when the cache marks its file
+/// used (which moves the file's time): they come from the cache file's
+/// name and the original's date.
+#[foxden_test_database::test]
+async fn processed_validators_survive_cache_use(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let uri = format!(
+        "/Items/{}/Images/Primary?format=Webp&maxWidth=50",
+        id(&heat)
+    );
+    let first = request(&f, Method::GET, &uri, &[]).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let tag = header_text(&first, "etag").to_owned();
+    assert!(tag.starts_with("W/\""), "a weak tag: {tag}");
+    let three_days = Duration::from_secs(3 * 24 * 60 * 60);
+    assert!(age_processed_images(&f, three_days) > 0, "a cached file");
+    let again = request(&f, Method::GET, &uri, &[]).await;
+    assert_eq!(again.body, first.body, "the cached file");
+    assert_eq!(header_text(&again, "etag"), tag, "the same tag");
+    assert_eq!(
+        header_text(&again, "last-modified"),
+        header_text(&first, "last-modified")
+    );
+    let revalidated = request(&f, Method::GET, &uri, &[("If-None-Match", tag.as_str())]).await;
+    assert_eq!(revalidated.status, StatusCode::NOT_MODIFIED);
+}
+
+/// An SVG original may hold scripts: it is never sent as SVG, and every
+/// image answer is inert (no sniffing, a sandbox when opened).
+#[foxden_test_database::test]
+async fn svg_originals_are_sent_inert(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let logo = dir.path().join("logo.svg");
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+    std::fs::write(&logo, svg).expect("file");
+    let mut heat = f.heat.clone();
+    heat.images = vec![ItemImage::new(
+        ImageType::Logo,
+        logo.to_string_lossy().into_owned(),
+        None,
+    )];
+    f.database.items().save(&heat).await.expect("saves");
+    let uri = format!("/Items/{}/Images/Logo", id(&heat));
+    let answer = request(&f, Method::GET, &uri, &[]).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.body, svg.as_bytes(), "the original's bytes");
+    assert_eq!(
+        header_text(&answer, "content-type"),
+        "application/octet-stream",
+        "not an active type"
+    );
+    assert_eq!(header_text(&answer, "x-content-type-options"), "nosniff");
+    assert_eq!(header_text(&answer, "content-security-policy"), "sandbox");
+    let resized = request(&f, Method::GET, &format!("{uri}?maxWidth=10"), &[]).await;
+    assert_ne!(
+        header_text(&resized, "content-type"),
+        "image/svg+xml",
+        "nor when a size is asked"
     );
 }
 
@@ -471,7 +565,7 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
     let base = image_server().await;
     let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
     let nfo = |kind, url: String| ItemImage {
-        source: foxden_core::ImageSource::Nfo,
+        source: ImageSource::Nfo,
         ..ItemImage::new(kind, url, time)
     };
     let mut heat = f.heat.clone();
@@ -690,7 +784,7 @@ async fn uploads_and_deletes(pool: PgPool) {
         .filter(|image| image.kind == ImageType::Primary)
         .collect();
     assert_eq!(primary.len(), 1, "the upload replaces the poster");
-    assert_eq!(primary[0].source, foxden_core::ImageSource::Uploaded);
+    assert_eq!(primary[0].source, ImageSource::Uploaded);
     assert_eq!((primary[0].width, primary[0].height), (10, 20));
     let served = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
     assert_eq!(
@@ -719,9 +813,7 @@ async fn uploads_and_deletes(pool: PgPool) {
     let uploaded: Vec<String> = stored
         .images
         .iter()
-        .filter(|image| {
-            image.source == foxden_core::ImageSource::Uploaded && image.kind == ImageType::Backdrop
-        })
+        .filter(|image| image.source == ImageSource::Uploaded && image.kind == ImageType::Backdrop)
         .map(|image| {
             std::path::Path::new(&image.path)
                 .file_name()
@@ -785,6 +877,58 @@ async fn uploads_and_deletes(pool: PgPool) {
         .expect("request");
     let answer = f.app.clone().oneshot(bad_type).await.expect("response");
     assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+}
+
+/// Audit 2026-12-25: an uploaded image is deleted only from the item's
+/// metadata folder (its path may come from an import or a restore), and
+/// SVG is no upload, whatever type the client declares.
+#[foxden_test_database::test]
+async fn uploads_are_raster_and_deletes_stay_in_the_metadata_folder(pool: PgPool) {
+    use base64::Engine;
+    let f = common::fixture(pool).await;
+    let (mut heat, dir) = with_artwork(&f).await;
+    let base = format!("/Items/{}/Images", id(&heat));
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+    let svg = base64::engine::general_purpose::STANDARD.encode(svg);
+    assert_eq!(
+        upload(&f, &format!("{base}/Logo"), "admin-token", svg).await,
+        StatusCode::BAD_REQUEST,
+        "SVG bytes declared as PNG"
+    );
+    let outside = dir.path().join("elsewhere.png");
+    RgbImage::new(4, 4).save(&outside).expect("image");
+    heat.images.push(ItemImage {
+        source: ImageSource::Uploaded,
+        ..ItemImage::new(
+            ImageType::Logo,
+            outside.to_string_lossy().into_owned(),
+            None,
+        )
+    });
+    f.database.items().save_images(&heat).await.expect("saves");
+    let request = Request::builder()
+        .method(Method::DELETE)
+        .uri(format!("{base}/Logo"))
+        .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let deleted = f.app.clone().oneshot(request).await.expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(outside.exists(), "a file outside the metadata folder stays");
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Logo),
+        "the image is forgotten"
+    );
 }
 
 #[foxden_test_database::test]

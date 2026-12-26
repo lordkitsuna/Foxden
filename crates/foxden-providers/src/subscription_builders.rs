@@ -18,6 +18,7 @@ use foxden_core::MediaType;
 use foxden_core::MetadataField;
 use foxden_core::PathCase;
 use foxden_library::build::BuildContext;
+use reqwest::Url;
 use uuid::Uuid;
 
 use crate::RemoteChannel;
@@ -249,13 +250,16 @@ pub fn picture_stem(url: &str) -> String {
 /// Sets the item's `kind` image to rustpiped's picture at `url`, or
 /// removes it, touching only the sync's own (`Remote`) pictures: one
 /// uploaded or added otherwise stays. A new picture moves its date on,
-/// so its tag changes.
+/// so its tag changes. What is not an http(s) address counts as no
+/// picture: a path from an answer would be served as a file of this
+/// machine.
 pub(crate) fn set_remote_image(
     item: &mut Item,
     kind: ImageType,
     url: Option<&str>,
     now: DateTime<Utc>,
 ) {
+    let url = url.filter(|url| is_web_address(url));
     if item
         .images
         .iter()
@@ -275,6 +279,13 @@ pub(crate) fn set_remote_image(
     }
 }
 
+/// Whether `url` is an http(s) address (rustpiped's pictures are; which
+/// host is checked when one is fetched).
+fn is_web_address(url: &str) -> bool {
+    Url::parse(url)
+        .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.has_host())
+}
+
 pub(crate) fn remote_image(kind: ImageType, url: &str, now: DateTime<Utc>) -> ItemImage {
     ItemImage {
         kind,
@@ -291,4 +302,27 @@ pub(crate) fn remote_image(kind: ImageType, url: &str, now: DateTime<Utc>) -> It
 struct Placed {
     released: Option<DateTime<Utc>>,
     id: ItemId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_addresses_become_pictures() {
+        let now = Utc::now();
+        let mut item = Item::new(ItemId::from_uuid(Uuid::nil()), ItemKind::Episode, "Video");
+        for refused in ["/etc/passwd", "file:///etc/passwd", "proxy/vi/a.jpg", ""] {
+            set_remote_image(&mut item, ImageType::Primary, Some(refused), now);
+            assert!(item.images.is_empty(), "{refused} is no picture");
+        }
+        let url = "https://tube.example.org/proxy/vi/a.jpg";
+        set_remote_image(&mut item, ImageType::Primary, Some(url), now);
+        assert_eq!(item.images.len(), 1, "an address is kept");
+        set_remote_image(&mut item, ImageType::Primary, Some("/etc/passwd"), now);
+        assert!(
+            item.images.is_empty(),
+            "a path in place of the address removes the picture"
+        );
+    }
 }

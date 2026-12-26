@@ -1,7 +1,11 @@
 //! `LibraryStructureController`
 //! (`Jellyfin.Api/Controllers/LibraryStructureController.cs`,
 //! `FirstTimeSetupOrElevated`): libraries (virtual folders) and their media
-//! folders. `refreshLibrary` starts a background scan after a change.
+//! folders. `refreshLibrary` starts a background scan after a change. A
+//! media folder added must lie apart from the server's own folders
+//! (`server_folders`, ADR 0070).
+
+use std::path::PathBuf;
 
 use axum::extract::State;
 use axum::http::Method;
@@ -123,6 +127,22 @@ fn folders(state: &AppState) -> VirtualFolders<'_> {
     )
 }
 
+/// The server's folders a media folder must lie apart from, besides the
+/// data folder (which `VirtualFolders` always refuses): config, cache,
+/// log, the transcode folder and the trickplay folders.
+fn server_folders(state: &AppState) -> Vec<PathBuf> {
+    let paths = &state.environment.paths;
+    let mut folders = vec![
+        paths.config_dir.clone(),
+        paths.cache_dir.clone(),
+        paths.log_dir.clone(),
+        state.transcode_folder(),
+        paths.trickplay.root().to_path_buf(),
+    ];
+    folders.extend(paths.trickplay.previous().map(PathBuf::from));
+    folders
+}
+
 /// `refreshLibrary`, a bool that must parse when given.
 fn refresh_library(query: &QueryParams) -> Result<bool, ApiError> {
     Ok(query.optional_bool("refreshLibrary")?.unwrap_or(false))
@@ -219,7 +239,9 @@ async fn add(
     if !paths.is_empty() {
         options.path_infos = paths.iter().map(|path| MediaPathInfo::new(path)).collect();
     }
+    let own = server_folders(&state);
     folders(&state)
+        .with_server_folders(&own)
         .add(name, library_type(&query), options)
         .await?;
     Ok(changed(&state, refresh))
@@ -287,7 +309,11 @@ async fn add_path(
         (None, Some(path)) => MediaPathInfo::new(&path),
         (None, None) => return Err(ApiError::Exception(StatusCode::BAD_REQUEST)),
     };
-    folders(&state).add_path(&body.name, info).await?;
+    let own = server_folders(&state);
+    folders(&state)
+        .with_server_folders(&own)
+        .add_path(&body.name, info)
+        .await?;
     Ok(changed(&state, refresh))
 }
 
@@ -326,7 +352,8 @@ async fn update_options(
 ) -> Result<Response, ApiError> {
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("request"))?;
     let id = foxden_core::ItemId::from_uuid(body.id.unwrap_or(JfGuid::NIL).into_uuid());
-    let folders = folders(&state);
+    let own = server_folders(&state);
+    let folders = folders(&state).with_server_folders(&own);
     let Some(options) = body.library_options else {
         // Jellyfin dereferences the missing options after finding the
         // library: a NullReferenceException (500) for a known id.

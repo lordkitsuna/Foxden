@@ -30,6 +30,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::ffmpeg_input;
 use crate::sample_point::RgbFrame;
 use crate::sample_point::SamplePoint;
 use crate::sample_point::SampledPoint;
@@ -77,6 +78,26 @@ impl FfmpegFrameSampler {
         sizes: &[ThumbnailSize],
         mut on_point: impl FnMut(SampledPoint),
     ) -> Result<(), FrameSampleError> {
+        self.sample_awaiting(points, sizes, |point| {
+            on_point(point);
+            std::future::ready(())
+        })
+        .await
+    }
+
+    /// As [`Self::sample`], each point's future awaited before the next
+    /// picture is read: a bounded channel's send there holds ffmpeg back
+    /// (its pipe fills) while the consumer is behind, so pictures never
+    /// pile up in memory.
+    ///
+    /// # Errors
+    /// ffmpeg cannot run or fails.
+    pub async fn sample_awaiting<F: Future<Output = ()>>(
+        &self,
+        points: &[SamplePoint],
+        sizes: &[ThumbnailSize],
+        mut on_point: impl FnMut(SampledPoint) -> F,
+    ) -> Result<(), FrameSampleError> {
         let mut keyframes = if points.iter().any(SamplePoint::keyframe_only) {
             Some(KeyframeRun::start(self, sizes)?)
         } else {
@@ -91,7 +112,7 @@ impl FfmpegFrameSampler {
                 frames = self.seek(point.shown_at, sizes).await?;
             }
             if let Some(frames) = frames {
-                on_point(SampledPoint { position, frames });
+                on_point(SampledPoint { position, frames }).await;
             }
         }
         match keyframes {
@@ -111,7 +132,7 @@ impl FfmpegFrameSampler {
         let mut command = self.command();
         command
             .args(["-ss", &format!("{seconds:.3}"), "-i"])
-            .arg(&self.file)
+            .arg(ffmpeg_input::local_file(&self.file))
             .args(self.output_arguments(sizes, false))
             .args(["-frames:v", "1", "-f", "rawvideo", "-"]);
         let output = sampler_confinement(&self.ffmpeg, &self.file)
@@ -192,7 +213,7 @@ impl KeyframeRun {
         let mut command = sampler.command();
         command
             .args(["-skip_frame", "nokey", "-i"])
-            .arg(&sampler.file)
+            .arg(ffmpeg_input::local_file(&sampler.file))
             .args(sampler.output_arguments(sizes, true))
             .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"]);
         let mut child = sampler_confinement(&sampler.ffmpeg, &sampler.file)

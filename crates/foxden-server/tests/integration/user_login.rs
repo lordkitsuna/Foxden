@@ -119,9 +119,9 @@ async fn login_then_use_the_token(pool: PgPool) {
     assert!(result["User"]["LastLoginDate"].is_string());
 
     let session = &result["SessionInfo"];
-    let expected_id = foxden_core::md5_guid("Jellyfin Webdev-1")
-        .simple()
-        .to_string();
+    // A user's session is keyed by client, device and user.
+    let key = format!("Jellyfin Webdev-1{}", fixture.user.simple());
+    let expected_id = foxden_core::md5_guid(&key).simple().to_string();
     assert_eq!(session["Id"], expected_id.as_str());
     assert_eq!(
         session["UserId"],
@@ -312,7 +312,9 @@ async fn repeated_failures_are_throttled(pool: PgPool) {
 #[foxden_test_database::test]
 async fn an_overlong_name_is_a_counted_failure(pool: PgPool) {
     let fixture = fixture(pool).await;
-    let name = "erin".repeat(25_000);
+    // 40 000 bytes: far past any name, within the sign-in body limit
+    // (64 KiB; a longer body is a 413 before the throttle).
+    let name = "erin".repeat(10_000);
     let body = serde_json::json!({"Username": name, "Pw": "secret"}).to_string();
     for _ in 0..3 {
         let refused = send(&fixture, login(CLIENT, &body)).await;

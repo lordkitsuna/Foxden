@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_library::folder_overlap;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
@@ -30,6 +31,7 @@ use crate::http::foxden_openapi::Access;
 use crate::http::foxden_openapi::AnswerDoc;
 use crate::http::foxden_openapi::BodyDoc;
 use crate::http::foxden_openapi::FoxdenDoc;
+use crate::library::media_folders;
 
 /// The descriptions of these routes (`docs/foxden-openapi.json`).
 pub const STORAGE_DOCS: &[FoxdenDoc] = &[
@@ -113,10 +115,7 @@ async fn save_settings(
 ) -> Result<Response, ApiError> {
     let JsonBody(settings) = body.map_err(|rejection| rejection.for_parameter("settings"))?;
     let trickplay_path = settings.trickplay_path.trim().to_owned();
-    let mut locations = Vec::new();
-    for library in state.database.libraries().all().await? {
-        locations.extend(library.locations().into_iter().map(str::to_owned));
-    }
+    let locations = media_folders::locations(&state).await?;
     let problems = folder_problems(&trickplay_path, &locations);
     if !problems.is_empty() {
         return Err(ApiError::Validation(vec![(
@@ -133,7 +132,8 @@ async fn save_settings(
 
 /// Why `path` cannot be the trickplay folder (none for empty, the
 /// default): it must be absolute and plain, and apart from every media
-/// folder in `locations`, which belong to the *arr manager (ADR 0070).
+/// folder in `locations`, which belong to the *arr manager (ADR 0070),
+/// also with links resolved (`folder_overlap::overlaps`).
 fn folder_problems(path: &str, locations: &[String]) -> Vec<String> {
     if path.is_empty() {
         return Vec::new();
@@ -150,8 +150,7 @@ fn folder_problems(path: &str, locations: &[String]) -> Vec<String> {
     }
     let mut problems = Vec::new();
     for location in locations {
-        let media = Path::new(location);
-        if folder.starts_with(media) || media.starts_with(folder) {
+        if folder_overlap::overlaps(folder, Path::new(location)) {
             problems.push(format!(
                 "The folder overlaps the library folder {location}, which the server only reads."
             ));
@@ -188,5 +187,26 @@ mod tests {
                 "{refused} is refused"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_into_the_media_are_refused() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let media = root.path().join("media");
+        std::fs::create_dir_all(media.join("Show")).expect("folders");
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(media.join("Show"), &link).expect("a link");
+        let locations = [media.to_string_lossy().into_owned()];
+        let text = |path: &Path| path.to_string_lossy().into_owned();
+        assert_eq!(
+            folder_problems(&text(&link.join("trickplay")), &locations).len(),
+            1,
+            "a folder below a link into a library"
+        );
+        assert!(
+            folder_problems(&text(&root.path().join("trickplay")), &locations).is_empty(),
+            "a folder of its own"
+        );
     }
 }

@@ -8,9 +8,12 @@
 //! when it is one of the item's. It is built once per item; later reports
 //! of the same item keep it.
 
+use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_db::ItemLists;
+use foxden_db::UserDetails;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::ExtraType;
 use foxden_model::generated::enums::ItemFields;
@@ -21,6 +24,7 @@ use foxden_model::generated::objects::PlaybackStopInfo;
 use foxden_model::generated::objects::PlayerStateInfo;
 use foxden_model::generated::objects::QueueItem;
 use foxden_model::generated::objects::SessionInfoDto;
+use std::time::Instant;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -48,6 +52,11 @@ pub enum CheckIn {
     Yes,
     No,
 }
+
+/// How many of a queue's items `NowPlayingQueueFullItems` holds (the
+/// queue itself is kept whole): each is a DTO with every field, built
+/// when a report sends another queue.
+pub const MAX_FULL_ITEMS: usize = 100;
 
 /// The fields `GetItemInfo` leaves out of `new DtoOptions()`.
 const LEFT_OUT: &[ItemFields] = &[
@@ -85,9 +94,9 @@ struct Current {
     queue_changed: bool,
 }
 
-/// `UpdateNowPlayingItem` for a start or progress report (or an
-/// automatic one) on `session_id`, for `item` (the library item, if
-/// found); the item now playing.
+/// `UpdateNowPlayingItem` for a start or progress report on `session_id`,
+/// for `item` (the library item, if found); `user` is the session's user
+/// as the report loaded it (`None` without one). The item now playing.
 ///
 /// # Errors
 /// The session is gone (404), or a query fails.
@@ -96,65 +105,82 @@ pub async fn update_now_playing(
     session_id: &str,
     info: &PlaybackProgressInfo,
     item: Option<&Item>,
-    check_in: CheckIn,
+    user: Option<&UserDetails>,
 ) -> Result<Option<BaseItemDto>, ApiError> {
     let builds_item = item.is_some() && !info.item_id.is_nil() && info.item.is_none();
     let sent_queue = info
         .now_playing_queue
         .as_ref()
         .filter(|queue| !queue.is_empty());
-    // Only what the report depends on is copied out of the session (1/s
-    // per playing session with automatic progress).
+    // Only what the report depends on is copied out of the session.
     let current = state.sessions.with_session(session_id, |session| Current {
         playing: session
+            .info()
             .now_playing_item
             .as_ref()
             .filter(|playing| builds_item && playing.id == info.item_id)
             .cloned(),
-        queue_changed: sent_queue
-            .is_some_and(|queue| session.now_playing_queue.as_deref() != Some(queue.as_slice())),
+        queue_changed: sent_queue.is_some_and(|queue| session.queue() != queue.as_slice()),
     });
     let current = current.map_err(|error| session_error(&error))?;
     let media_source_id = normalized_source_id(info.media_source_id.as_deref(), info.item_id);
-    let now_playing = match item {
+    // `None`: the session keeps the item it shows (the same one, built
+    // before).
+    let (now_playing, playing) = match item {
         Some(item) if builds_item => match current.playing {
-            Some(playing) => Some(playing),
-            None => Some(item_info(state, item, Some(&media_source_id)).await?),
+            Some(playing) => (None, Some(playing)),
+            None => {
+                let built = item_info(state, item, Some(&media_source_id)).await?;
+                (Some(Some(built.clone())), Some(built))
+            }
         },
-        _ => info.item.clone(),
+        _ => (Some(info.item.clone()), info.item.clone()),
     };
     let queue = match sent_queue {
         Some(queue) if current.queue_changed => {
-            Some((queue.clone(), queue_items(state, queue).await?))
+            Some((queue.clone(), queue_items(state, queue, user).await?))
         }
         _ => None,
     };
     let now = Utc::now();
-    let playing = now_playing.clone();
     let updated = state.sessions.update(session_id, |session| {
-        session.now_playing_item = now_playing;
-        session.last_activity_date = now.into();
-        if check_in == CheckIn::Yes {
-            session.last_playback_check_in = now.into();
+        if let Some(now_playing) = now_playing {
+            session.now_playing_item = now_playing;
         }
-        if !info.is_paused {
-            session.last_paused_date = None;
-        } else if session.last_paused_date.is_none() {
-            session.last_paused_date = Some(now.into());
-        }
-        session.play_state = Some(player_state(info, media_source_id));
-        session.playlist_item_id.clone_from(&info.playlist_item_id);
+        apply_progress(session, info, media_source_id, now, CheckIn::Yes);
         if let Some((queue, full_items)) = queue {
             session.now_playing_queue = Some(queue);
             session.now_playing_queue_full_items = Some(full_items);
         }
-        if info.play_method != PlayMethod::Transcode {
-            // `ClearTranscodingInfo`.
-            session.transcoding_info = None;
-        }
     });
     updated.map_err(|error| session_error(&error))?;
     Ok(playing)
+}
+
+/// What a progress report (or an automatic one) changes besides the item
+/// and the queue.
+fn apply_progress(
+    session: &mut SessionInfoDto,
+    info: &PlaybackProgressInfo,
+    media_source_id: String,
+    now: DateTime<Utc>,
+    check_in: CheckIn,
+) {
+    session.last_activity_date = now.into();
+    if check_in == CheckIn::Yes {
+        session.last_playback_check_in = now.into();
+    }
+    if !info.is_paused {
+        session.last_paused_date = None;
+    } else if session.last_paused_date.is_none() {
+        session.last_paused_date = Some(now.into());
+    }
+    session.play_state = Some(player_state(info, media_source_id));
+    session.playlist_item_id.clone_from(&info.playlist_item_id);
+    if info.play_method != PlayMethod::Transcode {
+        // `ClearTranscodingInfo`.
+        session.transcoding_info = None;
+    }
 }
 
 /// A stop report on `session_id`: the queue and playlist item it names,
@@ -241,14 +267,35 @@ pub async fn item_info(
     Ok(dto)
 }
 
-/// `NowPlayingQueueFullItems`: the queue's items with every field, no
-/// user data.
-async fn queue_items(state: &AppState, queue: &[QueueItem]) -> Result<Vec<BaseItemDto>, ApiError> {
-    let ids: Vec<ItemId> = queue
-        .iter()
-        .map(|entry| ItemId::from_uuid(entry.id.into_uuid()))
-        .collect();
-    let items = state.database.items().get_many(&ids).await?;
+/// `NowPlayingQueueFullItems`: the queue's first [`MAX_FULL_ITEMS`]
+/// items, each once, with every field and no user data. Only those the
+/// session's user may see: none for a session without a user (Jellyfin
+/// builds whatever ids the client sends, and `GET /Sessions` shows them).
+async fn queue_items(
+    state: &AppState,
+    queue: &[QueueItem],
+    user: Option<&UserDetails>,
+) -> Result<Vec<BaseItemDto>, ApiError> {
+    let Some(user) = user else {
+        return Ok(Vec::new());
+    };
+    let mut ids: Vec<ItemId> = Vec::new();
+    for entry in queue {
+        let id = ItemId::from_uuid(entry.id.into_uuid());
+        if !ids.contains(&id) {
+            ids.push(id);
+            if ids.len() == MAX_FULL_ITEMS {
+                break;
+            }
+        }
+    }
+    let mut visible = item_list::visible_items(state, user, &ids, ItemLists::ALL).await?;
+    let mut items = Vec::with_capacity(visible.len());
+    for id in &ids {
+        if let Some(item) = visible.remove(id) {
+            items.push(item);
+        }
+    }
     let mut options = DtoOptions::all_fields(None);
     options.enable_user_data = false;
     item_list::item_dtos(state, &items, &options, None).await
@@ -263,19 +310,17 @@ fn session_error(error: &SessionError) -> ApiError {
 }
 
 /// `OnPlaybackProgress(info, isAutomated: true)`: moves the session on
-/// without a check-in or user data; false when the session is gone.
-///
-/// # Errors
-/// A query fails.
-pub async fn report_automatic(
-    state: &AppState,
-    session_id: &str,
-    info: &PlaybackProgressInfo,
-) -> Result<bool, ApiError> {
-    if !state.sessions.contains(session_id) {
-        return Ok(false);
+/// without a check-in or user data (its item and queue stay as the report
+/// that started the clock left them); false when the session is gone.
+pub fn report_automatic(state: &AppState, session_id: &str, info: &PlaybackProgressInfo) -> bool {
+    let media_source_id = normalized_source_id(info.media_source_id.as_deref(), info.item_id);
+    let now = Utc::now();
+    let updated = state.sessions.update(session_id, |session| {
+        apply_progress(session, info, media_source_id, now, CheckIn::No);
+    });
+    if updated.is_err() {
+        return false;
     }
-    update_now_playing(state, session_id, info, None, CheckIn::No).await?;
     // `TranscodeManager` hears of every progress event.
     if let Some(play_session_id) = info
         .play_session_id
@@ -286,9 +331,10 @@ pub async fn report_automatic(
             .media
             .transcodes
             .ping(play_session_id, Some(info.is_paused));
+        state.media.hls_jobs.ping(play_session_id, Instant::now());
     }
     session_events::publish(state, SessionEvent::AutomatedProgress);
-    Ok(true)
+    true
 }
 
 /// `OnPlaybackStopped` once the session is known: automatic progress
@@ -320,6 +366,7 @@ pub async fn end_playback(
         info.item_id,
         report,
         info.media_source_id.as_deref(),
+        None,
     )
     .await;
     let report = ReportedPlayback {

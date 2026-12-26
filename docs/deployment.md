@@ -21,6 +21,23 @@ are kept for API compatibility but do nothing.
   group can connect). A leftover socket is replaced at start and removed
   at exit; any other file at that path stops startup.
 
+## Server limits
+
+- Connections: 1024 at once over every listener, 64 per client on a
+  public address (an IPv4 address or an IPv6 /64; local networks and the
+  Unix socket are not counted). An HTTP/1.1 WebSocket keeps its
+  connection's places until it closes. An HTTP/2 connection carries 32
+  requests at once.
+- Request bodies: 64 KiB on routes anyone may call (signing in, Quick
+  Connect, password reset, the setup wizard, OIDC, guest links), 4 MiB
+  on routes taking large JSON documents (device profiles, play queues,
+  configurations, item metadata), 30 MB on uploads (images, subtitles,
+  lyrics), 1 MiB on every other route. Larger bodies are a 413.
+- Open files: the server raises its soft `RLIMIT_NOFILE` to the hard
+  limit at startup and logs both; it warns below 2048. The packaged
+  unit sets `LimitNOFILE=65536`; another init system needs the same
+  (`ulimit -n` for a shell).
+
 ## Transcoding (jellyfin-ffmpeg)
 
 Media that needs transcoding runs through jellyfin-ffmpeg (docs/architecture.md section 1). The server looks for it once at startup, as Jellyfin does: the
@@ -43,10 +60,14 @@ font caches, `/nix/store`), its own folder, the folders of the files
 it takes in (the media, sidecar subtitles and audio, the server's
 cached subtitles and fonts), read `/dev`, write to `/dev/null`,
 `/dev/shm` and the GPU's nodes (`/dev/dri`, `/dev/kfd`,
-`/dev/dma_heap`, `/dev/udmabuf`, `/dev/nvidia*`), and write only its
-output folder; it opens no TCP connection unless its input is a URL,
-and (kernel 7.2 or later) sends no UDP and connects to no Unix socket
-outside its folders.
+`/dev/dma_heap`, `/dev/udmabuf`, `/dev/nvidia*`), and write only
+regular files and folders in its output folder (no links, pipes or
+sockets: the server sends files from there, and refuses links there
+too). It opens no TCP connection unless its input is a URL, and then
+(kernel 6.7 or later) only to ports 80, 443 and 53 and the ports its
+input and `http_proxy` name; with kernel 7.2 or later it sends no UDP
+but name lookups (port 53) and connects to no Unix socket (but
+`/dev/shm`'s). A remote input gives up after 30 seconds without data.
 ffmpeg parses files no one vetted: an exploit in it then cannot read
 the rest of the disk, change the library or call out. ffmpeg for
 background work (intro detection, loudness, pictures) also runs at
@@ -54,18 +75,23 @@ nice 19. Where a confined ffmpeg fails on an unusual system (drivers
 or fonts outside those folders), `FOXDEN_SANDBOX=off` starts it
 unconfined; the server logs that once.
 
-The server itself runs read-only outside its own folders (ADR 0070): at
-start, before anything else, it lets itself write only below its data,
-configuration, cache and log folders, the transcode folder, the Unix
-socket's folder, the temporary folder and `/dev`, and start only
-programs from the system's folders, ffmpeg's and its own. Reading is
-not restricted, so libraries need no setup. The log says "media are
-read-only" when the lock holds. Clients get no "Delete" for media
-(collections and playlists still can be deleted); delete through the
-*arr manager. A folder changed in the dashboard (the transcode folder)
-becomes writable at the next fresh start: under systemd the dashboard's
-restart is one (`RestartForceExitStatus=75` in the unit,
-docs/reverse-proxy.md). `FOXDEN_SANDBOX=off` also turns this off.
+The server never writes, moves or deletes anything in the media folders
+(ADR 0070): clients get no "Delete" for media (collections and playlists
+still can be deleted; delete media through the *arr manager), trickplay
+sets always go to the server's trickplay folder whatever
+`SaveTrickplayWithMedia` says, and folders it writes to may not overlap
+a library folder. On top of that, as defence in depth, the process locks
+itself at start, before anything else: it lets itself write only below
+its data, configuration, cache and log folders, the transcode folder,
+the Unix socket's folder, the temporary folder and `/dev`, and start
+only programs from the system's folders, ffmpeg's and its own. Reading
+is not restricted, so libraries need no setup. The log says "the
+process is locked" when the lock holds. A folder changed in the
+dashboard (the transcode folder) becomes writable at the next fresh
+start: under systemd the dashboard's restart is one
+(`RestartForceExitStatus=75` in the unit, docs/reverse-proxy.md).
+`FOXDEN_SANDBOX=off` (or a kernel without Landlock) turns the lock off;
+the media stay untouched, without the second guard.
 
 ## Client addresses behind the proxy
 

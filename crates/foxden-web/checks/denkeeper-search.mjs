@@ -3,7 +3,8 @@
 // /api/v5 does), an episode followed by one two numbers on shows what
 // Denkeeper says is missing, offers an administrator "Search for it",
 // and that button asks Denkeeper to search, follows the search and says
-// how it ended.
+// how it ended. The page does not wait for Denkeeper: the player asks it
+// when playback starts.
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,6 +24,7 @@ export default async function check({ browser, url, server, work }) {
     const page = await browser.newPage();
     await signIn(page, url);
     await page.goto(`${url}/web/item/${episodes[0].Id}`);
+    expect(denkeeper.lists === 0, `the page was built without asking Denkeeper (${denkeeper.lists})`);
     await playVideo(page, () => {
       const video = document.querySelector("main video.player");
       return Boolean(video && !video.paused && video.duration > 0);
@@ -33,6 +35,11 @@ export default async function check({ browser, url, server, work }) {
     });
     await page.waitFor("the Up next card naming the missing episode", () =>
       document.querySelector(".up-next-missing")?.textContent.includes("Not in the library: S1:E2"));
+    // Only Denkeeper's answer offers the search (the numbers alone name
+    // the same episode).
+    await page.waitFor("the search Denkeeper's answer offers", () =>
+      Boolean(document.querySelector(".up-next-search-button")));
+    expect(denkeeper.lists >= 1, `the player asked Denkeeper (${denkeeper.lists} season lists)`);
     await page.evaluate(() => document.querySelector("main video.player").pause());
     await page.click(".up-next-search-button");
     await page.waitFor("the search's outcome", () =>
@@ -56,7 +63,7 @@ export default async function check({ browser, url, server, work }) {
 // names it); its season 1 lists episode 2 aired and missing. A search
 // is command 31: running at the first look, then done.
 async function fakeDenkeeper() {
-  const state = { searches: [], polls: 0 };
+  const state = { searches: [], polls: 0, lists: 0 };
   const episode = (number, hasFile) => ({
     id: 100 + number,
     seriesId: 7,
@@ -77,6 +84,7 @@ async function fakeDenkeeper() {
     if (path === "/api/v5/system/status") return answer(200, { appName: "Denkeeper" });
     if (path === "/api/v5/episode/101") return answer(200, episode(1, true));
     if (path === "/api/v5/episode" && query.get("seriesId") === "7" && query.get("seasonNumber") === "1") {
+      state.lists++;
       return answer(200, [episode(1, true), episode(2, false), episode(3, true)]);
     }
     if (path === "/api/v5/command" && request.method === "POST") {
@@ -106,6 +114,9 @@ async function fakeDenkeeper() {
     },
     get polls() {
       return state.polls;
+    },
+    get lists() {
+      return state.lists;
     },
     close: () => http.close(),
   };

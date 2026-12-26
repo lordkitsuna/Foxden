@@ -5,7 +5,9 @@ use crate::common;
 
 use std::path::Path;
 
+use axum::body::Body;
 use axum::http::Method;
+use axum::http::Request;
 use axum::http::StatusCode;
 use chrono::Utc;
 use foxden_core::Item;
@@ -22,6 +24,7 @@ use foxden_library::scan::ByNameSettings;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use common::Fixture;
 use common::query_counter;
@@ -306,4 +309,27 @@ fn uris(f: &Fixture, playlist: &str, batch: &Batch) -> Vec<String> {
         format!("/Playlists/{playlist}/Items?{user}"),
         format!("/Songs/{}/InstantMix?{user}", id(&batch.song)),
     ]
+}
+
+/// An image request reads its item once, outside a snapshot and without
+/// the lists an image does not need: the matching id, the item, its
+/// artists, its images and its hidden images (it ran eight or more
+/// before).
+#[foxden_test_database::test]
+async fn an_image_request_reads_its_item_once(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let uri = format!("/Items/{}/Images/Primary", id(&f.heat));
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri(uri.as_str())
+        .body(Body::empty())
+        .expect("request");
+    let (response, count) = query_counter::count_queries(f.app.clone().oneshot(request)).await;
+    let status = response.expect("infallible").status();
+    assert_eq!(status, StatusCode::NOT_FOUND, "Heat has no poster");
+    assert!(count > 0, "no statements counted");
+    assert!(
+        count <= 5,
+        "{count} statements for an anonymous image request"
+    );
 }

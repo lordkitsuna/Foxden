@@ -363,7 +363,8 @@ impl EncodingJob {
     /// How this job's ffmpeg is confined (`foxden_os::Confinement`): it
     /// may read the folders of the files it takes in (the media, a
     /// sidecar subtitle or audio file, the subtitle and fonts burnt in)
-    /// and write `output_folder`; TCP only when the media is a URL.
+    /// and write `output_folder`; TCP only when the media is a URL, and
+    /// then only to the web's ports and the ones its URLs name.
     #[must_use]
     pub fn confinement(&self, ffmpeg: &Path, output_folder: &Path) -> Confinement {
         let mut confinement =
@@ -372,7 +373,16 @@ impl EncodingJob {
             (MediaProtocol::File, Some(path)) => {
                 confinement = confinement.read_folder_of(Path::new(path));
             }
-            _ => confinement = confinement.with_network(),
+            (_, path) => {
+                // rustpiped's HLS has its audio separate, a URL too.
+                let audio = self
+                    .audio_stream
+                    .as_ref()
+                    .filter(|stream| stream.is_external)
+                    .and_then(|stream| stream.path.as_deref());
+                let urls: Vec<&str> = path.as_deref().into_iter().chain(audio).collect();
+                confinement = confinement.with_network(&urls);
+            }
         }
         let sidecars = [self.burnt_picture_subtitle(), self.audio_stream.as_ref()];
         for stream in sidecars.into_iter().flatten() {

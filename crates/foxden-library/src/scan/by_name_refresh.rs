@@ -61,13 +61,15 @@ pub async fn refresh_by_name_items(
     let repository = database.items();
     let names = repository.by_name_names().await?;
     let stored = repository.by_name_items().await?;
-    let wanted = wanted_items(&names, &stored, settings);
+    let wanted = wanted_names(&names, &stored, settings);
     let existing: HashSet<ItemId> = stored.iter().map(|item| item.id).collect();
-    let missing: Vec<Item> = wanted
-        .values()
-        .filter(|item| !existing.contains(&item.id))
-        .cloned()
-        .collect();
+    // Only the missing ones are built: most names have their item.
+    let mut missing: Vec<Item> = Vec::new();
+    for (id, name) in &wanted {
+        if !existing.contains(id) {
+            missing.push(by_name_item(name.kind, *id, name.name, settings));
+        }
+    }
     repository.save_many(&missing).await?;
     let dead: Vec<ItemId> = stored
         .iter()
@@ -83,13 +85,20 @@ pub async fn refresh_by_name_items(
     })
 }
 
+/// A by-name item the names call for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WantedName<'a> {
+    kind: ItemKind,
+    name: &'a str,
+}
+
 /// The by-name items the names call for, by id (names that differ only
 /// in case share one when ids ignore case; the first name wins).
-fn wanted_items(
-    names: &ByNameNames,
+fn wanted_names<'a>(
+    names: &'a ByNameNames,
     stored: &[ByNameItem],
     settings: &ByNameSettings<'_>,
-) -> HashMap<ItemId, Item> {
+) -> HashMap<ItemId, WantedName<'a>> {
     let folder_artists: HashSet<&str> = stored
         .iter()
         .filter(|item| item.kind == ItemKind::MusicArtist && !item.by_name)
@@ -109,15 +118,18 @@ fn wanted_items(
             {
                 continue;
             }
-            let item = by_name_item(kind, by_name_id(kind, name, settings), name, settings);
-            wanted.entry(item.id).or_insert(item);
+            wanted
+                .entry(by_name_id(kind, name, settings))
+                .or_insert(WantedName { kind, name });
         }
     }
     // People keep the id their name was stored with.
     for person in &names.people {
         if !person.name.trim().is_empty() {
-            let item = by_name_item(ItemKind::Person, person.id, &person.name, settings);
-            wanted.entry(item.id).or_insert(item);
+            wanted.entry(person.id).or_insert(WantedName {
+                kind: ItemKind::Person,
+                name: &person.name,
+            });
         }
     }
     wanted
@@ -187,6 +199,21 @@ mod tests {
         }
     }
 
+    /// The items `wanted_names` calls for, built, by id.
+    fn built(
+        names: &ByNameNames,
+        stored: &[ByNameItem],
+        settings: &ByNameSettings<'_>,
+    ) -> HashMap<ItemId, Item> {
+        let mut items = HashMap::new();
+        for (id, name) in wanted_names(names, stored, settings) {
+            let item = by_name_item(name.kind, id, name.name, settings);
+            assert_eq!(item.id, id, "built with the id it is wanted under");
+            items.insert(id, item);
+        }
+        items
+    }
+
     /// Stored with an id no setting would give now.
     fn al_pacino() -> PersonName {
         PersonName {
@@ -219,7 +246,7 @@ mod tests {
             is_locked: false,
             by_name: false,
         };
-        let wanted = wanted_items(&names, std::slice::from_ref(&folder_can), &settings);
+        let wanted = built(&names, std::slice::from_ref(&folder_can), &settings);
         let mut kinds: Vec<(&str, String)> = wanted
             .values()
             .map(|item| (item.kind.as_str(), item.names.name.clone()))
@@ -252,7 +279,7 @@ mod tests {
             people: vec![al_pacino()],
             ..ByNameNames::default()
         };
-        let wanted = wanted_items(&names, &[], &settings);
+        let wanted = built(&names, &[], &settings);
         let person = wanted
             .values()
             .find(|item| item.kind == ItemKind::Person)

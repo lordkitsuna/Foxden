@@ -55,23 +55,37 @@ pub async fn show(
     let (Some(group_id), Some(token)) = (caller.sync_play_group(), caller.token()) else {
         return Ok(Redirect::to(&item_page).into_response());
     };
-    let shell = ShellData::load(&state.api, &caller)
-        .await?
-        .in_section(Section::Other);
-    let item: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
+    // The calls that need nothing from each other run together: the
+    // shell with the item, then the player's target (it takes the
+    // shell's settings) with the groups and the guest links.
+    let item_path = format!("/Items/{id}");
+    let (shell, item) = futures_util::join!(
+        ShellData::load(&state.api, &caller),
+        state.api.get::<BaseItemDto>(&caller, &item_path),
+    );
+    let shell = shell?.in_section(Section::Other);
+    let item = item?;
     if item.media_type != MediaType::Video {
         return Ok(Redirect::to(&item_page).into_response());
     }
-    let target = playback_target::load(
-        &state.api,
-        &caller,
-        &item,
-        token,
-        shell.user_id.clone(),
-        None,
-    )
-    .await?;
-    let groups: Vec<GroupInfoDto> = state.api.get(&caller, "/SyncPlay/List").await?;
+    let (target, groups, links) = futures_util::join!(
+        playback_target::load(
+            &state.api,
+            &caller,
+            &item,
+            token,
+            shell.user_id.clone(),
+            None,
+            shell.settings.clone(),
+        ),
+        state
+            .api
+            .get::<Vec<GroupInfoDto>>(&caller, "/SyncPlay/List"),
+        state
+            .api
+            .get::<Vec<GuestLink>>(&caller, "/foxden/SyncPlay/GuestLinks"),
+    );
+    let (target, groups, links) = (target?, groups?, links.ok());
     let group_id = group_id.replace('-', "");
     let group = groups
         .into_iter()
@@ -80,11 +94,6 @@ pub async fn show(
         // The group ended: the bar finds out and leaves.
         return Ok(Redirect::to(&item_page).into_response());
     };
-    let links = state
-        .api
-        .get::<Vec<GuestLink>>(&caller, "/foxden/SyncPlay/GuestLinks")
-        .await
-        .ok();
     let text = caller.translations();
     let room = RoomTarget {
         api: BrowserApi::new(caller.authorization()),
@@ -92,7 +101,7 @@ pub async fn show(
         group_name: group.group_name.clone(),
         editable: true,
         leave_action: "web/syncplay/leave".to_owned(),
-        members: group.participants.clone(),
+        members: group.participants,
         icons: asset::ICONS.href(),
         labels: room_labels(text),
     };

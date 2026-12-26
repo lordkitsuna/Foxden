@@ -2,6 +2,7 @@
 //! Denkeeper says of the episodes of a season the library lacks, for
 //! the player's "Up next" card.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
@@ -36,8 +37,9 @@ use crate::http::foxden_openapi::QueryKind;
 use crate::items::item_list;
 use crate::users::user_checks;
 
-/// How long a page waits for Denkeeper, its series found or not: the
-/// player's page is built meanwhile.
+/// How long a request waits for Denkeeper, its series found or not: the
+/// player waits for the answer before it plays on by itself. A longer
+/// lookup goes on in the background and is kept.
 const LOOKUP_TIME: Duration = Duration::from_secs(3);
 
 /// The descriptions of these routes (`docs/foxden-openapi.json`).
@@ -48,7 +50,11 @@ pub const DENKEEPER_EPISODE_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     access: Access::User,
     query: &[
         QueryDoc::required("episodeId", QueryKind::Guid, "An episode of the series."),
-        QueryDoc::required("season", QueryKind::Integer, "The season number."),
+        QueryDoc::required(
+            "season",
+            QueryKind::Integer,
+            "The season number: the episode's own, or the next.",
+        ),
         QueryDoc::optional(
             "first",
             QueryKind::Integer,
@@ -67,11 +73,15 @@ pub const DENKEEPER_EPISODE_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
             "The episodes Denkeeper lists in the range, and whether the caller may ask it to search.",
             foxden_openapi::schema::<GapDto>,
         ),
+        AnswerDoc::status(400, "A season other than the episode's own or the next."),
         AnswerDoc::status(
             404,
             "No such episode, no Denkeeper connection, or Denkeeper does not have the series.",
         ),
-        AnswerDoc::status(502, "Denkeeper failed or cannot be reached."),
+        AnswerDoc::status(
+            502,
+            "Denkeeper failed lately, cannot be reached or took over 3 s (a slow answer is kept for the next request).",
+        ),
     ],
 }];
 
@@ -148,13 +158,14 @@ async fn episodes(
         .await?
         .filter(|item| item.kind == ItemKind::Episode)
         .ok_or_else(not_found)?;
+    // Only the gaps the player asks about: in the episode's season, or
+    // before the next season's first episodes.
+    let own_season = episode.parent_index_number.filter(|own| *own > 0);
+    if !own_season.is_some_and(|own| season == own || Some(season) == own.checked_add(1)) {
+        return Err(ApiError::Status(StatusCode::BAD_REQUEST));
+    }
     let series_id = episode.links.series_id.ok_or_else(not_found)?;
-    let series_ids = match item_list::item(&state, series_id).await? {
-        Some(series) => series.provider_ids,
-        None => ProviderIds::default(),
-    };
-    let settings = denkeeper_routes::load_settings(&state)
-        .map_err(|error| ApiError::Internal(format!("reading denkeeper.toml: {error}")))?;
+    let settings = denkeeper_routes::read_settings(&state).await?;
     let client = match settings.client(&state.denkeeper.http) {
         Ok(Some(client)) => client,
         Ok(None) => return Err(not_found()),
@@ -164,21 +175,42 @@ async fn episodes(
         }
     };
     let key = series_id.to_string();
-    let lookup = SeriesLookup {
-        key: &key,
-        episode: &episode.provider_ids,
-        series: &series_ids,
+    let episodes = Arc::clone(&state.denkeeper.episodes);
+    // The series' own ids are needed only to find it in Denkeeper.
+    let series_ids = if episodes.knows_series(&key) {
+        ProviderIds::default()
+    } else {
+        match item_list::item(&state, series_id).await? {
+            Some(series) => series.provider_ids,
+            None => ProviderIds::default(),
+        }
     };
-    let asked = state.denkeeper.episodes.season(&client, lookup, season);
+    let episode_ids = episode.provider_ids;
+    // In a task of its own: a lookup past `LOOKUP_TIME` goes on and
+    // fills the cache for the next request.
+    let asked = tokio::spawn(async move {
+        let lookup = SeriesLookup {
+            key: &key,
+            episode: &episode_ids,
+            series: &series_ids,
+        };
+        episodes.season(&client, lookup, season).await
+    });
     let listed = match tokio::time::timeout(LOOKUP_TIME, asked).await {
-        Ok(Ok(Some(listed))) => listed,
-        Ok(Ok(None)) => return Err(not_found()),
-        Ok(Err(error)) => {
+        Ok(Ok(Ok(Some(listed)))) => listed,
+        Ok(Ok(Ok(None))) => return Err(not_found()),
+        Ok(Ok(Err(error))) => {
             tracing::warn!(%error, "asking Denkeeper about missing episodes");
             return Err(ApiError::Status(StatusCode::BAD_GATEWAY));
         }
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "the Denkeeper lookup failed");
+            return Err(ApiError::Status(StatusCode::BAD_GATEWAY));
+        }
         Err(_) => {
-            tracing::warn!("Denkeeper took too long to say what episodes are missing");
+            tracing::warn!(
+                "Denkeeper took too long to say what episodes are missing; the answer is kept for the next request"
+            );
             return Err(ApiError::Status(StatusCode::BAD_GATEWAY));
         }
     };

@@ -9,6 +9,8 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::LibraryType;
 use foxden_core::MediaType;
+use foxden_db::ItemQuery;
+use foxden_db::TotalCount;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -222,6 +224,57 @@ async fn creation_checks(pool: PgPool) {
             .all(|component| component != std::path::Component::ParentDir),
         "{path:?}"
     );
+}
+
+/// An id given again adds nothing more (an album repeated is expanded
+/// once), and more than 10 000 ids are refused before a playlist is
+/// made or emptied.
+#[foxden_test_database::test]
+async fn repeated_and_too_many_ids(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let music = with_music(&f).await;
+    let mut ids = vec![id(&music.album); 500];
+    ids.push(id(&music.songs[1]));
+    let mix = create(&f, "admin-token", &json!({"Name": "Mix", "Ids": ids})).await;
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
+    assert_eq!(
+        dto["ItemIds"],
+        json!([id(&music.songs[0]), id(&music.songs[1])]),
+        "the album's songs once"
+    );
+    let playlists = ItemQuery {
+        include_kinds: vec![ItemKind::Playlist],
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let before = f
+        .database
+        .items()
+        .query_ids(&playlists)
+        .await
+        .expect("reads")
+        .len();
+    let many: Vec<String> = (1..=10_001_u32).map(|n| format!("{n:032x}")).collect();
+    let body = json!({"Name": "Many", "Ids": many, "MediaType": "Audio"});
+    assert_eq!(
+        status(&common::post(&f, "admin-token", "/Playlists", &body).await),
+        StatusCode::BAD_REQUEST
+    );
+    let after = f
+        .database
+        .items()
+        .query_ids(&playlists)
+        .await
+        .expect("reads")
+        .len();
+    assert_eq!(before, after, "no playlist made");
+    let update = json!({"Ids": many});
+    assert_eq!(
+        status(&common::post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await),
+        StatusCode::BAD_REQUEST
+    );
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
+    assert_eq!(dto["ItemIds"].as_array().map(Vec::len), Some(2), "kept");
 }
 
 #[foxden_test_database::test]

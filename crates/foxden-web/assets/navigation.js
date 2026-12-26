@@ -113,7 +113,7 @@
     if (!next || !main) return;
     const replaced = [];
     patch(main, next, replaced);
-    hydrate(replaced, page);
+    hydrate(replaced);
   }
   // Makes `old` match `fresh`: the same element (tag and attributes)
   // with as many child nodes is kept and its children patched; anything
@@ -209,7 +209,7 @@
     if (document.body.dataset.remote === undefined || !key) return;
     apiKey = key;
     rememberCredentials(key);
-    fetch(api("Sessions/Capabilities/Full"), {
+    api("Sessions/Capabilities/Full", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(capabilities),
@@ -245,11 +245,10 @@
       // As above.
     }
   }
-  const api = (path) => {
-    const url = new URL(path, base);
-    url.searchParams.set("api_key", apiKey);
-    return url.href;
-  };
+  // A call to the API with the socket's token, in a header (as the
+  // screensaver's): a token in the address ends up in logs and history.
+  const api = (path, init = {}) =>
+    fetch(new URL(path, base), { ...init, headers: { ...init.headers, "X-Emby-Token": apiKey || "" } });
   const plainId = (id) => String(id || "").replaceAll("-", "").toLowerCase();
   const tell = (name, message) =>
     window.dispatchEvent(new CustomEvent(name, { detail: JSON.stringify(message) }));
@@ -292,7 +291,7 @@
     if (!id || !apiKey) return;
     let item;
     try {
-      const answer = await fetch(api(`Items?Ids=${id}`));
+      const answer = await api(`Items?Ids=${id}`);
       item = (await answer.json()).Items?.[0];
     } catch {
       return;
@@ -339,34 +338,82 @@
     }
   });
 
-  function hydrate(roots, page) {
-    const islands = roots
-      .flatMap((root) => [...(root.matches("leptos-island") ? [root] : []), ...root.querySelectorAll("leptos-island")])
-      .filter((island) => !island.$$hydrated);
-    if (!islands.length) return;
-    if (window.__hydrateIsland) {
-      for (const island of islands) {
-        window.__hydrateIsland(island, island.dataset.component);
-        island.$$hydrated = true;
-      }
+  // Islands in content swapped in are hydrated as Leptos's island loader
+  // (`island_script.js`) does on a page's load: in document order, an
+  // island inside another's children taking that one's context first
+  // (`$$on_hydrate`). Through that loader's `__hydrateIsland` when this
+  // page brought it; else (the first page had no islands) this script
+  // loads the package itself, from the addresses this page names
+  // (<body data-package-js, data-package-wasm>): no script text is ever
+  // taken from a fetched page.
+  const leptosLoads = Boolean(document.querySelector("head link[rel=modulepreload]"));
+  let islandModule = null;
+  function islandStarter() {
+    if (window.__hydrateIsland) return Promise.resolve(window.__hydrateIsland);
+    if (leptosLoads) {
+      // This page's loader has not imported the package yet (it waits
+      // for the browser to be idle); given up after ten seconds.
+      return new Promise((resolve, reject) => {
+        let tries = 0;
+        const wait = setInterval(() => {
+          tries += 1;
+          if (!window.__hydrateIsland && tries < 200) return;
+          clearInterval(wait);
+          if (window.__hydrateIsland) resolve(window.__hydrateIsland);
+          else reject(new Error("the island loader did not start"));
+        }, 50);
+      });
+    }
+    if (!islandModule) {
+      const { packageJs, packageWasm } = document.body.dataset;
+      if (!packageJs || !packageWasm) return Promise.reject(new Error("no package"));
+      islandModule = import(new URL(packageJs, base).href).then(async (mod) => {
+        await mod.default({ module_or_path: new URL(packageWasm, base).href });
+        mod.hydrate();
+        const start = (island, id) => {
+          const run = mod[id];
+          if (run) return run(island);
+          console.warn(`Could not find WASM function for the island ${id}.`);
+          return undefined;
+        };
+        window.__hydrateIsland = start;
+        return start;
+      });
+      // A failed load is tried again with the next page.
+      islandModule.catch(() => {
+        islandModule = null;
+      });
+    }
+    return islandModule;
+  }
+  async function hydrateTree(node, start, hooks) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = node.localName;
+    if (tag === "leptos-island") {
+      // Hydrated already (a player held through a refresh of its page).
+      if (node.$$hydrated) return;
+      node.$$hydrated = true;
+      hooks.at(-1)?.();
+      await start(node, node.dataset.component);
+    }
+    const children = tag === "leptos-children";
+    if (children) hooks.push(node.$$on_hydrate);
+    for (const child of node.children) await hydrateTree(child, start, hooks);
+    if (children) hooks.pop();
+  }
+  async function hydrate(roots) {
+    const fresh = (island) => !island.$$hydrated;
+    const pending = roots.some(
+      (root) => (root.matches("leptos-island") && fresh(root)) || [...root.querySelectorAll("leptos-island")].some(fresh),
+    );
+    if (!pending) return;
+    let start;
+    try {
+      start = await islandStarter();
+    } catch {
       return;
     }
-    // The first page had no islands: run the new page's island loader,
-    // which hydrates them all (marked, so that a player held through a
-    // refresh of its page is not hydrated twice).
-    for (const island of islands) island.$$hydrated = true;
-    const loader = [...page.querySelectorAll("head script[type=module]")].find((script) =>
-      script.textContent.includes("hydrateIslands"),
-    );
-    if (loader) {
-      const script = document.createElement("script");
-      script.type = "module";
-      // The page's Content-Security-Policy allows inline scripts with its
-      // nonce, which this script's own tag carries.
-      script.nonce = [...document.scripts].find((own) => own.nonce)?.nonce || "";
-      script.textContent = loader.textContent;
-      document.head.append(script);
-    }
+    for (const root of roots) await hydrateTree(root, start, []);
   }
 
   // Theme songs and videos (P23.8h), when the page's marker names some:
@@ -572,13 +619,22 @@
     showSaver(kind);
   }, 5000);
 
+  // The page being fetched, stopped when another navigation starts
+  // (typing in the search field starts one at each pause). Only a GET: a
+  // form sent may be midway through what it asks of the server.
+  let fetching = null;
   async function go(url, options = {}) {
     const current = ++navigation;
     options = { ...options };
+    fetching?.abort();
+    const controller = !options.method || options.method.toUpperCase() === "GET" ? new AbortController() : null;
+    fetching = controller;
+    const headers = { "X-JF-Navigation": "1", ...options.headers };
     let response;
     try {
-      response = await fetch(url, { method: options.method, body: options.body, headers: { "X-JF-Navigation": "1" } });
+      response = await fetch(url, { method: options.method, body: options.body, headers, signal: controller?.signal });
     } catch {
+      if (controller?.signal.aborted) return;
       // Unreachable: let the browser try itself (a form posts natively).
       if (options.form) options.form.submit();
       else location.href = url;
@@ -595,7 +651,13 @@
       location.href = response.url;
       return;
     }
-    const html = await response.text();
+    let html;
+    try {
+      html = await response.text();
+    } catch {
+      if (!controller?.signal.aborted) location.href = response.url;
+      return;
+    }
     if (current !== navigation) return;
     const page = new DOMParser().parseFromString(html, "text/html");
     const next = page.querySelector("main#content");
@@ -632,7 +694,7 @@
         bar.replaceWith(freshBar);
         roots.push(freshBar);
       }
-      hydrate(roots, page);
+      hydrate(roots);
       live();
       themeMedia();
       customCss(page);
@@ -703,6 +765,8 @@
     const data = new URLSearchParams(fields);
     if (method === "get") {
       event.preventDefault();
+      // Enter in the search field: all results, no live search after.
+      if (form.hasAttribute("data-live-search")) clearTimeout(searchTimer);
       // A menu in the shell (a card's) stays while the page is swapped.
       form.closest(":popover-open")?.hidePopover();
       url.search = data.toString();
@@ -865,6 +929,8 @@
 
   // The search field sends its form while the user types (P15.12a): the
   // page is replaced in place and the field, autofocused, keeps the caret.
+  // Those searches ask for fewer results (`X-Foxden-Live-Search`); Enter
+  // sends the form for all of them. A newer one stops the one before.
   let searchTimer;
   document.addEventListener("input", (event) => {
     const form = event.target.closest?.("form[data-live-search]");
@@ -873,8 +939,43 @@
     searchTimer = setTimeout(() => {
       const url = new URL(form.action, document.baseURI);
       url.search = new URLSearchParams(new FormData(form)).toString();
-      go(url.href, { replace: true, keepScroll: true });
+      go(url.href, { replace: true, keepScroll: true, headers: { "X-Foxden-Live-Search": "1" } });
     }, 300);
+  });
+
+  // A library's filter dialog (`data-filter-values`) gets the values to
+  // filter by (genres, ratings, tags, years) when it first opens, from
+  // the address it names: reading them takes the server a pass over the
+  // whole library, which most page views never need.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const panel = event.target;
+      if (!(panel instanceof HTMLDetailsElement) || !panel.open || !panel.dataset.filterValues) return;
+      const url = new URL(panel.dataset.filterValues, document.baseURI);
+      delete panel.dataset.filterValues;
+      fetch(url, { headers: { "X-JF-Navigation": "1" } })
+        .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
+        .then((html) => {
+          const fresh = new DOMParser().parseFromString(html, "text/html").querySelector(".filter-values");
+          const old = panel.querySelector(".filter-values");
+          if (fresh && old) old.replaceWith(document.importNode(fresh, true));
+        })
+        .catch(() => {
+          // Tried again when it opens next.
+          panel.dataset.filterValues = url.href;
+        });
+    },
+    true,
+  );
+
+  // A grid's card size slider (`data-card-size`) sets the width of the
+  // grid's cards (`--card`), the grid being the slider's label's next
+  // element (`poster_grid`).
+  document.addEventListener("input", (event) => {
+    const slider = event.target.closest?.("input[data-card-size]");
+    const grid = slider?.closest(".card-size")?.nextElementSibling;
+    if (grid?.matches(".poster-grid")) grid.style.setProperty("--card", `${slider.value}px`);
   });
 
   // Forms marked `data-autosubmit` (a library's view options) apply a

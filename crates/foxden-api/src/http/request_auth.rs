@@ -1,15 +1,20 @@
 //! `RequestAuth`: a request's authentication, done once per request
-//! (Jellyfin's `AuthService.Authenticate` + `CustomAuthenticationHandler`).
+//! (Jellyfin's `AuthService.Authenticate` + `CustomAuthenticationHandler`),
+//! and once per web client page (`PageAuth`).
 
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
+use axum::extract::Request;
 use axum::http::request::Parts;
+use axum::middleware::Next;
+use axum::response::Response;
 use chrono::Utc;
 use foxden_auth::AuthorizationInfo;
 use foxden_auth::RequestCredentials;
 use foxden_core::PermissionKind;
 use foxden_sync_play::GuestPass;
+use tokio::sync::Mutex;
 
 use crate::ApiError;
 use crate::AppState;
@@ -29,9 +34,37 @@ pub struct RequestAuth {
     pub guest: Option<Arc<GuestPass>>,
 }
 
+/// The authentications of one web client page's requests (`share_page_auth`).
+/// A page calls the API in process ten times or more, each request
+/// carrying the page's extensions and the same credentials, and each
+/// looked its token up again. A request with credentials seen before in
+/// the page takes their authentication: a token revoked meanwhile still
+/// serves the rest of that one page, as within one request.
+#[derive(Debug, Clone, Default)]
+pub struct PageAuth {
+    known: Arc<Mutex<Vec<KnownAuth>>>,
+}
+
+/// Credentials a page's request carried and what they authenticated.
+#[derive(Debug, Clone)]
+struct KnownAuth {
+    credentials: RequestCredentials,
+    auth: RequestAuth,
+}
+
+/// Middleware (outside `foxden_web::keep_api_extensions`, which copies a
+/// page request's extensions into its API requests): a `PageAuth` for
+/// every request below `/web/`.
+pub async fn share_page_auth(mut request: Request, next: Next) -> Response {
+    if request.uri().path().starts_with("/web/") {
+        request.extensions_mut().insert(PageAuth::default());
+    }
+    next.run(request).await
+}
+
 impl RequestAuth {
     /// The request's authentication, computed on first use and cached in the
-    /// request's extensions.
+    /// request's extensions (and in its page's `PageAuth`, when it has one).
     ///
     /// # Errors
     /// A database query fails.
@@ -42,6 +75,35 @@ impl RequestAuth {
         let query = QueryParams::from_query(parts.uri.query().unwrap_or_default());
         let legacy = state.config.server().enable_legacy_authorization;
         let credentials = request_credentials(&parts.headers, &query, legacy);
+        let auth = match parts.extensions.get::<PageAuth>().cloned() {
+            Some(page) => {
+                // Held while resolving: the page's other requests, asked
+                // at once, wait for this answer instead of looking again.
+                let mut known = page.known.lock().await;
+                let seen = known
+                    .iter()
+                    .find(|known| known.credentials == credentials)
+                    .map(|known| known.auth.clone());
+                match seen {
+                    Some(auth) => auth,
+                    None => {
+                        let auth = Self::resolve(credentials.clone(), state).await?;
+                        known.push(KnownAuth {
+                            credentials,
+                            auth: auth.clone(),
+                        });
+                        auth
+                    }
+                }
+            }
+            None => Self::resolve(credentials, state).await?,
+        };
+        parts.extensions.insert(auth.clone());
+        Ok(auth)
+    }
+
+    /// Looks `credentials` up.
+    async fn resolve(credentials: RequestCredentials, state: &AppState) -> Result<Self, ApiError> {
         let now = Utc::now();
         let guest = credentials.token.as_deref().and_then(|token| {
             state
@@ -59,13 +121,11 @@ impl RequestAuth {
             .as_ref()
             .is_some_and(|user| user.has_permission(PermissionKind::IsDisabled));
         let succeeded = info.has_token() && info.is_authenticated && !disabled;
-        let auth = Self {
+        Ok(Self {
             info: Arc::new(info),
             succeeded,
             guest: guest.map(Arc::new),
-        };
-        parts.extensions.insert(auth.clone());
-        Ok(auth)
+        })
     }
 
     /// The principal policies see: the info when authentication succeeded.

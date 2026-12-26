@@ -16,6 +16,7 @@ use crate::Error;
 use crate::ItemAncestors;
 use crate::ItemKeyframes;
 use crate::ItemMedia;
+use crate::database;
 use crate::item_ancestors;
 use crate::item_columns;
 use crate::item_keyframes;
@@ -42,9 +43,9 @@ impl BulkInsert {
     /// # Errors
     /// The database cannot be reached.
     pub async fn begin(pool: &PgPool) -> Result<Self, Error> {
-        Ok(Self {
-            transaction: pool.begin().await?,
-        })
+        let mut transaction = pool.begin().await?;
+        database::lift_request_limits(&mut transaction).await?;
+        Ok(Self { transaction })
     }
 
     /// Whether the server holds no users, libraries or items (what an

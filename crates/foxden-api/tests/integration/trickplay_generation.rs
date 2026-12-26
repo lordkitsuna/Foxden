@@ -1,8 +1,9 @@
 //! P19.1c: the "Generate Trickplay Images" task makes a video's sets
 //! (ADR 0062) where its library turns trickplay on, keeps them on later
 //! runs, imports sheets found without a set, and clears them when the
-//! library turns it off; "Migrate Trickplay Image Location" moves sets
-//! where the library keeps them. Real jellyfin-ffmpeg makes the source
+//! library turns it off; "Migrate Trickplay Image Location" copies in the
+//! sets found beside the media. Sets stay in the server's folder whatever
+//! `SaveTrickplayWithMedia` says (ADR 0070). Real jellyfin-ffmpeg makes the source
 //! (skipped when it is not installed); pictures come from the GPU when
 //! the host has one.
 
@@ -205,8 +206,11 @@ async fn sheets_without_a_set_are_imported(pool: PgPool) {
     assert_eq!((set.width, set.height, set.thumbnail_count), (320, 180, 1));
 }
 
+/// `SaveTrickplayWithMedia` on, lock or no lock (tests never run
+/// locked): sets are made in the server's folder, and a set beside the
+/// media (as Jellyfin leaves it) is only read and copied, never changed.
 #[foxden_test_database::test]
-async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
+async fn sets_stay_in_the_servers_folder_saved_with_the_media(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
     };
@@ -214,9 +218,26 @@ async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
     let source = common::make_coded_source(folder.path(), 25, &["-c:v", "libx264", "-g", "50"]);
     common::store_as_heat(&f, &source).await;
     set_trickplay(&f, true).await;
-    run_task(&f, &task_id(&f).await).await;
-    let in_data = heat_folder(&f).join("320 - 10x10").join("0.jpg");
-    assert!(in_data.exists(), "made in the data folder");
+    set_with_media(&f, true).await;
+    // Jellyfin's set beside the media, stored as imported, and a file of
+    // the user's there.
+    let beside = source.with_extension("trickplay");
+    let jellyfins = beside.join("640 - 10x10").join("0.jpg");
+    std::fs::create_dir_all(jellyfins.parent().expect("a folder")).expect("folder");
+    std::fs::write(&jellyfins, "Jellyfin's sheet").expect("a sheet");
+    let notes = beside.join("notes.txt");
+    std::fs::write(&notes, "the user's").expect("a file of the user's");
+    let imported = TrickplayInfo {
+        item_id: f.heat.id,
+        width: 640,
+        height: 360,
+        tile_width: 10,
+        tile_height: 10,
+        thumbnail_count: 1,
+        interval: 10_000,
+        bandwidth: 1000,
+    };
+    f.database.trickplay().save(&imported).await.expect("saved");
 
     let task = task_with_key(&f, "MoveTrickplayImages").await;
     assert_eq!(
@@ -226,15 +247,21 @@ async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
     assert_eq!(task["Category"], "Maintenance", "Jellyfin's category");
     assert_eq!(task["Triggers"], json!([]), "run by hand");
     let move_id = task["Id"].as_str().expect("id").to_owned();
-
-    set_with_media(&f, true).await;
     run_task(&f, &move_id).await;
-    let with_media = source
-        .with_extension("trickplay")
-        .join("320 - 10x10")
-        .join("0.jpg");
-    assert!(with_media.exists(), "moved beside the media");
-    assert!(!heat_folder(&f).exists(), "the emptied folder removed");
+    let copied = heat_folder(&f).join("640 - 10x10").join("0.jpg");
+    assert_eq!(
+        std::fs::read(&copied).expect("copied in"),
+        b"Jellyfin's sheet",
+        "copied into the server's folder"
+    );
+
+    run_task(&f, &task_id(&f).await).await;
+    let in_data = heat_folder(&f).join("320 - 10x10").join("0.jpg");
+    assert!(in_data.exists(), "made in the server's folder");
+    assert!(
+        !beside.join("320 - 10x10").exists(),
+        "nothing made beside the media"
+    );
     let heat = f.heat.id.as_uuid().simple();
     let request = Request::builder()
         .uri(format!("/Videos/{heat}/Trickplay/320/0.jpg"))
@@ -244,27 +271,22 @@ async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
     let response = f.app.clone().oneshot(request).await.expect("infallible");
     assert_eq!(response.status(), StatusCode::OK, "served from there");
 
-    let notes = source.with_extension("trickplay").join("notes.txt");
-    std::fs::write(&notes, "the user's").expect("a file of the user's");
-    set_with_media(&f, false).await;
-    run_task(&f, &move_id).await;
-    assert!(in_data.exists(), "copied back");
-    assert!(notes.exists(), "the user's file is kept");
-    assert!(
-        with_media.exists(),
-        "beside the media nothing changes once the library keeps its sets elsewhere (ADR 0070)"
-    );
-    std::fs::write(&in_data, "kept").expect("mark the copy");
+    std::fs::write(&copied, "kept").expect("mark the copy");
     run_task(&f, &move_id).await;
     assert_eq!(
-        std::fs::read(&in_data).expect("the copy"),
+        std::fs::read(&copied).expect("the copy"),
         b"kept",
         "a set already copied is not copied again"
     );
 
-    // The library turned off: nothing moves.
     set_trickplay(&f, false).await;
-    set_with_media(&f, true).await;
-    run_task(&f, &move_id).await;
-    assert!(in_data.exists(), "left in place");
+    run_task(&f, &task_id(&f).await).await;
+    assert!(heat_sets(&f).await.is_empty(), "cleared");
+    assert!(!heat_folder(&f).exists(), "the server's folder removed");
+    assert_eq!(
+        std::fs::read(&jellyfins).expect("still there"),
+        b"Jellyfin's sheet",
+        "the set beside the media is untouched"
+    );
+    assert!(notes.exists(), "and the user's file");
 }

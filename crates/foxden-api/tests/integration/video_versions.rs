@@ -342,22 +342,34 @@ async fn a_version_is_seen_only_with_its_movie(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "the administrator's");
 }
 
+/// The server never deletes media (ADR 0070): a movie with versions
+/// answers as a refused delete, and neither its files, its versions'
+/// files nor their sidecars go.
 #[foxden_test_database::test]
-async fn deleting_a_movie_deletes_its_versions(pool: PgPool) {
+async fn deleting_a_movie_with_versions_is_refused(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (_media, folder, versions) = heat_with_versions(&f).await;
-    // Not alone in its folder: only its files go.
-    let other = folder.join("Other (2000).mkv");
-    std::fs::write(&other, b"x").expect("a file");
-    let mut beside = f.alien.clone();
-    beside.path = Some(other.to_string_lossy().into_owned());
-    f.database.items().save(&beside).await.expect("saved");
     std::fs::write(folder.join("Heat (1995) - Dub.en.srt"), b"x").expect("a file");
     sqlx::query("UPDATE users SET enable_content_deletion = true WHERE id = $1")
         .bind(f.users[0])
         .execute(f.database.pool())
         .await
         .expect("granted");
+    let listed = || {
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let before = listed();
 
     let (status, _) = common::send(
         &f,
@@ -367,23 +379,8 @@ async fn deleting_a_movie_deletes_its_versions(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    let mut left: Vec<String> = std::fs::read_dir(&folder)
-        .expect("listed")
-        .map(|entry| {
-            entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    left.sort();
-    assert_eq!(
-        left,
-        ["Other (2000).mkv"],
-        "the movie, its versions and their sidecars"
-    );
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "media are not deleted");
+    assert_eq!(listed(), before, "every file stays");
     for version in &versions {
         assert!(
             f.database
@@ -391,8 +388,8 @@ async fn deleting_a_movie_deletes_its_versions(pool: PgPool) {
                 .get(version.id)
                 .await
                 .expect("reads")
-                .is_none(),
-            "gone from the library"
+                .is_some(),
+            "still in the library"
         );
     }
 }

@@ -12,7 +12,7 @@ use crate::matroska::block_header::BlockHeader;
 use crate::matroska::cluster_sizes;
 use crate::matroska::content_encoding;
 use crate::matroska::content_encoding::ContentEncoding;
-use crate::matroska::cue_points;
+use crate::matroska::cue_points::CuePoints;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::ebml_reader::ElementHeader;
 use crate::matroska::ebml_reader::MATROSKA;
@@ -57,6 +57,24 @@ struct CuedCluster {
     timestamp: Option<u64>,
 }
 
+/// A cluster `seek` stepped over, with its timestamp.
+#[derive(Debug, Clone, Copy)]
+struct WalkedCluster {
+    position: u64,
+    timestamp: u64,
+}
+
+/// The clusters seeking without Cues has stepped over, so a later seek
+/// goes on from the last one known instead of from the first cluster.
+#[derive(Debug, Clone)]
+struct WalkedClusters {
+    /// The clusters with a timestamp, in file order.
+    clusters: Vec<WalkedCluster>,
+    /// Where the walk goes on; `None` once it reached the end (or an
+    /// element of unknown size).
+    next: Option<u64>,
+}
+
 /// The cluster being read.
 #[derive(Debug, Clone, Copy)]
 struct OpenCluster {
@@ -83,6 +101,10 @@ pub struct MatroskaDemuxer<R> {
     selective: bool,
     /// The segment's `WritingApp`.
     writing_app: Option<String>,
+    /// The `Cues`, read at the first seek or cued read (unreadable ones
+    /// count as none).
+    cues: Option<CuePoints>,
+    walked: WalkedClusters,
 }
 
 impl<R: Read + Seek> MatroskaDemuxer<R> {
@@ -126,6 +148,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             }
         }
         let position = layout.first_cluster.unwrap_or(layout.segment_end);
+        let walked = WalkedClusters::new(position);
         Ok(Self {
             reader,
             file_size,
@@ -138,6 +161,8 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             queue: VecDeque::new(),
             selective: false,
             writing_app,
+            cues: None,
+            walked,
         })
     }
 
@@ -164,7 +189,9 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
 
     /// Moves to the last cluster starting at or before `time` (segment
     /// timestamp units): through the Cues of `stream`'s track when they
-    /// give cluster positions, else by stepping over cluster headers.
+    /// give cluster positions, else by stepping over cluster headers
+    /// (from the last cluster an earlier seek stepped over, when that one
+    /// is not past `time`).
     ///
     /// # Errors
     /// Reading fails.
@@ -177,21 +204,28 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             .iter()
             .find(|track| track.stream == stream)
             .map(|track| track.number);
-        let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
-        let cues = match track {
+        let cued = match track {
             Some(number) => {
-                cue_points::cue_positions(&mut ebml, &self.layout, number).unwrap_or_default()
+                let cues = loaded_cues(
+                    &mut self.cues,
+                    &mut self.reader,
+                    self.file_size,
+                    &self.layout,
+                );
+                cues.of_track(number)
+                    .filter(|cue| cue.time <= time)
+                    .filter_map(|cue| cue.cluster)
+                    .max()
             }
-            None => Vec::new(),
+            None => None,
         };
-        let cued = cues
-            .iter()
-            .filter(|cue| cue.time <= time)
-            .filter_map(|cue| cue.cluster)
-            .max();
         self.position = match cued {
             Some(cluster) => cluster.max(first),
-            None => cluster_before(&mut ebml, first, self.layout.segment_end, time)?,
+            None => {
+                let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
+                self.walked
+                    .cluster_before(&mut ebml, first, self.layout.segment_end, time)?
+            }
         };
         Ok(())
     }
@@ -223,20 +257,26 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
         {
             return Ok(false);
         }
-        let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
+        let cues = loaded_cues(
+            &mut self.cues,
+            &mut self.reader,
+            self.file_size,
+            &self.layout,
+        );
         let mut blocks: Vec<(u64, u64)> = Vec::new();
         for track in &self.tracks {
-            let cues = cue_points::cue_positions(&mut ebml, &self.layout, track.number)?;
-            if cues.is_empty() {
+            let mut track_cues = cues.of_track(track.number).peekable();
+            if track_cues.peek().is_none() {
                 return Ok(false);
             }
-            for cue in cues {
+            for cue in track_cues {
                 let (Some(cluster), Some(relative)) = (cue.cluster, cue.relative) else {
                     return Ok(false);
                 };
                 blocks.push((cluster, relative));
             }
         }
+        let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
         blocks.sort_unstable();
         blocks.dedup();
         let segment_end = self.layout.segment_end;
@@ -418,30 +458,97 @@ fn group_is_selected<R: Read + Seek>(
     Ok(false)
 }
 
-/// The position of the last cluster whose timestamp is at or before
-/// `time`, stepping over cluster headers from `first`.
-fn cluster_before<R: Read + Seek>(
-    ebml: &mut EbmlReader<'_, R>,
-    first: u64,
-    segment_end: u64,
-    time: u64,
-) -> Result<u64, ProbeError> {
-    let mut found = first;
-    let mut position = first;
-    while let Ok(Some(header)) = ebml.header_at(position, segment_end) {
-        let Some(size) = header.size else { break };
-        if header.id == ids::CLUSTER {
-            let end = header.data_start.saturating_add(size);
-            if let Some(timestamp) = cluster_sizes::timestamp(ebml, &header, end)? {
-                if timestamp > time {
-                    break;
-                }
-                found = header.position;
+/// The segment's cue points, read from the file the first time.
+fn loaded_cues<'cues, R: Read + Seek>(
+    cues: &'cues mut Option<CuePoints>,
+    reader: &mut R,
+    file_size: u64,
+    layout: &SegmentLayout,
+) -> &'cues CuePoints {
+    cues.get_or_insert_with(|| {
+        let mut ebml = EbmlReader::new(reader, file_size);
+        CuePoints::read(&mut ebml, layout).unwrap_or_default()
+    })
+}
+
+impl WalkedClusters {
+    /// Nothing walked yet; the walk starts at `first`.
+    fn new(first: u64) -> Self {
+        Self {
+            clusters: Vec::new(),
+            next: Some(first),
+        }
+    }
+
+    /// The position of the last cluster before the first one timed after
+    /// `time` (`first` when none comes before it). Clusters past the ones
+    /// already known are stepped over only while none of those is timed
+    /// after `time`.
+    ///
+    /// # Errors
+    /// Reading fails.
+    fn cluster_before<R: Read + Seek>(
+        &mut self,
+        ebml: &mut EbmlReader<'_, R>,
+        first: u64,
+        segment_end: u64,
+        time: u64,
+    ) -> Result<u64, ProbeError> {
+        let mut after = self
+            .clusters
+            .iter()
+            .position(|cluster| cluster.timestamp > time);
+        while after.is_none()
+            && let Some(position) = self.next
+        {
+            let known = self.clusters.len();
+            self.step(ebml, position, segment_end)?;
+            if self
+                .clusters
+                .get(known)
+                .is_some_and(|cluster| cluster.timestamp > time)
+            {
+                after = Some(known);
             }
         }
-        position = header.data_start.saturating_add(size);
+        let before = match after {
+            Some(index) => index.checked_sub(1),
+            None => self.clusters.len().checked_sub(1),
+        };
+        Ok(before.map_or(first, |index| self.clusters[index].position))
     }
-    Ok(found)
+
+    /// Steps over the element at `position`, keeping it when it is a
+    /// cluster with a timestamp.
+    ///
+    /// # Errors
+    /// Reading fails.
+    fn step<R: Read + Seek>(
+        &mut self,
+        ebml: &mut EbmlReader<'_, R>,
+        position: u64,
+        segment_end: u64,
+    ) -> Result<(), ProbeError> {
+        let Ok(Some(header)) = ebml.header_at(position, segment_end) else {
+            self.next = None;
+            return Ok(());
+        };
+        let Some(size) = header.size else {
+            self.next = None;
+            return Ok(());
+        };
+        let end = header.data_start.saturating_add(size);
+        if header.id == ids::CLUSTER
+            && let Some(timestamp) = cluster_sizes::timestamp(ebml, &header, end)?
+        {
+            self.clusters.push(WalkedCluster {
+                position: header.position,
+                timestamp,
+            });
+        }
+        self.next = Some(end);
+        Ok(())
+    }
 }
 
 /// A block's data and what its group adds.
@@ -693,5 +800,69 @@ mod tests {
             !everything.read_through_cues().expect("reads"),
             "nothing selected: every track is read"
         );
+    }
+
+    /// A file that counts the reads that reach it.
+    #[derive(Debug)]
+    struct CountedFile {
+        inner: Cursor<Vec<u8>>,
+        reads: usize,
+    }
+
+    impl Read for CountedFile {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.reads += 1;
+            self.inner.read(buffer)
+        }
+    }
+
+    impl Seek for CountedFile {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(position)
+        }
+    }
+
+    /// Where each cluster of `bytes` starts.
+    fn cluster_positions(bytes: &[u8]) -> Vec<u64> {
+        let mut found = Vec::new();
+        for (at, window) in bytes.windows(4).enumerate() {
+            if window == [0x1F, 0x43, 0xB6, 0x75] {
+                found.push(u64::try_from(at).expect("small"));
+            }
+        }
+        found
+    }
+
+    /// Seeks land on the cluster before the time, and a seek reads the
+    /// file again only for what no earlier seek read: the Cues once, and
+    /// without them each cluster header once.
+    #[test]
+    fn seeks_reuse_the_cues_and_the_clusters_walked() {
+        for cued in [true, false] {
+            let bytes = file("mkvmerge v90.0", cued);
+            let clusters = cluster_positions(&bytes);
+            assert_eq!(clusters.len(), 3, "cued: {cued}");
+            let size = u64::try_from(bytes.len()).expect("small");
+            let counted = CountedFile {
+                inner: Cursor::new(bytes),
+                reads: 0,
+            };
+            let mut demuxer = MatroskaDemuxer::open(counted, size).expect("opens");
+            let mut seek = |time: u64| {
+                demuxer.seek(0, time).expect("seeks");
+                (demuxer.position, demuxer.reader.reads)
+            };
+            let (position, reads) = seek(2500);
+            assert_eq!(position, clusters[2], "cued: {cued}");
+            assert_eq!(seek(1500), (clusters[1], reads), "cued: {cued}");
+            // With Cues too: before the first cue (100 ms), clusters are
+            // walked.
+            let (position, reads) = seek(50);
+            assert_eq!(position, clusters[0], "cued: {cued}");
+            assert_eq!(seek(50), (clusters[0], reads), "cued: {cued}");
+            assert_eq!(seek(2500), (clusters[2], reads), "cued: {cued}");
+            assert_eq!(seek(1999), (clusters[1], reads), "cued: {cued}");
+            assert_eq!(seek(999), (clusters[0], reads), "cued: {cued}");
+        }
     }
 }

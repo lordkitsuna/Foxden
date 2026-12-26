@@ -5,6 +5,7 @@ use crate::common;
 use std::io::Read;
 
 use axum::http::StatusCode;
+use foxden_api::ConfigStore;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -272,6 +273,55 @@ async fn a_backup_restores_at_the_next_start(pool: PgPool) {
         "the configuration files are back"
     );
     assert!(sheet.is_file(), "and the trickplay sets");
+}
+
+/// Audit 2026-12-25: a restored `encoding.toml` gets the checks of a
+/// dashboard save. `EncoderAppPath` keeps the value from before the
+/// restore; a `TranscodingTempPath` holding the server's own folders goes
+/// back to the default.
+#[foxden_test_database::test]
+async fn restored_encoding_paths_are_checked(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let root = f.data_path.parent().expect("program data").to_path_buf();
+    let paths = foxden_core::ServerPaths::new(&root, None, None, None, &root.join("web"));
+    std::fs::create_dir_all(&paths.config_dir).expect("config folder");
+    let store = ConfigStore::open(&paths.config_dir).expect("opens");
+    let before = store.encoding().expect("reads");
+    let unsafe_folder = root.to_string_lossy().into_owned();
+    let mut planted = before.clone();
+    planted.encoder_app_path = Some("/opt/elsewhere/ffmpeg".to_owned());
+    planted.transcoding_temp_path = Some(unsafe_folder.clone());
+    store.save_named("encoding", &planted).expect("saves");
+    let options = json!({"Database": false});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Create", &options).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let name = std::path::Path::new(json_of(&body)["Path"].as_str().expect("path"))
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    store.save_named("encoding", &before).expect("saves");
+
+    let request = json!({"ArchiveFileName": name});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Restore", &request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(
+        foxden_api::restore_pending_backup(&paths, &f.database).await,
+        "a restore was pending"
+    );
+    let restored = ConfigStore::open(&paths.config_dir)
+        .expect("opens")
+        .encoding()
+        .expect("reads");
+    assert_eq!(
+        restored.encoder_app_path, before.encoder_app_path,
+        "the encoder path from before the restore"
+    );
+    assert_ne!(
+        restored.transcoding_temp_path.as_deref(),
+        Some(unsafe_folder.as_str()),
+        "a folder holding the server's own is not restored"
+    );
 }
 
 #[foxden_test_database::test]

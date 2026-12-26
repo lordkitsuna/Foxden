@@ -3,12 +3,19 @@
 //! saves them beside the item's metadata instead).
 //!
 //! Only public addresses are fetched ([`crate::public_addresses`]): the
-//! URLs come from the media's files, whoever wrote them.
+//! URLs come from the media's files, whoever wrote them. rustpiped's
+//! pictures come only from rustpiped's own address
+//! ([`RustpipedOrigin`]).
 //!
-//! The image path may hold several URLs separated by `|`; each is tried
-//! in turn, moving on after 404 or 403. The file is
-//! `<cache>/remote-images/<c>/<md5 of the path>.<ext>`, the extension
+//! The image path may hold several URLs separated by `|`; the first
+//! `MAX_URLS` are tried in turn, moving on after 404 or 403. The file
+//! is `<cache>/remote-images/<c>/<md5 of the path>.<ext>`, the extension
 //! from the content (what is not an image is refused).
+//!
+//! Pages ask for many images at once, and the URLs are anyone's: one
+//! download per path runs at a time (others wait for it and take its
+//! copy), at most `MAX_MEDIA_FETCHES` of the media's URLs download at
+//! once, and each fetch ends within `DEADLINE`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,10 +27,15 @@ use std::time::Duration;
 use std::time::Instant;
 
 use foxden_images::ImageFacts;
+use reqwest::Client;
 use reqwest::StatusCode;
+use reqwest::Url;
 use thiserror::Error;
+use tokio::sync::Semaphore;
 
 use crate::BodyLimit;
+use crate::RustpipedOrigin;
+use crate::flight_gates::FlightGates;
 use crate::public_addresses;
 use crate::public_addresses::PublicResolver;
 
@@ -31,7 +43,16 @@ use crate::public_addresses::PublicResolver;
 const EXTENSIONS: &[&str] = &["jpg", "png", "webp", "gif", "bmp", "tiff", "ico", "avif"];
 
 /// How long one download may take.
-const TIMEOUT: Duration = Duration::from_secs(60);
+const TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one fetch may take, all its URLs together.
+const DEADLINE: Duration = Duration::from_secs(60);
+/// The most URLs of one `|`-separated path tried.
+const MAX_URLS: usize = 3;
+/// The most downloads of the media's URLs at once, for all pages.
+const MAX_MEDIA_FETCHES: usize = 6;
+/// How long a fetch of the media's URLs waits for its turn; past it the
+/// page goes without the image (not remembered as a failure).
+const TURN_WAIT: Duration = Duration::from_secs(20);
 /// How long a failed fetch is not tried again: a host that is down
 /// would otherwise hold every page showing the image for the timeout.
 const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -58,7 +79,8 @@ pub enum FetchError {
 #[derive(Debug, Clone)]
 pub struct FetchedImage {
     pub path: PathBuf,
-    /// Its size and blurhash, when it decodes.
+    /// Its size and blurhash, when it decodes (`None` when another
+    /// request fetched it meanwhile, which stored them).
     pub facts: Option<ImageFacts>,
 }
 
@@ -66,13 +88,20 @@ pub struct FetchedImage {
 #[derive(Debug, Clone)]
 pub struct RemoteImageFetcher {
     /// For URLs from the media's files.
-    client: reqwest::Client,
+    client: Client,
     /// For URLs an administrator gives: any address, as in Jellyfin.
-    any_address: reqwest::Client,
+    any_address: Client,
+    /// For rustpiped's URLs: any address, following no redirect that
+    /// leaves the URL's origin.
+    rustpiped: Client,
     folder: PathBuf,
     reach: Reach,
     /// When each recently failed set of URLs failed.
     failures: Arc<Mutex<HashMap<String, Instant>>>,
+    /// Turns for the downloads of the media's URLs.
+    media_turns: Arc<Semaphore>,
+    /// One download per path at a time.
+    gates: Arc<FlightGates>,
 }
 
 /// Which addresses a fetch may reach.
@@ -81,6 +110,18 @@ enum Reach {
     Public,
     /// Administrators' and their services' URLs, and tests.
     Local,
+}
+
+/// Whose URLs a fetch reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Via {
+    /// The media's: public addresses (unless the fetcher reaches local
+    /// ones).
+    Media,
+    /// An administrator's: any address.
+    AnyAddress,
+    /// rustpiped's, checked to be on its origin.
+    Rustpiped,
 }
 
 impl RemoteImageFetcher {
@@ -108,13 +149,13 @@ impl RemoteImageFetcher {
         // reqwest's rustls needs a process-wide provider: ring, as sqlx
         // uses. Already installed is fine.
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let builder = || {
-            reqwest::Client::builder()
-                .user_agent(user_agent)
-                .timeout(TIMEOUT)
-        };
+        let builder = || Client::builder().user_agent(user_agent).timeout(TIMEOUT);
         let failed = |error: reqwest::Error| FetchError::Failed(error.to_string());
         let any_address = builder().build().map_err(failed)?;
+        let rustpiped = builder()
+            .redirect(RustpipedOrigin::redirect_policy())
+            .build()
+            .map_err(failed)?;
         let client = match reach {
             // A proxy from the environment (`HTTP_PROXY`, `ALL_PROXY`)
             // would resolve the name itself, past `PublicResolver`.
@@ -129,9 +170,12 @@ impl RemoteImageFetcher {
         Ok(Self {
             client,
             any_address,
+            rustpiped,
             folder: cache_dir.join("remote-images"),
             reach,
             failures: Arc::default(),
+            media_turns: Arc::new(Semaphore::new(MAX_MEDIA_FETCHES)),
+            gates: Arc::default(),
         })
     }
 
@@ -148,14 +192,25 @@ impl RemoteImageFetcher {
     /// Downloads `urls` (one or several, `|`-separated) into the cache.
     ///
     /// # Errors
-    /// [`FetchError::Gone`] when every URL answers 404 or 403, else
+    /// [`FetchError::Gone`] when every URL tried answers 404 or 403, else
     /// [`FetchError::Failed`].
     /// A set of URLs that failed is not tried again for ten minutes.
     pub async fn fetch(&self, urls: &str) -> Result<FetchedImage, FetchError> {
+        let _gate = self.gates.enter(urls).await;
+        if let Some(path) = self.cached(urls) {
+            // Another request fetched it meanwhile.
+            return Ok(FetchedImage { path, facts: None });
+        }
         if self.failed_recently(urls) {
             return Err(FetchError::Failed("failed recently".to_owned()));
         }
-        let fetched = self.fetch_with(urls, self.reach).await;
+        let Ok(Ok(_turn)) = tokio::time::timeout(TURN_WAIT, self.media_turns.acquire()).await
+        else {
+            return Err(FetchError::Failed(
+                "too many image downloads at once".to_owned(),
+            ));
+        };
+        let fetched = self.fetch_within(urls, Via::Media).await;
         if matches!(fetched, Err(FetchError::Failed(_))) {
             let mut failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
             if failures.len() >= MAX_FAILURES {
@@ -179,24 +234,66 @@ impl RemoteImageFetcher {
     }
 
     /// [`Self::fetch`] for URLs an administrator gave
-    /// (`RemoteImages/Download`) or a service they set up gave (rustpiped's
-    /// pictures, often on the same machine): local addresses too.
+    /// (`RemoteImages/Download`): local addresses too.
     ///
     /// # Errors
     /// As [`Self::fetch`].
     pub async fn fetch_trusted(&self, urls: &str) -> Result<FetchedImage, FetchError> {
-        self.fetch_with(urls, Reach::Local).await
+        self.fetch_within(urls, Via::AnyAddress).await
     }
 
-    async fn fetch_with(&self, urls: &str, reach: Reach) -> Result<FetchedImage, FetchError> {
-        let client = match reach {
-            Reach::Public => &self.client,
-            Reach::Local => &self.any_address,
-        };
+    /// [`Self::fetch`] for rustpiped's pictures (a service the
+    /// administrator set up, often on the same machine): any address, but
+    /// only URLs on `origin`, following redirects only within it.
+    ///
+    /// # Errors
+    /// As [`Self::fetch`]; [`FetchError::Failed`] for a URL elsewhere.
+    pub async fn fetch_from(
+        &self,
+        urls: &str,
+        origin: &RustpipedOrigin,
+    ) -> Result<FetchedImage, FetchError> {
         for url in urls.split('|').map(str::trim).filter(|url| !url.is_empty()) {
-            let parsed = reqwest::Url::parse(url)
-                .map_err(|error| FetchError::Failed(format!("{url}: {error}")))?;
-            if reach == Reach::Public {
+            if !origin.holds(url) {
+                return Err(FetchError::Failed(format!(
+                    "{url} is not on rustpiped's address"
+                )));
+            }
+        }
+        let _gate = self.gates.enter(urls).await;
+        if let Some(path) = self.cached(urls) {
+            return Ok(FetchedImage { path, facts: None });
+        }
+        self.fetch_within(urls, Via::Rustpiped).await
+    }
+
+    /// [`Self::fetch_with`], given up after [`DEADLINE`].
+    async fn fetch_within(&self, urls: &str, via: Via) -> Result<FetchedImage, FetchError> {
+        match tokio::time::timeout(DEADLINE, self.fetch_with(urls, via)).await {
+            Ok(fetched) => fetched,
+            Err(_) => Err(FetchError::Failed(format!(
+                "no image within {} s",
+                DEADLINE.as_secs()
+            ))),
+        }
+    }
+
+    async fn fetch_with(&self, urls: &str, via: Via) -> Result<FetchedImage, FetchError> {
+        let public_only = via == Via::Media && self.reach == Reach::Public;
+        let client = match via {
+            Via::Media if public_only => &self.client,
+            Via::Media | Via::AnyAddress => &self.any_address,
+            Via::Rustpiped => &self.rustpiped,
+        };
+        let tried = urls
+            .split('|')
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .take(MAX_URLS);
+        for url in tried {
+            let parsed =
+                Url::parse(url).map_err(|error| FetchError::Failed(format!("{url}: {error}")))?;
+            if public_only {
                 public_addresses::check_url(&parsed).map_err(FetchError::Failed)?;
             }
             let response = client

@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use foxden_core::VideoType;
 use foxden_core::mime_types;
+use foxden_core::ticks;
 use foxden_media::EncodingJob;
 use foxden_media::adaptive_presets::PresetChoice;
 use foxden_media::command_line::CommandLine;
@@ -29,6 +30,7 @@ use foxden_media::job_pacing::InputProtocol;
 use foxden_media::job_pacing::JobPacing;
 use foxden_media::job_pacing::PacedStream;
 use foxden_media::job_pacing::StreamInput;
+use foxden_media::media_backend::BackendKind;
 use foxden_media::media_source::MediaProtocol;
 use foxden_media::transcode_manager::JobFiles;
 use foxden_media::transcode_manager::JobStart;
@@ -49,6 +51,7 @@ use crate::http::file_response::ServedFile;
 use crate::http::file_response::ServedTypes;
 use crate::playback::stream_limit;
 use crate::playback::stream_routes;
+use crate::playback::transcode_summaries::ServedRequest;
 use crate::playback::worker_logs::WorkerLogs;
 use crate::subtitles::burn_in_files;
 
@@ -162,11 +165,11 @@ async fn restart_at(
             JobFiles::Keep,
         )
         .await;
-    if current.is_some()
+    // `current` is the segment one ffmpeg was writing (its last file).
+    if let Some(last) = current
         && !group
-        && let Some(last) = output.last_file().await
     {
-        let _ = tokio::fs::remove_file(&last).await;
+        let _ = tokio::fs::remove_file(output.segment(last)).await;
     }
     job.request.start_time_ticks = Some(job.request.current_runtime_ticks);
     let at = StartAt {
@@ -202,9 +205,10 @@ async fn preset_step(
     let manager = &state.media.transcodes;
     let running = manager.job_for_path(&output.playlist, TranscodingJobKind::Hls)?;
     let encode = running.running_encode()?;
-    let at = output.current_index(manager).await?;
     let others = manager.running_encodes().saturating_sub(1);
     let choice = rule.step(&state.media.encoder_speeds, &encode, others)?;
+    // Only a change that is due looks at the files.
+    let at = output.current_index(manager).await?;
     let from = encode.key.preset;
     let slower = choice.preset < from;
     let ahead = at - request.segment_id;
@@ -310,6 +314,8 @@ async fn start(
     let parallel = group.map(|group| {
         hls_parallel_plan::parallel_plan(group, job, &at, &settings, ffmpeg, output, logs)
     });
+    let first = output.segment(at.start_number);
+    let seed = (at.wait_for.as_deref() == Some(first.as_path())).then_some(at.start_number);
     let start = JobStart {
         identity: JobIdentity {
             kind: TranscodingJobKind::Hls,
@@ -335,15 +341,18 @@ async fn start(
         playback_steps: encoder.playback_steps,
         parallel,
     };
-    state
+    let started = state
         .media
         .transcodes
         .start(ffmpeg, start)
         .await
-        .map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
-        })
+        .map_err(stream_routes::start_error)?;
+    // The segment waited for is written: segment requests look for the
+    // newer ones from there.
+    if let Some(first) = seed {
+        started.record_newest_segment(first);
+    }
+    Ok(started)
 }
 
 /// How a job's encoder preset is chosen, learned and changed.
@@ -457,6 +466,14 @@ async fn serve(
     running: Option<Arc<TranscodingJob>>,
     job: &EncodingJob,
 ) -> Result<Response, ApiError> {
+    // Recorded once the stream is let through the user's limit.
+    let segment_ticks = i64::from(request.segment_length) * ticks::PER_SECOND;
+    call.state.media.transcode_summaries.record(&ServedRequest {
+        job,
+        backend: BackendKind::Ffmpeg,
+        container: &request.extension,
+        position_ticks: Some(i64::from(request.segment_id.max(0)) * segment_ticks),
+    });
     let path = output.segment(request.segment_id);
     let guard = running.clone().map(|running| SegmentServed {
         manager: Arc::clone(&call.state.media.transcodes),
@@ -487,7 +504,7 @@ async fn serve(
         Some(guard) => Box::new(guard),
         None => Box::new(()),
     };
-    file_response::physical_file_keeping(&call.method, &call.headers, file, keep).await
+    file_response::ffmpeg_output_keeping(&call.method, &call.headers, file, keep).await
 }
 
 /// Polls until segment `index` is complete or ffmpeg has stopped; a
@@ -495,17 +512,16 @@ async fn serve(
 async fn wait_until_complete(output: &HlsFiles, index: i32, running: &TranscodingJob) {
     let path = output.segment(index);
     let next = output.segment(index + 1);
-    let exists = |path: &Path| std::fs::metadata(path).is_ok();
     if running.is_parallel() {
         // A chunk's segment is complete once the next one in the same
         // chunk exists, or its worker has finished; the fMP4 header (-1,
         // in no chunk) once it and segment 0 exist.
         while !running.has_exited() {
             let complete = match running.chunk_status(index) {
-                Some(chunk) => chunk.done || (index + 1 < chunk.end && exists(&next)),
-                None => index < 0 && exists(&next),
+                Some(chunk) => chunk.done || (index + 1 < chunk.end && exists(&next).await),
+                None => index < 0 && exists(&next).await,
             };
-            if exists(&path) && complete {
+            if complete && exists(&path).await {
                 return;
             }
             tokio::select! {
@@ -515,19 +531,17 @@ async fn wait_until_complete(output: &HlsFiles, index: i32, running: &Transcodin
         }
         return;
     }
-    if exists(&path) && !running.has_exited() {
-        let file = output.last_file().await;
-        let current = file.as_deref().and_then(Path::file_stem).and_then(|stem| {
-            stem.to_string_lossy()
-                .get(output.stem().len()..)
-                .and_then(|rest| rest.parse::<i32>().ok())
-        });
-        if current.is_some_and(|current| index < current) {
-            return;
-        }
+    if exists(&path).await
+        && !running.has_exited()
+        && output
+            .newest_segment(running)
+            .await
+            .is_some_and(|current| index < current)
+    {
+        return;
     }
     while !running.has_exited() {
-        if exists(&path) && exists(&next) {
+        if exists(&path).await && exists(&next).await {
             return;
         }
         tokio::select! {
@@ -535,6 +549,11 @@ async fn wait_until_complete(output: &HlsFiles, index: i32, running: &Transcodin
             () = running.wait_exit() => {}
         }
     }
+}
+
+/// Whether `path` exists, looked at off the async worker.
+async fn exists(path: &Path) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(false)
 }
 
 /// `GetLiveHlsStream`: starts an ffmpeg event playlist (segments named
@@ -589,7 +608,7 @@ pub async fn live_playlist(
     if let Some(running) = running {
         manager.end_request(&running);
     }
-    let text = tokio::fs::read_to_string(&output.playlist)
+    let text = file_response::read_ffmpeg_text(&output.playlist)
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok(live_text(&text, &output))
@@ -599,7 +618,7 @@ pub async fn live_playlist(
 /// segments.
 async fn wait_for_segments(playlist: &Path, minimum: i32) {
     loop {
-        if let Ok(text) = tokio::fs::read_to_string(playlist).await {
+        if let Ok(text) = file_response::read_ffmpeg_text(playlist).await {
             let count = text
                 .lines()
                 .filter(|line| line.to_ascii_uppercase().contains("#EXTINF:"))

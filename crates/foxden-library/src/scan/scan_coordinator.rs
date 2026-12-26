@@ -7,10 +7,13 @@
 //!
 //! A request made while a scan runs is served by the next scan, so a
 //! change seen mid-scan is never lost. A scan woken only by metadata
-//! refreshes covers just the libraries holding the refreshed items.
+//! refreshes covers just the libraries holding the refreshed items; one
+//! woken only by folder scans (the library monitor's) just the folders
+//! asked for, unless a refresh or a full scan covers their library.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -70,6 +73,8 @@ pub struct ScanCoordinator {
     progress: Arc<Mutex<Progress>>,
     /// Metadata refreshes the next scan runs.
     refreshes: Mutex<Vec<RefreshScope>>,
+    /// Top-level folders the next scan covers, by library.
+    folder_scans: Mutex<HashMap<ItemId, HashSet<PathBuf>>>,
     /// Whether a full scan was asked for since the last one started.
     full_scan: AtomicBool,
     /// Full scans finished without error (a counter).
@@ -95,6 +100,7 @@ impl ScanCoordinator {
             completed: watch::Sender::new(0),
             progress: Arc::new(Mutex::new(Progress::default())),
             refreshes: Mutex::new(Vec::new()),
+            folder_scans: Mutex::new(HashMap::new()),
             full_scan: AtomicBool::new(false),
             full_scans: watch::Sender::new(0),
         }
@@ -139,6 +145,29 @@ impl ScanCoordinator {
             .unwrap_or_else(PoisonError::into_inner)
             .push(scope);
         self.next_ticket()
+    }
+
+    /// Asks for a scan of some top-level folders of a library's media
+    /// folders (the series, movie or artist folders the library monitor
+    /// saw change): only they are walked, and only their items loaded and
+    /// removed when gone; a library of a type whose top-level folders may
+    /// not hold their items whole is scanned whole. Returns the request's
+    /// number.
+    pub fn request_folder_scan(&self, library: ItemId, folders: Vec<PathBuf>) -> u64 {
+        self.folder_scans
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(library)
+            .or_default()
+            .extend(folders);
+        self.next_ticket()
+    }
+
+    /// `request_folder_scan`, then waits until the scan that ran it
+    /// finished.
+    pub async fn scan_folders_and_wait(&self, library: ItemId, folders: Vec<PathBuf>) {
+        let ticket = self.request_folder_scan(library, folders);
+        self.wait_for(ticket).await;
     }
 
     /// The refreshes waiting for the next scan, oldest first.
@@ -255,12 +284,31 @@ impl ScanCoordinator {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         );
-        if !full && refreshes.is_empty() {
+        let mut folder_scans = std::mem::take(
+            &mut *self
+                .folder_scans
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        if !full && refreshes.is_empty() && folder_scans.is_empty() {
             return Ok(());
         }
         let mut libraries = self.database.libraries().shared().await?;
-        if !full && let Some(held) = self.holding_libraries(&libraries, &refreshes).await? {
-            libraries.retain(|library| held.contains(&library.id));
+        // Libraries scanned whole: every one on a full scan or a refresh
+        // of the root, else those holding the refreshed items.
+        let whole = if full {
+            None
+        } else {
+            self.holding_libraries(&libraries, &refreshes).await?
+        };
+        match &whole {
+            None => folder_scans.clear(),
+            Some(held) => {
+                libraries.retain(|library| {
+                    held.contains(&library.id) || folder_scans.contains_key(&library.id)
+                });
+                folder_scans.retain(|library, _| !held.contains(library));
+            }
         }
         let started = Instant::now();
         let library_count = libraries.len();
@@ -271,8 +319,9 @@ impl ScanCoordinator {
             progress.total = libraries.len();
             progress.finished = 0;
         }
+        let refreshes: Arc<[RefreshScope]> = refreshes.into();
         let changed = self
-            .scan_libraries(&config, libraries, refreshes.into())
+            .scan_libraries(&config, libraries, refreshes, folder_scans)
             .await;
         {
             let mut progress = self.lock();
@@ -367,13 +416,15 @@ impl ScanCoordinator {
     }
 
     /// Scans `libraries`, up to `parallelism` at once, each as its own
-    /// task, sharing one budget of file operations; whether any changed
-    /// (or failed, which may have changed some).
+    /// task, sharing one budget of file operations, those in
+    /// `folder_scans` only in the folders given; whether any changed (or
+    /// failed, which may have changed some).
     async fn scan_libraries(
         &self,
         config: &Arc<ScanConfig>,
         libraries: Vec<Library>,
         refreshes: Arc<[RefreshScope]>,
+        mut folder_scans: HashMap<ItemId, HashSet<PathBuf>>,
     ) -> bool {
         let mut changed = false;
         let permits = IoPermits::new(config.parallelism);
@@ -384,11 +435,15 @@ impl ScanCoordinator {
             while running.len() < at_once
                 && let Some(library) = waiting.next()
             {
+                let folders: Option<Vec<PathBuf>> = folder_scans
+                    .remove(&library.id)
+                    .map(|folders| folders.into_iter().collect());
                 let scan = LibraryScanTask {
                     database: self.database.clone(),
                     config: Arc::clone(config),
                     library,
                     refreshes: Arc::clone(&refreshes),
+                    folders,
                     permits: permits.clone(),
                     progress: Arc::clone(&self.progress),
                 };

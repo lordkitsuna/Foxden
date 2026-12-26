@@ -8,7 +8,9 @@ license.workspace = true
 
 [dependencies]
 anyhow = { workspace = true }
+brotli = { workspace = true }
 cargo_metadata = { workspace = true }
+flate2 = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }

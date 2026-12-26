@@ -29,6 +29,9 @@ Restart=on-failure
 RestartSec=5s
 # A restart asked for from the dashboard (exit status 75).
 RestartForceExitStatus=75
+# Descriptors for 1024 connections, media files, ffmpeg and the
+# database; the server raises its soft limit to this.
+LimitNOFILE=65536
 
 # Hardening. The server writes only its own directories, and locks
 # itself to them with Landlock as well. Media is only read.

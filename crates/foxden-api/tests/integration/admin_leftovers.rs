@@ -214,3 +214,84 @@ async fn wrong_pins_are_throttled(pool: PgPool) {
         "{statuses:?}"
     );
 }
+
+#[foxden_test_database::test]
+async fn an_address_held_back_waits_to_ask_for_a_reset(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    for _ in 0..3 {
+        let (status, _) = anonymous_post(
+            &f,
+            "/Users/ForgotPassword/Pin",
+            &json!({"Pin": "12-34-56-78"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "a free try");
+    }
+    let (status, _) = anonymous_post(
+        &f,
+        "/Users/ForgotPassword",
+        &json!({"EnteredUsername": "admin"}),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "the login throttle holds the address back"
+    );
+}
+
+#[foxden_test_database::test]
+async fn an_overlong_name_is_answered_as_an_unknown_one(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let program_data = f.data_path.parent().expect("program data").to_path_buf();
+    std::fs::create_dir_all(&program_data).expect("folder");
+    // A user's name, then more than any name can be.
+    let name = format!("admin{}", " ".repeat(foxden_core::MAX_USERNAME_BYTES));
+    let (status, body) = anonymous_post(
+        &f,
+        "/Users/ForgotPassword",
+        &json!({"EnteredUsername": name}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result = json_of(&body);
+    assert_eq!(result["Action"], "PinCode");
+    let pin_file = result["PinFile"].as_str().expect("pin file");
+    assert!(
+        !std::path::Path::new(pin_file).exists(),
+        "no reset is made: {pin_file}"
+    );
+    let (status, _) = anonymous_post(
+        &f,
+        "/Users/ForgotPassword",
+        &json!({"EnteredUsername": "admin"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "asking counts as no failure");
+}
+
+#[cfg(unix)]
+#[foxden_test_database::test]
+async fn reset_files_are_the_servers_alone(pool: PgPool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = common::fixture(pool).await;
+    let program_data = f.data_path.parent().expect("program data").to_path_buf();
+    std::fs::create_dir_all(&program_data).expect("folder");
+    let (status, body) = anonymous_post(
+        &f,
+        "/Users/ForgotPassword",
+        &json!({"EnteredUsername": "admin"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let pin_file = json_of(&body)["PinFile"]
+        .as_str()
+        .expect("pin file")
+        .to_owned();
+    let mode = std::fs::metadata(&pin_file)
+        .expect("written")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+}

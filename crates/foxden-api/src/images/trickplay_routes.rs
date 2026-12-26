@@ -16,7 +16,6 @@ use axum::routing;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::TrickplayInfo;
-use foxden_core::TrickplayLocation;
 use foxden_core::mime_types;
 use foxden_library::trickplay_placement;
 
@@ -97,7 +96,7 @@ async fn tile_sheet(
     let Some(info) = state.database.trickplay().get(item.id, width).await? else {
         return Err(not_found());
     };
-    let Some(path) = sheet_path(&state, &item, &info, index).await? else {
+    let Some(path) = sheet_path(&state, &item, &info, index).await else {
         return Err(not_found());
     };
     if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
@@ -113,38 +112,33 @@ async fn tile_sheet(
     Ok(response)
 }
 
-/// Where sheet `index` of `info` is: in the trickplay folder the item's
-/// library uses (`SaveTrickplayWithMedia`); `None` for an item without a
-/// path.
+/// Where sheet `index` of `info` is: in the server's trickplay folder
+/// (every set is made there, ADR 0070), else in a `<video>.trickplay`
+/// folder beside the media that has it (one Jellyfin left, read only, not
+/// yet copied); `None` for an item without a path.
 async fn sheet_path(
     state: &AppState,
     item: &Item,
     info: &TrickplayInfo,
     index: i32,
-) -> Result<Option<PathBuf>, ApiError> {
-    let Some(media) = item.path.as_deref() else {
-        return Ok(None);
-    };
-    let location = match item.links.top_parent_id {
-        Some(library) => state
-            .database
-            .libraries()
-            .get(library)
-            .await?
-            .map_or(TrickplayLocation::DataFolder, |library| {
-                trickplay_placement::location(&library.options)
-            }),
-        None => TrickplayLocation::DataFolder,
-    };
-    let folder =
-        state
-            .environment
-            .paths
-            .trickplay
-            .found_folder(item.id, Path::new(media), location);
-    Ok(Some(
-        folder.join(info.folder_name()).join(format!("{index}.jpg")),
-    ))
+) -> Option<PathBuf> {
+    let media = item.path.as_deref()?;
+    let sheet = Path::new(&info.folder_name()).join(format!("{index}.jpg"));
+    let own = state
+        .environment
+        .paths
+        .trickplay
+        .found_item_dir(item.id)
+        .join(&sheet);
+    if tokio::fs::try_exists(&own).await.unwrap_or(false) {
+        return Some(own);
+    }
+    let beside = trickplay_placement::beside_media(Path::new(media)).join(&sheet);
+    if tokio::fs::try_exists(&beside).await.unwrap_or(false) {
+        Some(beside)
+    } else {
+        Some(own)
+    }
 }
 
 /// The playlist text, `None` for a set without thumbnails.

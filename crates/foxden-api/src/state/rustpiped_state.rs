@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::rustpiped::remote_detail::RemoteDetails;
 use crate::rustpiped::remote_playback::RemotePlaylists;
 use crate::rustpiped::rustpiped_history::HistoryPushes;
+use crate::rustpiped::rustpiped_sync::LinkSyncs;
 use crate::rustpiped::rustpiped_sync::LiveSeen;
 
 /// rustpiped clients' shared parts and what they read lately.
@@ -16,6 +17,8 @@ pub struct RustpipedState {
     /// Held by the rustpiped sync: one at a time (the task and a fresh
     /// link may overlap).
     pub sync_turn: Arc<tokio::sync::Mutex<()>>,
+    /// The users whose sync after linking is queued or running.
+    pub link_syncs: Arc<LinkSyncs>,
     /// Master playlists read lately (P20.9d).
     pub playlists: Arc<RemotePlaylists>,
     /// Video details read lately (P20.9e).
@@ -33,6 +36,7 @@ impl RustpipedState {
         Self {
             http,
             sync_turn: Arc::new(tokio::sync::Mutex::new(())),
+            link_syncs: Arc::new(LinkSyncs::default()),
             playlists: Arc::new(RemotePlaylists::default()),
             details: Arc::new(RemoteDetails::default()),
             live_seen: Arc::new(LiveSeen::default()),

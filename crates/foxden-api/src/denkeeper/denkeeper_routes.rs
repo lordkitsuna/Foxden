@@ -12,6 +12,7 @@ use axum::routing;
 use foxden_providers::DenkeeperClient;
 use foxden_providers::DenkeeperError;
 use foxden_providers::DenkeeperKey;
+use reqwest::Url;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
@@ -60,7 +61,7 @@ pub const DENKEEPER_DOCS: &[FoxdenDoc] = &[
             AnswerDoc::status(204, "Saved."),
             AnswerDoc::status(
                 400,
-                "An unusable address, no key, or Denkeeper refused the key or cannot be reached.",
+                "An unusable address, no key (also when the address names another host, scheme or port than the stored one), or Denkeeper refused the key, redirected or cannot be reached.",
             ),
         ],
     },
@@ -123,7 +124,8 @@ struct SettingsDto {
 struct SettingsBody {
     #[serde(default)]
     address: String,
-    /// A new key; empty or absent keeps the stored one.
+    /// A new key; empty or absent keeps the stored one, unless the
+    /// address names another scheme, host or port.
     #[serde(default)]
     api_key: Option<String>,
 }
@@ -138,9 +140,25 @@ pub(crate) fn load_settings(state: &AppState) -> Result<DenkeeperSettings, Confi
         .named(SETTINGS_KEY, &DenkeeperSettings::default())
 }
 
-fn denkeeper_settings(state: &AppState) -> Result<DenkeeperSettings, ApiError> {
-    load_settings(state)
+/// The settings saved, or the defaults, read on a blocking thread.
+///
+/// # Errors
+/// The file cannot be read.
+pub(crate) async fn read_settings(state: &AppState) -> Result<DenkeeperSettings, ApiError> {
+    let reading = state.clone();
+    tokio::task::spawn_blocking(move || load_settings(&reading))
+        .await
+        .map_err(|error| ApiError::Internal(format!("reading {SETTINGS_KEY}.toml: {error}")))?
         .map_err(|error| ApiError::Internal(format!("reading {SETTINGS_KEY}.toml: {error}")))
+}
+
+/// Whether `stored` and `new` name the same scheme, host and port: a
+/// stored key may go on to the new address only then.
+fn same_origin(stored: &str, new: &str) -> bool {
+    match (Url::parse(stored), Url::parse(new)) {
+        (Ok(stored), Ok(new)) => stored.origin().is_tuple() && stored.origin() == new.origin(),
+        _ => false,
+    }
 }
 
 /// `GET /foxden/Denkeeper/Settings`.
@@ -148,7 +166,7 @@ async fn settings(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let settings = denkeeper_settings(&state)?;
+    let settings = read_settings(&state).await?;
     let dto = SettingsDto {
         has_api_key: !settings.api_key.is_empty(),
         address: settings.address,
@@ -158,8 +176,8 @@ async fn settings(
 
 /// `POST /foxden/Denkeeper/Settings` (204): an empty address removes
 /// the connection and its key; otherwise an http(s) address and a key
-/// (the stored one when none is given) that Denkeeper's status route
-/// accepts, else 400.
+/// (the stored one when none is given, if the address keeps its scheme,
+/// host and port) that Denkeeper's status route accepts, else 400.
 async fn save_settings(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -172,7 +190,15 @@ async fn save_settings(
     } else {
         let typed = body.api_key.as_deref().map(str::trim).unwrap_or_default();
         let api_key = if typed.is_empty() {
-            denkeeper_settings(&state)?.api_key
+            let stored = read_settings(&state).await?;
+            if !stored.api_key.is_empty() && !same_origin(&stored.address, &address) {
+                // The stored key is not sent to a host it was not made for.
+                return Err(refused(
+                    "ApiKey",
+                    "Enter the API key again: the saved key only goes to the server it was saved for.",
+                ));
+            }
+            stored.api_key
         } else {
             typed.to_owned()
         };

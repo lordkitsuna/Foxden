@@ -12,6 +12,7 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
+use tokio::task::JoinError;
 
 use crate::ApiError;
 
@@ -21,6 +22,11 @@ use crate::ApiError;
 /// The Content-Type must be JSON (`application/json`, `text/json`,
 /// `application/*+json`; else 415). Handlers name the action parameter with
 /// [`JsonBodyRejection::for_parameter`] to get MVC's validation errors.
+///
+/// The body is buffered under the route's limit (`api_router`), and one
+/// longer than `BLOCKING_PARSE_FROM` is parsed on a blocking thread:
+/// the lenient reader builds a `serde_json::Value` first, which takes
+/// many times the body's size and the time to fill it.
 #[derive(Debug, Clone, Default)]
 pub struct JsonBody<T>(pub T);
 
@@ -39,7 +45,14 @@ pub enum JsonBodyRejection {
     /// The body is not JSON or does not fit the type.
     #[error("invalid JSON body: {0}")]
     Invalid(#[source] serde_json::Error),
+    /// The blocking parse did not finish (it panicked, or the runtime is
+    /// shutting down).
+    #[error("the body was not parsed: {0}")]
+    Interrupted(#[source] JoinError),
 }
+
+/// The body length from which [`JsonBody`] parses on a blocking thread.
+const BLOCKING_PARSE_FROM: usize = 256 * 1024;
 
 impl JsonBodyRejection {
     /// The response MVC gives for the body parameter `parameter`: 415
@@ -63,6 +76,7 @@ impl JsonBodyRejection {
             Self::Invalid(error) => {
                 ApiError::Validation(vec![("$".to_owned(), vec![error.to_string()]), required])
             }
+            Self::Interrupted(error) => ApiError::Internal(error.to_string()),
         }
     }
 }
@@ -92,9 +106,24 @@ fn is_json(headers: &HeaderMap) -> bool {
         || (media.starts_with("application/") && media.ends_with("+json"))
 }
 
+/// `bytes` read leniently as `T`: on this worker when short, else on a
+/// blocking thread.
+async fn parse<T>(bytes: Bytes) -> Result<T, JsonBodyRejection>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    if bytes.len() <= BLOCKING_PARSE_FROM {
+        return foxden_model::lenient::from_slice(&bytes).map_err(JsonBodyRejection::Invalid);
+    }
+    tokio::task::spawn_blocking(move || foxden_model::lenient::from_slice(&bytes))
+        .await
+        .map_err(JsonBodyRejection::Interrupted)?
+        .map_err(JsonBodyRejection::Invalid)
+}
+
 impl<T, S> FromRequest<S> for JsonBody<T>
 where
-    T: DeserializeOwned,
+    T: DeserializeOwned + Send + 'static,
     S: Send + Sync,
 {
     type Rejection = JsonBodyRejection;
@@ -107,9 +136,7 @@ where
         if bytes.is_empty() {
             return Err(JsonBodyRejection::Empty);
         }
-        foxden_model::lenient::from_slice(&bytes)
-            .map(Self)
-            .map_err(JsonBodyRejection::Invalid)
+        parse(bytes).await.map(Self)
     }
 }
 
@@ -117,7 +144,7 @@ where
 /// body is `None`; a body is read as [`JsonBody`] reads it.
 impl<T, S> OptionalFromRequest<S> for JsonBody<T>
 where
-    T: DeserializeOwned,
+    T: DeserializeOwned + Send + 'static,
     S: Send + Sync,
 {
     type Rejection = JsonBodyRejection;
@@ -131,9 +158,7 @@ where
         if !json {
             return Err(JsonBodyRejection::UnsupportedMediaType);
         }
-        foxden_model::lenient::from_slice(&bytes)
-            .map(|value| Some(Self(value)))
-            .map_err(JsonBodyRejection::Invalid)
+        parse(bytes).await.map(|value| Some(Self(value)))
     }
 }
 
@@ -182,6 +207,31 @@ mod tests {
             .unwrap();
         let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn long_bodies_are_parsed_off_the_worker() {
+        async fn echo(JsonBody(entry): JsonBody<ActivityLogEntry>) -> String {
+            format!("{}|{}", entry.name.len(), entry.id)
+        }
+        let name = "x".repeat(BLOCKING_PARSE_FROM);
+        let app = Router::new()
+            .route("/", post(echo))
+            .layer(axum::extract::DefaultBodyLimit::max(
+                2 * BLOCKING_PARSE_FROM,
+            ));
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from(format!(r#"{{"name":"{name}","ID":"42"}}"#)))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(bytes, format!("{BLOCKING_PARSE_FROM}|42"));
     }
 
     #[tokio::test]

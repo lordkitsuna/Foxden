@@ -14,6 +14,7 @@ use axum::response::Response;
 use foxden_core::Item;
 use foxden_media::EncodingJob;
 use foxden_media::EncodingRequest;
+use foxden_media::MediaSource;
 use foxden_media::device_profile::EncodingContext;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
 use foxden_media::transcoding_job::TranscodingJobKind;
@@ -28,7 +29,6 @@ use crate::hls::hls_call;
 use crate::playback::progressive_transcode;
 use crate::playback::progressive_transcode::ProgressiveCall;
 use crate::playback::static_stream;
-use crate::playback::static_stream::SourceChoice;
 use crate::playback::stream_routes;
 use foxden_auth::AuthorizationInfo;
 
@@ -62,7 +62,14 @@ pub(crate) struct UniversalHttp<'a> {
     pub raw_query: Option<&'a str>,
 }
 
-/// The transcode of `source` (the decided first source) of `item`.
+/// The decided first source, and the item's sources as the decision
+/// loaded them.
+pub(crate) struct UniversalSource<'a> {
+    pub dto: &'a MediaSourceInfo,
+    pub sources: Vec<MediaSource>,
+}
+
+/// The transcode of `source.dto` (the decided first source) of `item`.
 ///
 /// # Errors
 /// No backend or ffmpeg (500), or the source is gone.
@@ -70,16 +77,18 @@ pub(crate) async fn transcode(
     http: UniversalHttp<'_>,
     item: &Item,
     ask: &UniversalAsk,
-    source: &MediaSourceInfo,
+    source: UniversalSource<'_>,
     play_session_id: &str,
 ) -> Result<Response, ApiError> {
+    let UniversalSource {
+        dto: source,
+        sources,
+    } = source;
     let hls = source.transcoding_sub_protocol == MediaStreamProtocol::Hls;
     let request = encoding_request(http.info, item, ask, source, play_session_id);
-    let choice = SourceChoice {
-        media_source_id: request.media_source_id.as_deref(),
-        live_stream_id: None,
-    };
-    let mut media = static_stream::source_of(http.state, item, choice).await?;
+    // The source `source_of` would choose, of those loaded already.
+    let mut media =
+        static_stream::choose_source(sources, request.media_source_id.as_deref(), item.id)?;
     static_stream::for_transcoder(http.state, item, &mut media, &request).await?;
     let kind = if hls {
         TranscodingJobKind::Hls

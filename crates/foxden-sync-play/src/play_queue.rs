@@ -1,11 +1,19 @@
 //! `PlayQueue`: a group's playlist (Jellyfin's `PlayQueueManager`). Items
 //! keep their order in a sorted list; shuffling keeps a second, shuffled
-//! list with the playing item first.
+//! list with the playing item first. A playlist holds at most
+//! [`MAX_QUEUE_LENGTH`] entries.
+
+use std::collections::HashSet;
 
 use foxden_core::ItemId;
 use uuid::Uuid;
 
 use crate::Ticks;
+
+/// The most entries a playlist holds: a request past it is cut short
+/// (Jellyfin keeps any number, and every change and message walks the
+/// whole list while the groups are locked).
+pub const MAX_QUEUE_LENGTH: usize = 10_000;
 
 /// One entry of the playlist; the same item may be queued twice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -121,9 +129,11 @@ impl PlayQueue {
     }
 
     /// `Reset` + `SetPlaylist` + `SetPlayingItemByIndex`: a new playlist,
-    /// sorted, without repeat. False (and nothing changed) when it is
-    /// empty or `index` is outside it.
+    /// sorted, without repeat, of the first [`MAX_QUEUE_LENGTH`] items.
+    /// False (and nothing changed) when it is empty or `index` is outside
+    /// it.
     pub fn replace(&mut self, items: &[QueuedItem], index: usize) -> bool {
+        let items = &items[..items.len().min(MAX_QUEUE_LENGTH)];
         if index >= items.len() {
             return false;
         }
@@ -135,8 +145,14 @@ impl PlayQueue {
         true
     }
 
-    /// `Queue` and `QueueNext`.
-    pub fn add(&mut self, items: &[QueuedItem], mode: QueueMode) {
+    /// `Queue` and `QueueNext`, as many of `items` as the playlist has
+    /// room for ([`MAX_QUEUE_LENGTH`]); false when none was added.
+    pub fn add(&mut self, items: &[QueuedItem], mode: QueueMode) -> bool {
+        let room = MAX_QUEUE_LENGTH.saturating_sub(self.sorted.len());
+        let items = &items[..items.len().min(room)];
+        if items.is_empty() {
+            return false;
+        }
         let entries = new_entries(items);
         match mode {
             QueueMode::Queue => {
@@ -162,6 +178,7 @@ impl PlayQueue {
                 }
             }
         }
+        true
     }
 
     /// `SetPlayingItemByPlaylistId`: false (nothing playing then) for an
@@ -195,6 +212,8 @@ impl PlayQueue {
     /// lands on the wrong entry (or past the end) when entries before the
     /// playing one go too.
     pub fn remove(&mut self, ids: &[PlaylistItemId]) -> bool {
+        // A set: each entry is looked up once, whatever the number of ids.
+        let ids: HashSet<PlaylistItemId> = ids.iter().copied().collect();
         let playing = self.playing().copied();
         let before = self.playing.and_then(|index| {
             self.entries()
@@ -443,6 +462,54 @@ mod tests {
         queue.play_entry(ids[4]);
         assert!(queue.remove(&[ids[0], ids[4]]), "everything left");
         assert_eq!(queue.playing(), None, "nothing left");
+    }
+
+    fn many(count: usize) -> Vec<QueuedItem> {
+        let mut items = Vec::with_capacity(count);
+        for number in 0..count {
+            let number = u128::try_from(number).expect("small") + 1;
+            items.push(QueuedItem {
+                item_id: ItemId::from_uuid(Uuid::from_u128(number)),
+                run_time: None,
+            });
+        }
+        items
+    }
+
+    #[test]
+    fn the_playlist_is_bounded() {
+        let mut queue = PlayQueue::default();
+        assert!(
+            queue.replace(&many(MAX_QUEUE_LENGTH + 5), 3),
+            "a long playlist is cut short"
+        );
+        assert_eq!(queue.entries().len(), MAX_QUEUE_LENGTH);
+        assert!(
+            !queue.replace(&many(MAX_QUEUE_LENGTH + 5), MAX_QUEUE_LENGTH),
+            "an index past the kept items"
+        );
+        assert!(!queue.add(&items(1), QueueMode::Queue), "no room left");
+        assert!(!queue.add(&items(1), QueueMode::QueueNext), "no room left");
+        assert_eq!(queue.entries().len(), MAX_QUEUE_LENGTH);
+        let last = queue.entries()[MAX_QUEUE_LENGTH - 1].playlist_item_id;
+        assert!(!queue.remove(&[last]), "not the playing entry");
+        assert!(queue.add(&items(3), QueueMode::Queue), "room for one");
+        assert_eq!(queue.entries().len(), MAX_QUEUE_LENGTH);
+    }
+
+    #[test]
+    fn removing_many_entries_at_once() {
+        let mut queue = PlayQueue::default();
+        queue.replace(&many(MAX_QUEUE_LENGTH), MAX_QUEUE_LENGTH - 1);
+        let mut ids = Vec::with_capacity(MAX_QUEUE_LENGTH);
+        for entry in &queue.entries()[1..] {
+            ids.push(entry.playlist_item_id);
+        }
+        ids.extend_from_within(..);
+        let first = queue.entries()[0].playlist_item_id;
+        assert!(queue.remove(&ids), "the playing entry went");
+        assert_eq!(queue.entries().len(), 1);
+        assert_eq!(queue.playing_id(), Some(first), "the one before stays");
     }
 
     #[test]

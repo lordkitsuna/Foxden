@@ -2,7 +2,8 @@
 //! `TranscodeManager`): starting one and waiting for its output, finding
 //! one by play session or output path, the active requests and pings that
 //! keep it alive, the kill timer, the throttler and segment cleaner, and
-//! killing it with its files.
+//! killing it with its files. Jobs whose ffmpeg runs are capped server
+//! wide (our own; Jellyfin has no cap): one past it is refused.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -17,8 +18,10 @@ use std::time::Duration;
 use std::time::Instant;
 
 use chrono::Local;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
+use crate::cpu_cores;
 use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::FfmpegBinary;
@@ -40,6 +43,11 @@ const OUTPUT_POLL: Duration = Duration::from_millis(100);
 const DELETE_ATTEMPTS: u32 = 10;
 /// The wait between attempts.
 const DELETE_RETRY: Duration = Duration::from_millis(500);
+/// How long a start waits for a running ffmpeg to end when the cap is
+/// reached: a seek's restart frees its old job's place just before.
+const ENCODE_SLOT_WAIT: Duration = Duration::from_secs(2);
+/// The fewest ffmpeg jobs the cap allows, whatever the host.
+const MIN_ENCODE_LIMIT: usize = 4;
 
 /// The manager's waits; Jellyfin's values by default, shorter in tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +108,9 @@ pub enum TranscodeError {
     Spawn(#[from] io::Error),
     #[error("FFmpeg exited with code {code:?}")]
     Exited { code: Option<i32> },
+    /// The server runs as many ffmpeg jobs as it allows.
+    #[error("the server runs {limit} FFmpeg jobs, its most at once")]
+    Busy { limit: usize },
 }
 
 /// Ends the request a job counts for its starter when the starter is
@@ -133,7 +144,10 @@ fn spawn_stop(
 /// What a kill does with the job's output (`deleteFiles`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobFiles {
+    /// The playback ends: ffmpeg is asked to quit, then its files go.
     Delete,
+    /// Another job takes over the files (a seek's restart, a preset
+    /// change): ffmpeg is killed at once and the files stay.
     Keep,
 }
 
@@ -154,6 +168,10 @@ pub struct TranscodeManager {
     jobs: Mutex<Vec<Arc<TranscodingJob>>>,
     /// `LockAsync`'s locks, by output path.
     locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// A permit per job whose ffmpeg runs (the server-wide cap).
+    encode_slots: Arc<Semaphore>,
+    /// The cap: permits in all.
+    encode_limit: usize,
 }
 
 impl fmt::Debug for TranscodeManager {
@@ -162,6 +180,7 @@ impl fmt::Debug for TranscodeManager {
             .debug_struct("TranscodeManager")
             .field("timings", &self.timings)
             .field("jobs", &self.jobs)
+            .field("encode_limit", &self.encode_limit)
             .finish_non_exhaustive()
     }
 }
@@ -177,12 +196,31 @@ impl TranscodeManager {
     /// A manager with other waits (tests).
     #[must_use]
     pub fn new_with_timings(settings: PacingSource, timings: TranscodeTimings) -> Self {
+        let encode_limit = default_encode_limit();
         Self {
             timings,
             settings,
             jobs: Mutex::default(),
             locks: Mutex::default(),
+            encode_slots: Arc::new(Semaphore::new(encode_limit)),
+            encode_limit,
         }
+    }
+
+    /// The manager running at most `limit` ffmpeg jobs at once (at least
+    /// one).
+    #[must_use]
+    pub fn with_encode_limit(mut self, limit: usize) -> Self {
+        let limit = limit.max(1);
+        self.encode_slots = Arc::new(Semaphore::new(limit));
+        self.encode_limit = limit;
+        self
+    }
+
+    /// How many ffmpeg jobs may run at once.
+    #[must_use]
+    pub fn encode_limit(&self) -> usize {
+        self.encode_limit
     }
 
     fn lock_table(&self) -> MutexGuard<'_, HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>> {
@@ -215,13 +253,24 @@ impl TranscodeManager {
     /// ffmpeg has pause keys) and segment cleaner as `start.pacing` asks.
     ///
     /// # Errors
-    /// ffmpeg cannot start, or it exited with an error before its output
-    /// was ready (the job is then killed and its files deleted).
+    /// The server runs its most ffmpeg jobs already (`Busy`), ffmpeg
+    /// cannot start, or it exited with an error before its output was
+    /// ready (the job is then killed and its files deleted).
     pub async fn start(
         self: &Arc<Self>,
         ffmpeg: &FfmpegBinary,
         start: JobStart,
     ) -> Result<Arc<TranscodingJob>, TranscodeError> {
+        let permit = tokio::time::timeout(
+            ENCODE_SLOT_WAIT,
+            Arc::clone(&self.encode_slots).acquire_owned(),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or(TranscodeError::Busy {
+            limit: self.encode_limit,
+        })?;
         if let Some(directory) = start.identity.path.parent() {
             tokio::fs::create_dir_all(directory).await?;
         }
@@ -245,6 +294,12 @@ impl TranscodeManager {
             }
         };
         self.jobs().push(Arc::clone(&job));
+        // The job holds its place in the cap while its ffmpeg runs.
+        let watched = Arc::clone(&job);
+        tokio::spawn(async move {
+            watched.wait_exit().await;
+            drop(permit);
+        });
         // The job counts the caller's request; a caller dropped while
         // waiting (a client giving up before the first segment) never
         // ends it, so the guard does, arming the kill timer.
@@ -450,19 +505,25 @@ impl TranscodeManager {
     /// device cannot stop them).
     pub async fn kill_jobs(&self, device_id: &str, play_session_id: Option<&str>, files: JobFiles) {
         let session = play_session_id.filter(|id| !id.trim().is_empty());
+        let chosen = |job: &TranscodingJob| match session {
+            Some(session) => {
+                same_text(job.identity.play_session_id.as_deref(), session)
+                    && job.identity.device_id.as_deref().is_none_or(|job_device| {
+                        job_device.trim().is_empty() || job_device.eq_ignore_ascii_case(device_id)
+                    })
+            }
+            None => same_text(job.identity.device_id.as_deref(), device_id),
+        };
+        self.kill_where(chosen, files).await;
+    }
+
+    /// Stops the jobs `chosen` picks (`files` as for `kill_jobs`), each on
+    /// a task of its own, and waits for them.
+    pub async fn kill_where(&self, chosen: impl Fn(&TranscodingJob) -> bool, files: JobFiles) {
         let jobs: Vec<Arc<TranscodingJob>> = self
             .jobs()
             .iter()
-            .filter(|job| match session {
-                Some(session) => {
-                    same_text(job.identity.play_session_id.as_deref(), session)
-                        && job.identity.device_id.as_deref().is_none_or(|job_device| {
-                            job_device.trim().is_empty()
-                                || job_device.eq_ignore_ascii_case(device_id)
-                        })
-                }
-                None => same_text(job.identity.device_id.as_deref(), device_id),
-            })
+            .filter(|job| chosen(job))
             .cloned()
             .collect();
         // Each stop is its own task: a caller dropped meanwhile (a seek's
@@ -517,10 +578,21 @@ impl TranscodeManager {
 }
 
 async fn stop_and_delete(job: &TranscodingJob, files: JobFiles, delay: Duration) {
-    job.stop().await;
-    if files == JobFiles::Delete {
-        delete_partial_stream_files(&job.identity.path, job.identity.kind, delay).await;
+    match files {
+        JobFiles::Delete => {
+            job.stop().await;
+            delete_partial_stream_files(&job.identity.path, job.identity.kind, delay).await;
+        }
+        JobFiles::Keep => job.kill_now().await,
     }
+}
+
+/// The cap on ffmpeg jobs for this host: two per logical core, and never
+/// below `MIN_ENCODE_LIMIT` (remuxes cost little; hardware encodes leave
+/// the cores free).
+#[must_use]
+pub fn default_encode_limit() -> usize {
+    cpu_cores::logical().saturating_mul(2).max(MIN_ENCODE_LIMIT)
 }
 
 /// `DeletePartialStreamFiles`: after `delay`, the output file

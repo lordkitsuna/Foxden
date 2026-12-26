@@ -12,6 +12,7 @@ use foxden_core::PermissionKind;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::BrowserSite;
 use crate::ClientOrigin;
 use crate::Policy;
 use crate::PolicyContext;
@@ -77,6 +78,7 @@ impl<P: PolicyMarker + Send> FromRequestParts<AppState> for Authorized<P> {
             principal: auth.principal(),
             is_local: state.is_in_local_network(origin.remote_ip),
             wizard_completed: state.config.server().is_startup_wizard_completed,
+            cross_origin: BrowserSite::of(&parts.headers, &origin) == BrowserSite::OtherOrigin,
             local_now: Local::now().naive_local(),
         };
         if P::POLICY.allows(&context) {

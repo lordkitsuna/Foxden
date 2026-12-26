@@ -1,7 +1,9 @@
 //! `SyncPlayController`'s requests within a group (all
 //! `SyncPlayIsInGroup`, 204): queue changes, playback, members' player
 //! reports. A request from a session in no group is answered with
-//! `NotInGroup` over its socket, as in Jellyfin.
+//! `NotInGroup` over its socket, as in Jellyfin. A request names at most
+//! `MAX_QUEUE_LENGTH` items or entries: the rest are left out, as the
+//! playlist holds no more (still 204).
 
 use axum::extract::State;
 use axum::http::Method;
@@ -31,6 +33,7 @@ use foxden_model::generated::objects::SetPlaylistItemRequestDto;
 use foxden_model::generated::objects::SetRepeatModeRequestDto;
 use foxden_model::generated::objects::SetShuffleModeRequestDto;
 use foxden_sync_play::Delivery;
+use foxden_sync_play::MAX_QUEUE_LENGTH;
 use foxden_sync_play::Message;
 use foxden_sync_play::PlayerReport;
 use foxden_sync_play::PlaylistItemId;
@@ -137,9 +140,11 @@ impl Call {
         StatusCode::NO_CONTENT.into_response()
     }
 
-    /// `ids` as queue items, when every member may see them (else the
-    /// caller hears `LibraryAccessDenied`, where Jellyfin stays silent).
+    /// The first `MAX_QUEUE_LENGTH` of `ids` as queue items, when every
+    /// member may see them (else the caller hears `LibraryAccessDenied`,
+    /// where Jellyfin stays silent).
     async fn items(&self, ids: &[JfGuid]) -> Result<Option<Vec<QueuedItem>>, ApiError> {
+        let ids = &ids[..ids.len().min(MAX_QUEUE_LENGTH)];
         let session_id = self.caller.session_id();
         let group = self.state.sync_play.read(|groups| {
             groups
@@ -242,7 +247,7 @@ async fn remove_from_playlist(
     let call = Call::new(state, &authorized, &origin).await?;
     let request = body(request)?;
     let mut ids = Vec::new();
-    for id in request.playlist_item_ids {
+    for id in request.playlist_item_ids.into_iter().take(MAX_QUEUE_LENGTH) {
         ids.push(entry(id));
     }
     Ok(call.send(Request::RemoveFromPlaylist {

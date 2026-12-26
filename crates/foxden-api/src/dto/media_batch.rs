@@ -80,6 +80,21 @@ impl MediaBatch {
         items: &[Item],
         user: Option<&UserDetails>,
     ) -> Result<Self, ApiError> {
+        Self::load_with(state, items, user, None).await
+    }
+
+    /// [`Self::load`] taking `user`'s data from `known` (by user data key,
+    /// holding every item's stored data, as a page's `UserDataBatch`
+    /// loaded them) instead of reading it again.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn load_with(
+        state: &AppState,
+        items: &[Item],
+        user: Option<&UserDetails>,
+        known: Option<&HashMap<String, UserItemData>>,
+    ) -> Result<Self, ApiError> {
         let playable: Vec<&Item> = items
             .iter()
             .filter(|item| has_media_sources(item))
@@ -107,12 +122,20 @@ impl MediaBatch {
         let mut user_data = HashMap::new();
         let mut library_defaults = HashMap::new();
         if let Some(user) = user {
-            let keys: Vec<String> = playable
-                .iter()
-                .map(|item| item.user_data_key.clone())
-                .collect();
-            for data in state.database.user_data().get_many(user.id, &keys).await? {
-                user_data.insert(data.key.clone(), data);
+            if let Some(known) = known {
+                for item in &playable {
+                    if let Some(data) = known.get(&item.user_data_key) {
+                        user_data.insert(item.user_data_key.clone(), data.clone());
+                    }
+                }
+            } else {
+                let keys: Vec<String> = playable
+                    .iter()
+                    .map(|item| item.user_data_key.clone())
+                    .collect();
+                for data in state.database.user_data().get_many(user.id, &keys).await? {
+                    user_data.insert(data.key.clone(), data);
+                }
             }
             if state.config.extensions().library_track_defaults {
                 let stored = state

@@ -304,6 +304,75 @@ async fn legacy_routes_stay_in_the_transcode_folder(pool: PgPool) {
     }
 }
 
+/// A file of the transcode folder is sent only when it is a regular
+/// file: a symbolic link an exploited ffmpeg planted there is not
+/// followed to the file it names (audit, 2026-12-25).
+#[foxden_test_database::test]
+async fn links_in_the_transcode_folder_are_not_followed(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let id = f.heat.id;
+    let folder = f.state.transcode_folder();
+    std::fs::create_dir_all(&folder).expect("transcode folder");
+    let secret = folder.with_file_name("secret.txt");
+    std::fs::write(&secret, "secret").expect("a file outside");
+    std::fs::write(folder.join("plain.mp3"), "segment").expect("a segment");
+    std::os::unix::fs::symlink(&secret, folder.join("linked.mp3")).expect("a link");
+    std::fs::write(folder.join("abc.m3u8"), "#EXTM3U\n").expect("a playlist");
+    std::os::unix::fs::symlink(&secret, folder.join("abc0.ts")).expect("a link");
+
+    let (status, body) = fetch(
+        &f,
+        Method::GET,
+        &format!("/Audio/{id}/hls/plain/stream.mp3"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(body, b"segment", "a regular file is sent");
+    for uri in [
+        format!("/Audio/{id}/hls/linked/stream.mp3"),
+        format!("/Videos/{id}/hls/abc/abc0.ts"),
+    ] {
+        let (status, body) = fetch(&f, Method::GET, &uri).await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{uri}: {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+}
+
+/// The legacy video segment route looks for its playback's files by
+/// their names: a `playlistId` that is the transcode folder's own name
+/// matches none of them (Jellyfin matches the whole path; audit,
+/// 2026-12-25).
+#[foxden_test_database::test]
+async fn legacy_segments_match_file_names(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let id = f.heat.id;
+    let folder = f.state.transcode_folder();
+    std::fs::create_dir_all(&folder).expect("transcode folder");
+    std::fs::write(folder.join("abc.m3u8"), "#EXTM3U\n").expect("a playlist");
+    std::fs::write(folder.join("abc0.ts"), "segment").expect("a segment");
+    let folder_name = folder
+        .file_name()
+        .expect("a folder name")
+        .to_string_lossy()
+        .to_lowercase();
+
+    let (status, body) = fetch(&f, Method::GET, &format!("/Videos/{id}/hls/abc/abc0.ts")).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(body, b"segment");
+    let uri = format!("/Videos/{id}/hls/{folder_name}/abc0.ts");
+    let (status, body) = fetch(&f, Method::GET, &uri).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "{uri}: {}",
+        String::from_utf8_lossy(&body)
+    );
+}
+
 /// The first lines (the command lines) of the fixture's ffmpeg logs.
 fn logged_commands(f: &Fixture) -> Vec<String> {
     let folder = f.data_path.parent().expect("data folder").join("log");

@@ -17,6 +17,7 @@ use foxden_api::ConfigStore;
 use foxden_api::ServerEnvironment;
 use foxden_core::ServerIdentity;
 use foxden_db::Database;
+use foxden_web::WasmPackage;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -32,6 +33,10 @@ async fn shell(pool: PgPool) -> Shell {
     let web = dirs.path().join("web");
     fs::create_dir_all(web.join("pkg")).expect("web dir");
     fs::write(web.join("pkg/foxden_web.js"), "export default 1;").expect("script");
+    // web-build's precompressed copy: a larger file, sent as it is.
+    let wasm = "(module)".repeat(200);
+    fs::write(web.join("pkg/foxden_web_bg.wasm"), &wasm).expect("module");
+    fs::write(web.join("pkg/foxden_web_bg.wasm.br"), "brotli bytes").expect("copy");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let state = AppState::new(
         Arc::clone(&config),
@@ -149,7 +154,7 @@ async fn web_client_pages_and_files(pool: PgPool) {
     assert_eq!(stale.status(), StatusCode::NOT_FOUND);
     let old_start = get(&shell, "/web/index.html").await;
     assert_eq!(location(&old_start), "/web/", "jellyfin-web's start page");
-    let script = get(&shell, "/web/pkg/foxden_web.js").await;
+    let script = get(&shell, &package_file(&shell, "foxden_web.js")).await;
     assert_eq!(script.status(), StatusCode::OK);
     let robots = text(get(&shell, "/web/robots.txt").await).await;
     assert_eq!(robots, "User-agent: *\nDisallow: /\n");
@@ -293,6 +298,50 @@ async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
     );
 }
 
+#[foxden_test_database::test]
+async fn web_client_pages_get_no_cors_headers(pool: PgPool) {
+    let shell = shell(pool).await;
+    finish_setup(&shell);
+    let mut server = (*shell.config.server()).clone();
+    server.cors_hosts = vec!["https://app.example".to_owned()];
+    shell.config.save_server(server).expect("save");
+    let request = |uri: &str| {
+        Request::get(uri)
+            .header(header::ORIGIN, "https://app.example")
+            .body(Body::empty())
+            .unwrap()
+    };
+    for uri in ["/web/", "/web/pkg/foxden_web.js", "/WEB/"] {
+        let response = send(&shell, request(uri)).await;
+        let headers = response.headers();
+        assert!(
+            !headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                && !headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+            "{uri}: {headers:?}"
+        );
+    }
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/web/")
+        .header(header::ORIGIN, "https://app.example")
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .body(Body::empty())
+        .unwrap();
+    let response = send(&shell, preflight).await;
+    assert!(
+        !response
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+        "no preflight for the pages"
+    );
+    let api = send(&shell, request("/web/ConfigurationPages")).await;
+    assert_eq!(
+        api.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "https://app.example",
+        "an API route below /web/"
+    );
+}
+
 /// Text answers are compressed as the client allows (P15.6c); media never;
 /// pages carry a weak ETag and answer 304 when unchanged.
 #[foxden_test_database::test]
@@ -329,7 +378,7 @@ async fn compression_and_page_revalidation(pool: PgPool) {
             "{accepted}"
         );
     }
-    let request = Request::get("/web/pkg/foxden_web.js")
+    let request = Request::get(package_file(&shell, "foxden_web.js"))
         .header(header::ACCEPT_ENCODING, "br")
         .body(Body::empty())
         .expect("request");
@@ -338,6 +387,27 @@ async fn compression_and_page_revalidation(pool: PgPool) {
         !small.headers().contains_key(header::CONTENT_ENCODING),
         "too small to bother"
     );
+    let request = Request::get(package_file(&shell, "foxden_web_bg.wasm"))
+        .header(header::ACCEPT_ENCODING, "gzip, br")
+        .body(Body::empty())
+        .expect("request");
+    let module = send(&shell, request).await;
+    assert_eq!(
+        module.headers()[header::CONTENT_ENCODING],
+        "br",
+        "web-build's copy"
+    );
+    assert_eq!(
+        module.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+    assert_eq!(text(module).await, "brotli bytes", "not compressed again");
+}
+
+/// The address of the WASM package's `file`, below its version.
+fn package_file(shell: &Shell, file: &str) -> String {
+    let package = WasmPackage::read(&shell._dirs.path().join("web/pkg"));
+    format!("/web/{}/{file}", package.served_dir())
 }
 
 #[foxden_test_database::test]

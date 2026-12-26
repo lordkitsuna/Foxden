@@ -1,25 +1,20 @@
-//! Where a library keeps its trickplay sets, and so which
-//! `<video>.trickplay` folders beside the media are the server's to
-//! change (ADR 0070).
-//!
-//! Folders beside the media belong to the *arr manager. The server
-//! writes, moves or deletes a set there only when the library saves
-//! trickplay with the media and the server is not locked: only then can it
-//! have made the set itself. Otherwise a set found beside the media (left
-//! by Jellyfin, say) is read and copied, never changed.
+//! Where trickplay sets are kept (ADR 0070): always in the server's
+//! trickplay folder (`TrickplayStore`). A library's
+//! `SaveTrickplayWithMedia` is accepted and stored, for the clients, but
+//! never acted on, whether or not the process lock is in force: folders
+//! beside the media belong to the *arr manager. A `<video>.trickplay`
+//! folder found there (one Jellyfin left, say) is only read, or copied
+//! into the server's folder; it is never written, moved from, pruned or
+//! deleted.
 
-use foxden_core::LibraryOptions;
-use foxden_core::TrickplayLocation;
-use foxden_os::process_lock;
+use std::path::Path;
+use std::path::PathBuf;
 
-/// Where `options`' library keeps its sets: beside the media when it saves
-/// them there (`SaveTrickplayWithMedia`) and the server is not locked
-/// (`foxden_os::process_lock`), else in the server's own folder.
+/// The `<video>.trickplay` folder beside `media_path` (Jellyfin's
+/// `SaveTrickplayWithMedia` place), to read from only.
 #[must_use]
-pub fn location(options: &LibraryOptions) -> TrickplayLocation {
-    TrickplayLocation::from_save_with_media(
-        options.save_trickplay_with_media && !process_lock::is_active(),
-    )
+pub fn beside_media(media_path: &Path) -> PathBuf {
+    media_path.with_extension("trickplay")
 }
 
 #[cfg(test)]
@@ -27,10 +22,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_setting_picks_the_place_while_unlocked() {
-        let mut options = LibraryOptions::default();
-        assert_eq!(location(&options), TrickplayLocation::DataFolder);
-        options.save_trickplay_with_media = true;
-        assert_eq!(location(&options), TrickplayLocation::WithMedia);
+    fn beside_the_media_is_jellyfins_place() {
+        assert_eq!(
+            beside_media(Path::new("/m/Heat (1995).mkv")),
+            Path::new("/m/Heat (1995).trickplay")
+        );
     }
 }

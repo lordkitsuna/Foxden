@@ -16,6 +16,8 @@ use std::process::Stdio;
 use ebur128::EbuR128;
 use ebur128::Mode;
 
+use crate::ffmpeg_input;
+
 /// What ffmpeg reports when no block passes the gate (silence).
 const FLOOR_LUFS: f64 = -70.0;
 
@@ -66,7 +68,7 @@ impl Loudness {
         let mut command = Command::new(ffmpeg);
         command
             .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
-            .arg(file)
+            .arg(ffmpeg_input::local_file(file))
             .args(["-map", "0:a:0", "-vn", "-sn", "-dn"])
             .args([
                 "-ac",

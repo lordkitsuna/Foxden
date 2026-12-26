@@ -7,6 +7,7 @@ pub mod background;
 mod confinement;
 pub mod folder_move;
 pub mod journal_stream;
+pub mod open_files;
 pub mod process_lock;
 pub mod readahead;
 mod systemd_notifier;

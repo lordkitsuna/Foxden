@@ -103,20 +103,23 @@ async fn enabled(
 
 /// `POST /QuickConnect/Initiate` (anonymous): a request for the calling
 /// client (its four fields are required, 400, checked before the enabled
-/// flag).
+/// flag). Ours: a client address has a few requests waiting at most
+/// (503 past them, as when the server has too many).
 async fn initiate(
     State(state): State<AppState>,
     auth: RequestAuth,
+    origin: ClientOrigin,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let client = ClientFields::of(&auth.info)?;
     if !enabled_flag(&state) {
         return disabled(&negotiation);
     }
+    let address = origin.remote_ip.to_canonical();
     let request = state
         .sign_in
         .quick_connect
-        .initiate(&client, Utc::now())
+        .initiate(&client, address, Utc::now())
         .map_err(|error| quick_connect_error(&error))?;
     negotiation.json(&request)
 }

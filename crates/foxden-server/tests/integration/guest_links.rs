@@ -351,3 +351,116 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// The codes of a list of links.
+fn codes(listed: &Value) -> Vec<&str> {
+    listed
+        .as_array()
+        .expect("links")
+        .iter()
+        .filter_map(|link| link["Code"].as_str())
+        .collect()
+}
+
+#[foxden_test_database::test]
+async fn links_and_guests_are_shown_only_to_whom_they_concern(pool: PgPool) {
+    let f = web_socket::fixture(pool.clone()).await;
+    tokio::spawn(foxden_api::run_sync_play(
+        f.state.clone(),
+        CancellationToken::new(),
+    ));
+    sync_play::add_user(&f, &pool, "erin").await;
+    sync_play::add_user(&f, &pool, "kim").await;
+    let _admin = sync_play::open(&f, "admin").await;
+    let _erin = sync_play::open(&f, "erin").await;
+    let (status, group) = sync_play::post(
+        &f,
+        "admin-token",
+        "/SyncPlay/New",
+        &json!({"GroupName": "film"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{group}");
+    let join = json!({"GroupId": group["GroupId"]});
+    let (status, _) = sync_play::post(&f, "erin-token", "/SyncPlay/Join", &join).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // A link's code lets guests in with its creator's access: only the
+    // creator (and administrators) see it.
+    let links = "/foxden/SyncPlay/GuestLinks";
+    let body = json!({"MaxGuests": 1});
+    let (status, admins) = call(&f, Method::POST, Some("admin-token"), links, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{admins}");
+    let (status, erins) = call(&f, Method::POST, Some("erin-token"), links, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{erins}");
+    let admins_code = admins["Code"].as_str().expect("a code");
+    let erins_code = erins["Code"].as_str().expect("a code");
+    let (_, listed) = call(&f, Method::GET, Some("erin-token"), links, None).await;
+    assert_eq!(codes(&listed), [erins_code], "erin's own link only");
+    let (_, listed) = call(&f, Method::GET, Some("admin-token"), links, None).await;
+    let mut all = codes(&listed);
+    all.sort_unstable();
+    let mut expected = vec![admins_code, erins_code];
+    expected.sort_unstable();
+    assert_eq!(all, expected, "an administrator sees every link");
+
+    // A guest through the administrator's link joins the group.
+    let come_in = format!("{links}/{admins_code}/Guests");
+    let (status, access) = call(
+        &f,
+        Method::POST,
+        None,
+        &come_in,
+        Some(&json!({"Name": "Gus"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{access}");
+    let token = access["AccessToken"].as_str().expect("a token").to_owned();
+    let mut socket = web_socket::connect(&f, &format!("?api_key={token}")).await;
+    let first = web_socket::next_json(&mut socket).await;
+    assert_eq!(first["MessageType"], "ForceKeepAlive", "bound: {first}");
+    let (status, _) = call(
+        &f,
+        Method::POST,
+        Some(&token),
+        "/SyncPlay/Join",
+        Some(&join),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        sync_play::next_sync_play(&mut socket).await.0,
+        "GroupJoined"
+    );
+
+    // Its session: shown to the group's users and administrators, not to
+    // another user; controlled by the group's users only.
+    let guest_session = |sessions: &Value| -> Option<String> {
+        sessions
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .find(|session| session["DeviceName"] == "Gus")
+            .and_then(|session| session["Id"].as_str())
+            .map(str::to_owned)
+    };
+    let (_, sessions) = call(&f, Method::GET, Some("admin-token"), "/Sessions", None).await;
+    let guest_id = guest_session(&sessions).expect("the administrator sees it");
+    let (_, sessions) = call(&f, Method::GET, Some("erin-token"), "/Sessions", None).await;
+    assert_eq!(
+        guest_session(&sessions).as_deref(),
+        Some(guest_id.as_str()),
+        "erin shares the group"
+    );
+    let (_, sessions) = call(&f, Method::GET, Some("kim-token"), "/Sessions", None).await;
+    assert_eq!(guest_session(&sessions), None, "kim is not in the group");
+    let message = format!("/Sessions/{guest_id}/Message");
+    let text = json!({"Text": "Hi"});
+    for (token, expected) in [
+        ("kim-token", StatusCode::FORBIDDEN),
+        ("erin-token", StatusCode::NO_CONTENT),
+    ] {
+        let (status, _) = call(&f, Method::POST, Some(token), &message, Some(&text)).await;
+        assert_eq!(status, expected, "{token}");
+    }
+}

@@ -1,6 +1,8 @@
 //! `PlaylistsController`'s item lists: reading, adding, removing and
 //! moving a playlist's items.
 
+use std::collections::HashSet;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -8,10 +10,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
-use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_db::ContentRestrictions;
-use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::TotalCount;
 use foxden_db::UserDetails;
@@ -87,11 +87,16 @@ async fn get_items(
         };
     let user = find_user(&state, user_id).await?;
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
-    let lists = options.item_lists();
-    let items = accessible_children(&state, playlist.item.id, user.as_ref(), lists).await?;
-    let total = items.len();
+    // The entries the user may see, by id; only the page is loaded.
+    let accessible = accessible_ids(&state, playlist.item.id, user.as_ref()).await?;
+    let total = accessible.len();
     let start = params.optional::<i32>("startIndex")?;
-    let items = items_request::page(items, start, params.optional("limit")?);
+    let page = items_request::page(accessible, start, params.optional("limit")?);
+    let items = state
+        .database
+        .items()
+        .get_many_with(&page, options.item_lists())
+        .await?;
     let mut dtos = item_list::item_dtos(&state, &items, &options, user.as_ref()).await?;
     for (dto, item) in dtos.iter_mut().zip(&items) {
         dto.playlist_item_id = Some(item.id.as_uuid().simple().to_string());
@@ -110,14 +115,13 @@ async fn find_user(state: &AppState, id: Uuid) -> Result<Option<UserDetails>, Ap
     user_checks::find_user(state, id).await
 }
 
-/// The playlist's children that exist and `user` may see (all for no
-/// user), in playlist order, with `lists` loaded.
-async fn accessible_children(
+/// The ids of the playlist's children that exist and `user` may see (all
+/// for no user), in playlist order, each once: one id-only query.
+async fn accessible_ids(
     state: &AppState,
     playlist: ItemId,
     user: Option<&UserDetails>,
-    lists: ItemLists,
-) -> Result<Vec<Item>, ApiError> {
+) -> Result<Vec<ItemId>, ApiError> {
     let children = state.database.linked_children().children(playlist).await?;
     if children.is_empty() {
         return Ok(Vec::new());
@@ -126,12 +130,23 @@ async fn accessible_children(
         ids: children.clone(),
         restrictions: Some(ContentRestrictions::for_viewer(user)),
         total_count: TotalCount::Skip,
-        lists,
         ..ItemQuery::default()
     };
-    let mut items = state.database.items().query(&query).await?.items;
-    item_list::sort_by_request(&mut items, &children);
-    Ok(items)
+    let visible: HashSet<ItemId> = state
+        .database
+        .items()
+        .query_ids(&query)
+        .await?
+        .into_iter()
+        .collect();
+    let mut seen = HashSet::with_capacity(visible.len());
+    let mut accessible = Vec::with_capacity(visible.len());
+    for child in children {
+        if visible.contains(&child) && seen.insert(child) {
+            accessible.push(child);
+        }
+    }
+    Ok(accessible)
 }
 
 /// `POST /Playlists/{playlistId}/Items?ids=&userId=`
@@ -198,7 +213,7 @@ async fn remove_items(
             return Err(ApiError::Bare(StatusCode::FORBIDDEN));
         }
     }
-    let removed: Vec<Uuid> = params
+    let removed: HashSet<Uuid> = params
         .comma_list::<JfGuid>("entryIds")
         .into_iter()
         .map(JfGuid::into_uuid)
@@ -238,12 +253,7 @@ async fn move_item(
         return Err(ApiError::Bare(StatusCode::FORBIDDEN));
     }
     let user = find_user(&state, caller).await?;
-    let accessible: Vec<ItemId> =
-        accessible_children(&state, playlist.item.id, user.as_ref(), ItemLists::BASIC)
-            .await?
-            .into_iter()
-            .map(|item| item.id)
-            .collect();
+    let accessible = accessible_ids(&state, playlist.item.id, user.as_ref()).await?;
     let repository = state.database.linked_children();
     let mut children = repository.children(playlist.item.id).await?;
     if moved(&mut children, &accessible, entry, new_index) {

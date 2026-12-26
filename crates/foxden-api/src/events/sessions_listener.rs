@@ -12,14 +12,15 @@ use foxden_auth::AuthorizationInfo;
 use foxden_core::PermissionKind;
 use foxden_model::JfGuid;
 use foxden_model::generated::enums::SessionMessageType;
-use foxden_model::generated::objects::SessionInfoDto;
-use foxden_model::generated::objects::SessionsMessage;
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::sessions::periodic_subscribers::Delivery;
 use crate::sessions::periodic_subscribers::PeriodicSubscribers;
+use crate::sessions::session_registry;
 use crate::sessions::session_registry::SessionEvent;
 use crate::sessions::session_registry::SessionRegistry;
+use crate::sessions::session_registry::SharedSession;
 use crate::sessions::session_sockets::SessionSockets;
 use crate::sessions::session_sockets::SocketKey;
 
@@ -77,39 +78,45 @@ impl SessionsListener {
         } else {
             Delivery::Forced
         };
-        // Copying every session (each playing one with its queue's items)
-        // on every automatic progress tick costs; most ticks reach no one.
+        // Most automatic progress ticks reach no one.
         if !self.subscribers.reaches_any(delivery) {
             return;
         }
-        let all = sessions.all();
+        // The sessions' large parts are shared, not copied; each viewer's
+        // list is written once, whatever its number of subscribers.
+        let all = sessions.all_shared();
         self.subscribers
             .send(sockets, delivery, |viewer| sessions_text(&all, viewer));
     }
 }
 
+/// `SessionsMessage`, written from shared sessions.
+#[derive(Serialize)]
+struct SessionsJson<'a> {
+    #[serde(rename = "Data")]
+    data: Vec<&'a SharedSession>,
+    #[serde(rename = "MessageId")]
+    message_id: JfGuid,
+    #[serde(rename = "MessageType")]
+    message_type: SessionMessageType,
+}
+
 /// The `Sessions` message for `viewer`.
-fn sessions_text(all: &[SessionInfoDto], viewer: Viewer) -> Option<String> {
+fn sessions_text(all: &[SharedSession], viewer: Viewer) -> Option<String> {
     let mut shown = Vec::new();
     for session in all {
         let visible = match viewer {
             Viewer::Everyone => true,
             Viewer::User(user) => {
-                let user = JfGuid::from(user);
-                session.user_id == user
-                    || session
-                        .additional_users
-                        .iter()
-                        .flatten()
-                        .any(|additional| additional.user_id == user)
+                session_registry::contains_user(session.info(), JfGuid::from(user))
             }
         };
         if visible {
-            shown.push(session.clone());
+            shown.push(session);
         }
     }
-    let message = SessionsMessage {
-        data: Some(shown),
+    let message = SessionsJson {
+        data: shown,
         message_id: JfGuid::default(),
         message_type: SessionMessageType::Sessions,
     };

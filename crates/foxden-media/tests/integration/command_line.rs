@@ -295,7 +295,8 @@ fn external_audio_and_threads() {
 }
 
 /// A remote input and its separate audio open only network protocols
-/// (audit, 2026-12-22).
+/// (audit, 2026-12-22), and give up on a read after 30 seconds without
+/// data (audit, 2026-12-25).
 #[test]
 fn remote_inputs_are_limited_to_network_protocols() {
     let settings = TranscodeSettings::default();
@@ -313,7 +314,8 @@ fn remote_inputs_are_limited_to_network_protocols() {
     setup.path = "https://tube.example/video.m3u8".to_owned();
     let mut job = setup.job();
     job.media_source.protocol = MediaProtocol::Http;
-    let whitelist = "-protocol_whitelist http,https,tcp,tls,crypto,hls,httpproxy";
+    let whitelist =
+        "-rw_timeout 30000000 -protocol_whitelist http,https,tcp,tls,crypto,hls,httpproxy";
     assert_eq!(
         line(&job, &settings).inputs(None),
         words(&format!(

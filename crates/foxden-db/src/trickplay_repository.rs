@@ -128,6 +128,25 @@ impl<'pool> TrickplayRepository<'pool> {
         Ok(())
     }
 
+    /// Deletes every set of `items` in one statement; the items that had
+    /// one.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete_items(&self, items: &[ItemId]) -> Result<Vec<ItemId>, Error> {
+        let ids: Vec<Uuid> = items.iter().map(|id| id.as_uuid()).collect();
+        let deleted = sqlx::query_scalar!(
+            r#"WITH deleted AS (
+                   DELETE FROM trickplay_infos WHERE item_id = ANY($1) RETURNING item_id
+               )
+               SELECT DISTINCT item_id AS "item_id!" FROM deleted"#,
+            &ids,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(deleted.into_iter().map(ItemId::from_uuid).collect())
+    }
+
     /// Every video file in the libraries (the task's query: video media,
     /// not virtual, not a folder), extras included, by id. Owned
     /// libraries' videos (remote, no file) are left out.

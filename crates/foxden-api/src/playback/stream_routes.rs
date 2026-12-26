@@ -20,7 +20,9 @@ use foxden_core::ItemId;
 use foxden_media::MediaProtocol;
 
 use foxden_media::EncodingJob;
+use foxden_media::MediaSource;
 use foxden_media::media_backend::BackendKind;
+use foxden_media::transcode_manager::TranscodeError;
 use foxden_media::transcoding_job::TranscodingJobKind;
 
 use crate::ApiError;
@@ -264,10 +266,23 @@ pub(crate) async fn send_stream(
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: request.live_stream_id.as_deref(),
     };
-    let source = static_stream::source_of(state, item, choice).await?;
+    let source = static_stream::file_source_of(state, item, choice).await?;
     if !wants_static {
         return Err(no_transcoder());
     }
+    send_source(http, request, &source).await
+}
+
+/// `send_stream` once the source is known: a remote one redirected to,
+/// a local file sent with ranges.
+///
+/// # Errors
+/// The source is not a file the server can send, or it is missing.
+pub(crate) async fn send_source(
+    http: &HttpCall<'_>,
+    request: &StreamRequest,
+    source: &MediaSource,
+) -> Result<Response, ApiError> {
     if source.is_remote
         && let Some(address) = source.path.as_deref()
     {
@@ -285,7 +300,7 @@ pub(crate) async fn send_stream(
     // Jellyfin transcodes DVD and Blu-ray folders even when asked for
     // the file; library sources are always plain video files.
     let path = source.path.as_deref().unwrap_or_default();
-    let container = static_stream::output_container(request, &source);
+    let container = static_stream::output_container(request, source);
     let content_type = static_stream::content_type(&container, path);
     let path = Path::new(path);
     file_response::physical_file(http.method, http.headers, path, &content_type, None).await
@@ -320,5 +335,17 @@ pub(crate) fn choose_backend(state: &AppState, job: &EncodingJob) -> Result<Back
 /// answered as Jellyfin answers an ffmpeg that cannot start.
 pub(crate) fn no_transcoder() -> ApiError {
     tracing::warn!("a stream asked for transcoding, which is not available yet");
+    ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// The answer for an ffmpeg job that did not start: 429 when the server
+/// runs its most ffmpeg jobs (as a user past their stream limit gets),
+/// else Jellyfin's 500.
+pub(crate) fn start_error(error: TranscodeError) -> ApiError {
+    if let TranscodeError::Busy { limit } = error {
+        tracing::info!(limit, "refused an ffmpeg job past the server's limit");
+        return ApiError::Exception(StatusCode::TOO_MANY_REQUESTS);
+    }
+    tracing::error!("{error}");
     ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
 }

@@ -1,7 +1,8 @@
 //! Intros and credits from a season's audio (ADR 0031, P15.2) with real
 //! jellyfin-ffmpeg (skipped when it is not installed): the Media Segment
 //! Scan task, keyframe snapping, `GET /MediaSegments` with chapter names
-//! taking precedence, skipping analysed seasons, and the switches.
+//! taking precedence, skipping analysed seasons, decoding only changed
+//! episodes (kept fingerprints), and the switches.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -196,7 +197,9 @@ async fn a_season_gets_its_intros_and_credits(pool: PgPool) {
     assert_eq!(found[1].0, "Outro");
 
     // An analysed season is left alone: with the files gone, a rerun keeps
-    // the segments. A changed episode makes the season analysed again.
+    // the segments. A changed episode makes the season analysed again,
+    // but only that episode is decoded: the others' fingerprints are kept,
+    // so they still match each other without their files.
     drop(folder);
     run_task(&f, &id).await;
     assert_eq!(
@@ -209,8 +212,14 @@ async fn a_season_gets_its_intros_and_credits(pool: PgPool) {
     f.database.items().save(&changed).await.expect("saves");
     run_task(&f, &id).await;
     assert!(
-        segments(&f, &episodes[0]).await.is_empty(),
-        "analysed again, the audio gone"
+        segments(&f, &episodes[2]).await.is_empty(),
+        "the changed episode decoded again, its audio gone"
+    );
+    let first = segments(&f, &episodes[0]).await;
+    assert_eq!(first.len(), 2, "unchanged episodes not decoded: {first:?}");
+    assert!(
+        first[0].0 == "Intro" && near(first[0].1, LEADS[0]),
+        "the intro from the kept fingerprints: {first:?}"
     );
 }
 

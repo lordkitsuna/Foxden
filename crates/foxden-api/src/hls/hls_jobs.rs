@@ -4,6 +4,7 @@
 //! it idles, when the same device and play session start another, or when
 //! too many are open.
 
+use std::mem;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -146,14 +147,29 @@ impl HlsJobs {
     /// playbacks idle since before `now` less the limit are dropped.
     #[must_use]
     pub fn slot(&self, key: &HlsJobKey, now: Instant) -> PlaybackSlot {
-        let mut entries = self.lock();
-        entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
+        let mut closed = Vec::new();
+        let slot = Self::slot_in(&mut self.lock(), key, now, &mut closed);
+        close(closed);
+        slot
+    }
+
+    /// `slot` under the list's lock; the playbacks it drops go to
+    /// `closed`.
+    fn slot_in(
+        entries: &mut Vec<Entry>,
+        key: &HlsJobKey,
+        now: Instant,
+        closed: &mut Vec<Entry>,
+    ) -> PlaybackSlot {
+        closed.extend(take_where(entries, |entry| is_idle(entry, now)));
         if let Some(entry) = entries.iter_mut().find(|entry| entry.key == *key) {
             entry.last_used = now;
             return Arc::clone(&entry.slot);
         }
         let (device, session) = (key.device_id.as_deref(), key.play_session_id.as_deref());
-        entries.retain(|entry| !entry.key.stopped_by(device, session));
+        closed.extend(take_where(entries, |entry| {
+            entry.key.stopped_by(device, session)
+        }));
         if entries.len() >= MAX_OPEN
             && let Some(oldest) = entries
                 .iter()
@@ -161,7 +177,7 @@ impl HlsJobs {
                 .min_by_key(|(_, entry)| entry.last_used)
                 .map(|(position, _)| position)
         {
-            entries.swap_remove(oldest);
+            closed.push(entries.swap_remove(oldest));
         }
         let slot = PlaybackSlot::default();
         entries.push(Entry {
@@ -172,11 +188,30 @@ impl HlsJobs {
         slot
     }
 
+    /// `PingTranscodingJob` for natively made playbacks: the play
+    /// session's open playbacks count as used at `now` (a paused player
+    /// sends pings and progress reports, not segment requests); one that
+    /// idled out already stays closed.
+    pub fn ping(&self, play_session_id: &str, now: Instant) {
+        for entry in self.lock().iter_mut() {
+            let ours = entry
+                .key
+                .play_session_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(play_session_id));
+            if ours && !is_idle(entry, now) {
+                entry.last_used = entry.last_used.max(now);
+            }
+        }
+    }
+
     /// `KillTranscodingJobs`: closes the playbacks of a play session, or
     /// of a device when no session is named.
     pub fn stop(&self, device_id: Option<&str>, play_session_id: Option<&str>) {
-        self.lock()
-            .retain(|entry| !entry.key.stopped_by(device_id, play_session_id));
+        let closed = take_where(&mut self.lock(), |entry| {
+            entry.key.stopped_by(device_id, play_session_id)
+        });
+        close(closed);
     }
 
     /// Whether a playback of the play session is open (it counts as a
@@ -196,19 +231,23 @@ impl HlsJobs {
     /// (idle ones dropped first).
     #[must_use]
     pub fn streams_of(&self, user_id: Uuid) -> Vec<StreamKey> {
-        let mut entries = self.lock();
         let now = Instant::now();
-        entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
         let mut streams = Vec::new();
-        for entry in entries.iter() {
-            if entry.key.user_id == Some(user_id) {
-                streams.push(StreamKey::new(
-                    entry.key.play_session_id.as_deref(),
-                    entry.key.device_id.as_deref(),
-                    entry.key.item_id,
-                ));
+        let closed = {
+            let mut entries = self.lock();
+            let closed = take_where(&mut entries, |entry| is_idle(entry, now));
+            for entry in entries.iter() {
+                if entry.key.user_id == Some(user_id) {
+                    streams.push(StreamKey::new(
+                        entry.key.play_session_id.as_deref(),
+                        entry.key.device_id.as_deref(),
+                        entry.key.item_id,
+                    ));
+                }
             }
-        }
+            closed
+        };
+        close(closed);
         streams
     }
 
@@ -216,8 +255,10 @@ impl HlsJobs {
     /// newer one opened for the same key meanwhile (a client retrying
     /// while a GPU segment was still failing).
     pub fn remove(&self, key: &HlsJobKey, slot: &PlaybackSlot) {
-        let mut entries = self.lock();
-        entries.retain(|entry| entry.key != *key || !Arc::ptr_eq(&entry.slot, slot));
+        let closed = take_where(&mut self.lock(), |entry| {
+            entry.key == *key && Arc::ptr_eq(&entry.slot, slot)
+        });
+        close(closed);
     }
 
     /// How many playbacks are open.
@@ -229,6 +270,33 @@ impl HlsJobs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+}
+
+/// Whether `entry` has not been used for `IDLE_LIMIT` at `now`.
+fn is_idle(entry: &Entry, now: Instant) -> bool {
+    now.saturating_duration_since(entry.last_used) >= IDLE_LIMIT
+}
+
+/// Takes the entries `taken` picks out of `entries`, keeping the order
+/// of the rest.
+fn take_where(entries: &mut Vec<Entry>, taken: impl Fn(&Entry) -> bool) -> Vec<Entry> {
+    let (removed, kept): (Vec<Entry>, Vec<Entry>) = mem::take(entries).into_iter().partition(taken);
+    *entries = kept;
+    removed
+}
+
+/// Drops playbacks taken out of the list, once its lock is released:
+/// closing a remux source or a GPU playback (its device work, its open
+/// file) can take a while, and a segment being made holds its slot, so
+/// the drop goes to a blocking thread when there is a runtime.
+fn close(closed: Vec<Entry>) {
+    if closed.is_empty() {
+        return;
+    }
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => drop(runtime.spawn_blocking(move || drop(closed))),
+        Err(_) => drop(closed),
     }
 }
 
@@ -285,6 +353,51 @@ mod tests {
         let _again = jobs.slot(&key("a", 1), start + IDLE_LIMIT);
         jobs.stop(Some("D"), None);
         assert!(jobs.is_empty(), "the device without a session");
+    }
+
+    #[test]
+    fn pings_keep_a_paused_playback_open() {
+        let jobs = HlsJobs::new();
+        let start = Instant::now();
+        let first = jobs.slot(&key("a", 1), start);
+        let _other = jobs.slot(&key("b", 1), start);
+        // Paused: no segment requests, only pings, past the idle limit.
+        let minute = Duration::from_secs(60);
+        let mut now = start;
+        while now < start + IDLE_LIMIT + minute * 3 {
+            now += minute;
+            jobs.ping("A", now);
+        }
+        let again = jobs.slot(&key("a", 1), now);
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "the pinged playback stayed open"
+        );
+        assert_eq!(jobs.len(), 1, "the unpinged one idled out");
+        jobs.ping("a", now + IDLE_LIMIT + minute);
+        let late = jobs.slot(&key("a", 1), now + IDLE_LIMIT + minute);
+        assert!(
+            !Arc::ptr_eq(&first, &late),
+            "a ping after the playback idled out does not bring it back"
+        );
+    }
+
+    #[tokio::test]
+    async fn closed_playbacks_are_dropped_off_the_lock() {
+        let jobs = HlsJobs::new();
+        let start = Instant::now();
+        let first = jobs.slot(&key("a", 1), start);
+        let weak = Arc::downgrade(&first);
+        drop(first);
+        jobs.stop(Some("d"), Some("a"));
+        assert!(jobs.is_empty(), "stopped");
+        for _ in 0..100 {
+            if weak.upgrade().is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(weak.upgrade().is_none(), "the playback was dropped");
     }
 
     #[test]

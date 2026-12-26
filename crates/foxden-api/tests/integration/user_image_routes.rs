@@ -191,6 +191,25 @@ async fn uploads_are_checked(pool: PgPool) {
         String::from_utf8_lossy(&wrong_type.2),
         "\"Incorrect ContentType.\""
     );
+    // No SVG, declared or disguised (audit 2026-12-25).
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+    for content_type in ["image/svg+xml", "image/png"] {
+        let refused = call(
+            &f,
+            Method::POST,
+            "/UserImage",
+            Some("admin-token"),
+            Some(content_type),
+            base64(svg),
+        )
+        .await;
+        assert_eq!(refused.0, StatusCode::BAD_REQUEST, "{content_type}");
+        assert_eq!(
+            String::from_utf8_lossy(&refused.2),
+            "\"Incorrect ContentType.\"",
+            "{content_type}"
+        );
+    }
     let other_user = call(
         &f,
         Method::POST,

@@ -3,6 +3,7 @@
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::OnceLock;
 
 use foxden_core::PathCase;
 use foxden_core::ServerIdentity;
@@ -140,6 +141,11 @@ pub struct AppState {
     /// so a progress report and a favourite toggle would otherwise lose
     /// one of the two.
     pub user_data_changes: Arc<KeyGates<Uuid>>,
+    /// A `TranscodingTempPath` that `transcode_folder::problems` refused
+    /// at startup (over the media or the server's own folders, set by hand
+    /// in the file): jobs and the cache cleanup use `<cache>/transcodes`
+    /// instead (audit 2026-12-25).
+    refused_transcode_folder: Arc<OnceLock<PathBuf>>,
 }
 
 impl AppState {
@@ -175,6 +181,9 @@ impl AppState {
         let webhooks = Arc::new(WebhookDelivery::new(&agent, events.instance()));
         let rustpiped_http =
             foxden_providers::RustpipedClient::http_client(&agent).expect("the HTTP client builds");
+        // Its own: it follows no redirects, which would take the key along.
+        let denkeeper_http =
+            foxden_providers::DenkeeperClient::http_client(&agent).expect("the HTTP client builds");
         // LRCLIB asks clients to name themselves.
         let lrclib = foxden_providers::LrcLibClient::new(
             foxden_providers::LRCLIB_URL,
@@ -217,30 +226,39 @@ impl AppState {
             media: MediaState::new(transcodes, subtitle_extractions),
             feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
             sign_in: SignInState::new(),
-            denkeeper: DenkeeperState::new(rustpiped_http.clone()),
+            denkeeper: DenkeeperState::new(denkeeper_http),
             rustpiped: RustpipedState::new(rustpiped_http),
             user_data_changes: Arc::new(KeyGates::default()),
+            refused_transcode_folder: Arc::new(OnceLock::new()),
         }
     }
 
     /// `GetTranscodePath`: `TranscodingTempPath`, else
-    /// `<cache>/transcodes`.
+    /// `<cache>/transcodes`; also that when the folder set is the one
+    /// refused at startup (`empty_transcode_folder`).
     #[must_use]
     pub fn transcode_folder(&self) -> PathBuf {
-        self.config
+        let configured = self
+            .config
             .encoding()
             .ok()
             .and_then(|options| options.transcoding_temp_path)
             .filter(|path| !path.is_empty())
-            .map_or_else(|| self.environment.paths.transcode_dir(), PathBuf::from)
+            .map(PathBuf::from);
+        match configured {
+            Some(folder) if self.refused_transcode_folder.get() != Some(&folder) => folder,
+            _ => self.environment.paths.transcode_dir(),
+        }
     }
 
     /// `DeleteEncodedMediaCache` at startup: no ffmpeg job survives a
     /// restart, so neither do their files. A folder that
     /// `transcode_folder::problems` refuses (over the media or the
-    /// server's own folders, e.g. set by hand in the file) is left alone.
+    /// server's own folders, e.g. set by hand in the file) is left
+    /// alone, and `transcode_folder` names `<cache>/transcodes` from
+    /// then on.
     pub async fn empty_transcode_folder(&self) {
-        let folder = self.transcode_folder();
+        let mut folder = self.transcode_folder();
         let libraries = match self.database.libraries().all().await {
             Ok(libraries) => libraries,
             Err(error) => {
@@ -257,9 +275,10 @@ impl AppState {
             tracing::error!(
                 folder = %folder.display(),
                 problems = %problems.join(" "),
-                "the transcode folder is not emptied; set TranscodingTempPath to a folder of its own"
+                "the transcode folder is refused; transcodes go to the cache folder until TranscodingTempPath names a folder of its own"
             );
-            return;
+            let _ = self.refused_transcode_folder.set(folder);
+            folder = self.transcode_folder();
         }
         let emptied = tokio::task::spawn_blocking(move || {
             transcode_manager::empty_transcode_folder(&folder);

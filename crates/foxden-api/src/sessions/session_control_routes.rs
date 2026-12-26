@@ -88,14 +88,16 @@ pub const SESSION_CONTROL_ROUTES: &[ApiRoute] = &[
     },
 ];
 
-/// The caller's session (`RequestHelpers.GetSession`).
+/// The caller's session (`RequestHelpers.GetSession`), without its
+/// capabilities and queue.
 async fn caller_session(
     state: &AppState,
     authorized: &Authorized<DefaultPolicy>,
     origin: &ClientOrigin,
 ) -> Result<SessionInfoDto, ApiError> {
     let info = &authorized.auth.info;
-    session_activity::current_session(state, info, origin.remote_ip).await
+    let session = session_activity::current_session(state, info, origin.remote_ip).await?;
+    Ok(session.into_info())
 }
 
 /// The target session, which the caller must be allowed to control.
@@ -276,7 +278,7 @@ async fn report_viewing(
             let target = remote_control::target(&state, id)?;
             let caller = JfGuid::from(user_checks::principal_user_id(principal));
             if !user_checks::is_admin(principal)
-                && (caller.is_nil() || !session_registry::contains_user(&target, caller))
+                && (caller.is_nil() || !session_registry::contains_user(target.info(), caller))
             {
                 return Err(ApiError::Exception(StatusCode::FORBIDDEN));
             }

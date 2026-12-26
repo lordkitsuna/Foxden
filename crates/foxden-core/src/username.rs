@@ -38,15 +38,31 @@ pub fn is_valid_username(name: &str) -> bool {
     PATTERN.is_match(name) && !name.starts_with(' ') && !name.ends_with(' ')
 }
 
+/// The longest folder name Linux file systems take, in bytes (`NAME_MAX`).
+const MAX_FOLDER_NAME_BYTES: usize = 255;
+
+/// Whether `username` can name its user's folder below `<config>/users`:
+/// a valid user name ([`is_valid_username`], so no `/`, NUL or other
+/// separator), short enough for a folder name, and not `.` or `..`, which
+/// are valid user names but would name `users` itself or the folder above
+/// it. A name from elsewhere (an imported or restored database) can be
+/// anything, so it is checked here again (audit 2026-12-25).
+#[must_use]
+pub fn is_folder_name(username: &str) -> bool {
+    !matches!(username, "." | "..")
+        && username.len() <= MAX_FOLDER_NAME_BYTES
+        && is_valid_username(username)
+}
+
 /// The folder below `users` (`<config>/users`) holding the files of the
-/// user `username` (Jellyfin's layout): their name, except for `.` and
-/// `..`, which are valid user names but would name `users` itself or the
-/// folder above it; those take their `id` instead.
+/// user `username` (Jellyfin's layout): their name when it
+/// [`is_folder_name`], else their `id`.
 #[must_use]
 pub fn user_folder(users: &Path, username: &str, id: Uuid) -> PathBuf {
-    match username {
-        "." | ".." => users.join(id.simple().to_string()),
-        name => users.join(name),
+    if is_folder_name(username) {
+        users.join(username)
+    } else {
+        users.join(id.simple().to_string())
     }
 }
 
@@ -95,10 +111,23 @@ mod tests {
         let id = Uuid::nil();
         assert_eq!(super::user_folder(users, "erin", id), users.join("erin"));
         assert_eq!(super::user_folder(users, "...", id), users.join("..."));
-        for name in [".", ".."] {
+        let long = "a".repeat(256);
+        for name in [
+            ".",
+            "..",
+            "../../etc",
+            "a/b",
+            "/absolute",
+            "back\\slash",
+            "nul\0name",
+            "",
+            long.as_str(),
+        ] {
             let folder = super::user_folder(users, name, id);
             assert_eq!(folder.parent(), Some(users), "{name}");
-            assert_eq!(folder, users.join(id.simple().to_string()));
+            assert_eq!(folder, users.join(id.simple().to_string()), "{name}");
+            assert!(!super::is_folder_name(name), "{name}");
         }
+        assert!(super::is_folder_name(&"a".repeat(255)), "255 bytes fit");
     }
 }

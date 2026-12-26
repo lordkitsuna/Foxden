@@ -1146,7 +1146,7 @@
           },
           "ApiKey": {
             "default": null,
-            "description": "A new key; empty or absent keeps the stored one.",
+            "description": "A new key; empty or absent keeps the stored one, unless the\naddress names another scheme, host or port.",
             "nullable": true,
             "type": "string"
           }
@@ -1900,7 +1900,7 @@
             }
           },
           {
-            "description": "The season number.",
+            "description": "The season number: the episode's own, or the next.",
             "in": "query",
             "name": "season",
             "required": true,
@@ -1942,7 +1942,7 @@
             "description": "The episodes Denkeeper lists in the range, and whether the caller may ask it to search."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "A season other than the episode's own or the next."
           },
           "401": {
             "description": "Not signed in."
@@ -1951,7 +1951,7 @@
             "description": "No such episode, no Denkeeper connection, or Denkeeper does not have the series."
           },
           "502": {
-            "description": "Denkeeper failed or cannot be reached."
+            "description": "Denkeeper failed lately, cannot be reached or took over 3 s (a slow answer is kept for the next request)."
           }
         },
         "security": [
@@ -2055,7 +2055,7 @@
             "description": "Saved."
           },
           "400": {
-            "description": "An unusable address, no key, or Denkeeper refused the key or cannot be reached."
+            "description": "An unusable address, no key (also when the address names another host, scheme or port than the stored one), or Denkeeper refused the key, redirected or cannot be reached."
           },
           "401": {
             "description": "Not signed in."
@@ -2899,7 +2899,7 @@
             "description": "Saved."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "Not an http(s) address, or one with credentials."
           },
           "401": {
             "description": "Not signed in."
@@ -2913,7 +2913,7 @@
             "MediaBrowser": []
           }
         ],
-        "summary": "Sets the rustpiped instance subscriptions come from."
+        "summary": "Sets the rustpiped instance subscriptions come from; another scheme, host or port (or none) unlinks every user, whose keys were for the old one."
       }
     },
     "/foxden/SignIn/Identities": {
@@ -3280,7 +3280,7 @@
             "MediaBrowser": []
           }
         ],
-        "summary": "The links into the caller's SyncPlay group, oldest first."
+        "summary": "The caller's links into its SyncPlay group, oldest first (an administrator: all of the group's links). A link's code lets guests act with its creator's access, so other members do not see it."
       },
       "post": {
         "requestBody": {

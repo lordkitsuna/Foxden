@@ -209,10 +209,11 @@ pub fn can_access_device(state: &AppState, user: &UserDetails, device_id: &str) 
         || !state.sessions.supports_persistent_identifier(device_id)
 }
 
-/// Ends the sessions of devices whose tokens were revoked.
-pub fn end_sessions(state: &AppState, device_ids: &[String]) {
+/// Ends `user_id`'s sessions on the devices whose tokens were revoked
+/// (another user's session on the same device id stays).
+pub fn end_sessions(state: &AppState, user_id: Uuid, device_ids: &[String]) {
     for device_id in device_ids {
-        session_events::end_device_sessions(state, device_id);
+        session_events::end_user_device_sessions(state, user_id, device_id);
     }
 }
 

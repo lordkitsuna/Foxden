@@ -211,3 +211,35 @@ async fn collections_take_the_least_restrictive_rating(pool: PgPool) {
         "scored"
     );
 }
+
+/// Deleting a collection (`BoxSet.CanDelete`): its folder in the server's
+/// data folder goes, the items in it stay, on disk and in the library.
+#[foxden_test_database::test]
+async fn deleting_a_collection_keeps_its_items(pool: PgPool) {
+    let f = Box::pin(managed(pool)).await;
+    let uri = format!("/Collections?name=Crime&ids={}", id(&f.heat));
+    let crime = create(&f, &uri).await;
+    let stored = f
+        .database
+        .items()
+        .get(crime)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let folder = std::path::PathBuf::from(stored.path.as_deref().expect("a path"));
+    std::fs::create_dir_all(&folder).expect("the collection's folder");
+    std::fs::write(folder.join("collection.xml"), b"<Item/>").expect("a file");
+    let delete = format!("/Items/{}", crime.as_uuid().simple());
+    let (status, body) = request(&f, Method::DELETE, "admin-token", &delete).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(!folder.exists(), "its own folder goes");
+    let items = f.database.items();
+    assert!(
+        items.get(crime).await.expect("reads").is_none(),
+        "gone from the library"
+    );
+    assert!(
+        items.get(f.heat.id).await.expect("reads").is_some(),
+        "the movie in it stays"
+    );
+}

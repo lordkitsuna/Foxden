@@ -11,19 +11,30 @@
 //! `#[island(lazy)]` code out into chunks. `wasm-bindgen --target web`
 //! writes the loader for the main module, and `wasm-opt -Oz` shrinks every
 //! module when it is on `PATH`. `--dev` skips the release profile and
-//! `wasm-opt`.
+//! `wasm-opt`. Every file then gets a Brotli (`.br`) and a gzip (`.gz`)
+//! copy beside it, which the server sends as they are (`WasmPackage` in
+//! foxden-web): compressed once, at the strongest levels, instead of on
+//! every request. A release or package ships the whole `pkg` folder.
 
+use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::Context;
 use anyhow::bail;
+use brotli::CompressorWriter;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 
 const TARGET: &str = "wasm32-unknown-unknown";
 const OUTPUT_NAME: &str = "foxden_web";
 /// The splitter's command, from the crate `wasm_split_cli_support`.
 const SPLITTER: &str = "wasm-split-cli";
+/// Brotli's strongest level and its largest standard window (4 MiB).
+const BROTLI_QUALITY: u32 = 11;
+const BROTLI_WINDOW_BITS: u32 = 22;
 
 /// How to build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +67,7 @@ pub fn run(profile: Profile) -> anyhow::Result<i32> {
             .len();
         println!("{}: {size} bytes", module.display());
     }
+    compress_all(&package)?;
     println!("web package written to {}", package.display());
     Ok(0)
 }
@@ -140,6 +152,49 @@ fn wasm_modules(package: &Path) -> anyhow::Result<Vec<PathBuf>> {
     }
     modules.sort();
     Ok(modules)
+}
+
+/// Writes `name.br` and `name.gz` beside every file in `package`.
+fn compress_all(package: &Path) -> anyhow::Result<()> {
+    let entries =
+        fs::read_dir(package).with_context(|| format!("cannot list {}", package.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry
+            .with_context(|| format!("cannot list {}", package.display()))?
+            .path();
+        if path.is_file() {
+            files.push(path);
+        }
+    }
+    for file in files {
+        let bytes = fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
+        let brotli = compressed_brotli(&bytes);
+        let gzip = compressed_gzip(&bytes)
+            .with_context(|| format!("cannot compress {}", file.display()))?;
+        for (extension, compressed) in [("br", brotli), ("gz", gzip)] {
+            let mut name = file.clone().into_os_string();
+            name.push(format!(".{extension}"));
+            let target = PathBuf::from(name);
+            fs::write(&target, compressed)
+                .with_context(|| format!("cannot write {}", target.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn compressed_brotli(bytes: &[u8]) -> Vec<u8> {
+    let mut writer = CompressorWriter::new(Vec::new(), 4096, BROTLI_QUALITY, BROTLI_WINDOW_BITS);
+    writer
+        .write_all(bytes)
+        .expect("writing into a Vec does not fail");
+    writer.into_inner()
+}
+
+fn compressed_gzip(bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(bytes)?;
+    Ok(encoder.finish()?)
 }
 
 /// `wasm-opt -Oz` in place, when installed.

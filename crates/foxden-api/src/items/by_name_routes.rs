@@ -448,12 +448,27 @@ async fn get_persons(
     let favorite = params
         .optional_bool("isFavorite")?
         .or_else(|| filters.contains(&ItemFilter::IsFavorite).then_some(true));
+    let appears_in = items_request::optional_guid(&params, "appearsInItemId")?
+        .filter(|id| !id.is_nil())
+        .map(ItemId::from_uuid);
+    // The credits of an item the caller may not see are not listed
+    // (Jellyfin lists them); an API key sees every item.
+    let hidden = match (&user, appears_in) {
+        (Some(user), Some(id)) => !item_list::is_visible_id(&state, user, id).await?,
+        (None, Some(_)) => !authorized.auth.info.is_api_key,
+        (_, None) => false,
+    };
+    if hidden {
+        return negotiation.json(&BaseItemDtoQueryResult {
+            start_index: 0,
+            total_record_count: 0,
+            items: Vec::new(),
+        });
+    }
     let query = PeopleQuery {
         kinds: params.comma_list("personTypes"),
         exclude_kinds: params.comma_list("excludePersonTypes"),
-        appears_in: items_request::optional_guid(&params, "appearsInItemId")?
-            .filter(|id| !id.is_nil())
-            .map(ItemId::from_uuid),
+        appears_in,
         name_contains: params
             .get("searchTerm")
             .filter(|term| !term.trim().is_empty())
@@ -468,7 +483,11 @@ async fn get_persons(
     };
     let people = state.database.items().people_names(&query).await?;
     let ids: Vec<ItemId> = people.iter().map(|person| person.id).collect();
-    let people = state.database.items().get_many(&ids).await?;
+    let people = state
+        .database
+        .items()
+        .get_many_with(&ids, options.item_lists())
+        .await?;
     let items = item_list::item_dtos(&state, &people, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: 0,

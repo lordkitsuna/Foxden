@@ -178,6 +178,8 @@ async fn create_playlist(
             .map(|id| ItemId::from_uuid(id.into_uuid()))
             .collect();
     }
+    // Too many ids fail before the playlist is made.
+    playlist_items::distinct_ids(&ids)?;
     let requested = items_request::optional_guid(&params, "userId")?
         .or_else(|| body.user_id.map(JfGuid::into_uuid));
     let user_id = user_checks::request_user_id(&authorized.auth.info, requested)?;
@@ -454,6 +456,8 @@ async fn update_playlist(
             .iter()
             .map(|id| ItemId::from_uuid(id.into_uuid()))
             .collect();
+        // Too many ids fail before the playlist is emptied.
+        playlist_items::distinct_ids(&ids)?;
         state
             .database
             .linked_children()

@@ -106,6 +106,24 @@ async fn reopen_after_restore(
     }
 }
 
+/// Raises the open-files limit to the hard limit and logs it: a warning
+/// when it stays below twice the connections served at once, as every
+/// connection takes a descriptor and media files, ffmpeg and the
+/// database need theirs (`LimitNOFILE` in the unit file).
+fn raise_open_files_limit() {
+    let wanted = u64::try_from(2 * foxden_server::MAX_CONNECTIONS).unwrap_or(u64::MAX);
+    match foxden_os::open_files::raise_limit() {
+        Ok(limit) if limit.soft.is_some_and(|soft| soft < wanted) => tracing::warn!(
+            soft = ?limit.soft,
+            hard = ?limit.hard,
+            wanted,
+            "the open-files limit is low; raise LimitNOFILE (docs/deployment.md)"
+        ),
+        Ok(limit) => tracing::info!(soft = ?limit.soft, hard = ?limit.hard, "open-files limit"),
+        Err(error) => tracing::warn!(%error, "cannot raise the open-files limit"),
+    }
+}
+
 /// The logger prunes old files itself unless the log archive takes them.
 fn log_pruning(config: &ConfigStore) -> LogPruning {
     if config.extensions().log_archive {
@@ -132,6 +150,7 @@ async fn run(
         tracing::info!("IntelVulkanVideo is on: ANV_DEBUG={value}");
     }
     server_lock::report(lock);
+    raise_open_files_limit();
     trickplay_storage::report_unused_setting(&config, &paths);
     if config.network().enable_https {
         tracing::warn!(

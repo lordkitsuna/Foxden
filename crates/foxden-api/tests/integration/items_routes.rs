@@ -619,7 +619,10 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
     .await
     .expect("preference");
     let allowed = common::list(&f, "erin-token", &uri).await;
-    assert_eq!(allowed["Items"][3]["CanDelete"], true, "in her library");
+    assert_eq!(
+        allowed["Items"][3]["CanDelete"], false,
+        "media never, even in a library she may delete from (ADR 0070)"
+    );
     let without = common::list(&f, "erin-token", &format!("{uri}&enableUserData=false")).await;
     let show = &without["Items"][0];
     assert!(show.get("UserData").is_none(), "user data off");
@@ -636,7 +639,7 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
         key["Items"][1].get("UserData").is_none(),
         "an API key has no user"
     );
-    assert_eq!(key["Items"][3]["CanDelete"], true);
+    assert_eq!(key["Items"][3]["CanDelete"], false, "media never");
 }
 
 /// Gives `item` a file of `width` x `height`, and a subtitle stream when

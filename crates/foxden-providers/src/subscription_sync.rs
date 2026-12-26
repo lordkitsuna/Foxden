@@ -40,6 +40,7 @@ use crate::RemoteItemKind;
 use crate::RemoteService;
 use crate::RustpipedClient;
 use crate::RustpipedError;
+use crate::RustpipedOrigin;
 use crate::TwitchLogin;
 use crate::live_broadcasts;
 use crate::remote_paths;
@@ -179,7 +180,8 @@ impl SubscriptionSync<'_> {
             settled: &settled,
             catalogued: &catalogue.channels,
         });
-        keep_pictures(self.images, self.pictures, &mut built.items).await;
+        let origin = client.origin();
+        keep_pictures(self.images, self.pictures, &origin, &mut built.items).await;
         let changes = changes(&before, &built);
         save(self.database, &built, &before).await?;
         Ok(Some(SyncedSubscriptions {
@@ -395,11 +397,12 @@ struct KeptPicture {
 }
 
 /// Points the items' rustpiped pictures at their copies in `folder`,
-/// downloading those not there yet (at most `MAX_PICTURES`); one that
-/// fails keeps its address, for the next sync.
+/// downloading those not there yet (at most `MAX_PICTURES`, only from
+/// `origin`); one that fails keeps its address, for the next sync.
 async fn keep_pictures(
     fetcher: &Arc<RemoteImageFetcher>,
     folder: &Path,
+    origin: &RustpipedOrigin,
     items: &mut [ScannedItem],
 ) {
     let mut kept: HashMap<String, KeptPicture> = HashMap::new();
@@ -428,7 +431,7 @@ async fn keep_pictures(
         }
     }
     wanted.truncate(MAX_PICTURES);
-    kept.extend(download(fetcher, folder, wanted).await);
+    kept.extend(download(fetcher, folder, origin, wanted).await);
     for scanned in items.iter_mut() {
         for image in &mut scanned.item.images {
             let Some(picture) = kept.get(&image.path) else {
@@ -444,10 +447,12 @@ async fn keep_pictures(
     }
 }
 
-/// Downloads `urls` and copies each into `folder`; those that worked.
+/// Downloads `urls` (from `origin`) and copies each into `folder`;
+/// those that worked.
 async fn download(
     fetcher: &Arc<RemoteImageFetcher>,
     folder: &Path,
+    origin: &RustpipedOrigin,
     urls: Vec<String>,
 ) -> Vec<(String, KeptPicture)> {
     let mut done = Vec::new();
@@ -459,10 +464,11 @@ async fn download(
         {
             let fetcher = Arc::clone(fetcher);
             let folder = folder.to_path_buf();
+            let origin = origin.clone();
             running.spawn(async move {
                 // rustpiped's addresses: the administrator set it up.
                 let fetched = fetcher
-                    .fetch_trusted(&url)
+                    .fetch_from(&url, &origin)
                     .await
                     .map_err(|error| error.to_string())?;
                 let name = fetched

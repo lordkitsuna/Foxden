@@ -10,6 +10,7 @@ use foxden_core::ItemKind;
 use foxden_core::MediaType;
 use foxden_core::ordinal_ignore_case;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ParentFilter;
 use foxden_db::TotalCount;
@@ -78,8 +79,14 @@ async fn get_query_filters_legacy(
     }
     let parent = match items_request::optional_guid(&params, "parentId")? {
         Some(id) => item_list::parent(&state, user.as_ref(), ItemId::from_uuid(id)).await?,
-        None if user.is_some() => item_list::root(&state, ItemKind::UserRootFolder).await?,
-        None => item_list::root(&state, ItemKind::AggregateFolder).await?,
+        None => {
+            let kind = if user.is_some() {
+                ItemKind::UserRootFolder
+            } else {
+                ItemKind::AggregateFolder
+            };
+            item_list::root_with(&state, kind, ItemLists::BASIC).await?
+        }
     };
     let Some(parent) = parent.filter(|parent| parent.is_folder) else {
         return negotiation.json(&result);
@@ -157,7 +164,8 @@ async fn get_query_filters(
         }),
         ..ItemQuery::default()
     };
-    let genres = state.database.items().query(&query).await?.items;
+    // Only their names and ids are sent.
+    let genres = state.database.items().outlines(&query).await?;
     let pairs = genres
         .into_iter()
         .map(|genre| NameGuidPair {

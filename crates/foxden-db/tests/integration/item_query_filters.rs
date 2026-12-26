@@ -160,6 +160,12 @@ fn music() -> [Item; 4] {
 }
 
 async fn fixture(pool: PgPool) -> Fixture {
+    // Boxed: the saves' futures make it too large to keep on each test's
+    // stack.
+    Box::pin(build_fixture(pool)).await
+}
+
+async fn build_fixture(pool: PgPool) -> Fixture {
     let db = Database::from_pool(pool.clone()).await.expect("migrates");
     let mut movies = new_item(ItemKind::CollectionFolder, "/movies", "Movies", None);
     let mut kids = new_item(ItemKind::CollectionFolder, "/kids", "Kids", None);
@@ -379,6 +385,58 @@ async fn tags_restrict_items_and_their_series(pool: PgPool) {
         ..ItemQuery::default()
     };
     assert_eq!(names(&f, everything).await, ["Expanse", "Pilot"]);
+}
+
+#[foxden_test_database::test]
+async fn versions_pass_their_owners_restrictions(pool: PgPool) {
+    let f = fixture(pool).await;
+    // A version of Heat (ADR 0080): owned, no extra type, and no rating
+    // or tags of its own.
+    let mut version = new_item(ItemKind::Video, "/movies/Heat - 2160p.mkv", "2160p", None);
+    version.links.owner_id = Some(f.heat.id);
+    version.links.top_parent_id = Some(f.movies.id);
+    f.db.items().save(&version).await.expect("saves");
+    let trailer = extra(&f.heat, "Heat trailer", ExtraType::Trailer, &f.movies);
+    let by_id = |restrictions: ContentRestrictions, id: ItemId| ItemQuery {
+        restrictions: Some(restrictions),
+        ids: vec![id],
+        ..ItemQuery::default()
+    };
+    let max_pg = ContentRestrictions {
+        max_parental_rating: Some(RatingScore {
+            score: 10,
+            sub_score: None,
+        }),
+        ..ContentRestrictions::default()
+    };
+    assert!(
+        names(&f, by_id(max_pg.clone(), version.id))
+            .await
+            .is_empty(),
+        "Heat is rated R"
+    );
+    let no_heists = ContentRestrictions {
+        blocked_tags: vec!["heist".to_owned()],
+        ..ContentRestrictions::default()
+    };
+    assert!(
+        names(&f, by_id(no_heists, version.id)).await.is_empty(),
+        "Heat is tagged Heist"
+    );
+    let max_r = ContentRestrictions {
+        max_parental_rating: Some(RatingScore {
+            score: 17,
+            sub_score: None,
+        }),
+        ..ContentRestrictions::default()
+    };
+    assert_eq!(names(&f, by_id(max_r, version.id)).await, ["2160p"]);
+    assert_eq!(
+        names(&f, by_id(ContentRestrictions::default(), version.id)).await,
+        ["2160p"]
+    );
+    // Extras keep only their own restrictions.
+    assert_eq!(names(&f, by_id(max_pg, trailer.id)).await, ["Heat trailer"]);
 }
 
 #[foxden_test_database::test]
@@ -798,6 +856,89 @@ async fn jellyfins_sort_keys(pool: PgPool) {
         let query = sorted(field, SortDirection::Ascending);
         assert_eq!(names(&f, query).await.len(), 3, "{field:?} sorts");
     }
+}
+
+#[foxden_test_database::test]
+async fn music_sorts_by_album_and_first_artist(pool: PgPool) {
+    let f = fixture(pool).await;
+    let new_track = |path: &str, name: &str, album: Option<&str>, artists: &[&str]| {
+        let mut track = new_item(ItemKind::Audio, path, name, None);
+        track.audio = Some(AudioData {
+            album: album.map(str::to_owned),
+            ..AudioData::default()
+        });
+        track.values.artists = artists.iter().map(|artist| (*artist).to_owned()).collect();
+        track.values.album_artists = track.values.artists.clone();
+        track.values.studios = track.values.artists.clone();
+        track
+    };
+    // Beside the fixture's "One More Time" (Discovery; Daft Punk, then
+    // Romanthony; album artist Daft Punk; no studio).
+    let tracks = [
+        new_track(
+            "/music/Discovery/02.flac",
+            "Aerodynamic",
+            Some("Discovery"),
+            &["Daft Punk"],
+        ),
+        new_track(
+            "/music/Homework/07.flac",
+            "Around the World",
+            Some("Homework"),
+            &["Romanthony", "Daft Punk"],
+        ),
+        new_track("/music/Untitled.flac", "Untitled", None, &[]),
+    ];
+    for saved in &tracks {
+        f.db.items().save(saved).await.expect("saves");
+    }
+    let sorted = |field: ItemSortField, direction: SortDirection| ItemQuery {
+        include_kinds: vec![ItemKind::Audio],
+        sort: vec![
+            SortSpec { field, direction },
+            SortSpec {
+                field: ItemSortField::SortName,
+                direction: SortDirection::Ascending,
+            },
+        ],
+        ..ItemQuery::default()
+    };
+    // No album first; ties by sort name.
+    assert_eq!(
+        names(&f, sorted(ItemSortField::Album, SortDirection::Ascending)).await,
+        [
+            "Untitled",
+            "Aerodynamic",
+            "One More Time",
+            "Around the World"
+        ]
+    );
+    // By the first value only; none last descending.
+    for field in [ItemSortField::Artist, ItemSortField::Studio] {
+        assert_eq!(
+            names(&f, sorted(field, SortDirection::Descending)).await,
+            [
+                "Around the World",
+                "Aerodynamic",
+                "One More Time",
+                "Untitled"
+            ],
+            "{field:?}"
+        );
+    }
+    assert_eq!(
+        names(
+            &f,
+            sorted(ItemSortField::AlbumArtist, SortDirection::Ascending)
+        )
+        .await,
+        [
+            "Untitled",
+            "Aerodynamic",
+            "One More Time",
+            "Around the World"
+        ]
+    );
 }
 
 #[foxden_test_database::test]

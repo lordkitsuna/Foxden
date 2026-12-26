@@ -81,6 +81,17 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     response
 }
 
+/// Middleware for pages that show secrets (API keys, a webhook's new
+/// secret, guest links, sign-in providers' settings): kept in no cache,
+/// the service worker's included (`private, no-store`, not `no-cache`).
+pub async fn not_stored(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response
+}
+
 /// The theme: linked once the browser has it cached (its cookie says
 /// which version), else inlined, so the first paint waits for no second
 /// request; navigation.js then fetches it and sets the cookie
@@ -103,9 +114,18 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
     let islands = page.hydration == Hydration::Islands
         || page.caller.has_music_queue()
         || page.caller.sync_play_group().is_some();
+    let root = page.caller.base().web("");
+    let root = root.trim_end_matches('/').to_owned();
+    // The package's loader and module, for navigation.js to load when a
+    // page it swaps in has islands and this one had none (the file names
+    // Leptos's loader uses: `_bg` is wasm-bindgen's).
+    let package = format!(
+        "{root}/{}/{}",
+        page.options.site_pkg_dir, page.options.output_name
+    );
+    let package_js = format!("{package}.js");
+    let package_wasm = format!("{package}_bg.wasm");
     let scripts = islands.then(|| {
-        let root = page.caller.base().web("");
-        let root = root.trim_end_matches('/').to_owned();
         view! { <HydrationScripts options=page.options.clone() islands=true root=root/> }
     });
     let title = page.title.to_owned();
@@ -145,7 +165,9 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <script src=asset::APP_BRIDGE.href() nonce=use_nonce() defer=true></script>
                 {scripts}
             </head>
-            <body data-socket=socket data-remote=remote>{body}</body>
+            <body data-socket=socket data-remote=remote data-package-js=package_js data-package-wasm=package_wasm>
+                {body}
+            </body>
         </html>
     }
 }

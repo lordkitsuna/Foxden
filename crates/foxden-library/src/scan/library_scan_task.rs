@@ -1,6 +1,7 @@
 //! `LibraryScanTask`: one library's scan, run as its own task by the
 //! `ScanCoordinator`.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -24,6 +25,9 @@ pub(crate) struct LibraryScanTask {
     pub(crate) config: Arc<ScanConfig>,
     pub(crate) library: Library,
     pub(crate) refreshes: Arc<[RefreshScope]>,
+    /// The top-level folders the scan is limited to (none: the whole
+    /// library).
+    pub(crate) folders: Option<Vec<PathBuf>>,
     pub(crate) permits: IoPermits,
     pub(crate) progress: Arc<Mutex<Progress>>,
 }
@@ -46,6 +50,7 @@ impl LibraryScanTask {
         tell(ScanProgress::Started { library: id });
         let mut settings = self.config.settings(&self.permits);
         settings.refresh = &self.refreshes;
+        settings.folders = self.folders.as_deref();
         let report = |share: f64| {
             scan_coordinator::lock_progress(&self.progress)
                 .active

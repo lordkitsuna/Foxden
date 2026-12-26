@@ -89,7 +89,9 @@ async fn next_up_ids(
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
         include_kinds: vec![ItemKind::Episode],
-        ancestor_ids: series.to_vec(),
+        // By `series_id` (`items_series_order`): through the ancestor
+        // table, every episode was a probe of its own.
+        series_ids: series.to_vec(),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };

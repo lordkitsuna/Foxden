@@ -84,8 +84,10 @@ pub async fn start_session(
             id: user.id,
             name: &user.username,
         }),
+        None,
     )
-    .await?;
+    .await?
+    .to_dto();
     let success = AuthenticationEvent {
         user_id: Some(JfGuid::from(user.id)),
         user_name: user.username.clone(),
@@ -125,8 +127,9 @@ fn check_session_limits(
 }
 
 /// `GetAuthorizationToken`: logs out the user's devices with this device id
-/// (ending every session on that device), then stores a new device with a
-/// new token (a GUID in "N" format).
+/// (ending the user's sessions on that device; Jellyfin ends every user's,
+/// so signing in with another user's device id signed them out), then
+/// stores a new device with a new token (a GUID in "N" format).
 ///
 /// A device id longer than its column is clipped, so its old sessions are
 /// then looked up by the clipped id.
@@ -141,7 +144,7 @@ async fn new_token(
         .await?
         > 0
     {
-        session_events::end_device_sessions(state, &client.device_id);
+        session_events::end_user_device_sessions(state, user_id, &client.device_id);
     }
     let token = Uuid::new_v4().simple().to_string();
     devices

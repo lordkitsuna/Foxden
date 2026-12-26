@@ -5,9 +5,7 @@ use foxden_core::Item;
 use foxden_core::ItemKind;
 use foxden_core::PermissionKind;
 use foxden_db::UserDetails;
-use foxden_model::JfGuid;
 use foxden_model::generated::enums::PlayAccess;
-use foxden_os::process_lock;
 
 /// Full with media playback allowed, else none.
 #[must_use]
@@ -19,34 +17,26 @@ pub fn play_access(user: &UserDetails) -> PlayAccess {
     }
 }
 
-/// `BaseItem.CanDelete(user)`: the item can be deleted and the user may
-/// delete everywhere or in the item's library
-/// (`EnableContentDeletionFromFolders`). Without a user (an API key),
-/// only whether the item can be deleted. While the server is locked
-/// (`foxden_os::process_lock`, Phase 29) the media are read-only: only
-/// collections and playlists, kept in the server's data folder, can be.
+/// `BaseItem.CanDelete(user)`, narrowed: the server never deletes media
+/// (ADR 0070), whatever the process lock says, so only collections and
+/// playlists, kept in the server's data folder, can be deleted. A
+/// collection by an administrator or a user with collection management
+/// (`BoxSet.IsAuthorizedToDelete`); a playlist by an administrator here
+/// (its owner too, which callers that know the owner check:
+/// `Playlist.CanDelete`). Without a user (an API key), whether the item
+/// can be deleted at all.
 #[must_use]
 pub fn can_delete(item: &Item, user: Option<&UserDetails>) -> bool {
     if !item_can_be_deleted(item) {
         return false;
     }
-    if process_lock::is_active() && !matches!(item.kind, ItemKind::BoxSet | ItemKind::Playlist) {
-        return false;
-    }
     let Some(user) = user else {
         return true;
     };
-    if user.has_permission(PermissionKind::EnableContentDeletion) {
+    if user.has_permission(PermissionKind::IsAdministrator) {
         return true;
     }
-    let Some(library) = item.links.top_parent_id else {
-        return false;
-    };
-    let allowed = user.preference("EnableContentDeletionFromFolders");
-    allowed
-        .iter()
-        .filter_map(|id| id.parse::<JfGuid>().ok())
-        .any(|id| id.into_uuid() == library.as_uuid())
+    item.kind == ItemKind::BoxSet && user.has_permission(PermissionKind::EnableCollectionManagement)
 }
 
 /// `BaseItem.CanDownload(user)`: a file the user may download.
@@ -68,26 +58,10 @@ pub fn can_download(item: &Item, user: Option<&UserDetails>) -> bool {
         && user.is_none_or(|user| user.has_permission(PermissionKind::EnableContentDownloading))
 }
 
-/// `CanDelete()`: a file or folder on disk, never a root, library, view
-/// or by-name item.
+/// `CanDelete()`, narrowed: a collection or a playlist with a path on
+/// disk. Media, libraries, views and by-name items never.
 fn item_can_be_deleted(item: &Item) -> bool {
-    let never = matches!(
-        item.kind,
-        ItemKind::AggregateFolder
-            | ItemKind::CollectionFolder
-            | ItemKind::UserView
-            | ItemKind::BasePluginFolder
-            | ItemKind::ManualPlaylistsFolder
-            | ItemKind::PlaylistsFolder
-            | ItemKind::Person
-            | ItemKind::Genre
-            | ItemKind::MusicGenre
-            | ItemKind::Studio
-            | ItemKind::Year
-    );
-    // An artist without a parent is one accessed by name.
-    let by_name_artist = item.kind == ItemKind::MusicArtist && item.links.parent_id.is_none();
-    !never && !by_name_artist && is_file(item)
+    matches!(item.kind, ItemKind::BoxSet | ItemKind::Playlist) && is_file(item)
 }
 
 /// `IsFileProtocol`: a path on disk.
@@ -104,6 +78,7 @@ mod tests {
 
     use foxden_core::ItemId;
     use foxden_core::PathCase;
+    use foxden_os::process_lock;
 
     use super::*;
 
@@ -115,34 +90,75 @@ mod tests {
     }
 
     #[test]
-    fn deleting_needs_a_file_and_a_permission() {
+    fn media_are_never_deletable() {
+        // Tests never run under the process lock: the rule holds without it.
+        assert!(!process_lock::is_active(), "the lock is off in tests");
         let library = item(ItemKind::CollectionFolder, Some("/root/Movies"));
         let mut movie = item(ItemKind::Movie, Some("/m/Heat.mkv"));
         movie.links.top_parent_id = Some(library.id);
-        assert!(can_delete(&movie, None), "an API key");
-        assert!(!can_delete(&library, None), "libraries never");
-        assert!(
-            !can_delete(&item(ItemKind::Movie, Some("http://x/y")), None),
-            "not a file"
-        );
-        assert!(!can_delete(&item(ItemKind::Movie, None), None), "no path");
-        assert!(
-            !can_delete(&item(ItemKind::MusicArtist, Some("/meta/a")), None),
-            "an artist by name"
-        );
-        let mut folder_artist = item(ItemKind::MusicArtist, Some("/music/Can"));
-        folder_artist.links.parent_id = Some(library.id);
-        assert!(can_delete(&folder_artist, None), "an artist folder");
         let mut user = test_user();
-        assert!(!can_delete(&movie, Some(&user)), "no permission");
+        user.permissions.push(PermissionKind::IsAdministrator);
+        user.permissions.push(PermissionKind::EnableContentDeletion);
         user.preferences.insert(
             "EnableContentDeletionFromFolders".to_owned(),
             vec![library.id.to_string()],
         );
-        assert!(can_delete(&movie, Some(&user)), "allowed in its library");
-        user.preferences.clear();
+        let mut folder_artist = item(ItemKind::MusicArtist, Some("/music/Can"));
+        folder_artist.links.parent_id = Some(library.id);
+        for media in [
+            &movie,
+            &library,
+            &folder_artist,
+            &item(ItemKind::Episode, Some("/tv/Show/S01E01.mkv")),
+            &item(ItemKind::Series, Some("/tv/Show")),
+            &item(ItemKind::Audio, Some("/music/Can/01.flac")),
+        ] {
+            assert!(!can_delete(media, None), "{:?} by an API key", media.kind);
+            assert!(
+                !can_delete(media, Some(&user)),
+                "{:?} by an administrator allowed to delete content",
+                media.kind
+            );
+        }
+    }
+
+    #[test]
+    fn collections_need_collection_management() {
+        let collection = item(
+            ItemKind::BoxSet,
+            Some("/data/data/collections/Crime [boxset]"),
+        );
+        assert!(can_delete(&collection, None), "an API key");
+        assert!(
+            !can_delete(&item(ItemKind::BoxSet, None), None),
+            "not on disk"
+        );
+        let mut user = test_user();
         user.permissions.push(PermissionKind::EnableContentDeletion);
-        assert!(can_delete(&movie, Some(&user)), "allowed everywhere");
+        assert!(
+            !can_delete(&collection, Some(&user)),
+            "content deletion is not enough"
+        );
+        user.permissions.clear();
+        user.permissions
+            .push(PermissionKind::EnableCollectionManagement);
+        assert!(
+            can_delete(&collection, Some(&user)),
+            "collection management"
+        );
+        user.permissions.clear();
+        user.permissions.push(PermissionKind::IsAdministrator);
+        assert!(can_delete(&collection, Some(&user)), "an administrator");
+        let playlist = item(ItemKind::Playlist, Some("/data/data/playlists/Mix"));
+        assert!(can_delete(&playlist, None), "an API key");
+        assert!(can_delete(&playlist, Some(&user)), "an administrator");
+        user.permissions.clear();
+        user.permissions
+            .push(PermissionKind::EnableCollectionManagement);
+        assert!(
+            !can_delete(&playlist, Some(&user)),
+            "a playlist is its owner's (checked by the callers)"
+        );
     }
 
     #[test]

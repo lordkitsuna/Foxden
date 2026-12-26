@@ -350,3 +350,58 @@ async fn a_stop_in_the_end_credits_counts_as_played(pool: PgPool) {
         "in the ending: played"
     );
 }
+
+#[foxden_test_database::test]
+async fn the_queue_shows_only_items_the_user_may_see(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let start = json!({
+        "ItemId": id(&f.bluey),
+        "NowPlayingQueue": [
+            {"Id": id(&f.bluey), "PlaylistItemId": "playlistItem0"},
+            {"Id": id(&f.heat), "PlaylistItemId": "playlistItem1"},
+            {"Id": id(&f.bluey), "PlaylistItemId": "playlistItem2"},
+        ],
+    });
+    report(&f, "erin-token", "/Sessions/Playing", &start).await;
+    let (status, text) = common::get(&f, "erin-token", "/Sessions").await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let list: Value = serde_json::from_str(&text).expect("JSON");
+    let session = &list[0];
+    assert_eq!(
+        session["NowPlayingQueue"].as_array().map(Vec::len),
+        Some(3),
+        "the queue as sent: {session}"
+    );
+    let full_items = session["NowPlayingQueueFullItems"]
+        .as_array()
+        .expect("the queue's items");
+    let names: Vec<&str> = full_items
+        .iter()
+        .filter_map(|item| item["Name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Bluey"],
+        "Heat is outside erin's libraries, Bluey once"
+    );
+}
+
+#[foxden_test_database::test]
+async fn a_paused_clock_stops_with_its_session(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let start = json!({"ItemId": id(&movie), "PositionTicks": 10 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing", &start).await;
+    let paused = json!({"ItemId": id(&movie), "PositionTicks": 20 * MINUTE, "IsPaused": true});
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &paused).await;
+    let session = admin_session(&f).await;
+    let session_id = session["Id"].as_str().expect("session id").to_owned();
+    assert!(f.state.automatic_progress.is_running(&session_id));
+    let (status, _) = common::post(&f, "admin-token", "/Sessions/Logout", &json!({})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!f.sessions.contains(&session_id), "the session ended");
+    assert!(
+        !f.state.automatic_progress.is_running(&session_id),
+        "its clock stopped"
+    );
+}

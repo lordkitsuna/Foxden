@@ -14,16 +14,17 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Redirect;
 use axum::routing;
 use foxden_core::ProviderIds;
 use foxden_providers::DenkeeperClient;
 use foxden_providers::DenkeeperEpisodes;
 use foxden_providers::DenkeeperError;
 use foxden_providers::DenkeeperKey;
-use foxden_providers::RustpipedClient;
 use foxden_providers::SearchProgress;
 use foxden_providers::SeriesLookup;
 use serde_json::json;
+use tokio::task::JoinSet;
 
 const KEY: &str = "limited-key";
 
@@ -144,7 +145,7 @@ async fn fake_denkeeper(asked: Asked) -> String {
 }
 
 fn client(address: &str, key: &str) -> DenkeeperClient {
-    let http = RustpipedClient::http_client("foxden-test").expect("an HTTP client");
+    let http = DenkeeperClient::http_client("foxden-test").expect("an HTTP client");
     DenkeeperClient::try_new(&http, address, &DenkeeperKey::new(key.to_owned())).expect("a client")
 }
 
@@ -271,5 +272,91 @@ async fn searches_are_started_and_followed() {
         refused,
         Err(DenkeeperError::Forbidden),
         "the key may not search"
+    );
+}
+
+#[tokio::test]
+async fn failures_are_kept_briefly_and_lookups_shared() {
+    let asked = Asked::default();
+    let address = fake_denkeeper(asked.clone()).await;
+    let episodes = Arc::new(DenkeeperEpisodes::default());
+    let episode_ids = ids(&[("sonarr", "412")]);
+    let series_ids = ProviderIds::default();
+    let lookup = SeriesLookup {
+        key: "series-a",
+        episode: &episode_ids,
+        series: &series_ids,
+    };
+    let refused = episodes
+        .season(&client(&address, "wrong-key"), lookup, 1)
+        .await;
+    assert_eq!(refused, Err(DenkeeperError::Unauthorized));
+    let kept = episodes.season(&client(&address, KEY), lookup, 1).await;
+    assert_eq!(
+        kept,
+        Err(DenkeeperError::Unauthorized),
+        "the failure is kept: Denkeeper is not asked again at once"
+    );
+    assert!(!episodes.knows_series("series-a"), "nothing found yet");
+    episodes.forget();
+
+    let mut running = JoinSet::new();
+    for _ in 0..5 {
+        let episodes = Arc::clone(&episodes);
+        let denkeeper = client(&address, KEY);
+        let episode_ids = episode_ids.clone();
+        running.spawn(async move {
+            let lookup = SeriesLookup {
+                key: "series-a",
+                episode: &episode_ids,
+                series: &ProviderIds::default(),
+            };
+            episodes.season(&denkeeper, lookup, 1).await
+        });
+    }
+    while let Some(listed) = running.join_next().await {
+        let listed = listed.expect("joins").expect("an answer");
+        assert!(listed.is_some(), "series 7");
+    }
+    assert_eq!(
+        asked.lists.load(Ordering::SeqCst),
+        1,
+        "one lookup, the others waited for it"
+    );
+    assert!(episodes.knows_series("series-a"), "found");
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed_with_the_key() {
+    let elsewhere_asked = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&elsewhere_asked);
+    let elsewhere = Router::new().fallback(move || {
+        let counted = Arc::clone(&counted);
+        async move {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Json(json!({"appName": "Denkeeper"}))
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let target = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, elsewhere).await });
+    let redirecting = Router::new().fallback(move || {
+        let target = format!("{target}/api/v5/system/status");
+        async move { Redirect::temporary(&target) }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, redirecting).await });
+
+    let answer = client(&address, KEY).status().await;
+    assert_eq!(answer, Err(DenkeeperError::Redirected));
+    assert_eq!(
+        elsewhere_asked.load(Ordering::SeqCst),
+        0,
+        "the key went nowhere else"
     );
 }

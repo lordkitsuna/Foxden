@@ -9,6 +9,7 @@ use tokio::io::AsyncWrite;
 use tokio::io::AsyncWriteExt;
 
 use crate::Error;
+use crate::database;
 
 /// A read-only, repeatable-read transaction over the whole schema.
 pub struct TableExport {
@@ -33,6 +34,8 @@ impl TableExport {
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *transaction)
             .await?;
+        // After the isolation level, which must come before any query.
+        database::lift_request_limits(&mut transaction).await?;
         Ok(Self { transaction })
     }
 

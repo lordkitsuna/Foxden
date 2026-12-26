@@ -135,6 +135,7 @@ async fn probe_library_with(
             .unwrap_or(EmbeddedSubtitleOptions::AllowAll),
         embedded_video: setup.embedded_video,
         walked: &trees,
+        database: None,
     };
     foxden_library::build::probe_media(&mut items, stored, &options).await;
     items

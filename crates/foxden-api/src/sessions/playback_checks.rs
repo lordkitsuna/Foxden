@@ -49,10 +49,20 @@ async fn run_inactive_check(state: AppState, shutdown: CancellationToken) {
             continue;
         }
         let limit = chrono::Duration::minutes(i64::from(threshold));
-        for session in inactive_sessions(&state.sessions.all(), Utc::now(), limit) {
+        for session in inactive_sessions(&session_infos(&state), Utc::now(), limit) {
             stop_inactive(&state, &session);
         }
     }
+}
+
+/// Every session, without its capabilities and queue (the checks read
+/// neither).
+fn session_infos(state: &AppState) -> Vec<SessionInfoDto> {
+    let mut infos = Vec::new();
+    for session in state.sessions.all_shared() {
+        infos.push(session.into_info());
+    }
+    infos
 }
 
 /// The sessions playing but paused for longer than `limit`.
@@ -112,7 +122,7 @@ async fn run_idle_check(state: AppState, shutdown: CancellationToken) {
             _ = checks.tick() => {}
             () = shutdown.cancelled() => return,
         }
-        for session in idle_sessions(&state.sessions.all(), Utc::now()) {
+        for session in idle_sessions(&session_infos(&state), Utc::now()) {
             tracing::debug!(session = ?session.id, "Session has gone idle while playing");
             if let Err(error) = stop_idle(&state, &session).await {
                 tracing::debug!(?error, "Error calling OnPlaybackStopped");

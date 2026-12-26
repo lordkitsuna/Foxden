@@ -1,7 +1,9 @@
 //! `ImageController`'s splashscreen: an administrator's upload
 //! (`<data>/splashscreen-upload.<ext>`, recorded in the branding
 //! options), else `<data>/splashscreen.png` (Jellyfin draws one from
-//! library posters; we do not yet).
+//! library posters; we do not yet). Only the upload's file name is taken
+//! from the recorded location, so a location written into the file by
+//! hand or by a restore names no other file to serve or delete.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -65,11 +67,10 @@ async fn get_splashscreen(
     if !branding.splashscreen_enabled && !is_admin {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     }
-    let uploaded = branding
-        .splashscreen_location
-        .as_deref()
-        .filter(|location| !location.trim().is_empty() && Path::new(location).is_file())
-        .map(PathBuf::from);
+    let uploaded = uploaded_splashscreen(
+        &state.environment.paths.data_dir,
+        branding.splashscreen_location.as_deref(),
+    );
     let path = match uploaded {
         Some(path) => path,
         None => {
@@ -114,15 +115,25 @@ async fn upload_splashscreen(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let Some(extension) = image_upload::image_extension(content_type) else {
-        let text = "Incorrect ContentType.";
+    let text = "Incorrect ContentType.";
+    if image_upload::image_extension(content_type).is_none() {
+        return user_checks::status_text(&negotiation, StatusCode::BAD_REQUEST, text);
+    }
+    let bytes = image_upload::decode_base64(&body)?;
+    // The extension follows the bytes, which must be a raster image (the
+    // GET serves it to anyone).
+    let Some(extension) = image_upload::raster_extension(&bytes) else {
         return user_checks::status_text(&negotiation, StatusCode::BAD_REQUEST, text);
     };
-    let bytes = image_upload::decode_base64(&body)?;
     let folder = state.environment.paths.data_dir.clone();
-    let path = folder.join(format!("splashscreen-upload{extension}"));
+    let path = folder.join(format!("{UPLOAD_STEM}{extension}"));
     image_upload::write_image(&folder, &path, bytes).await?;
     let mut branding = (*state.config.branding()).clone();
+    let earlier = uploaded_splashscreen(&folder, branding.splashscreen_location.as_deref());
+    if let Some(earlier) = earlier.filter(|earlier| *earlier != path) {
+        // An upload of another type.
+        let _ = tokio::fs::remove_file(&earlier).await;
+    }
     branding.splashscreen_location = Some(path.to_string_lossy().into_owned());
     state
         .config
@@ -138,13 +149,13 @@ async fn delete_splashscreen(
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let mut branding = (*state.config.branding()).clone();
-    let uploaded = branding
-        .splashscreen_location
-        .clone()
-        .filter(|location| !location.trim().is_empty() && Path::new(location).is_file());
-    if let Some(location) = uploaded {
-        if let Err(error) = tokio::fs::remove_file(&location).await {
-            tracing::warn!(file = %location, %error, "cannot delete the splashscreen");
+    let uploaded = uploaded_splashscreen(
+        &state.environment.paths.data_dir,
+        branding.splashscreen_location.as_deref(),
+    );
+    if let Some(path) = uploaded {
+        if let Err(error) = tokio::fs::remove_file(&path).await {
+            tracing::warn!(file = %path.display(), %error, "cannot delete the splashscreen");
         }
         branding.splashscreen_location = None;
         state
@@ -153,4 +164,56 @@ async fn delete_splashscreen(
             .map_err(|error| ApiError::Internal(error.to_string()))?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// The upload's file name in the data folder, without its extension.
+const UPLOAD_STEM: &str = "splashscreen-upload";
+
+/// The administrator's upload that `location` records:
+/// `<data>/splashscreen-upload.<ext>`, a plain file (no link). Only the
+/// file name is taken from `location`, so a location pointing elsewhere
+/// (set by hand or restored) never names another file (audit 2026-12-25).
+fn uploaded_splashscreen(data_dir: &Path, location: Option<&str>) -> Option<PathBuf> {
+    let name = Path::new(location?.trim()).file_name()?;
+    if Path::new(name).file_stem()? != UPLOAD_STEM {
+        return None;
+    }
+    let path = data_dir.join(name);
+    std::fs::symlink_metadata(&path)
+        .is_ok_and(|metadata| metadata.is_file())
+        .then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_upload_in_the_data_folder_counts() {
+        let data = tempfile::tempdir().expect("a folder");
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        let upload = data.path().join("splashscreen-upload.png");
+        std::fs::write(&upload, b"png").expect("writes");
+        std::fs::write(data.path().join("secret.png"), b"png").expect("writes");
+        let other = elsewhere.path().join("splashscreen-upload.png");
+        std::fs::write(&other, b"png").expect("writes");
+        let found = |location: &str| super::uploaded_splashscreen(data.path(), Some(location));
+        assert_eq!(found(&upload.to_string_lossy()), Some(upload.clone()));
+        assert_eq!(
+            found(&other.to_string_lossy()),
+            Some(upload.clone()),
+            "only the file name is taken: the data folder's upload"
+        );
+        assert_eq!(
+            found(&data.path().join("secret.png").to_string_lossy()),
+            None
+        );
+        assert_eq!(found("/etc/passwd"), None);
+        assert_eq!(found(""), None);
+        assert_eq!(super::uploaded_splashscreen(data.path(), None), None);
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(&upload).expect("removes");
+            std::os::unix::fs::symlink(&other, &upload).expect("links");
+            assert_eq!(found(&upload.to_string_lossy()), None, "no link");
+        }
+    }
 }

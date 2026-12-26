@@ -305,6 +305,46 @@ fn seeking_reaches_the_keyframe_from_its_cluster() {
     assert_eq!(packet.pts, Some(1000), "the second, unknown-size cluster");
 }
 
+fn open_matroska(name: &str) -> MatroskaDemuxer<File> {
+    let file = File::open(media_dir().join(name)).expect("clip");
+    let size = file.metadata().expect("metadata").len();
+    MatroskaDemuxer::open(file, size).expect("open")
+}
+
+/// The first packet's stream and time after `demuxer` seeks to `time`
+/// (milliseconds).
+fn first_after_seek(demuxer: &mut MatroskaDemuxer<File>, time: u64) -> (usize, Option<i64>) {
+    demuxer.seek(0, time).expect("seek");
+    let packet = demuxer
+        .next_packet()
+        .expect("packet")
+        .expect("a packet after the seek");
+    (packet.stream_index, packet.pts)
+}
+
+/// One demuxer seeking back and forth lands where a fresh one does each
+/// time: with Cues (read at the first seek only) and without them (the
+/// clusters stepped over kept for later seeks).
+#[test]
+fn repeated_seeks_land_where_fresh_ones_do() {
+    let times = [8250, 0, 11_500, 4500, 5200, 10_300, 1, 6000, 12_000, 0];
+    for name in [
+        "keyframes_cues.mkv",
+        "keyframes_no_cues.mkv",
+        "edge_blocks.mkv",
+    ] {
+        let mut reused = open_matroska(name);
+        for time in times {
+            let fresh = first_after_seek(&mut open_matroska(name), time);
+            assert_eq!(
+                first_after_seek(&mut reused, time),
+                fresh,
+                "{name} at {time} ms"
+            );
+        }
+    }
+}
+
 /// MP4 seeking lands on the sync sample at or before the time, the other
 /// tracks on their samples decoding at or before it.
 #[test]

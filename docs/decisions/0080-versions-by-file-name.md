@@ -65,8 +65,9 @@ part. Episodes are grouped only by `MergeVersions`.
   (no multi-part files, ADR 0003). Media segments, the item's image
   extraction and `Path`, `Container`, `Width`/`Height` in DTOs are the
   main file's.
-- **Deleting** an item deletes its versions' files with their sidecars
-  (a movie alone in its folder takes the folder, versions included).
+- **Deleting** media is refused (ADR 0070, 2026-12-25): no file of an
+  item or its versions is deleted by the server (this ADR first deleted
+  the versions' files with their sidecars).
 - **The web client** lists the versions above the player as links to
   the item's page with `?version=`; the player then asks for that
   source and shows its trickplay and chapters. Cards show the number of

@@ -120,6 +120,32 @@ impl ContentRestrictions {
         }
         self.push_others_libraries_hidden(sql);
         self.push_linked_visibility(sql);
+        self.push_rating_and_tags(sql);
+        // A version (ADR 0080: owned, no extra type) has no ratings or tags
+        // of its own, so its owner must pass them too. Queries over
+        // everything leave owned items out already (`Inside`).
+        let owned_listed = self.without_user || scope == LibraryScope::NotInOthers;
+        if owned_listed && self.limits_rating_or_tags() {
+            // `versioned` names the outer row, as the owner is `i` too.
+            sql.push(
+                " AND (i.owner_id IS NULL OR i.extra_type IS NOT NULL OR (SELECT EXISTS \
+                 (SELECT 1 FROM items i WHERE i.id = versioned.owner_id",
+            );
+            self.push_rating_and_tags(sql);
+            sql.push(") FROM (SELECT i.owner_id) versioned))");
+        }
+    }
+
+    /// Whether a rating or tag restriction is set.
+    fn limits_rating_or_tags(&self) -> bool {
+        self.max_parental_rating.is_some()
+            || !self.blocked_unrated.is_empty()
+            || !self.blocked_tags.is_empty()
+            || !self.allowed_tags.is_empty()
+    }
+
+    /// ` AND` the item `i` passes the rating, unrated and tag restrictions.
+    fn push_rating_and_tags(&self, sql: &mut QueryBuilder<Postgres>) {
         if let Some(max) = self.max_parental_rating {
             push_rating_at_most(max, sql);
         }

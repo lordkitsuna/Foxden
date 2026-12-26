@@ -186,6 +186,13 @@ impl<'a> UserDataBatch<'a> {
         self.user
     }
 
+    /// The user's stored data loaded for the page, by user data key:
+    /// every item's when the options enabled user data, else none.
+    #[must_use]
+    pub const fn stored(&self) -> &HashMap<String, UserItemData> {
+        &self.data
+    }
+
     /// `Playlist.CanDelete`: a playlist is deleted by its owner or an
     /// administrator only (the delete route's rule).
     #[must_use]

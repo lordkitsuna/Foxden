@@ -348,37 +348,69 @@ impl ItemRepository<'_> {
     /// (`GetNextUpSeriesKeys`).
     ///
     /// # Errors
-    /// The query fails.
+    /// A query fails.
     pub async fn recently_played_series(
         &self,
         user: Uuid,
         ancestors: &[ItemId],
         cutoff: Option<DateTime<Utc>>,
     ) -> Result<Vec<ItemId>, Error> {
+        let under = ItemQuery {
+            ancestor_ids: ancestors.to_vec(),
+            ..ItemQuery::default()
+        };
+        let under = known_libraries::fill(self.pool, &under).await?;
+        let all_libraries = ancestors
+            .iter()
+            .all(|id| under.known_libraries.contains(id));
         let ancestors: Vec<Uuid> = ancestors.iter().map(|id| id.as_uuid()).collect();
-        let rows = sqlx::query_scalar!(
-            // The user's played episodes first, then each one's own
-            // ancestors: libraries match most items, and a semi-join on
-            // them (the generic plan's choice) reads every one.
-            r#"WITH played AS MATERIALIZED (
-                   SELECT i.id, i.series_id, ud.last_played_date
-                   FROM user_data ud
-                   JOIN items i ON i.user_data_key = ud.data_key
-                   WHERE ud.user_id = $1 AND ud.last_played_date IS NOT NULL
-                     AND ($3::timestamptz IS NULL OR ud.last_played_date >= $3)
-                     AND i.kind = 'Episode' AND i.series_id IS NOT NULL)
-               SELECT p.series_id AS "series_id!"
-               FROM played p
-               WHERE ARRAY(SELECT a.ancestor_id FROM item_ancestors a
-                           WHERE a.item_id = p.id) && $2
-               GROUP BY p.series_id
-               ORDER BY max(p.last_played_date) DESC, p.series_id"#,
-            user,
-            &ancestors,
-            cutoff,
-        )
-        .fetch_all(self.pool)
-        .await?;
+        // Both start from the user's played episodes, then check each
+        // one: libraries match most items, and a semi-join on them (the
+        // generic plan's choice) reads every one. Under libraries an
+        // episode's library is its `top_parent_id` (P24.2b); other
+        // folders need its ancestors, a probe per played episode.
+        let rows = if all_libraries {
+            sqlx::query_scalar!(
+                r#"WITH played AS MATERIALIZED (
+                       SELECT i.top_parent_id, i.series_id, ud.last_played_date
+                       FROM user_data ud
+                       JOIN items i ON i.user_data_key = ud.data_key
+                       WHERE ud.user_id = $1 AND ud.last_played_date IS NOT NULL
+                         AND ($3::timestamptz IS NULL OR ud.last_played_date >= $3)
+                         AND i.kind = 'Episode' AND i.series_id IS NOT NULL)
+                   SELECT p.series_id AS "series_id!"
+                   FROM played p
+                   WHERE p.top_parent_id = ANY($2)
+                   GROUP BY p.series_id
+                   ORDER BY max(p.last_played_date) DESC, p.series_id"#,
+                user,
+                &ancestors,
+                cutoff,
+            )
+            .fetch_all(self.pool)
+            .await?
+        } else {
+            sqlx::query_scalar!(
+                r#"WITH played AS MATERIALIZED (
+                       SELECT i.id, i.series_id, ud.last_played_date
+                       FROM user_data ud
+                       JOIN items i ON i.user_data_key = ud.data_key
+                       WHERE ud.user_id = $1 AND ud.last_played_date IS NOT NULL
+                         AND ($3::timestamptz IS NULL OR ud.last_played_date >= $3)
+                         AND i.kind = 'Episode' AND i.series_id IS NOT NULL)
+                   SELECT p.series_id AS "series_id!"
+                   FROM played p
+                   WHERE ARRAY(SELECT a.ancestor_id FROM item_ancestors a
+                               WHERE a.item_id = p.id) && $2
+                   GROUP BY p.series_id
+                   ORDER BY max(p.last_played_date) DESC, p.series_id"#,
+                user,
+                &ancestors,
+                cutoff,
+            )
+            .fetch_all(self.pool)
+            .await?
+        };
         Ok(rows.into_iter().map(ItemId::from_uuid).collect())
     }
 

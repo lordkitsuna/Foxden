@@ -531,6 +531,36 @@ pub async fn decide_sources(
     caller: &Caller<'_>,
     prepare: &(dyn Fn(&mut MediaSourceInfo) + Sync),
 ) -> Result<(), ApiError> {
+    let outcomes = decide_each(
+        state, item, response, sources, profile, user, request, caller, prepare,
+    )?;
+    let session = response.play_session_id.clone().unwrap_or_default();
+    let context = DecisionContext {
+        play_session_id: &session,
+        user_id: user.id,
+        device_id: caller.device_id,
+        item,
+    };
+    record_decisions(state, &context, outcomes).await
+}
+
+/// `decide_sources` without the records: what each decision came to,
+/// for the caller to record or not.
+///
+/// # Errors
+/// A decision fails (400).
+#[expect(clippy::too_many_arguments, reason = "SetDeviceSpecificData's inputs")]
+pub fn decide_each(
+    state: &AppState,
+    item: &Item,
+    response: &mut PlaybackInfoResponse,
+    sources: Vec<MediaSource>,
+    profile: &device_profile::DeviceProfile,
+    user: &UserDetails,
+    request: &PlaybackRequest<'_>,
+    caller: &Caller<'_>,
+    prepare: &(dyn Fn(&mut MediaSourceInfo) + Sync),
+) -> Result<Vec<DecisionOutcome>, ApiError> {
     let session = response.play_session_id.clone().unwrap_or_default();
     let mut outcomes = Vec::new();
     for (dto, source) in response.media_sources.iter_mut().zip(sources) {
@@ -540,13 +570,7 @@ pub async fn decide_sources(
         )?;
         outcomes.extend(outcome);
     }
-    let context = DecisionContext {
-        play_session_id: &session,
-        user_id: user.id,
-        device_id: caller.device_id,
-        item,
-    };
-    record_decisions(state, &context, outcomes).await
+    Ok(outcomes)
 }
 
 /// Stores `outcomes` when decision records are on (ADR 0019).

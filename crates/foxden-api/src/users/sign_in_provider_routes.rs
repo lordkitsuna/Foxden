@@ -434,7 +434,12 @@ impl TestResult {
 }
 
 /// The provider `body` asks for (with `stored`'s values where it has
-/// none), or a 400 naming what is wrong.
+/// none), or a 400 naming what is wrong. A stored secret is kept when the
+/// body gives none, unless the settings now send it elsewhere
+/// ([`sends_secret_elsewhere`]): then the body must give it again (or
+/// `""` to remove it), so an administrator's token cannot point a
+/// provider at another host and have the server hand it the secret
+/// (audit, 2026-12-25).
 fn checked(
     kind: SignInKind,
     body: ProviderBody,
@@ -454,11 +459,11 @@ fn checked(
     let given = body
         .settings
         .or_else(|| stored.as_ref().map(|provider| provider.settings.clone()));
-    let settings = match SignInSettings::parse(kind, &given.unwrap_or_else(|| json!({}))) {
-        Ok(settings) => settings.to_value(),
+    let parsed = match SignInSettings::parse(kind, &given.unwrap_or_else(|| json!({}))) {
+        Ok(settings) => Some(settings),
         Err(settings_problems) => {
             problems.extend(settings_problems);
-            Value::Null
+            None
         }
     };
     let secret = match body.secret {
@@ -468,8 +473,18 @@ fn checked(
             None
         }
         Some(secret) => Some(secret),
-        None => stored.as_ref().and_then(|provider| provider.secret.clone()),
+        None => {
+            let kept = stored.as_ref().and_then(|provider| provider.secret.clone());
+            if kept.is_some()
+                && let (Some(new), Some(provider)) = (&parsed, &stored)
+                && sends_secret_elsewhere(new, &provider.settings)
+            {
+                problems.push(secret_again(kind));
+            }
+            kept
+        }
     };
+    let settings = parsed.map_or(Value::Null, |settings| settings.to_value());
     if !problems.is_empty() {
         return Err(refused(problems));
     }
@@ -481,6 +496,44 @@ fn checked(
         settings,
         secret,
     })
+}
+
+/// Whether `new` settings would send the provider's secret somewhere the
+/// `stored` ones do not: for LDAP (the search account's password, sent
+/// when binding) another `Url` (scheme, host, port) or TLS mode
+/// (`StartTls`, `AllowPlaintext`); for OpenID Connect (the client secret,
+/// sent to the token endpoint its discovery names) another `Issuer`.
+/// Stored settings that no longer read count as elsewhere.
+fn sends_secret_elsewhere(new: &SignInSettings, stored: &Value) -> bool {
+    let Ok(old) = SignInSettings::parse(new.kind(), stored) else {
+        return true;
+    };
+    match (new, &old) {
+        (SignInSettings::Ldap(new), SignInSettings::Ldap(old)) => {
+            // A server only (no path, user or query): case and a trailing
+            // `/` do not matter.
+            !new.url
+                .trim_end_matches('/')
+                .eq_ignore_ascii_case(old.url.trim_end_matches('/'))
+                || new.start_tls != old.start_tls
+                || new.allow_plaintext != old.allow_plaintext
+        }
+        (SignInSettings::Oidc(new), SignInSettings::Oidc(old)) => {
+            new.issuer.trim_end_matches('/') != old.issuer.trim_end_matches('/')
+        }
+        _ => true,
+    }
+}
+
+/// The problem of a save that moves a stored secret without giving it.
+fn secret_again(kind: SignInKind) -> String {
+    let fields = match kind {
+        SignInKind::Ldap => "Url, StartTls or AllowPlaintext",
+        SignInKind::Oidc => "Issuer",
+    };
+    format!(
+        "{fields} changed: enter the secret again (it is not sent to a new address unasked), or remove it."
+    )
 }
 
 /// A 400 listing `problems` under `provider`.

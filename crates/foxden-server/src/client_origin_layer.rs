@@ -56,7 +56,7 @@ pub async fn resolve_client_origin(
     };
     let proxies = shell.proxies.get(&network.known_proxies, families).await;
     let origin = client_origin(request.headers(), request.uri(), transport, &proxies);
-    if origin.scheme == "https" {
+    if origin.scheme == "https" || says_https(request.headers()) {
         // The web client's cookies are then `Secure`.
         request.extensions_mut().insert(HttpsRequest);
     }
@@ -65,6 +65,23 @@ pub async fn resolve_client_origin(
     }
     request.extensions_mut().insert(origin);
     next.run(request).await
+}
+
+/// Whether the request says the browser's side is HTTPS, whoever sent
+/// it: `X-Forwarded-Proto: https` (its first hop) or an `https` origin.
+/// Not trusted for anything but the cookies' `Secure` flag, which costs
+/// nothing when wrong: a proxy left out of `KnownProxies` still gets
+/// secure cookies (audit, 2026-12-25).
+fn says_https(headers: &HeaderMap) -> bool {
+    let first_word = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(',').next())
+            .map(|value| value.trim().to_ascii_lowercase())
+    };
+    first_word("x-forwarded-proto").is_some_and(|proto| proto == "https")
+        || first_word("origin").is_some_and(|origin| origin.starts_with("https://"))
 }
 
 /// `X-Forwarded-For`, which the warning below looks for.
@@ -226,6 +243,28 @@ mod tests {
             !origin.is_local_connection,
             "a forwarded client is not local"
         );
+    }
+
+    #[test]
+    fn https_is_heard_from_any_peer_for_cookies() {
+        assert!(says_https(&forwarded_headers()), "X-Forwarded-Proto");
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-proto", HeaderValue::from_static("HTTPS, http"));
+        assert!(says_https(&headers), "the first hop, any case");
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://media.example"),
+        );
+        assert!(says_https(&headers), "an https origin");
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://media.example"),
+        );
+        assert!(!says_https(&headers), "plain HTTP");
+        assert!(!says_https(&HeaderMap::new()), "nothing said");
     }
 
     #[test]

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH played AS MATERIALIZED (\n                       SELECT i.top_parent_id, i.series_id, ud.last_played_date\n                       FROM user_data ud\n                       JOIN items i ON i.user_data_key = ud.data_key\n                       WHERE ud.user_id = $1 AND ud.last_played_date IS NOT NULL\n                         AND ($3::timestamptz IS NULL OR ud.last_played_date >= $3)\n                         AND i.kind = 'Episode' AND i.series_id IS NOT NULL)\n                   SELECT p.series_id AS \"series_id!\"\n                   FROM played p\n                   WHERE p.top_parent_id = ANY($2)\n                   GROUP BY p.series_id\n                   ORDER BY max(p.last_played_date) DESC, p.series_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "series_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "series_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "68d271550bc03853d725d9be64ac22571d5a620c99c42d11b9e02d700ecb8ad3"
+}

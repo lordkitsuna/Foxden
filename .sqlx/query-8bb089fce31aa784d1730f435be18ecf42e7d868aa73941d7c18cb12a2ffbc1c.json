@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO episode_fingerprints\n                 (item_id, date_modified, run_time_ticks, start_points, end_points,\n                  end_offset_ticks)\n             SELECT id, $2::timestamptz, $3::bigint, $4::bytea, $5::bytea, $6::bigint\n             FROM items WHERE id = $1 AND date_modified = $2\n             ON CONFLICT (item_id) DO UPDATE SET\n                 date_modified = EXCLUDED.date_modified,\n                 run_time_ticks = EXCLUDED.run_time_ticks,\n                 start_points = EXCLUDED.start_points,\n                 end_points = EXCLUDED.end_points,\n                 end_offset_ticks = EXCLUDED.end_offset_ticks",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bb089fce31aa784d1730f435be18ecf42e7d868aa73941d7c18cb12a2ffbc1c"
+}

@@ -38,6 +38,7 @@ fn context(principal: Option<&AuthorizationInfo>) -> PolicyContext<'_> {
         principal,
         is_local: true,
         wizard_completed: true,
+        cross_origin: false,
         local_now: noon(),
     }
 }
@@ -106,10 +107,56 @@ fn first_time_setup() {
 }
 
 #[test]
+fn other_sites_cannot_drive_the_open_wizard() {
+    let from_elsewhere = PolicyContext {
+        wizard_completed: false,
+        cross_origin: true,
+        ..context(None)
+    };
+    assert!(!Policy::FirstTimeSetupOrElevated.allows(&from_elsewhere));
+    assert!(!Policy::FirstTimeSetupOrDefault.allows(&from_elsewhere));
+    let admin = user(&[ADMIN, REMOTE]);
+    let signed_in = PolicyContext {
+        principal: Some(&admin),
+        ..from_elsewhere
+    };
+    assert!(
+        Policy::FirstTimeSetupOrElevated.allows(&signed_in),
+        "a token is not sent by other sites"
+    );
+}
+
+#[test]
 fn elevation() {
     let plain = user(&[REMOTE]);
     assert!(!Policy::RequiresElevation.allows(&context(Some(&plain))));
     assert!(Policy::RequiresElevation.allows(&context(Some(&api_key()))));
+}
+
+#[test]
+fn elevation_checks_remote_access_off_the_lan() {
+    let local_admin = user(&[ADMIN]);
+    assert!(Policy::RequiresElevation.allows(&context(Some(&local_admin))));
+    let remote = PolicyContext {
+        is_local: false,
+        ..context(Some(&local_admin))
+    };
+    assert!(
+        !Policy::RequiresElevation.allows(&remote),
+        "an administrator without remote access, from outside"
+    );
+    let remote_admin = user(&[ADMIN, REMOTE]);
+    let allowed = PolicyContext {
+        is_local: false,
+        ..context(Some(&remote_admin))
+    };
+    assert!(Policy::RequiresElevation.allows(&allowed));
+    let key = api_key();
+    let remote_key = PolicyContext {
+        is_local: false,
+        ..context(Some(&key))
+    };
+    assert!(Policy::RequiresElevation.allows(&remote_key), "API keys");
 }
 
 #[test]

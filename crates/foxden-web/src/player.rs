@@ -26,9 +26,12 @@ use crate::browser_api::BrowserApi;
 use crate::browser_settings;
 use crate::browser_settings::BrowserSettings;
 use crate::browser_settings::MediaKind;
+use crate::browser_time;
 use crate::device_profile::DeviceProfile;
 use crate::equalizer_chain;
 use crate::equalizer_chain::EqualizerChain;
+use crate::gap_verdict::GapQuestion;
+use crate::gap_verdict::GapVerdict;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupFollow;
@@ -69,6 +72,14 @@ use crate::up_next::UpNext;
 
 /// How long the controls stay after the last movement.
 const CONTROLS_LINGER: Duration = Duration::from_secs(3);
+
+/// How long the end of an episode waits for Denkeeper's word on the gap
+/// before the next one, when it has not answered yet: then the numbers
+/// decide (the next episode does not start by itself).
+const GAP_WAIT_MILLISECONDS: i32 = 2000;
+
+/// Between two looks at whether Denkeeper answered, while waiting.
+const GAP_POLL_MILLISECONDS: i32 = 100;
 
 /// What the player needs from the page.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -138,19 +149,22 @@ pub struct NextEpisode {
     pub href: String,
     pub title: String,
     pub image: Option<String>,
-    /// What seems to be missing before it (P23.8o): the card says so and
-    /// it does not play by itself.
+    /// What seems to be missing before it by the numbers (P23.8o): the
+    /// card says so and it does not play by itself, unless Denkeeper
+    /// says otherwise (`gap`).
     pub missing: Option<String>,
-    /// A search for the missing episodes, offered to administrators when
-    /// Denkeeper says they are missing (ADR 0081).
+    /// What the player asks Denkeeper about that gap (ADR 0081), at
+    /// playback start: the page does not wait for it.
+    pub gap: Option<GapQuestion>,
+    /// The words of the search for missing episodes, offered to
+    /// administrators when Denkeeper says episodes in the gap are
+    /// missing (ADR 0081).
     pub search: Option<EpisodeSearch>,
 }
 
-/// A search Denkeeper can run for missing episodes, and its words.
+/// The words of a search Denkeeper can run for missing episodes.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EpisodeSearch {
-    /// Denkeeper's ids of the episodes.
-    pub episode_ids: Vec<i64>,
     /// "Search for it".
     pub start: String,
     pub searching: String,
@@ -160,11 +174,15 @@ pub struct EpisodeSearch {
     pub failed: String,
 }
 
-impl NextEpisode {
-    /// Whether it may start by itself at the end.
-    pub fn plays_by_itself(&self) -> bool {
-        self.missing.is_none()
-    }
+/// What is known of the gap before the next episode (ADR 0081).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GapState {
+    /// Not asked: no gap, or playback has not started.
+    NotAsked,
+    /// Denkeeper is being asked; the numbers' warning shows meanwhile.
+    Asking,
+    /// The verdict: `None` when nothing in the gap stops autoplay.
+    Known(Option<GapVerdict>),
 }
 
 /// A chapter on the seek bar.
@@ -290,6 +308,8 @@ pub struct Player {
     pub subtitles: Subtitles,
     pub skipper: SegmentSkipper,
     pub up_next: UpNext,
+    /// What Denkeeper says of the gap before the next episode.
+    pub gap: RwSignal<GapState>,
     pub sleep: SleepTimer,
     /// A desktop app's mpv, once connected (ADR 0034 notes, P15.9f).
     native: StoredValue<Option<NativePlayer>, LocalStorage>,
@@ -339,6 +359,7 @@ impl Player {
             subtitles: Subtitles::new(),
             skipper: SegmentSkipper::new(),
             up_next: UpNext::new(),
+            gap: RwSignal::new(GapState::NotAsked),
             sleep: SleepTimer::new(),
             native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
@@ -370,6 +391,67 @@ impl Player {
             audio: None,
             subtitle: None,
         });
+        self.ask_gap();
+    }
+
+    /// Asks Denkeeper, once and in the background, about the gap the
+    /// numbers show before the next episode (ADR 0081).
+    fn ask_gap(self) {
+        if self.gap.get_untracked() != GapState::NotAsked {
+            return;
+        }
+        let Some(question) = self
+            .target
+            .with_value(|target| target.next.as_ref().and_then(|next| next.gap.clone()))
+        else {
+            return;
+        };
+        self.gap.set(GapState::Asking);
+        let api = self.target.with_value(|target| target.api.clone());
+        leptos::task::spawn_local(async move {
+            let verdict = GapVerdict::ask(&api, &question).await;
+            if !self.left.get_value() {
+                self.gap.set(GapState::Known(verdict));
+            }
+        });
+    }
+
+    /// The warning before the next episode as known now (tracked):
+    /// Denkeeper's once it answered, else the numbers'.
+    pub fn gap_warning(self) -> Option<String> {
+        self.gap.with(|gap| self.warning_for(gap))
+    }
+
+    /// Denkeeper's ids of the missing episodes the viewer may search for
+    /// (tracked); empty until it answered.
+    pub fn gap_search_ids(self) -> Vec<i64> {
+        self.gap.with(|gap| match gap {
+            GapState::Known(Some(verdict)) => verdict.search_ids.clone(),
+            GapState::NotAsked | GapState::Asking | GapState::Known(None) => Vec::new(),
+        })
+    }
+
+    fn warning_for(self, gap: &GapState) -> Option<String> {
+        let numbers = self
+            .target
+            .with_value(|target| target.next.as_ref().and_then(|next| next.missing.clone()))?;
+        match gap {
+            GapState::Known(verdict) => verdict.as_ref().map(|verdict| verdict.warning.clone()),
+            GapState::NotAsked | GapState::Asking => Some(numbers),
+        }
+    }
+
+    /// Whether the next episode may start by itself at the end: nothing
+    /// seems to be missing before it.
+    fn next_plays_by_itself(self) -> bool {
+        self.gap
+            .with_untracked(|gap| self.warning_for(gap))
+            .is_none()
+    }
+
+    /// Whether the player has let go of its page (`leave`).
+    pub fn has_left(self) -> bool {
+        self.left.get_value()
     }
 
     /// Plays another audio or subtitle stream from where playback is. A
@@ -694,13 +776,14 @@ impl Player {
     pub fn watch(self) {
         let position = self.position.get_untracked();
         let duration = self.duration.get_untracked();
+        let warns = !self.next_plays_by_itself();
         let seek = self.target.with_value(|target| {
             // In a group the queue decides what comes next (its Next button).
             // A warning shows even with the card switched off (P23.8o).
             let card = target
                 .next
                 .as_ref()
-                .is_some_and(|next| target.preferences.up_next_card || !next.plays_by_itself());
+                .is_some_and(|_| target.preferences.up_next_card || warns);
             if card && !self.sleep.ends_here() && !self.group.is_active() {
                 self.up_next.at(position, duration, &target.segments);
             }
@@ -733,8 +816,10 @@ impl Player {
 
     /// The media ended: reported, then, with "play next episode
     /// automatically" (off by default), the next episode (a group's next
-    /// entry) unless the viewer hid "Up next", the sleep timer ran out (ADR 0038) or episodes seem to be missing
-    /// before it (P23.8o). Otherwise the card stays, asking.
+    /// entry) unless the viewer hid "Up next", the sleep timer ran out
+    /// (ADR 0038) or episodes seem to be missing before it (P23.8o; when
+    /// Denkeeper has not answered yet, its word is waited for a moment).
+    /// Otherwise the card stays, asking.
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
         if self.group.is_active() {
@@ -754,17 +839,37 @@ impl Player {
         };
         // The user's "play next episode automatically" (jellyfin-web's
         // `EnableNextEpisodeAutoPlay`).
-        let has_next = at_end == AtEnd::Continue
-            && self.target.with_value(|target| {
-                target.preferences.autoplay_next
-                    && target
-                        .next
-                        .as_ref()
-                        .is_some_and(NextEpisode::plays_by_itself)
-            });
-        if has_next && self.up_next.plays_next() {
-            self.open_next();
+        let wants_next = at_end == AtEnd::Continue
+            && self
+                .target
+                .with_value(|target| target.preferences.autoplay_next && target.next.is_some());
+        if !wants_next || !self.up_next.plays_next() {
+            return;
         }
+        if self.gap.get_untracked() != GapState::Asking {
+            if self.next_plays_by_itself() {
+                self.open_next();
+            }
+            return;
+        }
+        let ended_at = self.position.get_untracked();
+        leptos::task::spawn_local(async move {
+            let mut waited = 0;
+            while waited < GAP_WAIT_MILLISECONDS && self.gap.get_untracked() == GapState::Asking {
+                browser_time::sleep(GAP_POLL_MILLISECONDS).await;
+                waited += GAP_POLL_MILLISECONDS;
+            }
+            // Still at the end of this episode (not played again or
+            // sought back), with no other choice made.
+            let still_ended = (self.position.get_untracked() - ended_at).abs() < 0.5;
+            if self.has_left() || !still_ended || !self.up_next.plays_next() {
+                return;
+            }
+            // No answer yet: the numbers' warning decides, and stops.
+            if self.gap.get_untracked() != GapState::Asking && self.next_plays_by_itself() {
+                self.open_next();
+            }
+        });
     }
 
     /// The viewer asked for the next episode ("Start now", the key): it
@@ -910,6 +1015,7 @@ impl Player {
             audio: None,
             subtitle: None,
         });
+        self.ask_gap();
     }
 
     /// A step of the group's, for mpv when it plays, else the element.

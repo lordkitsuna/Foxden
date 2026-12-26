@@ -1,7 +1,10 @@
 //! `TrickplayMoveTask`: Jellyfin's "Migrate Trickplay Image Location"
 //! (`MediaBrowser.Providers/Trickplay/TrickplayMoveImagesTask.cs`), run
-//! by hand: the sets of every video moved to where its library's
-//! `SaveTrickplayWithMedia` says (`trickplay_refresh::move_sets`).
+//! by hand. Jellyfin moves every video's sets to where its library's
+//! `SaveTrickplayWithMedia` says; here sets are always kept in the
+//! server's trickplay folder (ADR 0070), so the task only copies in the
+//! sets found beside the media, leaving those where they are
+//! (`trickplay_refresh::copy_sets_from_media`).
 
 use std::collections::HashMap;
 
@@ -50,6 +53,13 @@ impl ScheduledTask for TrickplayMoveTask {
             let failed = |error: foxden_db::Error| TaskFailure::Failed(error.to_string());
             let repository = context.state.database.trickplay();
             let videos = repository.videos().await.map_err(failed)?;
+            let libraries = context
+                .state
+                .database
+                .libraries()
+                .all()
+                .await
+                .map_err(failed)?;
             let ids: Vec<ItemId> = videos.iter().map(|video| video.id).collect();
             let mut sets: HashMap<ItemId, Vec<TrickplayInfo>> = HashMap::new();
             for info in repository.of_items(&ids).await.map_err(failed)? {
@@ -60,9 +70,15 @@ impl ScheduledTask for TrickplayMoveTask {
                     return Err(TaskFailure::Cancelled);
                 }
                 if let Some(sets) = sets.get(&video.id) {
-                    let moved = trickplay_refresh::move_sets(context.state, video, sets).await;
-                    if let Err(error) = moved {
-                        tracing::error!(path = %video.path, %error, "Error moving trickplay files");
+                    let copied = trickplay_refresh::copy_sets_from_media(
+                        context.state,
+                        video,
+                        sets,
+                        &libraries,
+                    )
+                    .await;
+                    if let Err(error) = copied {
+                        tracing::error!(path = %video.path, %error, "Error copying trickplay files");
                     }
                 }
                 #[expect(clippy::cast_precision_loss, reason = "counts of videos")]

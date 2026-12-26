@@ -1,5 +1,6 @@
 //! `ScanSettings`: what one library scan works with.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::DateTime;
@@ -53,4 +54,9 @@ pub struct ScanSettings<'a> {
     pub refresh: &'a [RefreshScope],
     /// Disc folders number the discs of badly tagged albums (P23.8q).
     pub disc_folders: bool,
+    /// Only these top-level folders of the media folders are scanned
+    /// (the series, movie or artist folders the library monitor saw
+    /// change): nothing else is walked, loaded or removed. Libraries of
+    /// other types, and none here, are scanned whole.
+    pub folders: Option<&'a [PathBuf]>,
 }

@@ -2,9 +2,18 @@
 //! reported, in memory (Jellyfin `SessionManager._activeConnections` and
 //! `DeviceManager._capabilitiesMap`). Nothing survives a restart, as in
 //! Jellyfin.
+//!
+//! A session is keyed by client, device and user (Jellyfin: client and
+//! device only, so signing in with another user's device id took their
+//! session over). The parts of a session that can be large (its
+//! capabilities with the device profile, its play queue and the queue's
+//! items) are shared ([`SharedSession`]): copying a session out of the
+//! lock copies only the rest.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::io;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
@@ -13,11 +22,15 @@ use chrono::DateTime;
 use chrono::Duration;
 use chrono::Utc;
 use foxden_model::JfGuid;
+use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::ClientCapabilitiesDto;
 use foxden_model::generated::objects::DeviceProfile;
 use foxden_model::generated::objects::PlayerStateInfo;
+use foxden_model::generated::objects::QueueItem;
 use foxden_model::generated::objects::SessionInfoDto;
 use foxden_model::generated::objects::SessionUserInfo;
+use foxden_model::generated::objects::TranscodingInfo;
+use serde::Serialize;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -40,8 +53,12 @@ pub struct SessionActivity<'a> {
     pub custom_device_name: Option<&'a str>,
     /// `None` when the caller passes no address (QuickConnect).
     pub remote_end_point: Option<&'a str>,
-    /// `None` for an API key's session.
+    /// `None` for an API key's or a guest's session.
     pub user: Option<SessionUser<'a>>,
+    /// For a guest's session, the creator of its link: the session shows
+    /// no user, but only this user, the guest's group and administrators
+    /// see and control it.
+    pub guest_owner: Option<Uuid>,
     pub server_id: &'a str,
     pub now: DateTime<Utc>,
 }
@@ -60,12 +77,133 @@ pub enum SessionError {
     UnknownUser,
 }
 
+/// A session as the registry keeps it: its DTO without `Capabilities`,
+/// `NowPlayingQueue` and `NowPlayingQueueFullItems`, which are shared, and
+/// the owner of a guest's session. It serializes as the whole
+/// `SessionInfoDto`.
+#[derive(Debug, Clone)]
+pub struct SharedSession {
+    /// The session; the three shared fields are `None` here.
+    info: SessionInfoDto,
+    capabilities: Arc<ClientCapabilitiesDto>,
+    queue: Arc<Vec<QueueItem>>,
+    full_items: Arc<Vec<BaseItemDto>>,
+    guest_owner: Option<Uuid>,
+}
+
+impl SharedSession {
+    /// The session without `Capabilities`, `NowPlayingQueue` and
+    /// `NowPlayingQueueFullItems` (all `None`; see the accessors).
+    #[must_use]
+    pub fn info(&self) -> &SessionInfoDto {
+        &self.info
+    }
+
+    /// As [`info`](Self::info), owned.
+    #[must_use]
+    pub fn into_info(self) -> SessionInfoDto {
+        self.info
+    }
+
+    /// The session's id.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        self.info.id.as_deref().unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn capabilities(&self) -> &ClientCapabilitiesDto {
+        &self.capabilities
+    }
+
+    /// `NowPlayingQueue`.
+    #[must_use]
+    pub fn queue(&self) -> &[QueueItem] {
+        &self.queue
+    }
+
+    /// For a guest's session, the creator of its link.
+    #[must_use]
+    pub fn guest_owner(&self) -> Option<Uuid> {
+        self.guest_owner
+    }
+
+    /// `TranscodingInfo` on this copy (`GET /Sessions` fills it in).
+    pub fn set_transcoding_info(&mut self, info: Option<TranscodingInfo>) {
+        self.info.transcoding_info = info;
+    }
+
+    /// The whole DTO (a deep copy of the shared parts).
+    #[must_use]
+    pub fn to_dto(&self) -> SessionInfoDto {
+        let mut dto = self.info.clone();
+        dto.capabilities = Some((*self.capabilities).clone());
+        dto.now_playing_queue = Some((*self.queue).clone());
+        dto.now_playing_queue_full_items = Some((*self.full_items).clone());
+        dto
+    }
+
+    /// Moves the shared fields a change wrote into `info` to the shared
+    /// parts, so that `info` keeps them `None`.
+    fn absorb(&mut self) {
+        if let Some(capabilities) = self.info.capabilities.take() {
+            self.capabilities = Arc::new(capabilities);
+        }
+        if let Some(queue) = self.info.now_playing_queue.take() {
+            self.queue = Arc::new(queue);
+        }
+        if let Some(full_items) = self.info.now_playing_queue_full_items.take() {
+            self.full_items = Arc::new(full_items);
+        }
+    }
+}
+
+impl Serialize for SharedSession {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        SessionJson {
+            info: &self.info,
+            capabilities: &self.capabilities,
+            queue: &self.queue,
+            full_items: &self.full_items,
+        }
+        .serialize(serializer)
+    }
+}
+
+/// `SessionInfoDto` as JSON, from a shared session without copying it.
+#[derive(Serialize)]
+struct SessionJson<'a> {
+    #[serde(flatten)]
+    info: &'a SessionInfoDto,
+    #[serde(rename = "Capabilities")]
+    capabilities: &'a ClientCapabilitiesDto,
+    #[serde(rename = "NowPlayingQueue")]
+    queue: &'a [QueueItem],
+    #[serde(rename = "NowPlayingQueueFullItems")]
+    full_items: &'a [BaseItemDto],
+}
+
+/// The capabilities a device reported, kept for its next sessions.
+#[derive(Debug)]
+struct KeptCapabilities {
+    capabilities: Arc<ClientCapabilitiesDto>,
+    /// What it counts against [`MAX_KEPT_BYTES`].
+    bytes: usize,
+    /// When it was last reported or used (`State::clock`).
+    used: u64,
+}
+
 #[derive(Debug, Default)]
 struct State {
-    /// Keyed by client name + device id (`OrdinalIgnoreCase`).
-    sessions: HashMap<String, SessionInfoDto>,
-    /// Keyed by device id (ordinal).
-    capabilities: HashMap<String, ClientCapabilitiesDto>,
+    /// Keyed by [`session_key`].
+    sessions: HashMap<String, SharedSession>,
+    /// Keyed by device id (ordinal); the least recently used go first when
+    /// there are too many.
+    capabilities: HashMap<String, KeptCapabilities>,
+    /// The bytes `capabilities` counts.
+    kept_bytes: usize,
+    /// Counts reports and uses of kept capabilities.
+    clock: u64,
     /// Sessions with a session controller (an open WebSocket), by id.
     controlled: HashSet<String>,
     /// When each user's last activity was last written to the database:
@@ -99,9 +237,9 @@ pub enum SessionEvent {
 /// session that ended to make room for it.
 #[derive(Debug, Clone)]
 pub struct LoggedActivity {
-    pub session: SessionInfoDto,
+    pub session: SharedSession,
     pub event: Option<SessionEvent>,
-    pub ended: Option<SessionInfoDto>,
+    pub ended: Option<SharedSession>,
     /// The user's last activity is due to be written (more than 60
     /// seconds since this server last wrote it).
     pub write_user_activity: bool,
@@ -112,6 +250,21 @@ pub struct LoggedActivity {
 /// every session until it is logged out, so a client naming itself
 /// differently on each request would grow the list without end.
 pub const MAX_SESSIONS_PER_USER: usize = 32;
+
+/// The largest device profile kept, serialized: a larger one is dropped
+/// from the reported capabilities (the rest is kept; clients send their
+/// profile with `PlaybackInfo` too). Real profiles are a few kilobytes.
+pub const MAX_PROFILE_BYTES: usize = 256 * 1024;
+
+/// How many devices' capabilities are kept between sessions (Jellyfin
+/// keeps every device's until a restart).
+const MAX_KEPT_DEVICES: usize = 1024;
+
+/// How many bytes of device profiles are kept between sessions.
+const MAX_KEPT_BYTES: usize = 32 * 1024 * 1024;
+
+/// What capabilities count besides their profile.
+const CAPABILITIES_BYTES: usize = 1024;
 
 /// Whether a session has a session controller (`WebSocketController`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,9 +281,12 @@ pub struct SessionRegistry {
     state: Mutex<State>,
 }
 
-/// .NET `StringComparer.OrdinalIgnoreCase` key.
-fn session_key(app_name: &str, device_id: &str) -> String {
-    format!("{app_name}{device_id}").to_uppercase()
+/// Client name + device id (.NET `StringComparer.OrdinalIgnoreCase`),
+/// then the user's id (32 digits; the nil id for none).
+fn session_key(app_name: &str, device_id: &str, user: Option<Uuid>) -> String {
+    let client = format!("{app_name}{device_id}").to_uppercase();
+    let user = user.unwrap_or_else(Uuid::nil).simple();
+    format!("{client}{user}")
 }
 
 /// `new ClientCapabilities()`: unlike `ClientCapabilitiesDto`, it supports
@@ -167,42 +323,44 @@ impl SessionRegistry {
     /// `LogSessionActivity`: finds or starts the session and records the
     /// request on it; returns the session as `ToSessionInfoDto` shows it.
     pub fn log_activity(&self, activity: &SessionActivity<'_>) -> LoggedActivity {
-        let mut state = self.lock();
-        let capabilities = state
-            .capabilities
-            .get(activity.device_id)
-            .cloned()
-            .unwrap_or_else(default_capabilities);
-        let key = session_key(activity.app_name, activity.device_id);
+        let user_id = activity.user.map(|user| user.id);
+        let key = session_key(activity.app_name, activity.device_id, user_id);
+        let mut guard = self.lock();
+        let state = &mut *guard;
         let event = match state.sessions.get(&key) {
             None => Some(SessionEvent::Started),
             Some(known) => {
-                let last = known.last_activity_date.into_datetime();
+                let last = known.info.last_activity_date.into_datetime();
                 (activity.now - last > Duration::seconds(10)).then_some(SessionEvent::Activity)
             }
         };
         let ended = match activity.user {
-            Some(user) if event == Some(SessionEvent::Started) => make_room(&mut state, user.id),
+            Some(user) if event == Some(SessionEvent::Started) => make_room(state, user.id),
             _ => None,
         };
-        let session = state
-            .sessions
-            .entry(key)
-            .or_insert_with(|| new_session(activity, capabilities));
-        session.user_id = JfGuid::from(activity.user.map_or_else(Uuid::nil, |user| user.id));
-        session.user_name = activity.user.map(|user| user.name.to_owned());
-        session.remote_end_point = activity.remote_end_point.map(str::to_owned);
-        session.client = Some(activity.app_name.to_owned());
-        if !session.has_custom_device_name
-            || session.device_name.as_deref().is_none_or(str::is_empty)
-        {
-            session.device_name = Some(activity.device_name.to_owned());
+        // Only a new session takes the device's kept capabilities.
+        let capabilities = match event {
+            Some(SessionEvent::Started) => Some(kept_capabilities(state, activity.device_id)),
+            _ => None,
+        };
+        let session = state.sessions.entry(key).or_insert_with(|| {
+            let capabilities = capabilities.unwrap_or_else(|| Arc::new(default_capabilities()));
+            new_session(activity, capabilities)
+        });
+        session.guest_owner = activity.guest_owner;
+        let info = &mut session.info;
+        info.user_id = JfGuid::from(user_id.unwrap_or_else(Uuid::nil));
+        info.user_name = activity.user.map(|user| user.name.to_owned());
+        info.remote_end_point = activity.remote_end_point.map(str::to_owned);
+        info.client = Some(activity.app_name.to_owned());
+        if !info.has_custom_device_name || info.device_name.as_deref().is_none_or(str::is_empty) {
+            info.device_name = Some(activity.device_name.to_owned());
         }
-        session.application_version = Some(activity.app_version.to_owned());
+        info.application_version = Some(activity.app_version.to_owned());
         if activity.user.is_none() {
-            session.additional_users = Some(Vec::new());
+            info.additional_users = Some(Vec::new());
         }
-        session.last_activity_date = activity.now.into();
+        info.last_activity_date = activity.now.into();
         let session = session.clone();
         let write_user_activity = activity.user.is_some_and(|user| {
             let due = state
@@ -222,17 +380,18 @@ impl SessionRegistry {
         }
     }
 
-    /// Whether the client `app_name` on `device_id` has a session.
+    /// Whether the client `app_name` on `device_id` has a session for
+    /// `user` (`None`: without a user).
     #[must_use]
-    pub fn has_session(&self, app_name: &str, device_id: &str) -> bool {
+    pub fn has_session(&self, app_name: &str, device_id: &str, user: Option<Uuid>) -> bool {
         self.lock()
             .sessions
-            .contains_key(&session_key(app_name, device_id))
+            .contains_key(&session_key(app_name, device_id, user))
     }
 
-    /// A copy of the session `session_id`.
+    /// The session `session_id` (its large parts shared, not copied).
     #[must_use]
-    pub fn get(&self, session_id: &str) -> Option<SessionInfoDto> {
+    pub fn get(&self, session_id: &str) -> Option<SharedSession> {
         let mut state = self.lock();
         find(&mut state, session_id).ok().cloned()
     }
@@ -245,21 +404,23 @@ impl SessionRegistry {
     }
 
     /// What `read` takes from the session `session_id`, without copying
-    /// the whole session (its queue's items can be a megabyte).
+    /// the session.
     ///
     /// # Errors
     /// The session does not exist.
     pub fn with_session<T>(
         &self,
         session_id: &str,
-        read: impl FnOnce(&SessionInfoDto) -> T,
+        read: impl FnOnce(&SharedSession) -> T,
     ) -> Result<T, SessionError> {
         let mut state = self.lock();
         Ok(read(find(&mut state, session_id)?))
     }
 
     /// Runs `change` on the session `session_id` (`GetSession`: 404 when
-    /// it is gone).
+    /// it is gone). `Capabilities`, `NowPlayingQueue` and
+    /// `NowPlayingQueueFullItems` read as `None` there; one that `change`
+    /// sets replaces the session's.
     ///
     /// # Errors
     /// The session does not exist.
@@ -269,12 +430,27 @@ impl SessionRegistry {
         change: impl FnOnce(&mut SessionInfoDto) -> T,
     ) -> Result<T, SessionError> {
         let mut state = self.lock();
-        Ok(change(find(&mut state, session_id)?))
+        let session = find(&mut state, session_id)?;
+        let changed = change(&mut session.info);
+        session.absorb();
+        Ok(changed)
     }
 
-    /// Every session, in no particular order.
+    /// Every session, in no particular order, as whole DTOs (copied after
+    /// the lock is released).
     #[must_use]
     pub fn all(&self) -> Vec<SessionInfoDto> {
+        let shared = self.all_shared();
+        let mut sessions = Vec::with_capacity(shared.len());
+        for session in &shared {
+            sessions.push(session.to_dto());
+        }
+        sessions
+    }
+
+    /// Every session, in no particular order, their large parts shared.
+    #[must_use]
+    pub fn all_shared(&self) -> Vec<SharedSession> {
         self.lock().sessions.values().cloned().collect()
     }
 
@@ -285,13 +461,8 @@ impl SessionRegistry {
         let user_id = JfGuid::from(user_id);
         let mut ids = Vec::new();
         for session in self.lock().sessions.values() {
-            let additional = session
-                .additional_users
-                .iter()
-                .flatten()
-                .any(|user| user.user_id == user_id);
-            if session.user_id == user_id || additional {
-                ids.extend(session.id.clone());
+            if contains_user(&session.info, user_id) {
+                ids.extend(session.info.id.clone());
             }
         }
         ids
@@ -304,7 +475,7 @@ impl SessionRegistry {
         state
             .sessions
             .values()
-            .filter_map(|session| session.id.clone())
+            .filter_map(|session| session.info.id.clone())
             .collect()
     }
 
@@ -313,6 +484,7 @@ impl SessionRegistry {
     pub fn user_ids(&self) -> Vec<Uuid> {
         let mut users: Vec<Uuid> = Vec::new();
         for session in self.lock().sessions.values() {
+            let session = &session.info;
             let additional = session.additional_users.iter().flatten();
             let ids = std::iter::once(session.user_id).chain(additional.map(|user| user.user_id));
             for id in ids {
@@ -330,7 +502,7 @@ impl SessionRegistry {
     pub fn primary_user_ids(&self) -> Vec<Uuid> {
         let mut users: Vec<Uuid> = Vec::new();
         for session in self.lock().sessions.values() {
-            let user = session.user_id.into_uuid();
+            let user = session.info.user_id.into_uuid();
             if !user.is_nil() && !users.contains(&user) {
                 users.push(user);
             }
@@ -345,7 +517,7 @@ impl SessionRegistry {
         self.lock()
             .sessions
             .values()
-            .filter(|session| session.user_id == user_id)
+            .filter(|session| session.info.user_id == user_id)
             .count()
     }
 
@@ -356,7 +528,7 @@ impl SessionRegistry {
         self.lock()
             .capabilities
             .get(device_id)
-            .is_none_or(|capabilities| capabilities.supports_persistent_identifier)
+            .is_none_or(|kept| kept.capabilities.supports_persistent_identifier)
     }
 
     /// The device profile the device reported with its capabilities.
@@ -365,7 +537,7 @@ impl SessionRegistry {
         self.lock()
             .capabilities
             .get(device_id)
-            .and_then(|capabilities| capabilities.device_profile.clone())
+            .and_then(|kept| kept.capabilities.device_profile.clone())
     }
 
     /// The icon URL the device reported with its capabilities.
@@ -374,38 +546,51 @@ impl SessionRegistry {
         self.lock()
             .capabilities
             .get(device_id)
-            .and_then(|capabilities| capabilities.icon_url.clone())
+            .and_then(|kept| kept.capabilities.icon_url.clone())
     }
 
     /// `ReportCapabilities`: the session's capabilities, also kept for its
-    /// device's future sessions.
+    /// device's future sessions. A device profile past
+    /// [`MAX_PROFILE_BYTES`] is dropped from them.
     ///
     /// # Errors
     /// No session has this id.
     pub fn report_capabilities(
         &self,
         session_id: &str,
-        capabilities: ClientCapabilitiesDto,
+        mut capabilities: ClientCapabilitiesDto,
     ) -> Result<(), SessionError> {
-        let mut state = self.lock();
-        let session = find(&mut state, session_id)?;
-        session.capabilities = Some(capabilities.clone());
-        session.playable_media_types = capabilities.playable_media_types.clone();
-        session.supported_commands = capabilities.supported_commands.clone();
-        let device_id = session.device_id.clone().unwrap_or_default();
-        let controlled = state.controlled.contains(session_id);
-        if let Ok(session) = find(&mut state, session_id) {
-            set_control_flags(session, controlled);
-        }
-        state.capabilities.insert(device_id, capabilities);
+        let bytes = bounded_profile(&mut capabilities) + CAPABILITIES_BYTES;
+        let capabilities = Arc::new(capabilities);
+        let mut guard = self.lock();
+        let state = &mut *guard;
+        let controller = if state.controlled.contains(session_id) {
+            Controller::Connected
+        } else {
+            Controller::Gone
+        };
+        let session = find(state, session_id)?;
+        session
+            .info
+            .playable_media_types
+            .clone_from(&capabilities.playable_media_types);
+        session
+            .info
+            .supported_commands
+            .clone_from(&capabilities.supported_commands);
+        session.capabilities = Arc::clone(&capabilities);
+        set_control_flags(session, controller);
+        let device_id = session.info.device_id.clone().unwrap_or_default();
+        keep_capabilities(state, device_id, capabilities, bytes);
         Ok(())
     }
 
     /// `EnsureController` and a controller's last socket closing: while a
     /// WebSocket is open the session is active and supports media and
     /// remote control as its capabilities say; once the last one closes
-    /// the session ends (`CloseIfNeededAsync`). False when the session no
-    /// longer exists.
+    /// the session ends (`CloseIfNeededAsync`; its device's capabilities
+    /// stay for when it comes back). False when the session no longer
+    /// exists.
     pub fn set_controller(&self, session_id: &str, controller: Controller) -> bool {
         let mut state = self.lock();
         match controller {
@@ -413,7 +598,7 @@ impl SessionRegistry {
                 let Ok(session) = find(&mut state, session_id) else {
                     return false;
                 };
-                set_control_flags(session, true);
+                set_control_flags(session, Controller::Connected);
                 state.controlled.insert(session_id.to_owned());
                 true
             }
@@ -422,7 +607,7 @@ impl SessionRegistry {
                 let before = state.sessions.len();
                 state
                     .sessions
-                    .retain(|_, session| session.id.as_deref() != Some(session_id));
+                    .retain(|_, session| session.info.id.as_deref() != Some(session_id));
                 state.sessions.len() < before
             }
         }
@@ -441,7 +626,7 @@ impl SessionRegistry {
         name: Option<&str>,
     ) -> Result<(), SessionError> {
         let mut state = self.lock();
-        let session = find(&mut state, session_id)?;
+        let session = &mut find(&mut state, session_id)?.info;
         let user_id = JfGuid::from(user_id);
         if session.user_id == user_id {
             return Err(SessionError::PrimaryUser);
@@ -463,7 +648,7 @@ impl SessionRegistry {
     /// No such session, or the user is its primary user.
     pub fn remove_user(&self, session_id: &str, user_id: Uuid) -> Result<(), SessionError> {
         let mut state = self.lock();
-        let session = find(&mut state, session_id)?;
+        let session = &mut find(&mut state, session_id)?.info;
         let user_id = JfGuid::from(user_id);
         if session.user_id == user_id {
             return Err(SessionError::PrimaryUser);
@@ -480,6 +665,7 @@ impl SessionRegistry {
     pub fn apply_custom_name(&self, device_id: &str, custom_name: Option<&str>) {
         let custom_name = custom_name.filter(|name| !name.trim().is_empty());
         for session in self.lock().sessions.values_mut() {
+            let session = &mut session.info;
             if session.device_id.as_deref() != Some(device_id) {
                 continue;
             }
@@ -490,34 +676,141 @@ impl SessionRegistry {
         }
     }
 
-    /// Ends every session on this device, whatever its client or user
-    /// (`Logout(Device)`: device ids compared ignoring case); the sessions
-    /// that ended.
-    pub fn end_device_sessions(&self, device_id: &str) -> Vec<SessionInfoDto> {
+    /// Ends the sessions on this device, whatever their client
+    /// (`Logout(Device)`: device ids compared ignoring case): `user`'s
+    /// only, or every user's for `None`; the sessions that ended. A device
+    /// left without sessions loses its kept capabilities.
+    #[must_use = "the ended sessions are to be announced"]
+    pub fn end_device_sessions(&self, device_id: &str, user: Option<Uuid>) -> Vec<SharedSession> {
         let device_id = device_id.to_uppercase();
-        let mut state = self.lock();
+        let user = user.map(JfGuid::from);
+        let mut guard = self.lock();
+        let state = &mut *guard;
         let mut ended = Vec::new();
         state.sessions.retain(|_, session| {
-            let keep = session
+            let on_device = session
+                .info
                 .device_id
                 .as_deref()
-                .is_none_or(|id| id.to_uppercase() != device_id);
+                .is_some_and(|id| id.to_uppercase() == device_id);
+            let of_user = user.is_none_or(|user| session.info.user_id == user);
+            let keep = !(on_device && of_user);
             if !keep {
                 ended.push(session.clone());
             }
             keep
         });
+        for session in &ended {
+            let Some(device) = session.info.device_id.as_deref() else {
+                continue;
+            };
+            let in_use = state
+                .sessions
+                .values()
+                .any(|other| other.info.device_id.as_deref() == Some(device));
+            if !in_use && let Some(kept) = state.capabilities.remove(device) {
+                state.kept_bytes = state.kept_bytes.saturating_sub(kept.bytes);
+            }
+        }
         ended
+    }
+}
+
+/// The capabilities kept for `device_id` (marked used), or the default.
+fn kept_capabilities(state: &mut State, device_id: &str) -> Arc<ClientCapabilitiesDto> {
+    state.clock += 1;
+    match state.capabilities.get_mut(device_id) {
+        Some(kept) => {
+            kept.used = state.clock;
+            Arc::clone(&kept.capabilities)
+        }
+        None => Arc::new(default_capabilities()),
+    }
+}
+
+/// Keeps `capabilities` for `device_id`, making room by dropping the
+/// least recently used devices' first.
+fn keep_capabilities(
+    state: &mut State,
+    device_id: String,
+    capabilities: Arc<ClientCapabilitiesDto>,
+    bytes: usize,
+) {
+    if let Some(old) = state.capabilities.remove(&device_id) {
+        state.kept_bytes = state.kept_bytes.saturating_sub(old.bytes);
+    }
+    while state.capabilities.len() >= MAX_KEPT_DEVICES
+        || (!state.capabilities.is_empty() && state.kept_bytes + bytes > MAX_KEPT_BYTES)
+    {
+        let oldest = state
+            .capabilities
+            .iter()
+            .min_by_key(|(_, kept)| kept.used)
+            .map(|(device, _)| device.clone());
+        let Some(kept) = oldest.and_then(|device| state.capabilities.remove(&device)) else {
+            break;
+        };
+        state.kept_bytes = state.kept_bytes.saturating_sub(kept.bytes);
+    }
+    state.clock += 1;
+    state.kept_bytes += bytes;
+    state.capabilities.insert(
+        device_id,
+        KeptCapabilities {
+            capabilities,
+            bytes,
+            used: state.clock,
+        },
+    );
+}
+
+/// Drops a device profile past [`MAX_PROFILE_BYTES`]; the bytes of the
+/// profile kept.
+fn bounded_profile(capabilities: &mut ClientCapabilitiesDto) -> usize {
+    let Some(profile) = &capabilities.device_profile else {
+        return 0;
+    };
+    let bytes = serialized_bytes(profile);
+    if bytes <= MAX_PROFILE_BYTES {
+        return bytes;
+    }
+    tracing::warn!(bytes, "a reported device profile is too large to keep");
+    capabilities.device_profile = None;
+    0
+}
+
+/// The length of `value` as JSON, without writing it out.
+fn serialized_bytes(value: &impl Serialize) -> usize {
+    let mut counter = ByteCounter(0);
+    match serde_json::to_writer(&mut counter, value) {
+        Ok(()) => counter.0,
+        // It cannot be written: too large to keep.
+        Err(_) => usize::MAX,
+    }
+}
+
+/// An `io::Write` that only counts.
+struct ByteCounter(usize);
+
+impl io::Write for ByteCounter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
 /// Ends `user`'s least recently active session without a socket when the
 /// user has [`MAX_SESSIONS_PER_USER`]; the session that ended.
-fn make_room(state: &mut State, user: Uuid) -> Option<SessionInfoDto> {
+fn make_room(state: &mut State, user: Uuid) -> Option<SharedSession> {
     let user = JfGuid::from(user);
     let mut count = 0;
     let mut oldest: Option<(&String, &SessionInfoDto)> = None;
     for (key, session) in &state.sessions {
+        let session = &session.info;
         if session.user_id != user {
             continue;
         }
@@ -542,26 +835,24 @@ fn make_room(state: &mut State, user: Uuid) -> Option<SessionInfoDto> {
 
 /// `SessionInfo.IsActive`, `SupportsMediaControl` and
 /// `SupportsRemoteControl` with or without an open controller.
-fn set_control_flags(session: &mut SessionInfoDto, controlled: bool) {
-    let media_control = controlled
-        && session
-            .capabilities
-            .as_ref()
-            .is_some_and(|capabilities| capabilities.supports_media_control);
-    session.is_active = true;
-    session.supports_media_control = media_control;
-    session.supports_remote_control = media_control;
+fn set_control_flags(session: &mut SharedSession, controller: Controller) {
+    let media_control =
+        controller == Controller::Connected && session.capabilities.supports_media_control;
+    let info = &mut session.info;
+    info.is_active = true;
+    info.supports_media_control = media_control;
+    info.supports_remote_control = media_control;
 }
 
 /// `GetSession(sessionId)`: by id, ordinal.
 fn find<'state>(
     state: &'state mut State,
     session_id: &str,
-) -> Result<&'state mut SessionInfoDto, SessionError> {
+) -> Result<&'state mut SharedSession, SessionError> {
     state
         .sessions
         .values_mut()
-        .find(|session| session.id.as_deref() == Some(session_id))
+        .find(|session| session.info.id.as_deref() == Some(session_id))
         .ok_or_else(|| SessionError::NotFound(session_id.to_owned()))
 }
 
@@ -578,6 +869,10 @@ pub struct SessionFilter<'a> {
     /// `activeWithinSeconds` (> 0), against `now`.
     pub active_within_seconds: Option<i32>,
     pub now: DateTime<Utc>,
+    /// The guests' sessions in a SyncPlay group with the caller, by id:
+    /// besides these, a guest's session is shown only to its link's
+    /// creator and to administrators.
+    pub guests_in_callers_groups: &'a HashSet<String>,
 }
 
 /// The calling user's relevant permissions.
@@ -613,22 +908,32 @@ impl std::fmt::Debug for ControlledUser<'_> {
 /// `GetSessions` after the caller and the controlled user were found.
 #[must_use]
 pub fn filter_sessions(
-    sessions: Vec<SessionInfoDto>,
+    sessions: Vec<SharedSession>,
     filter: &SessionFilter<'_>,
-) -> Vec<SessionInfoDto> {
-    let caller_id = JfGuid::from(filter.caller.map_or_else(Uuid::nil, |caller| caller.id));
+) -> Vec<SharedSession> {
+    let caller_uuid = filter.caller.map_or_else(Uuid::nil, |caller| caller.id);
+    let caller_id = JfGuid::from(caller_uuid);
     let is_admin = filter.caller.is_none_or(|caller| caller.is_admin);
     let can_control_others = filter.caller.is_none_or(|caller| caller.can_control_others);
     let own =
         |session: &SessionInfoDto| session.user_id.is_nil() || contains_user(session, caller_id);
+    // A guest's session has no user, but is not everyone's.
+    let guest_allowed = |session: &SharedSession| {
+        session.guest_owner.is_none_or(|owner| {
+            is_admin
+                || (!caller_uuid.is_nil() && owner == caller_uuid)
+                || filter.guests_in_callers_groups.contains(session.id())
+        })
+    };
     let minimum_activity = filter
         .active_within_seconds
         .filter(|seconds| *seconds > 0)
         .map(|seconds| filter.now - Duration::seconds(i64::from(seconds)));
     let mut kept = Vec::new();
     for session in sessions {
+        let info = &session.info;
         if let Some(device_id) = filter.device_id.filter(|id| !id.is_empty())
-            && session
+            && info
                 .device_id
                 .as_deref()
                 .is_none_or(|id| id.to_uppercase() != device_id.to_uppercase())
@@ -637,57 +942,69 @@ pub fn filter_sessions(
         }
         let visible = match &filter.controllable_by {
             Some(controlled) => {
-                session.supports_remote_control
-                    && (controlled.enable_shared_device_control || !session.user_id.is_nil())
-                    && (can_control_others || own(&session))
+                info.supports_remote_control
+                    && (controlled.enable_shared_device_control || !info.user_id.is_nil())
+                    && (can_control_others || own(info))
                     && controlled.can_access_device.is_none_or(|can_access| {
-                        session
-                            .device_id
+                        info.device_id
                             .as_deref()
                             .is_none_or(|id| id.trim().is_empty() || can_access(id))
                     })
             }
-            None => is_admin || own(&session),
+            None => is_admin || own(info),
         };
         let recent = minimum_activity
-            .is_none_or(|minimum| session.last_activity_date.into_datetime() >= minimum);
-        if visible && recent {
+            .is_none_or(|minimum| info.last_activity_date.into_datetime() >= minimum);
+        if visible && recent && guest_allowed(&session) {
             kept.push(session);
         }
     }
     kept
 }
 
-/// `CreateSessionInfo` + `OnSessionStarted`: id = MD5 of the key, the
-/// device's reported (or default) capabilities, the custom device name if
-/// any, and the `SessionInfo` constructor's empty lists and play state.
+/// `CreateSessionInfo` + `OnSessionStarted`: id = MD5 of client and
+/// device (and the user's id, for a user's session), the device's
+/// reported (or default) capabilities, the custom device name if any, and
+/// the `SessionInfo` constructor's empty lists and play state.
 fn new_session(
     activity: &SessionActivity<'_>,
-    capabilities: ClientCapabilitiesDto,
-) -> SessionInfoDto {
+    capabilities: Arc<ClientCapabilitiesDto>,
+) -> SharedSession {
     let custom_name = activity.custom_device_name.filter(|name| !name.is_empty());
     let device_name = match custom_name {
         Some(name) => name,
         None if activity.device_name.is_empty() => "Network Device",
         None => activity.device_name,
     };
-    let key = format!("{}{}", activity.app_name, activity.device_id);
-    SessionInfoDto {
+    let key = match activity.user.filter(|user| !user.id.is_nil()) {
+        Some(user) => format!(
+            "{}{}{}",
+            activity.app_name,
+            activity.device_id,
+            user.id.simple()
+        ),
+        None => format!("{}{}", activity.app_name, activity.device_id),
+    };
+    let info = SessionInfoDto {
         additional_users: Some(Vec::new()),
         playable_media_types: capabilities.playable_media_types.clone(),
         supported_commands: capabilities.supported_commands.clone(),
-        capabilities: Some(capabilities),
         client: Some(activity.app_name.to_owned()),
         device_id: Some(activity.device_id.to_owned()),
         device_name: Some(device_name.to_owned()),
         has_custom_device_name: custom_name.is_some(),
         id: Some(foxden_core::md5_guid(&key).simple().to_string()),
         is_active: true,
-        now_playing_queue: Some(Vec::new()),
-        now_playing_queue_full_items: Some(Vec::new()),
         play_state: Some(PlayerStateInfo::default()),
         server_id: Some(activity.server_id.to_owned()),
         ..SessionInfoDto::default()
+    };
+    SharedSession {
+        info,
+        capabilities,
+        queue: Arc::new(Vec::new()),
+        full_items: Arc::new(Vec::new()),
+        guest_owner: activity.guest_owner,
     }
 }
 
@@ -707,8 +1024,17 @@ mod tests {
                 id: user,
                 name: "erin",
             }),
+            guest_owner: None,
             server_id: "s",
             now: Utc::now(),
+        }
+    }
+
+    /// An API key's (or a guest's) activity: no user.
+    fn without_user<'a>(app: &'a str, device: &'a str) -> SessionActivity<'a> {
+        SessionActivity {
+            user: None,
+            ..activity(app, device, Uuid::nil())
         }
     }
 
@@ -730,8 +1056,12 @@ mod tests {
         );
         assert!(at(61, "Web"));
         assert!(!at(62, "Web"));
-        assert!(!registry.has_session("Tablet", "dev"));
-        assert!(registry.has_session("web", "DEV"), "named ignoring case");
+        assert!(!registry.has_session("Tablet", "dev", Some(user)));
+        assert!(
+            registry.has_session("web", "DEV", Some(user)),
+            "named ignoring case"
+        );
+        assert!(!registry.has_session("Web", "dev", None), "a user's only");
     }
 
     #[test]
@@ -749,13 +1079,13 @@ mod tests {
             first.get_or_insert(logged.session);
         }
         let first = first.expect("sessions");
-        let first_id = first.id.as_deref().expect("id");
+        let first_id = first.id();
         assert!(registry.set_controller(first_id, Controller::Connected));
         let mut request = activity("One more", "dev", user);
         request.now = start + Duration::hours(1);
         let ended = registry.log_activity(&request).ended.expect("room made");
         assert_eq!(
-            ended.client.as_deref(),
+            ended.info().client.as_deref(),
             Some("App 1"),
             "the oldest without a socket"
         );
@@ -769,39 +1099,64 @@ mod tests {
         let user = Uuid::new_v4();
         let first = registry.log_activity(&activity("Web", "dev", user)).session;
         let again = registry.log_activity(&activity("WEB", "DEV", user)).session;
-        assert_eq!(first.id, again.id, "same session");
-        assert_eq!(again.client.as_deref(), Some("WEB"));
+        assert_eq!(first.id(), again.id(), "same session");
+        assert_eq!(again.info().client.as_deref(), Some("WEB"));
         registry.log_activity(&activity("Android", "dev", user));
         assert_eq!(registry.count_for_user(user), 2);
-        registry.end_device_sessions("Dev");
+        drop(registry.end_device_sessions("Dev", None));
         assert_eq!(registry.count_for_user(user), 0);
+    }
+
+    #[test]
+    fn another_users_device_id_starts_another_session() {
+        let registry = SessionRegistry::new();
+        let owner = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let owners = registry.log_activity(&activity("Web", "dev", owner));
+        let others = registry.log_activity(&activity("Web", "dev", other));
+        assert_eq!(others.event, Some(SessionEvent::Started), "a new session");
+        assert_ne!(owners.session.id(), others.session.id());
+        let kept = registry.get(owners.session.id()).expect("still there");
+        assert_eq!(
+            kept.info().user_id,
+            JfGuid::from(owner),
+            "not taken over by the other user"
+        );
+        let ended = registry.end_device_sessions("DEV", Some(other));
+        assert_eq!(ended.len(), 1, "the other user's only");
+        assert_eq!(ended[0].id(), others.session.id());
+        assert_eq!(registry.count_for_user(owner), 1);
+        assert_eq!(registry.count_for_user(other), 0);
     }
 
     #[test]
     fn session_id_is_the_md5_of_the_key() {
         let registry = SessionRegistry::new();
-        let session = registry
-            .log_activity(&activity("Web", "dev", Uuid::nil()))
-            .session;
+        let session = registry.log_activity(&without_user("Web", "dev")).session;
         assert_eq!(
-            session.id,
-            Some(foxden_core::md5_guid("Webdev").simple().to_string())
+            session.id(),
+            foxden_core::md5_guid("Webdev").simple().to_string()
         );
-        let capabilities = session.capabilities.expect("capabilities");
         assert!(
-            capabilities.supports_persistent_identifier,
+            session.capabilities().supports_persistent_identifier,
             "ClientCapabilities default"
         );
-        assert!(session.is_active, "no controllers: active");
+        assert!(session.info().is_active, "no controllers: active");
+        let user = Uuid::new_v4();
+        let users = registry.log_activity(&activity("Web", "dev", user)).session;
+        let key = format!("Webdev{}", user.simple());
+        assert_eq!(
+            users.id(),
+            foxden_core::md5_guid(&key).simple().to_string(),
+            "a user's session names its user too"
+        );
     }
 
     #[test]
-    fn capabilities_outlive_the_session() {
+    fn capabilities_outlive_a_closed_socket_not_a_logout() {
         let registry = SessionRegistry::new();
-        let session = registry
-            .log_activity(&activity("Web", "dev", Uuid::nil()))
-            .session;
-        let id = session.id.expect("id");
+        let session = registry.log_activity(&without_user("Web", "dev")).session;
+        let id = session.id().to_owned();
         registry
             .report_capabilities(&id, ClientCapabilitiesDto::default())
             .expect("reported");
@@ -810,20 +1165,156 @@ mod tests {
             registry.supports_persistent_identifier("DEV"),
             "device ids are ordinal here"
         );
-        registry.end_device_sessions("dev");
-        let next = registry
-            .log_activity(&activity("Web", "dev", Uuid::nil()))
-            .session;
+        assert!(registry.set_controller(&id, Controller::Connected));
+        assert!(registry.set_controller(&id, Controller::Gone), "ended");
+        let next = registry.log_activity(&without_user("Web", "dev")).session;
         assert!(
-            !next
-                .capabilities
-                .expect("capabilities")
-                .supports_persistent_identifier
+            !next.capabilities().supports_persistent_identifier,
+            "kept for the device's next session"
+        );
+        drop(registry.end_device_sessions("dev", None));
+        assert!(
+            registry.supports_persistent_identifier("dev"),
+            "a logged out device's are dropped"
         );
         assert_eq!(
             registry.report_capabilities("nope", default_capabilities()),
             Err(SessionError::NotFound("nope".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_huge_device_profile_is_not_kept() {
+        let registry = SessionRegistry::new();
+        let id = registry
+            .log_activity(&without_user("Web", "dev"))
+            .session
+            .id()
+            .to_owned();
+        let profile = DeviceProfile {
+            name: Some("x".repeat(MAX_PROFILE_BYTES)),
+            ..DeviceProfile::default()
+        };
+        let capabilities = ClientCapabilitiesDto {
+            device_profile: Some(profile),
+            icon_url: Some("icon".to_owned()),
+            ..ClientCapabilitiesDto::default()
+        };
+        registry
+            .report_capabilities(&id, capabilities)
+            .expect("reported");
+        assert!(registry.device_profile("dev").is_none(), "dropped");
+        assert_eq!(
+            registry.icon_url("dev").as_deref(),
+            Some("icon"),
+            "the rest is kept"
+        );
+        let small = ClientCapabilitiesDto {
+            device_profile: Some(DeviceProfile {
+                name: Some("small".to_owned()),
+                ..DeviceProfile::default()
+            }),
+            ..ClientCapabilitiesDto::default()
+        };
+        registry.report_capabilities(&id, small).expect("reported");
+        assert!(registry.device_profile("dev").is_some(), "kept");
+    }
+
+    #[test]
+    fn kept_capabilities_are_bounded() {
+        let registry = SessionRegistry::new();
+        for index in 0..=MAX_KEPT_DEVICES {
+            let device = format!("dev {index}");
+            let id = registry
+                .log_activity(&without_user("Web", &device))
+                .session
+                .id()
+                .to_owned();
+            registry
+                .report_capabilities(&id, ClientCapabilitiesDto::default())
+                .expect("reported");
+            assert!(registry.set_controller(&id, Controller::Gone), "ended");
+        }
+        let state = registry.lock();
+        assert_eq!(state.capabilities.len(), MAX_KEPT_DEVICES);
+        assert!(
+            !state.capabilities.contains_key("dev 0"),
+            "the least recently used went"
+        );
+        assert!(
+            state
+                .capabilities
+                .contains_key(&format!("dev {MAX_KEPT_DEVICES}"))
+        );
+    }
+
+    #[test]
+    fn large_parts_are_shared_and_serialize_in_place() {
+        let registry = SessionRegistry::new();
+        let id = registry
+            .log_activity(&without_user("Web", "dev"))
+            .session
+            .id()
+            .to_owned();
+        let queue = vec![QueueItem {
+            id: JfGuid::from(Uuid::from_u128(7)),
+            playlist_item_id: Some("p0".to_owned()),
+        }];
+        let item = BaseItemDto {
+            name: Some("Ran".to_owned()),
+            ..BaseItemDto::default()
+        };
+        registry
+            .update(&id, |session| {
+                session.now_playing_queue = Some(queue.clone());
+                session.now_playing_queue_full_items = Some(vec![item]);
+            })
+            .expect("updated");
+        let shared = registry.get(&id).expect("session");
+        assert!(shared.info().now_playing_queue.is_none(), "kept aside");
+        assert_eq!(shared.queue(), queue.as_slice());
+        let written = serde_json::to_value(&shared).expect("JSON");
+        let whole = serde_json::to_value(shared.to_dto()).expect("JSON");
+        assert_eq!(written, whole, "the same JSON as the whole DTO");
+        assert_eq!(written["NowPlayingQueueFullItems"][0]["Name"], "Ran");
+        registry
+            .update(&id, |session| session.is_active = false)
+            .expect("updated");
+        assert_eq!(
+            registry.get(&id).expect("session").queue(),
+            queue.as_slice(),
+            "a change leaving the queue alone keeps it"
+        );
+    }
+
+    #[test]
+    fn guest_sessions_are_shown_to_their_owner_group_and_administrators() {
+        let registry = SessionRegistry::new();
+        let owner = Uuid::new_v4();
+        let mut guest = without_user("Foxden Web (guest)", "guest-1");
+        guest.guest_owner = Some(owner);
+        let guest_id = registry.log_activity(&guest).session.id().to_owned();
+        let shown = |caller: Uuid, is_admin: bool, groups: &HashSet<String>| {
+            let filter = SessionFilter {
+                device_id: None,
+                caller: Some(SessionCaller {
+                    id: caller,
+                    is_admin,
+                    can_control_others: false,
+                }),
+                controllable_by: None,
+                active_within_seconds: None,
+                now: Utc::now(),
+                guests_in_callers_groups: groups,
+            };
+            !filter_sessions(registry.all_shared(), &filter).is_empty()
+        };
+        let none = HashSet::new();
+        assert!(shown(owner, false, &none), "the link's creator");
+        assert!(shown(Uuid::new_v4(), true, &none), "an administrator");
+        assert!(!shown(Uuid::new_v4(), false, &none), "someone else");
+        let grouped = HashSet::from([guest_id]);
+        assert!(shown(Uuid::new_v4(), false, &grouped), "a group member");
     }
 
     #[test]
@@ -833,8 +1324,8 @@ mod tests {
         let id = registry
             .log_activity(&activity("Web", "dev", owner))
             .session
-            .id
-            .expect("id");
+            .id()
+            .to_owned();
         let guest = Uuid::new_v4();
         registry.add_user(&id, guest, Some("guest")).expect("added");
         registry
@@ -862,7 +1353,7 @@ mod tests {
     #[test]
     fn activity_reports_starts_and_ten_second_gaps() {
         let registry = SessionRegistry::new();
-        let mut request = activity("Web", "dev", Uuid::nil());
+        let mut request = without_user("Web", "dev");
         let first = registry.log_activity(&request);
         assert_eq!(first.event, Some(SessionEvent::Started));
         request.now += Duration::seconds(10);
@@ -876,9 +1367,9 @@ mod tests {
             registry.log_activity(&request).event,
             Some(SessionEvent::Activity)
         );
-        assert_eq!(registry.end_device_sessions("DEV").len(), 1, "ended");
+        assert_eq!(registry.end_device_sessions("DEV", None).len(), 1, "ended");
         assert!(
-            registry.end_device_sessions("dev").is_empty(),
+            registry.end_device_sessions("dev", None).is_empty(),
             "nothing left"
         );
     }

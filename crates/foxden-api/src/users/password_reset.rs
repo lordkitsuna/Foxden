@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use chrono::DateTime;
 use chrono::TimeDelta;
 use chrono::Utc;
+use foxden_core::MAX_USERNAME_BYTES;
 use foxden_model::generated::enums::ForgotPasswordAction;
 use foxden_model::generated::objects::ForgotPasswordResult;
 use foxden_model::generated::objects::PinRedeemResult;
@@ -22,6 +23,7 @@ use serde::Serialize;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::config::config_store;
 use crate::events::activity_entries::UserChange;
 use crate::events::activity_log;
 use crate::users::user_admin_routes;
@@ -61,6 +63,11 @@ impl PasswordReset {
     /// from the local network, a new PIN in the reset file; the answer is
     /// the same either way, so it tells nothing about the name.
     ///
+    /// Ours: a name longer than [`MAX_USERNAME_BYTES`] is no user's and is
+    /// not looked up (the file named in the answer is that of its first
+    /// [`MAX_USERNAME_BYTES`], never made). The reset file is the server's
+    /// user's alone (mode 0600 on Unix).
+    ///
     /// # Errors
     /// The user lookup or the file write fails.
     pub async fn start(
@@ -70,9 +77,15 @@ impl PasswordReset {
         origin: RequestOrigin,
     ) -> Result<ForgotPasswordResult, ApiError> {
         let expires = Utc::now() + PIN_LIFETIME;
-        let hash = foxden_core::md5_guid(&entered_username.to_uppercase()).simple();
+        let overlong = entered_username.len() > MAX_USERNAME_BYTES;
+        let name = &entered_username[..entered_username.floor_char_boundary(MAX_USERNAME_BYTES)];
+        let hash = foxden_core::md5_guid(&name.to_uppercase()).simple();
         let pin_file = self.folder.join(format!("{FILE_PREFIX}{hash}.json"));
-        let user = find_user(state, entered_username).await?;
+        let user = if overlong {
+            None
+        } else {
+            find_user(state, name).await?
+        };
         if let (Some(user), RequestOrigin::LocalNetwork) = (user, origin) {
             let pin = new_pin();
             let file = ResetFile {
@@ -83,7 +96,13 @@ impl PasswordReset {
             };
             let text = serde_json::to_string(&file)
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
-            tokio::fs::write(&pin_file, text).await.map_err(|error| {
+            let path = pin_file.clone();
+            tokio::task::spawn_blocking(move || {
+                config_store::write_private(&path, text.as_bytes())
+            })
+            .await
+            .map_err(|error| ApiError::Internal(error.to_string()))?
+            .map_err(|error| {
                 ApiError::Internal(format!("writing {}: {error}", pin_file.display()))
             })?;
         }
@@ -153,7 +172,7 @@ impl PasswordReset {
                 .devices()
                 .revoke_user_tokens(user.id, None)
                 .await?;
-            user_checks::end_sessions(state, &revoked);
+            user_checks::end_sessions(state, user.id, &revoked);
             activity_log::log_user_change(
                 state,
                 UserChange::PasswordChanged,
@@ -170,19 +189,6 @@ impl PasswordReset {
             success: true,
             users_reset,
         })
-    }
-
-    /// Deletes every reset file: the resets under way are cancelled.
-    pub async fn cancel_all(&self) {
-        let folder = self.folder.clone();
-        let files = tokio::task::spawn_blocking(move || reset_files(&folder))
-            .await
-            .unwrap_or_default();
-        for (path, _) in files {
-            if let Err(error) = tokio::fs::remove_file(&path).await {
-                tracing::warn!(file = %path.display(), %error, "cannot cancel a password reset");
-            }
-        }
     }
 }
 
@@ -291,23 +297,5 @@ mod tests {
             );
         }
         assert_ne!(new_pin(), pin);
-    }
-
-    #[tokio::test]
-    async fn cancelling_deletes_every_reset_file() {
-        let folder = tempfile::tempdir().expect("temp dir");
-        let file = ResetFile {
-            pin_file: String::new(),
-            expiration_date: Utc::now() + PIN_LIFETIME,
-            pin: new_pin(),
-            user_name: "gail".to_owned(),
-        };
-        let path = folder.path().join(format!("{FILE_PREFIX}1.json"));
-        fs::write(&path, serde_json::to_string(&file).expect("JSON")).expect("written");
-        let other = folder.path().join("other.json");
-        fs::write(&other, "{}").expect("written");
-        PasswordReset::in_folder(folder.path()).cancel_all().await;
-        assert!(!path.exists(), "the reset is cancelled");
-        assert!(other.exists(), "other files stay");
     }
 }

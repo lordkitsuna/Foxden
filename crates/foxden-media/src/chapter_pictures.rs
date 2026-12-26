@@ -27,6 +27,8 @@ use crate::sampling_error::SamplingError;
 
 /// How far past a chapter's time its picture may be: ten seconds.
 const WINDOW_TICKS: i64 = 100_000_000;
+/// How many sampled pictures wait for the encoding thread at most.
+const PICTURES_IN_FLIGHT: usize = 16;
 
 /// What to take.
 #[derive(Debug, Clone)]
@@ -79,8 +81,9 @@ pub async fn extract(
         prefilter: (plan.hdr && backends.tonemapx).then(|| backends.tone_mapping.tonemapx_filter()),
     };
     // Encoding happens on a blocking thread, the pictures handed over as
-    // ffmpeg makes them.
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<SampledPoint>();
+    // ffmpeg makes them; while that thread (at background priority) is
+    // behind, the sends wait and ffmpeg with them.
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<SampledPoint>(PICTURES_IN_FLIGHT);
     let encoding_plan = plan.clone();
     let quality = request.jpeg_quality;
     let encoded = background::spawn_blocking(move || {
@@ -90,10 +93,12 @@ pub async fn extract(
         }
         pictures.finish()
     });
+    let sending = &sender;
     let sampled = sampler
-        .sample(&plan.points, &[plan.size], |point| {
-            // The receiver lives until the sender is dropped.
-            let _ = sender.send(point);
+        .sample_awaiting(&plan.points, &[plan.size], move |point| async move {
+            // The receiver lives until the sender is dropped (or the
+            // encoding thread stopped, whose error then comes below).
+            let _ = sending.send(point).await;
         })
         .await;
     drop(sender);

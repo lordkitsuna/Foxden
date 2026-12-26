@@ -27,12 +27,15 @@ struct Fixture {
     app: Router,
     state: AppState,
     dirs: TempDir,
+    /// The media, apart from the server's folders (a library may not
+    /// overlap them).
+    media: TempDir,
 }
 
 impl Fixture {
     /// A media folder that exists, as a string.
     fn media(&self, name: &str) -> String {
-        let path = self.dirs.path().join("media").join(name);
+        let path = self.media.path().join(name);
         std::fs::create_dir_all(&path).expect("media folder");
         path.to_string_lossy().into_owned()
     }
@@ -96,6 +99,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         app: foxden_server::app(state.clone(), &dirs.path().join("web")),
         state,
         dirs,
+        media: tempfile::tempdir().expect("media dir"),
     }
 }
 
@@ -220,6 +224,18 @@ async fn add_and_list(pool: PgPool) {
         missing.status(),
         StatusCode::BAD_REQUEST,
         "missing media folder"
+    );
+    let relative = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders?name=X&paths=media",
+        None,
+    )
+    .await;
+    assert_eq!(
+        relative.status(),
+        StatusCode::BAD_REQUEST,
+        "a relative media folder"
     );
     let no_name = send(&fixture, "POST", "/Library/VirtualFolders", None).await;
     assert_eq!(no_name.status(), StatusCode::BAD_REQUEST, "name required");
@@ -720,5 +736,73 @@ async fn branding_configuration_in_any_case(pool: PgPool) {
         response.status(),
         StatusCode::OK,
         "other keys still reach {{key}}"
+    );
+}
+
+/// A media folder may neither hold nor lie in the server's own folders
+/// (data, config, cache, log, transcode, trickplay): the server writes to
+/// and empties those (ADR 0070).
+#[foxden_test_database::test]
+async fn media_folders_stay_apart_from_the_servers(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    send(&fixture, "POST", "/Library/VirtualFolders?name=Music", None).await;
+    let data = fixture.dirs.path().to_path_buf();
+    let inside_cache = data.join("cache").join("music");
+    std::fs::create_dir_all(&inside_cache).expect("a folder in the cache");
+    for refused in [&data, &inside_cache, &data.join("data").join("trickplay")] {
+        std::fs::create_dir_all(refused).expect("the folder");
+        let path = refused.to_string_lossy().into_owned();
+        let uri = format!(
+            "/Library/VirtualFolders?name=Films&collectionType=movies&paths={}",
+            encode(&path)
+        );
+        let added = send(&fixture, "POST", &uri, None).await;
+        assert_eq!(
+            added.status(),
+            StatusCode::BAD_REQUEST,
+            "{path} as a new library's folder"
+        );
+        let added = send(
+            &fixture,
+            "POST",
+            "/Library/VirtualFolders/Paths",
+            Some(json!({"Name": "Music", "PathInfo": {"Path": path}})),
+        )
+        .await;
+        assert_eq!(
+            added.status(),
+            StatusCode::BAD_REQUEST,
+            "{path} added to a library"
+        );
+    }
+    #[cfg(unix)]
+    {
+        let link = fixture.media.path().join("link");
+        std::os::unix::fs::symlink(&inside_cache, &link).expect("a link");
+        let added = send(
+            &fixture,
+            "POST",
+            "/Library/VirtualFolders/Paths",
+            Some(json!({"Name": "Music", "PathInfo": {"Path": link.to_string_lossy()}})),
+        )
+        .await;
+        assert_eq!(
+            added.status(),
+            StatusCode::BAD_REQUEST,
+            "a link into the cache"
+        );
+    }
+    let fine = fixture.media("music");
+    let added = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths",
+        Some(json!({"Name": "Music", "PathInfo": {"Path": fine}})),
+    )
+    .await;
+    assert_eq!(
+        added.status(),
+        StatusCode::NO_CONTENT,
+        "a folder of its own"
     );
 }

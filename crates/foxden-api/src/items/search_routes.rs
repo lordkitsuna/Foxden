@@ -10,6 +10,7 @@ use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
 use foxden_db::ContentRestrictions;
+use foxden_db::ItemLists;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
 use foxden_db::ParentFilter;
@@ -78,6 +79,8 @@ async fn get_search_hints(
         }],
         start_index: items_request::page_start(start_index),
         limit: items_request::page_limit(limit),
+        // A hint shows no genres, studios, tags, people or provider ids.
+        lists: ItemLists::BASIC,
         ..ItemQuery::default()
     };
     if kinds.include == [ItemKind::MusicArtist] {
@@ -100,7 +103,14 @@ async fn get_search_hints(
         query.include_by_name = parent.is_none();
     }
     let page = state.database.items().query(&query).await?;
-    let related = RelatedItems::load(&state.database, &page.items, &DtoOptions::default()).await?;
+    // Only the series' and albums' names: no images, so no display
+    // parents (the hints carry no image tags).
+    let related_options = DtoOptions {
+        enable_images: false,
+        enable_user_data: false,
+        ..DtoOptions::default()
+    };
+    let related = RelatedItems::load(&state.database, &page.items, &related_options).await?;
     let hints = page
         .items
         .iter()

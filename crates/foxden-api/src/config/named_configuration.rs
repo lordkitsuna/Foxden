@@ -120,7 +120,13 @@ impl NamedConfiguration {
                 config.save_network(network).map_err(save_error)
             }
             Self::Branding => {
-                let branding: BrandingOptions = parse(&BrandingOptions::default(), body)?;
+                let mut branding: BrandingOptions = parse(&BrandingOptions::default(), body)?;
+                // Only the splash screen upload sets the location: a posted
+                // one would make its delete remove, and its anonymous GET
+                // serve, any file (audit 2026-12-25).
+                branding
+                    .splashscreen_location
+                    .clone_from(&config.branding().splashscreen_location);
                 config.save_branding(branding).map_err(save_error)
             }
             Self::Encoding => {

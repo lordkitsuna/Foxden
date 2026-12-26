@@ -52,6 +52,18 @@ impl RoutePaths {
     /// template with more literal segments wins over one with parameters.
     #[must_use]
     pub fn canonicalize(&self, path: &str) -> Option<String> {
+        self.routed(path).filter(|canonical| canonical != path)
+    }
+
+    /// Whether `path` routes to an API template, in any casing.
+    #[must_use]
+    pub fn is_api_route(&self, path: &str) -> bool {
+        self.routed(path).is_some()
+    }
+
+    /// `path` in the casing of the template it routes to (see
+    /// `canonicalize`), `None` when none matches.
+    fn routed(&self, path: &str) -> Option<String> {
         let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
         let mut best: Option<(usize, &Template)> = None;
         for template in &self.templates {
@@ -82,8 +94,7 @@ impl RoutePaths {
             }
         }
         let (_, template) = best?;
-        let canonical = rewrite(template, &segments);
-        (canonical != path).then_some(canonical)
+        Some(rewrite(template, &segments))
     }
 }
 

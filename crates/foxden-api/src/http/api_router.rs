@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
+use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::middleware;
@@ -348,17 +349,192 @@ pub fn api_router(state: AppState) -> Router {
             state.clone(),
             guest_gate::guest_gate,
         ))
-        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY))
+        .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
         .with_state(state)
 }
 
-/// The largest request body a handler reads whole: Kestrel's
-/// `MaxRequestBodySize` default, which Jellyfin keeps (axum's own 2 MB
-/// refused a 1.5 MB image uploaded as base64). Handlers with a limit of
-/// their own (client logs) keep it.
-const MAX_REQUEST_BODY: usize = 30_000_000;
+/// The largest request body a handler reads whole, unless
+/// [`BODY_LIMITS`] gives its route another. Jellyfin keeps Kestrel's
+/// 30 MB for every route; a body is held whole and a JSON one parsed
+/// into a tree many times its size, so most routes get far less (audit,
+/// 2026-12-25). Handlers with a limit of their own (client logs) keep it.
+const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
 
-/// `routes` (several methods on one path are merged). Rows
+/// Routes anyone may call (signing in, the setup wizard): their bodies
+/// are a few fields, and they are read before any throttle runs.
+const ANONYMOUS_BODY_LIMIT: usize = 64 * 1024;
+
+/// JSON documents that can grow past the default: device profiles,
+/// play queues, configurations, an item's metadata.
+const DOCUMENT_BODY_LIMIT: usize = 4 * 1024 * 1024;
+
+/// Uploads (images as base64, subtitles, lyrics): Kestrel's
+/// `MaxRequestBodySize` default, which Jellyfin keeps (axum's own 2 MB
+/// refused a 1.5 MB image uploaded as base64).
+const UPLOAD_BODY_LIMIT: usize = 30_000_000;
+
+/// A route whose body limit is not [`DEFAULT_BODY_LIMIT`].
+struct BodyLimit {
+    method: Method,
+    /// The route table's path template.
+    path: &'static str,
+    limit: usize,
+}
+
+impl BodyLimit {
+    const fn new(method: Method, path: &'static str, limit: usize) -> Self {
+        Self {
+            method,
+            path,
+            limit,
+        }
+    }
+}
+
+/// The routes with a body limit of their own (a test checks each is a
+/// route row).
+const BODY_LIMITS: &[BodyLimit] = &[
+    // Anonymous.
+    BodyLimit::new(
+        Method::POST,
+        "/Users/AuthenticateByName",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Users/{userId}/Authenticate",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Users/AuthenticateWithQuickConnect",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/QuickConnect/Initiate", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Users/ForgotPassword", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/Users/ForgotPassword/Pin",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/Startup/Complete", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Startup/Configuration", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Startup/RemoteAccess", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Startup/User", ANONYMOUS_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/foxden/SignIn/Oidc/{providerId}/Start",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/foxden/SignIn/Oidc/Finish",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/foxden/SyncPlay/GuestLinks/{code}/Guests",
+        ANONYMOUS_BODY_LIMIT,
+    ),
+    // Documents.
+    BodyLimit::new(
+        Method::POST,
+        "/Sessions/Capabilities/Full",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Items/{itemId}/PlaybackInfo",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/LiveStreams/Open", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Sessions/Playing", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/Sessions/Playing/Progress",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Sessions/Playing/Stopped",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/SyncPlay/SetNewQueue", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/SyncPlay/Queue", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Playlists", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Playlists/{playlistId}", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(Method::POST, "/Items/{itemId}", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/DisplayPreferences/{displayPreferencesId}",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/System/Configuration", DOCUMENT_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/System/Configuration/{key}",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/System/Configuration/Branding",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Plugins/{pluginId}/Configuration",
+        DOCUMENT_BODY_LIMIT,
+    ),
+    // Uploads.
+    BodyLimit::new(
+        Method::POST,
+        "/Items/{itemId}/Images/{imageType}",
+        UPLOAD_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Items/{itemId}/Images/{imageType}/{imageIndex}",
+        UPLOAD_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/UserImage", UPLOAD_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/Users/{userId}/Images/{imageType}",
+        UPLOAD_BODY_LIMIT,
+    ),
+    BodyLimit::new(
+        Method::POST,
+        "/Users/{userId}/Images/{imageType}/{imageIndex}",
+        UPLOAD_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/Branding/Splashscreen", UPLOAD_BODY_LIMIT),
+    BodyLimit::new(
+        Method::POST,
+        "/Videos/{itemId}/Subtitles",
+        UPLOAD_BODY_LIMIT,
+    ),
+    BodyLimit::new(Method::POST, "/Audio/{itemId}/Lyrics", UPLOAD_BODY_LIMIT),
+    // Up to 1 MiB; a larger image is the route's own 400, not a 413.
+    BodyLimit::new(
+        Method::POST,
+        "/foxden/Plugins/{pluginId}/Image",
+        DOCUMENT_BODY_LIMIT,
+    ),
+];
+
+/// The body limit [`BODY_LIMITS`] gives the route row `method` `path`.
+fn body_limit(method: &Method, path: &str) -> Option<usize> {
+    let mut found = None;
+    for row in BODY_LIMITS {
+        if row.method == *method && row.path == path {
+            found = Some(row.limit);
+        }
+    }
+    found
+}
+
+/// `routes` (several methods on one path are merged), each with its body
+/// limit from [`BODY_LIMITS`]. Rows
 /// whose paths differ only in parameter names (Jellyfin's
 /// `.../RemoteSearch/Subtitles/{language}` for GET and `{subtitleId}` for
 /// POST) are mounted under the first row's names, as the router allows
@@ -372,7 +548,12 @@ where
     for route in routes {
         let path = route.mount_path();
         let path = mounted.entry(path_shape(&path)).or_insert(path).clone();
-        router = router.route(&path, route.method_router());
+        let mut endpoint = route.method_router();
+        if let Some(limit) = body_limit(&route.method, route.path) {
+            // Inside the router's default, so it decides.
+            endpoint = endpoint.layer(DefaultBodyLimit::max(limit));
+        }
+        router = router.route(&path, endpoint);
     }
     router
 }
@@ -459,6 +640,71 @@ mod tests {
             endpoint: |filter| on(filter, two),
         },
     ];
+
+    #[test]
+    fn every_body_limit_names_a_route() {
+        for row in BODY_LIMITS {
+            let found = api_routes()
+                .chain(hidden_routes())
+                .chain(foxden_routes())
+                .any(|route| route.method == row.method && route.path == row.path);
+            assert!(found, "no route row for {} {}", row.method, row.path);
+        }
+    }
+
+    async fn length(body: axum::body::Bytes) -> String {
+        body.len().to_string()
+    }
+
+    const LIMITED: &[ApiRoute<()>] = &[
+        ApiRoute {
+            method: Method::POST,
+            path: "/Users/AuthenticateByName",
+            endpoint: |filter| on(filter, length),
+        },
+        ApiRoute {
+            method: Method::POST,
+            path: "/UserImage",
+            endpoint: |filter| on(filter, length),
+        },
+        ApiRoute {
+            method: Method::POST,
+            path: "/Other",
+            endpoint: |filter| on(filter, length),
+        },
+    ];
+
+    #[tokio::test]
+    async fn routes_get_their_body_limits() {
+        let router: Router = router_from(LIMITED.iter())
+            .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT))
+            .with_state(());
+        for (path, length, expected) in [
+            (
+                "/Users/AuthenticateByName",
+                ANONYMOUS_BODY_LIMIT,
+                StatusCode::OK,
+            ),
+            (
+                "/Users/AuthenticateByName",
+                ANONYMOUS_BODY_LIMIT + 1,
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+            ("/Other", DEFAULT_BODY_LIMIT, StatusCode::OK),
+            (
+                "/Other",
+                DEFAULT_BODY_LIMIT + 1,
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+            ("/UserImage", 2 * DEFAULT_BODY_LIMIT, StatusCode::OK),
+        ] {
+            let request = Request::post(path)
+                .body(Body::from(vec![b'0'; length]))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected, "{path} with {length} bytes");
+        }
+    }
 
     #[tokio::test]
     async fn methods_on_one_path_are_merged() {

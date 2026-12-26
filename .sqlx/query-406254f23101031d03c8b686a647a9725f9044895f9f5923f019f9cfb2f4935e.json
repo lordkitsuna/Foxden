@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH deleted AS (\n                   DELETE FROM trickplay_infos WHERE item_id = ANY($1) RETURNING item_id\n               )\n               SELECT DISTINCT item_id AS \"item_id!\" FROM deleted",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "406254f23101031d03c8b686a647a9725f9044895f9f5923f019f9cfb2f4935e"
+}

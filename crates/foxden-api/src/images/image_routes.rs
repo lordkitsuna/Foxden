@@ -11,12 +11,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use axum::body::Body;
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::response::Builder;
 use axum::response::Response;
 use axum::routing;
 use chrono::DateTime;
@@ -44,10 +46,12 @@ use crate::QueryError;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::dto::image_tags;
+use crate::http::file_response;
 use crate::images::image_request;
 use crate::images::image_request::ImageRequest;
 use crate::images::image_service::ImageSource;
 use crate::items::item_list;
+use crate::rustpiped::rustpiped_routes;
 use crate::users::user_checks;
 
 /// The item image routes.
@@ -424,20 +428,28 @@ pub async fn send_image(
         date_ticks: modified.map_or(0, foxden_core::dotnet_date::ticks),
         size: copy.size,
     };
+    let source_ticks = source.date_ticks;
     let processed = state.images.process(source, options).await;
-    let (content_type, path, modified) = match processed {
+    let (content_type, path, modified, tag_source) = match processed {
         // An image path can come from an NFO in a library, naming any
         // file; one that is not an image is never sent.
         ProcessedImage::Original if !mime_type(&copy.path).starts_with("image/") => {
             return Err(ApiError::Status(StatusCode::NOT_FOUND));
         }
         ProcessedImage::Original => (
-            mime_type(&copy.path),
+            original_type(&copy.path),
             copy.path,
             Some(modified.unwrap_or_else(foxden_core::dotnet_date::min_value)),
+            TagSource::File,
         ),
-        // An encoded file is dated by its own time.
-        ProcessedImage::Encoded { path, format } => (format.mime_type(), path, None),
+        // An encoded file is dated by its original (its own time moves
+        // when the cache marks it used), or by itself for an undated one.
+        ProcessedImage::Encoded { path, format } => (
+            format.mime_type(),
+            path,
+            modified,
+            TagSource::Cached { source_ticks },
+        ),
     };
     let body = if is_conditional(call.headers) {
         BodyRead::Later
@@ -456,9 +468,30 @@ pub async fn send_image(
             .unwrap_or_else(|| opened.written.map_or_else(Utc::now, DateTime::<Utc>::from)),
         content_type,
         path,
+        tag_source,
         opened,
     };
     respond(call, file)
+}
+
+/// An original's type: its file's, but never one a browser would open
+/// as a page of the server's origin (an SVG may hold scripts).
+fn original_type(path: &Path) -> &'static str {
+    match mime_type(path) {
+        "image/svg+xml" => "application/octet-stream",
+        image => image,
+    }
+}
+
+/// What a file's entity tag is made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TagSource {
+    /// An original: its path, size and modification time.
+    File,
+    /// A processed copy: its cache file's path, which the request and the
+    /// original's path and date name, and the original's date. Not the
+    /// cache file's own time, which moves when the cache marks it used.
+    Cached { source_ticks: i64 },
 }
 
 /// The image's file on this machine.
@@ -528,6 +561,7 @@ struct ServedFile {
     path: PathBuf,
     content_type: &'static str,
     modified: DateTime<Utc>,
+    tag_source: TagSource,
     opened: OpenedFile,
 }
 
@@ -651,7 +685,7 @@ fn respond(call: &ImageCallRef<'_>, file: ServedFile) -> Result<Response, ApiErr
         .header(header::CONTENT_DISPOSITION, "attachment");
     let caching = caching(call, &file, now);
     let entity_tag = if caching.cacheable {
-        entity_tag(&file.path, &file.opened)
+        entity_tag(&file)
     } else {
         None
     };
@@ -670,17 +704,23 @@ fn respond(call: &ImageCallRef<'_>, file: ServedFile) -> Result<Response, ApiErr
         caching.not_modified
     };
     if not_modified {
-        return builder
-            .status(StatusCode::NOT_MODIFIED)
-            .body(axum::body::Body::empty())
-            .map_err(|error| ApiError::Internal(error.to_string()));
+        return inert(builder.status(StatusCode::NOT_MODIFIED), Body::empty());
     }
     let (body, length) = file.opened.into_body();
     // axum drops the body of a `HEAD` response, keeping the length.
     builder = builder.header(header::CONTENT_LENGTH, length);
-    builder
+    inert(builder, body)
+}
+
+/// The response `builder` makes with `body`, inert as every answer of
+/// file bytes is (`file_response::make_inert`): an image path may name
+/// any file a library or NFO names.
+fn inert(builder: Builder, body: Body) -> Result<Response, ApiError> {
+    let mut response = builder
         .body(body)
-        .map_err(|error| ApiError::Internal(error.to_string()))
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    file_response::make_inert(response.headers_mut());
+    Ok(response)
 }
 
 /// The caching headers, and whether to answer 304.
@@ -739,18 +779,28 @@ fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Ca
     }
 }
 
-/// An entity tag for the file sent (an extension: Jellyfin sends none),
-/// from its path, size and modification time. Weak: two encodings of one
-/// picture are different files with different tags anyway, and weak tags
-/// are all `If-None-Match` compares.
-fn entity_tag(path: &Path, opened: &OpenedFile) -> Option<String> {
+/// An entity tag for the file sent (an extension: Jellyfin sends none):
+/// an original's from its path, size and modification time, a processed
+/// copy's from its cache path and the original's date (`TagSource`).
+/// Weak: two encodings of one picture are different files with different
+/// tags anyway, and weak tags are all `If-None-Match` compares.
+fn entity_tag(file: &ServedFile) -> Option<String> {
     use std::hash::Hash;
     use std::hash::Hasher;
-    let modified = opened.written?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let mut hasher = DefaultHasher::new();
-    path.hash(&mut hasher);
-    opened.length.hash(&mut hasher);
-    modified.hash(&mut hasher);
+    file.path.hash(&mut hasher);
+    match file.tag_source {
+        TagSource::File => {
+            let modified = file
+                .opened
+                .written?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            file.opened.length.hash(&mut hasher);
+            modified.hash(&mut hasher);
+        }
+        TagSource::Cached { source_ticks } => source_ticks.hash(&mut hasher),
+    }
     Some(format!("W/\"{:016x}\"", hasher.finish()))
 }
 
@@ -786,7 +836,8 @@ fn quoted_tags(list: &str) -> impl Iterator<Item = &str> {
 
 /// Fetches `urls`, an image of `item` by address: a remote item's come
 /// from rustpiped, which the administrator set up and may be on the
-/// LAN; others are from the media's files, public addresses only.
+/// LAN, and only from its own address (ADR 0010); others are from the
+/// media's files, public addresses only.
 async fn fetch_remote(
     state: &AppState,
     item: &Item,
@@ -796,9 +847,11 @@ async fn fetch_remote(
         .path
         .as_deref()
         .is_some_and(remote_paths::is_remote_path);
-    if remote {
-        state.remote_images.fetch_trusted(urls).await
-    } else {
-        state.remote_images.fetch(urls).await
+    if !remote {
+        return state.remote_images.fetch(urls).await;
+    }
+    match rustpiped_routes::origin(state) {
+        Some(origin) => state.remote_images.fetch_from(urls, &origin).await,
+        None => Err(FetchError::Failed("no rustpiped address is set".to_owned())),
     }
 }

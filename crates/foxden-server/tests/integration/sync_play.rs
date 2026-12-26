@@ -26,7 +26,7 @@ use crate::web_socket::Fixture;
 use crate::web_socket::Socket;
 
 /// A user with a token and device `<name>-token`, `<name>-dev`.
-async fn add_user(f: &Fixture, pool: &PgPool, name: &str) {
+pub(crate) async fn add_user(f: &Fixture, pool: &PgPool, name: &str) {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO users (id, username, authentication_provider_id, password_reset_provider_id,

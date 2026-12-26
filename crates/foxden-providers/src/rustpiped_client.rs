@@ -32,6 +32,7 @@ use crate::MAX_LOOKUP;
 use crate::RemoteChannel;
 use crate::RemoteItemKey;
 use crate::RustpipedError;
+use crate::RustpipedOrigin;
 use crate::TwitchLogin;
 use crate::TwitchVodPage;
 use crate::VideoDetail;
@@ -124,7 +125,9 @@ impl fmt::Debug for RustpipedClient {
 
 impl RustpipedClient {
     /// The HTTP client every `RustpipedClient` shares (one connection
-    /// pool for all linked users).
+    /// pool for all linked users). It follows only redirects that stay
+    /// on the origin a request started at
+    /// ([`RustpipedOrigin::redirect_policy`]).
     ///
     /// # Errors
     /// The HTTP client cannot be built.
@@ -135,6 +138,7 @@ impl RustpipedClient {
         Client::builder()
             .user_agent(user_agent)
             .timeout(TIMEOUT)
+            .redirect(RustpipedOrigin::redirect_policy())
             .build()
             .map_err(|error| RustpipedError::Network(error_chain::error_chain(&error)))
     }
@@ -186,6 +190,12 @@ impl RustpipedClient {
             base,
             authorization: None,
         })
+    }
+
+    /// Where the addresses in this instance's answers may lead.
+    #[must_use]
+    pub fn origin(&self) -> RustpipedOrigin {
+        RustpipedOrigin::from_url(self.base.clone())
     }
 
     /// `GET /config`: the instance's optional parts.
@@ -345,10 +355,12 @@ impl RustpipedClient {
     }
 
     /// Fetches the playlist at `url` (from `video_playlist`), following
-    /// redirects.
+    /// redirects within rustpiped's origin; the addresses it names must
+    /// be on that origin too (`HlsMaster::parse`).
     ///
     /// # Errors
-    /// See `RustpipedError`; `InvalidAnswer` when it is not a playlist.
+    /// See `RustpipedError`; `InvalidAnswer` when it is not a playlist,
+    /// or names (or was answered from) another origin.
     pub async fn master_playlist(&self, url: Url) -> Result<HlsMaster, RustpipedError> {
         let mut response = self.client.get(url).send().await.map_err(|error| {
             RustpipedError::Network(error_chain::error_chain(&error.without_url()))
@@ -361,7 +373,7 @@ impl RustpipedClient {
             return Err(error_for(status, &body, retry_after));
         }
         let text = String::from_utf8_lossy(&body);
-        HlsMaster::parse(&text, &address).map_err(RustpipedError::InvalidAnswer)
+        HlsMaster::parse(&text, &address, &self.origin()).map_err(RustpipedError::InvalidAnswer)
     }
 
     /// The HLS playlist of a Twitch channel's live broadcast.

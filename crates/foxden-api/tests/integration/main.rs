@@ -10,6 +10,7 @@ mod audio_segments;
 mod authorization;
 mod auto_discovery;
 mod backup_routes;
+mod body_limits;
 mod burn_in;
 mod by_name_routes;
 mod chapter_images;

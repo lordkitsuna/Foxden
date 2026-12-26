@@ -20,7 +20,7 @@ use crate::matroska::attachment::Attachment;
 use crate::matroska::attachment::AttachmentReading;
 use crate::matroska::block_keyframes;
 use crate::matroska::cluster_sizes;
-use crate::matroska::cue_points;
+use crate::matroska::cue_points::CuePoints;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::element;
 use crate::matroska::first_blocks::FirstBlocks;
@@ -95,16 +95,19 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         &mut format_tags,
     );
     let format = format_info(streams.len(), &timing, file_size, format_tags);
+    // Unreadable Cues count as none: keyframes and peak from the clusters.
+    let cues = CuePoints::read(&mut reader, &layout).unwrap_or_default();
     Ok(ProbeResult {
         raw_tags: raw_tags(&tags),
         pictures,
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,
-        peak_bitrate: peak_bitrate(&mut reader, &layout, &info)?,
+        peak_bitrate: peak_bitrate(&mut reader, &layout, &cues, &info)?,
         keyframes: keyframes(
             &mut reader,
             &layout,
+            &cues,
             &tracks,
             info.time_scale,
             timing.duration,
@@ -143,14 +146,15 @@ fn format_info(
 fn keyframes<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     layout: &SegmentLayout,
+    cues: &CuePoints,
     tracks: &[MatroskaTrack],
     time_scale: u64,
     duration_micros: Option<i64>,
 ) -> Option<KeyframeData> {
     let track = tracks.iter().find(|track| track.kind == TYPE_VIDEO)?;
     let mut times: Vec<i64> = Vec::new();
-    for time in cue_points::cue_times(reader, layout, track.number).unwrap_or_default() {
-        times.push(i64::try_from(time).ok()?);
+    for cue in cues.of_track(track.number) {
+        times.push(i64::try_from(cue.time).ok()?);
     }
     if times.is_empty() {
         let first = layout.first_cluster?;
@@ -166,19 +170,17 @@ fn keyframes<R: Read + Seek>(
     KeyframeData::new(duration_micros?.checked_mul(10)?, ticks)
 }
 
-/// The peak bitrate from the clusters (ADR 0019).
+/// The peak bitrate from the cluster sizes, through the Cues where they
+/// index the clusters (ADR 0019).
 fn peak_bitrate<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     layout: &SegmentLayout,
+    cues: &CuePoints,
     info: &SegmentInfo,
 ) -> Result<Option<i64>, ProbeError> {
-    let Some(first) = layout.first_cluster else {
-        return Ok(None);
-    };
     #[expect(clippy::cast_precision_loss, reason = "a whole second is enough")]
     let duration = info.duration.map(|micros| micros as f64 / 1e6);
-    let end = layout.segment_end;
-    let buckets = cluster_sizes::cluster_buckets(reader, first, end, info.time_scale, duration)?;
+    let buckets = cluster_sizes::buckets(reader, layout, cues, info.time_scale, duration)?;
     Ok(buckets.and_then(|buckets| buckets.peak()))
 }
 

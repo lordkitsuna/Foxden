@@ -265,7 +265,7 @@ async fn change_password(
         .devices()
         .revoke_user_tokens(user.id, target.principal.token.as_deref())
         .await?;
-    user_checks::end_sessions(state, &revoked);
+    user_checks::end_sessions(state, user.id, &revoked);
     Ok(no_content())
 }
 
@@ -467,7 +467,7 @@ async fn rename(state: &AppState, user: &UserDetails, name: &str) -> Result<(), 
 /// `POST /Users/{userId}/Policy` (`RequiresElevation`, body `newPolicy`):
 /// keeps at least one administrator and one enabled user, never disables an
 /// administrator, and logs out a user being disabled (except the caller's
-/// own token).
+/// own token). The user's open sockets close.
 async fn update_policy(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -513,8 +513,12 @@ async fn update_policy(
             .devices()
             .revoke_user_tokens(user_id, token.as_deref())
             .await?;
-        user_checks::end_sessions(&state, &revoked);
+        user_checks::end_sessions(&state, user_id, &revoked);
     }
+    // An open socket keeps the rights it opened with (the session list it
+    // may follow, the dashboard feeds): closed, the client opens another
+    // under the new policy (stricter than Jellyfin).
+    state.session_sockets.close_user(user_id);
     user_updated(&state, user_id, &user.username);
     Ok(no_content())
 }

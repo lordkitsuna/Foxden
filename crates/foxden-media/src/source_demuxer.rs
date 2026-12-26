@@ -21,7 +21,8 @@ const DEFAULT_BUFFER: usize = 8 * 1024;
 /// A source file's demuxer.
 #[derive(Debug)]
 pub enum SourceDemuxer {
-    Matroska(MatroskaDemuxer<BufReader<File>>),
+    /// Boxed: its cluster index makes it several times the MP4 one.
+    Matroska(Box<MatroskaDemuxer<BufReader<File>>>),
     Mp4(Mp4Demuxer<BufReader<File>>),
 }
 
@@ -49,9 +50,9 @@ impl SourceDemuxer {
         file.seek(SeekFrom::Start(0)).map_err(RemuxError::read)?;
         let reader = BufReader::with_capacity(capacity, file);
         match foxden_probe::sniff(&head) {
-            Container::Matroska => Ok(Self::Matroska(
+            Container::Matroska => Ok(Self::Matroska(Box::new(
                 MatroskaDemuxer::open(reader, size).map_err(RemuxError::read)?,
-            )),
+            ))),
             Container::Mp4 => Ok(Self::Mp4(
                 Mp4Demuxer::open(reader, size).map_err(RemuxError::read)?,
             )),

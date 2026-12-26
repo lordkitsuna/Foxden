@@ -4,6 +4,7 @@ pub mod api_error;
 pub mod api_route;
 pub mod api_router;
 pub mod authorized;
+pub mod browser_site;
 pub mod client_origin;
 pub mod file_response;
 pub mod foxden_openapi;

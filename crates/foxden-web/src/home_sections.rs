@@ -9,14 +9,12 @@ use chrono::Utc;
 use foxden_model::generated::enums::CollectionType;
 use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::BaseItemDtoQueryResult;
-use foxden_model::generated::objects::DisplayPreferencesDto;
 use futures_util::future;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::display_choices::DisplayChoices;
-use crate::home_layout;
 use crate::home_layout::HomeLayout;
 use crate::home_layout::HomeSection;
 use crate::shell_data::ShellData;
@@ -60,15 +58,13 @@ pub struct HomeSections {
 }
 
 impl HomeSections {
-    /// Loads the user's layout, then every row it shows at once.
+    /// Every row the user's layout (read with the shell) shows, at once.
     pub async fn load(
         api: &ApiClient,
         caller: &Caller,
         shell: &ShellData,
     ) -> Result<Self, ApiFailure> {
-        let preferences: DisplayPreferencesDto =
-            api.get(caller, home_layout::PREFERENCES_PATH).await?;
-        let layout = HomeLayout::from_prefs(&preferences.custom_prefs);
+        let layout = shell.home_layout.clone();
         let shows_latest = layout.shows(HomeSection::LatestMedia);
         let libraries: Vec<&BaseItemDto> = shell
             .views

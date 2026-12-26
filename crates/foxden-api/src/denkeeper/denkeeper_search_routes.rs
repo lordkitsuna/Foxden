@@ -125,9 +125,8 @@ impl From<SearchProgress> for ProgressDto {
 }
 
 /// The configured client, or 404.
-fn client(state: &AppState) -> Result<DenkeeperClient, ApiError> {
-    let settings = denkeeper_routes::load_settings(state)
-        .map_err(|error| ApiError::Internal(format!("reading denkeeper.toml: {error}")))?;
+async fn client(state: &AppState) -> Result<DenkeeperClient, ApiError> {
+    let settings = denkeeper_routes::read_settings(state).await?;
     match settings.client(&state.denkeeper.http) {
         Ok(Some(client)) => Ok(client),
         Ok(None) | Err(_) => Err(ApiError::Status(StatusCode::NOT_FOUND)),
@@ -156,7 +155,7 @@ async fn search(
             vec![format!("Between 1 and {MAX_EPISODES} episodes.")],
         )]));
     }
-    let client = client(&state)?;
+    let client = client(&state).await?;
     let started = client
         .search_episodes(&body.episode_ids)
         .await
@@ -177,7 +176,7 @@ async fn command(
     let Ok(command_id) = command_id.parse::<i64>() else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    let client = client(&state)?;
+    let client = client(&state).await?;
     let found = client
         .command(command_id)
         .await

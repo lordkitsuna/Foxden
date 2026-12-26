@@ -101,16 +101,15 @@ async fn next_up_series(
     params: &QueryParams,
 ) -> Result<Vec<ItemId>, ApiError> {
     if let Some(id) = items_request::optional_guid(params, "seriesId")?.filter(|id| !id.is_nil())
-        && let Some(series) = item_list::item(state, ItemId::from_uuid(id)).await?
-        && series.kind == ItemKind::Series
+        && let Some(series) = series_id(state, ItemId::from_uuid(id)).await?
     {
-        return Ok(vec![series.id]);
+        return Ok(vec![series]);
     }
-    let parents = match items_request::optional_guid(params, "parentId")? {
-        Some(id) => item_list::parent(state, Some(user), ItemId::from_uuid(id))
+    let parents: Vec<ItemId> = match items_request::optional_guid(params, "parentId")? {
+        Some(id) => item_list::parent_id(state, Some(user), ItemId::from_uuid(id))
             .await?
-            .map(|parent| vec![parent.id])
-            .unwrap_or_default(),
+            .into_iter()
+            .collect(),
         None => user_libraries(state, user).await?,
     };
     if parents.is_empty() {
@@ -132,9 +131,20 @@ async fn next_up_series(
     Ok(series)
 }
 
+/// `id` when it names a series: one id-only statement.
+async fn series_id(state: &AppState, id: ItemId) -> Result<Option<ItemId>, ApiError> {
+    let query = ItemQuery {
+        ids: vec![id],
+        include_kinds: vec![ItemKind::Series],
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    Ok(state.database.items().query_ids(&query).await?.pop())
+}
+
 /// The user's libraries not excluded from "latest".
 async fn user_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<ItemId>, ApiError> {
-    let Some(root) = item_list::root(state, ItemKind::UserRootFolder).await? else {
+    let Some(root) = item_list::root_id(state, ItemKind::UserRootFolder).await? else {
         return Ok(Vec::new());
     };
     let excluded: Vec<ItemId> = user
@@ -146,14 +156,13 @@ async fn user_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<Item
     let query = ItemQuery {
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
-        parent: Some(ParentFilter::Children(root.id)),
+        parent: Some(ParentFilter::Children(root)),
         is_folder: Some(true),
         exclude_ids: excluded,
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    let libraries = state.database.items().query(&query).await?.items;
-    Ok(libraries.iter().map(|library| library.id).collect())
+    Ok(state.database.items().query_ids(&query).await?)
 }
 
 /// `GET /Shows/Upcoming` (`GetUpcomingEpisodes`): episodes premiering
@@ -196,7 +205,7 @@ async fn get_upcoming_episodes(
         lists: options.item_lists(),
         ..ItemQuery::default()
     };
-    let episodes = state.database.items().query(&query).await?.items;
+    let episodes = state.database.items().query_items(&query).await?;
     let items = item_list::item_dtos(&state, &episodes, &options, user.as_ref()).await?;
     negotiation.json(&BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),

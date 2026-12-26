@@ -6,6 +6,7 @@ use crate::common;
 use axum::http::Method;
 use axum::http::StatusCode;
 use foxden_api::Outgoing;
+use foxden_api::SocketOwner;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -35,7 +36,7 @@ async fn member(f: &Fixture, name: &str, token: &'static str) -> Member {
         .to_owned();
     let (outgoing, received) = mpsc::channel(64);
     f.session_sockets
-        .attach(&f.sessions, &session, None, outgoing)
+        .attach(&f.sessions, &session, SocketOwner::default(), outgoing)
         .expect("the session exists");
     Member { token, received }
 }

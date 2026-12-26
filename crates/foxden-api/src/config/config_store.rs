@@ -471,7 +471,8 @@ fn merge(base: &mut Table, file: Table) {
 }
 
 /// Writes `value` to `path` through a temporary file and a rename, so a
-/// crash never leaves a half-written file.
+/// crash never leaves a half-written file. The file is the server's user's
+/// alone ([`write_private`]): some hold secrets (`denkeeper.toml`).
 fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), ConfigError> {
     let text = toml::to_string_pretty(value).map_err(|source| ConfigError::Serialize {
         path: path.to_path_buf(),
@@ -482,8 +483,35 @@ fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), ConfigError> {
         source,
     };
     let temporary = path.with_extension("toml.tmp");
-    fs::write(&temporary, text).map_err(io_error)?;
+    write_private(&temporary, text.as_bytes()).map_err(io_error)?;
     fs::rename(&temporary, path).map_err(io_error)
+}
+
+/// Writes `contents` to `path` (made, or emptied), readable and writable
+/// by the server's user alone on Unix (mode 0600, whatever the umask; a
+/// file already there is given that mode before it is written), so
+/// settings holding secrets and password-reset PINs are not left for
+/// other local users to read.
+///
+/// # Errors
+/// The file cannot be made or written.
+pub(crate) fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(contents)
 }
 
 #[cfg(test)]
@@ -554,6 +582,34 @@ mod tests {
         assert_eq!(store.encoding().unwrap().h264_crf, 30, "kept");
         fs::remove_file(&path).unwrap();
         assert_eq!(store.encoding().unwrap().h264_crf, 0, "removed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn files_are_written_for_the_servers_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        let mode = |name: &str| {
+            fs::metadata(dir.path().join(name))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!(mode("system.toml"), 0o600, "made at the start");
+        // A file left readable by others, and a temporary one too.
+        let readable = fs::Permissions::from_mode(0o644);
+        fs::write(dir.path().join("denkeeper.toml"), "").unwrap();
+        fs::set_permissions(dir.path().join("denkeeper.toml"), readable.clone()).unwrap();
+        fs::write(dir.path().join("denkeeper.toml.tmp"), "").unwrap();
+        fs::set_permissions(dir.path().join("denkeeper.toml.tmp"), readable).unwrap();
+        store
+            .save_named("denkeeper", &BrandingOptions::default())
+            .unwrap();
+        assert_eq!(mode("denkeeper.toml"), 0o600, "a save replaces the mode");
+        assert!(!dir.path().join("denkeeper.toml.tmp").exists(), "renamed");
     }
 
     #[test]

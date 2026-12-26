@@ -1,5 +1,5 @@
 //! A library or folder: its tabs, sort and filter choices, letters, the
-//! items of one page in the poster grid island, and paging.
+//! items of one page in the poster grid, and paging.
 
 use axum::extract::Path;
 use axum::extract::Query;
@@ -16,7 +16,9 @@ use leptos::prelude::*;
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::display_choices::DisplayChoices;
 use crate::filter_panel::FilterPanel;
+use crate::filter_panel::FilterValues;
 use crate::icon::Icon;
 use crate::icon::IconName;
 use crate::library_filters;
@@ -42,6 +44,7 @@ use crate::selection_bar::SelectionBar;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::song_table::SongTable;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 use crate::wide_card::CardArt;
@@ -66,7 +69,7 @@ pub async fn show(
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
     // The calls that need nothing from each other run together: the
-    // shell with the folder, then the listing with its filters.
+    // shell with the folder, then the listing with what it narrows to.
     let folder_path = format!("/Items/{id}");
     let (shell, folder) = futures_util::join!(
         ShellData::load(&state.api, &caller),
@@ -85,17 +88,6 @@ pub async fn show(
         } else {
             let items = state.api.get(&caller, &query.api_path(&id)).await?;
             Ok((items, Suggestions::default()))
-        }
-    };
-    let filters = async {
-        if library_filters::has_dialog(&query.tab) {
-            let path = format!(
-                "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
-                query.tab.item_types
-            );
-            state.api.get(&caller, &path).await.unwrap_or_default()
-        } else {
-            QueryFiltersLegacy::default()
         }
     };
     let narrowed = async {
@@ -120,8 +112,7 @@ pub async fn show(
         let tracks: BaseItemDtoQueryResult = state.api.get(&caller, &path).await?;
         Ok::<_, ApiFailure>(music_entries::json(&tracks.items))
     };
-    let (listed, filter_options, narrowed_by, music_queue) =
-        futures_util::join!(listed, filters, narrowed, queue);
+    let (listed, narrowed_by, music_queue) = futures_util::join!(listed, narrowed, queue);
     let (items, suggestions) = listed?;
     let music_queue = music_queue?;
     let shell = if music_queue.is_some() || query.tab.kind == TabKind::Songs {
@@ -130,6 +121,8 @@ pub async fn show(
         shell
     };
     let title = folder.name.unwrap_or_default();
+    // The filter dialog's values come when it opens.
+    let filter_values = format!("{}/filters?{}", query.page, raw.as_deref().unwrap_or(""));
     let listing = Listing {
         music_queue,
         heading: title.clone(),
@@ -137,7 +130,7 @@ pub async fn show(
         query,
         items,
         narrowed_by,
-        filter_options,
+        filter_values,
         suggestions,
     };
     let spoilers = shell.spoilers;
@@ -154,6 +147,48 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
+/// `GET /web/library/{id}/filters` with the library page's query: the
+/// values its filter dialog lists (`/Items/Filters`), which
+/// `navigation.js` fetches when the dialog opens.
+pub async fn show_filter_values(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    Query(params): Query<LibraryParams>,
+    RawQuery(raw): RawQuery,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    if !id
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+    {
+        return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
+    }
+    let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
+    let tabs = library_view::tabs(folder.collection_type);
+    let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs);
+    let options = if library_filters::has_dialog(&query.tab) {
+        let path = format!(
+            "/Items/Filters?ParentId={id}&IncludeItemTypes={}",
+            query.tab.item_types
+        );
+        state.api.get(&caller, &path).await.unwrap_or_default()
+    } else {
+        QueryFiltersLegacy::default()
+    };
+    let title = folder.name.unwrap_or_default();
+    let page = Page {
+        title: &title,
+        caller: &caller,
+        options: &state.options,
+        hydration: Hydration::None,
+        spoilers: SpoilerProtection::default(),
+        display: DisplayChoices::default(),
+    };
+    Ok(page_shell::render(page, move || {
+        view! { <FilterValues query=query options=options/> }
+    }))
+}
+
 /// The most tracks a playlist's "Play" queues.
 const PLAYLIST_TRACKS: u32 = 500;
 
@@ -168,8 +203,8 @@ struct Listing {
     items: BaseItemDtoQueryResult,
     /// The genre, artist or studio the items are narrowed to, by name.
     narrowed_by: Option<String>,
-    /// What the filter panel lists (`/Items/Filters`).
-    filter_options: QueryFiltersLegacy,
+    /// Where the filter panel's listed values are (`FilterValues`).
+    filter_values: String,
     /// The Suggestions tab's rows.
     suggestions: Suggestions,
 }
@@ -271,7 +306,7 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
         <h1 class="page-title">{listing.heading}{listed.then(|| view! { <small>{item_count}</small> })}</h1>
         {play}
         <LibraryToolbar tabs=listing.tabs query=query.clone()/>
-        <FilterPanel query=query.clone() options=listing.filter_options/>
+        <FilterPanel query=query.clone() options=QueryFiltersLegacy::default() values_href=listing.filter_values/>
         {narrowed}
         {listed.then(|| view! { <AlphabetPicker query=query.clone()/> })}
         {cards}

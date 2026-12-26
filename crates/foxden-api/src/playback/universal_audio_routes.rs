@@ -9,10 +9,12 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
+use axum::http::header;
 use axum::response::Response;
 use axum::routing;
 use foxden_core::Item;
 use foxden_db::UserDetails;
+use foxden_media::MediaSource;
 use foxden_model::generated::enums::CodecType;
 use foxden_model::generated::enums::DlnaProfileType;
 use foxden_model::generated::enums::MediaStreamProtocol;
@@ -41,14 +43,17 @@ use crate::playback::device_override::DeviceOverride;
 use crate::playback::media_info_routes;
 use crate::playback::playback_info;
 use crate::playback::playback_info::Caller;
+use crate::playback::playback_info::DecisionContext;
 use crate::playback::playback_info::PlaybackRequest;
 use crate::playback::safe_retry::LearnedLimits;
+use crate::playback::static_stream;
 use crate::playback::stream_request;
 use crate::playback::stream_routes;
 use crate::playback::stream_routes::HttpCall;
 use crate::playback::universal_transcode;
 use crate::playback::universal_transcode::UniversalAsk;
 use crate::playback::universal_transcode::UniversalHttp;
+use crate::playback::universal_transcode::UniversalSource;
 use crate::rustpiped::remote_playback::VariantLimits;
 
 /// The universal audio routes.
@@ -228,19 +233,64 @@ impl UniversalQuery {
     }
 }
 
-/// The playback decision for the query's profile on each source, sorted.
+/// Whether a request's decisions are stored (ADR 0019).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DecisionRecords {
+    Store,
+    /// A player's later range request of the same playback: decided
+    /// again, recorded once already.
+    Skip,
+}
+
+impl DecisionRecords {
+    /// `Store` for a request that opens the stream: no `Range`, or one
+    /// from the first byte. A player seeking or reading on asks from
+    /// further in.
+    fn of_request(headers: &HeaderMap) -> Self {
+        let Some(range) = headers.get(header::RANGE) else {
+            return Self::Store;
+        };
+        let first = range
+            .to_str()
+            .ok()
+            .and_then(|value| value.trim().strip_prefix("bytes="))
+            .and_then(|ranges| ranges.split(',').next())
+            .and_then(|range| range.split('-').next())
+            .map(str::trim);
+        if first == Some("0") {
+            Self::Store
+        } else {
+            Self::Skip
+        }
+    }
+}
+
+/// What `decide` worked out.
+struct Decided {
+    /// The playback decision for the query's profile on each source,
+    /// sorted.
+    response: PlaybackInfoResponse,
+    /// The sources as loaded (for the answer, so they are not loaded
+    /// again).
+    sources: Vec<MediaSource>,
+}
+
+/// The playback decision for the query's profile on each source, and the
+/// sources as loaded.
 async fn decide(
     state: &AppState,
     item: &Item,
     user: Option<&UserDetails>,
     query: &UniversalQuery,
     caller: &Caller<'_>,
-) -> Result<PlaybackInfoResponse, ApiError> {
+    records: DecisionRecords,
+) -> Result<Decided, ApiError> {
     let profile = device_profile_dto::to_media_profile(&query.device_profile());
     let media_source_id = query.media_source_id.as_deref();
     let (mut response, sources) =
         playback_info::playback_info(state, item, user, media_source_id, VariantLimits::default())
             .await?;
+    let loaded = sources.clone();
     let request = PlaybackRequest {
         media_source_id,
         max_streaming_bitrate: query.max_streaming_bitrate,
@@ -258,7 +308,7 @@ async fn decide(
     if !sources.is_empty() {
         // `SetDeviceSpecificData` needs the user (404 without one).
         let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
-        playback_info::decide_sources(
+        let outcomes = playback_info::decide_each(
             state,
             item,
             &mut response,
@@ -268,11 +318,23 @@ async fn decide(
             &request,
             caller,
             &prepare,
-        )
-        .await?;
+        )?;
+        if records == DecisionRecords::Store {
+            let session = response.play_session_id.clone().unwrap_or_default();
+            let context = DecisionContext {
+                play_session_id: &session,
+                user_id: user.id,
+                device_id: caller.device_id,
+                item,
+            };
+            playback_info::record_decisions(state, &context, outcomes).await?;
+        }
     }
     playback_info::sort_media_sources(&mut response, query.max_streaming_bitrate);
-    Ok(response)
+    Ok(Decided {
+        response,
+        sources: loaded,
+    })
 }
 
 /// `GET /Audio/{itemId}/universal` (`GetUniversalAudioStream`).
@@ -308,7 +370,9 @@ async fn universal_audio(
         overrides: overrides.as_ref(),
         client: info.client.as_deref(),
     };
-    let response = decide(&state, &item, user.as_ref(), &query, &caller).await?;
+    let records = DecisionRecords::of_request(&headers);
+    let Decided { response, sources } =
+        decide(&state, &item, user.as_ref(), &query, &caller, records).await?;
     let session = response.play_session_id.clone().unwrap_or_default();
     // Jellyfin indexes the first source: no source is a 500.
     let first = response
@@ -325,7 +389,11 @@ async fn universal_audio(
             headers: &headers,
             raw_query: raw_query.as_deref(),
         };
-        return universal_transcode::transcode(http, &item, &query.ask(), first, &session).await;
+        let decided = UniversalSource {
+            dto: first,
+            sources,
+        };
+        return universal_transcode::transcode(http, &item, &query.ask(), decided, &session).await;
     }
     let stream = StreamRequest {
         item_id: item.id,
@@ -342,5 +410,41 @@ async fn universal_audio(
         headers: &headers,
         negotiation: &negotiation,
     };
-    stream_routes::send_stream(&state, &http, &item, &stream, true).await
+    // The source `send_stream` would choose, of those loaded already.
+    let source = static_stream::choose_source(sources, stream.media_source_id.as_deref(), item.id)?;
+    stream_routes::send_source(&http, &stream, &source).await
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::HeaderMap;
+    use axum::http::HeaderValue;
+    use axum::http::header;
+
+    use super::DecisionRecords;
+
+    fn records(range: Option<&'static str>) -> DecisionRecords {
+        let mut headers = HeaderMap::new();
+        if let Some(range) = range {
+            headers.insert(header::RANGE, HeaderValue::from_static(range));
+        }
+        DecisionRecords::of_request(&headers)
+    }
+
+    #[test]
+    fn only_a_request_from_the_start_records_its_decisions() {
+        assert_eq!(records(None), DecisionRecords::Store, "no range");
+        assert_eq!(records(Some("bytes=0-")), DecisionRecords::Store, "from 0");
+        assert_eq!(
+            records(Some("bytes= 0-1023")),
+            DecisionRecords::Store,
+            "from 0, spaced"
+        );
+        assert_eq!(records(Some("bytes=65536-")), DecisionRecords::Skip, "on");
+        assert_eq!(
+            records(Some("bytes=-500")),
+            DecisionRecords::Skip,
+            "the end"
+        );
+    }
 }
