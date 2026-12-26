@@ -3623,8 +3623,9 @@ checksum = "8c04f5d74368e4d0dfe06c45c8627c81bd7c317d52762d118fb9b3076f6420fd"
 
 [[package]]
 name = "oxideav-aac"
-version = "0.1.7"
-source = "git+https://github.com/OxideAV/oxideav-aac?rev=16b6520c29be09f096959df2ef7e9062c732ac6f#16b6520c29be09f096959df2ef7e9062c732ac6f"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1aada053038f3d2c850df5a032f5faaa698f681e7163346d47368d116c0175d"
 dependencies = [
  "oxideav-core",
 ]
