@@ -2135,7 +2135,8 @@ recurse without limit (a stack overflow aborts the whole server).
   that fail on real recordings; compare a real track's decode with
   jellyfin-ffmpeg's, block by block, before turning one on. Found on a
   real library (2026-12-18):
-  - oxideav-ac3 (0.0.12 and 0.0.13, off here) decodes some broadcast
+  - oxideav-ac3 0.0.12 and 0.0.13 (AC3 decoding was off with them;
+    0.0.14 fixes it, on again 2026-12-26) decoded some broadcast
     AC3 frames exactly up to one block, then reads the rest of the
     frame out of step: samples at 10 to 40 times full scale until the
     next frame (ffmpeg reports no error, even with `-err_detect
@@ -2145,7 +2146,14 @@ recurse without limit (a stack overflow aborts the whole server).
     (OxideAV/oxideav-ac3 issue 23). Its trace switch
     `AC3_TRACE_BITPOS=1` shows the frame's bit position ending far
     from the frame's length. About one frame in ten seconds on one
-    episode, one in three minutes on another.
+    episode, one in three minutes on another. Checked on a whole
+    broadcast episode (22 min of 5.1 with layout switches) against
+    jellyfin-ffmpeg, frame by frame: 0.0.12 had 15 frames out of step
+    (peaks 16 times full scale), 0.0.14 none (worst frame's error
+    -50 dBFS RMS, the dither every decoder fills in its own way;
+    37.6 dB overall, peaks equal). A real E-AC-3 track decodes the same
+    with both (36 dB). Per-frame SNR misleads on quiet frames, where
+    the dither is most of the signal: judge by the error's level.
   - oxideav-dts 0.0.3 decoded DTS and DTS-HD MA tracks (which declare
     a 24-bit source) about 30 dB too loud, clipped; 0.0.4 reconstructs
     every stream to one full scale and decodes two real tracks as

@@ -72,3 +72,6 @@ machine that has it.
   which fixes the level (its scale followed the header's source
   resolution); two real tracks, DTS and DTS-HD MA's core, decode as
   ffmpeg decodes them. AC3 waits for oxideav-ac3 issue 23.
+- 2026-12-26: AC3 decoding is on again with oxideav-ac3 0.0.14, which
+  fixes issue 23: a whole broadcast episode decodes as ffmpeg decodes
+  it, no frame out of step (docs/pitfalls.md has the figures).

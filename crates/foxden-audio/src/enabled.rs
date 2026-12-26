@@ -20,12 +20,8 @@ pub const FAMILIES: [&str; 13] = [
 /// The enabled families by direction. Add one only with its harness
 /// cases passing, and with real recordings decoding as ffmpeg decodes
 /// them: the harness's synthetic clips missed the faults below
-/// (docs/pitfalls.md), whose streams ffmpeg decodes instead. Off
-/// although their cases pass:
-/// - AC3 decoding: oxideav-ac3 reads a block that switches coupling off
-///   out of step, the rest of the frame loud noise (OxideAV/oxideav-ac3
-///   issue 23).
-const ENABLED: [(CodecDirection, &str); 13] = [
+/// (docs/pitfalls.md), whose streams ffmpeg decodes instead.
+const ENABLED: [(CodecDirection, &str); 14] = [
     (CodecDirection::Decode, "pcm"),
     (CodecDirection::Encode, "pcm"),
     (CodecDirection::Decode, "mp2"),
@@ -34,6 +30,7 @@ const ENABLED: [(CodecDirection, &str); 13] = [
     (CodecDirection::Decode, "alac"),
     (CodecDirection::Decode, "aac"),
     (CodecDirection::Decode, "opus"),
+    (CodecDirection::Decode, "ac3"),
     (CodecDirection::Decode, "eac3"),
     (CodecDirection::Decode, "dts"),
     (CodecDirection::Encode, "flac"),
