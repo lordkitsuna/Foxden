@@ -123,6 +123,8 @@ hex = "0.4.3"
 hmac = "0.13.0"
 form_urlencoded = "1.2.2"
 md-5 = "0.11.0"
+# Held at 0.12: sqlx's futures-intrusive needs 0.12, and 0.13 would add
+# a second copy of the locking stack (2026-12-26).
 parking_lot = "0.12.5"
 notify = { version = "9.0.0", features = ["tokio"] }
 quick-xml = "0.43.0"
