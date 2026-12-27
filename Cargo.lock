@@ -28,24 +28,9 @@ dependencies = [
 
 [[package]]
 name = "alloc-no-stdlib"
-version = "2.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
-
-[[package]]
-name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
-
-[[package]]
-name = "alloc-stdlib"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195"
-dependencies = [
- "alloc-no-stdlib 2.0.4",
-]
 
 [[package]]
 name = "alloc-stdlib"
@@ -53,7 +38,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
 dependencies = [
- "alloc-no-stdlib 3.0.0",
+ "alloc-no-stdlib",
 ]
 
 [[package]]
@@ -70,15 +55,6 @@ name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
-
-[[package]]
-name = "almost-enough"
-version = "0.4.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a21c2c51df646d0b968287162262608d29a13571cda4e314976c9ff49e99080"
-dependencies = [
- "enough",
-]
 
 [[package]]
 name = "android_system_properties"
@@ -513,34 +489,13 @@ dependencies = [
 
 [[package]]
 name = "brotli"
-version = "8.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
-dependencies = [
- "alloc-no-stdlib 2.0.4",
- "alloc-stdlib 0.2.4",
- "brotli-decompressor 5.0.3",
-]
-
-[[package]]
-name = "brotli"
 version = "9.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
 dependencies = [
- "alloc-no-stdlib 3.0.0",
- "alloc-stdlib 0.3.0",
- "brotli-decompressor 6.4.2",
-]
-
-[[package]]
-name = "brotli-decompressor"
-version = "5.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
-dependencies = [
- "alloc-no-stdlib 2.0.4",
- "alloc-stdlib 0.2.4",
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
 ]
 
 [[package]]
@@ -549,8 +504,8 @@ version = "6.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
 dependencies = [
- "alloc-no-stdlib 3.0.0",
- "alloc-stdlib 0.3.0",
+ "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -839,7 +794,7 @@ version = "0.4.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea223e3b7f359ac9545b6735b8440b0e870a1ce7ea92febf1a3f488c133d0f39"
 dependencies = [
- "brotli 9.1.6",
+ "brotli",
  "compression-core",
  "flate2",
  "memchr",
@@ -1538,7 +1493,7 @@ checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
 dependencies = [
  "futures-core",
  "futures-sink",
- "spin",
+ "spin 0.9.9",
 ]
 
 [[package]]
@@ -2144,6 +2099,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "garb"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ce29d5e0ef3d0073d8925ac410f010313e7a402436b0cbbf7e42eec95f751c1"
+dependencies = [
+ "archmage",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2314,6 +2278,9 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+dependencies = [
+ "foldhash",
+]
 
 [[package]]
 name = "hashlink"
@@ -2362,6 +2329,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "how-far"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "090dfeab9752b8574ff7b6fcfc96af46f4e4fc5b2cd0a3462e6d419b076eb7d1"
+dependencies = [
+ "enough",
 ]
 
 [[package]]
@@ -2871,27 +2847,43 @@ dependencies = [
 
 [[package]]
 name = "jxl-encoder"
-version = "0.3.4"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "630118972a621da35a54494c7b0a1efb5d672cdc42f0b531cdff2ae9e20f4328"
+checksum = "d321ebb30c7804d692f7aba18c1bc83c72fdc62285225fb1bbd82c6641d05afe"
 dependencies = [
  "archmage",
- "brotli 8.0.4",
+ "brotli",
  "bytemuck",
  "enough",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.2",
+ "jxl-encoder-macros",
  "jxl-encoder-simd",
+ "lcms",
+ "linear-srgb",
  "once_cell",
  "thiserror 2.0.24",
  "whereat",
  "zenjpeg",
+ "zenmeta",
+ "zenpixels-convert",
+]
+
+[[package]]
+name = "jxl-encoder-macros"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2793e1b735b3a360c523d4307673f8ab053149c9ba3c8102ea04e0872085db0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "jxl-encoder-simd"
-version = "0.3.4"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99ef8d24e3c244a039668df09ee80af9bf833024eff1e8ba8e9eff1b1f260989"
+checksum = "3a73c2865db959cae837b391d82857cd7a15f8231b4167f27b1b3e53dbaf30d4"
 dependencies = [
  "archmage",
  "libm",
@@ -2958,6 +2950,20 @@ checksum = "cbcf559624bfd9fe8d488329a8959766335a43a9b8b2cdd6a2c379fca02909a5"
 dependencies = [
  "bytes",
  "nom",
+]
+
+[[package]]
+name = "lcms"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2252c0bcb7c3cee058bc64a6f795920a5fa922acbb69d15edb309eabe45622d"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "how-far",
+ "libm",
+ "magetypes",
+ "whereat",
 ]
 
 [[package]]
@@ -3198,9 +3204,9 @@ dependencies = [
 
 [[package]]
 name = "linear-srgb"
-version = "0.6.15"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c78311da2a69cea1b2c7e23da07684ad024f0fdd13d96da300a19a3cf361cd13"
+checksum = "3f0875925502bc058e2420f09a1bf5ec90f27f73837e8ba8f485c999f3933729"
 dependencies = [
  "archmage",
  "magemath",
@@ -3417,7 +3423,7 @@ dependencies = [
  "httparse",
  "memchr",
  "mime",
- "spin",
+ "spin 0.9.9",
  "version_check",
 ]
 
@@ -4824,6 +4830,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0134f9043ed38b087ac4f7d4af44c79e2c9e5094421fe3164f435ce585953b10"
+
+[[package]]
 name = "sqlx"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5774,19 +5786,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
-name = "ultrahdr-core"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "964a038e0f75524ef9bd01ee6bda6d2457a3b6c1ca8df22478b9bb94b3547669"
-dependencies = [
- "bytemuck",
- "enough",
- "half",
- "thiserror 2.0.24",
- "wide",
-]
-
-[[package]]
 name = "unicase"
 version = "2.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6098,15 +6097,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wide"
-version = "1.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
-dependencies = [
- "bytemuck",
-]
-
-[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6348,7 +6338,7 @@ name = "xtask"
 version = "0.5.0"
 dependencies = [
  "anyhow",
- "brotli 9.1.6",
+ "brotli",
  "cargo_metadata",
  "flate2",
  "serde_json",
@@ -6393,47 +6383,52 @@ dependencies = [
 ]
 
 [[package]]
-name = "yuv"
-version = "0.8.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "617aa725cf8a3c24f6d1664de9f8f778335e82c07f3e6ecf5630cb7bf2df8810"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "zencodec"
-version = "0.1.26"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be4b0d4108a8f062c85090bf8d0e6dd00fea976ffacc0e4f3cb6b03284a75531"
+checksum = "dab4e272f3da44a1570399832108007da33b25651b5ede25f52aaeb0cd4b8848"
 dependencies = [
- "almost-enough",
+ "bytemuck",
  "enough",
+ "how-far",
+ "spin 0.12.3",
  "whereat",
  "zenpixels",
 ]
 
 [[package]]
 name = "zenjpeg"
-version = "0.8.4"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fc00260b76e859d71f31ceab888e6691508569e69ed6eeed3a42ef9791cfd7f"
+checksum = "c8125357ed4192cfda7bd2bdc5ce17e034b6fb9812f6e134c3c8dbe2e83bdad4"
 dependencies = [
  "aligned-vec",
  "archmage",
  "bytemuck",
  "enough",
+ "garb",
+ "how-far",
  "imgref",
  "linear-srgb",
  "magetypes",
+ "memchr",
  "rgb",
  "safe_unaligned_simd",
  "thiserror 2.0.24",
  "tinyvec",
- "ultrahdr-core",
  "whereat",
- "wide",
- "yuv",
+ "zencodec",
+ "zenmeta",
+ "zenpixels",
+ "zenyuv",
+]
+
+[[package]]
+name = "zenmeta"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f48f9eb3cc5b843c3fdb6186e3fb06b4f08f602c94a7d6d5d1fff0c971afe0f7"
+dependencies = [
  "zencodec",
  "zenpixels",
 ]
@@ -6446,13 +6441,47 @@ checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zenpixels"
-version = "0.2.16"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5851fd39b312749a3c367a0cd3522bd95d43276cfa613e9c18df748447cef3a8"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
 dependencies = [
  "bytemuck",
  "imgref",
  "rgb",
+ "whereat",
+]
+
+[[package]]
+name = "zenpixels-convert"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9826ecf998abea685c9a6a7d75eb25d23704bbc54ea6ca7745c7239569ece06f"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "enough",
+ "garb",
+ "how-far",
+ "libm",
+ "linear-srgb",
+ "magemath",
+ "magetypes",
+ "once_cell",
+ "whereat",
+ "zenpixels",
+]
+
+[[package]]
+name = "zenyuv"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d223db1feb17c16d643934dbfc920af37ba226778c1442f3e333a2424198502a"
+dependencies = [
+ "archmage",
+ "imgref",
+ "libm",
+ "magetypes",
+ "safe_unaligned_simd",
  "whereat",
 ]
 

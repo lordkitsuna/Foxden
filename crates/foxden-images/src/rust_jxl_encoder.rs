@@ -30,7 +30,7 @@ impl JxlEncoder for RustJxlEncoder {
     }
 
     fn recompress_jpeg(&self, jpeg: &[u8]) -> Result<Vec<u8>, JxlError> {
-        let parsed = jxl_encoder::jpeg::read_jpeg(jpeg).map_err(|_| JxlError)?;
+        let parsed = jxl_encoder::jpeg::read_jpeg(jpeg, None, None).map_err(|_| JxlError)?;
         jxl_encoder::jpeg::encode_jpeg_to_jxl_container(&parsed).map_err(|_| JxlError)
     }
 }

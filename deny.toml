@@ -37,6 +37,10 @@ crate = "jxl-encoder-simd"
 allow = ["AGPL-3.0-only"]
 
 [[licenses.exceptions]]
+crate = "jxl-encoder-macros"
+allow = ["AGPL-3.0-only"]
+
+[[licenses.exceptions]]
 crate = "zenjpeg"
 allow = ["AGPL-3.0-only"]
 
