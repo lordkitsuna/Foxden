@@ -380,18 +380,21 @@ equal to a fresh one in Rust (image carry-over needs it). Comparisons in
 SQL were never affected.
 
 ## JPEG XL builds (ADR 0008)
-- foxden-images has three builds: `jxl-libjxl` (the server's default),
-  `jxl-rust`, and neither; both features together are a compile error, so
+- foxden-images has three builds: `jxl-rust` (the server's default),
+  `jxl-libjxl`, and neither; both features together are a compile error, so
   never use `--all-features`. After changing JPEG XL code run
-  `scripts/check-jxl-variants` (clippy and tests of each, the AGPL licence
-  check of the Rust build).
+  `scripts/check-jxl-variants` (clippy and tests of each, the licence
+  check of the libjxl build, the release guard below). The workspace
+  tests run the Rust backend; only the `jxl-libjxl` run checks that a
+  recompressed JPEG comes back bit for bit (libjxl's decoder does it).
 - `OutputFormat::Jxl` always exists; `OutputFormat::is_available` says
   whether this build writes it, and `choose` never picks it otherwise.
 - `foxden_images::jxl_backend()` describes the build's backend for
   `/foxden/System/About` and the About page. A `jxl-rust` build must offer
   its source (AGPL-3.0 network clause): build it with `FOXDEN_SOURCE_URL`
-  set to where the server's source is published; without it the About
-  page says that no source address was given.
+  set to where the server's source is published. A release build without
+  it is a compile error (`foxden-server`'s `main.rs`); a debug build
+  compiles, and its About page says that no source address was given.
 
 ## Item images (`item_images`)
 - Each image has a `source` (`ImageSource`). Scans rebuild only `Folder`

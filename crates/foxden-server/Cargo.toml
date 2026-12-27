@@ -14,12 +14,13 @@ name = "foxden"
 path = "src/main.rs"
 
 [features]
-default = ["jxl-libjxl", "vulkan"]
+default = ["jxl-rust", "vulkan"]
 # The GPU pipeline (docs/architecture.md section 3.2, ADR 0041): Vulkan Video through the system's
 # Vulkan loader, found at run time. Without it every job skips the GPU.
 vulkan = ["foxden-gpu/vulkan", "foxden-api/gpu"]
-# JPEG XL output (ADR 0008): libjxl (vendored C++ build) or the pure-Rust
-# AGPL-3.0 encoder; `--no-default-features` builds without JPEG XL.
+# JPEG XL output (ADR 0008): the pure-Rust AGPL-3.0 encoder (default; a
+# release build needs `FOXDEN_SOURCE_URL`) or libjxl (vendored C++ build);
+# `--no-default-features` builds without JPEG XL.
 jxl-libjxl = ["foxden-images/jxl-libjxl"]
 jxl-rust = ["foxden-images/jxl-rust"]
 

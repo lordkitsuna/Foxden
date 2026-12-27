@@ -15,9 +15,9 @@ Versions are those the project is built with; newer ones usually work.
   - `cargo install --locked wasm_split_cli_support@0.2.5 --features build-binary`
     (the lazy islands' splitter, matching Leptos's `wasm_split_helpers`)
   - binaryen's `wasm-opt`, optional: a smaller web client.
-- A C and C++ compiler and cmake: libwebp (`libwebp-sys`) and the
-  vendored libjxl (`jpegxl-rs`, about 2 minutes from clean) are built
-  from source.
+- A C compiler: libwebp (`libwebp-sys`) is built from source. The
+  `jxl-libjxl` build also needs a C++ compiler and cmake for the vendored
+  libjxl (`jpegxl-rs`, about 2 minutes from clean).
 
 ## The GPU pipeline
 
@@ -99,9 +99,11 @@ names another browser), besides jellyfin-ffmpeg and `DATABASE_URL`.
 A build that others will run uses the release profile, with link-time
 optimisation (`cargo build --release -p foxden-server`, several
 minutes), and sets `FOXDEN_SOURCE_URL` to where its source is published,
-shown on the dashboard's About page. A build with the `jxl-rust` JPEG XL
-backend must set it (that backend's AGPL-3.0 network clause;
-docs/pitfalls.md).
+shown on the dashboard's About page. The default JPEG XL backend,
+`jxl-rust`, is AGPL-3.0: a release build with it does not compile
+without `FOXDEN_SOURCE_URL` (its network clause; ADR 0008). The Arch
+package sets it to the commit built, and refuses a checkout with
+uncommitted or unpushed changes unless you set it yourself.
 
 ## Practical notes
 

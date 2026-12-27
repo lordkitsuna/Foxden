@@ -206,5 +206,11 @@ More in [docs/deployment.md](docs/deployment.md).
 
 ## Licence
 
-GPL-3.0-only ([LICENSE](LICENSE)). Foxden is not affiliated with the
+GPL-3.0-only ([LICENSE](LICENSE)). The default build includes
+[jxl-encoder](https://crates.io/crates/jxl-encoder), the pure-Rust JPEG XL
+encoder, which is AGPL-3.0: a server built with it links to its source on
+the About page, so a build for others sets `FOXDEN_SOURCE_URL`
+([ADR 0008](docs/decisions/0008-jpeg-xl-images.md)). Build with
+`--no-default-features --features jxl-libjxl,vulkan` for libjxl instead.
+Foxden is not affiliated with the
 Jellyfin project; "Jellyfin" names the API it is compatible with.

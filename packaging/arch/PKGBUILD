@@ -38,9 +38,31 @@ pkgver() {
   git describe --tags --long | sed 's/^v//; s/-\(alpha\|beta\)/\1/; s/-\([0-9]*\)-g/.r\1.g/'
 }
 
+# The default JPEG XL backend is AGPL-3.0 (ADR 0008): the server must
+# offer its users this version's source, so the About page links to the
+# commit built. That link only holds for a clean, pushed checkout; set
+# FOXDEN_SOURCE_URL yourself to publish the source elsewhere.
+_source_url() {
+  local commit
+  commit="$(git rev-parse HEAD)"
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "the checkout has uncommitted changes: commit and push them, or set FOXDEN_SOURCE_URL" >&2
+    return 1
+  fi
+  if [[ -z "$(git branch --remotes --contains "$commit")" ]]; then
+    echo "commit $commit is not pushed: push it, or set FOXDEN_SOURCE_URL" >&2
+    return 1
+  fi
+  echo "$url/tree/$commit"
+}
+
 build() {
   cd "$(_checkout)"
   unset RUSTFLAGS CFLAGS CXXFLAGS LDFLAGS LTOFLAGS
+  if [[ -z "${FOXDEN_SOURCE_URL:-}" ]]; then
+    FOXDEN_SOURCE_URL="$(_source_url)" || return 1
+  fi
+  export FOXDEN_SOURCE_URL
   cargo build --release --locked -p foxden-server
   cargo xtask web-build
 }

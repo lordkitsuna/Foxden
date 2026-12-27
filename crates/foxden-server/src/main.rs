@@ -45,6 +45,14 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 /// How long blocking work left on the runtime may still run at exit.
 const RUNTIME_GRACE: Duration = Duration::from_secs(5);
 
+// A release build with the AGPL-3.0 JPEG XL backend runs for others, so
+// it must offer them its source (ADR 0008): the About page links to it.
+#[cfg(all(feature = "jxl-rust", not(debug_assertions)))]
+const _: () = assert!(
+    matches!(option_env!("FOXDEN_SOURCE_URL"), Some(url) if !url.is_empty()),
+    "a release build with `jxl-rust` needs FOXDEN_SOURCE_URL: where this version's source is published (ADR 0008)"
+);
+
 fn main() -> anyhow::Result<()> {
     let arguments: Vec<OsString> = env::args_os().collect();
     if arguments
