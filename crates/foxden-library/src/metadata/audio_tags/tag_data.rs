@@ -168,7 +168,9 @@ fn first_integer(text: &str) -> Option<i32> {
 
 /// `TryExtractDateTimeFromDigits`: `yyyy`, `yyyyMM` or `yyyyMMdd`.
 fn date_from_digits(text: &str) -> Option<DateTime<Utc>> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+    // Only these lengths are dates; a shorter one (a "99" year tag) must
+    // not reach the slices below.
+    if !matches!(text.len(), 4 | 6 | 8) || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let part = |range: std::ops::Range<usize>| text[range].parse::<u32>().ok();
@@ -230,6 +232,18 @@ mod tests {
         let digits = data(&[(AtlField::RecordingDate, "200405")]);
         assert_eq!(iso(&digits).as_deref(), Some("2004-05-01T00:00:00+00:00"));
         assert_eq!(data(&[]).date(), None);
+        for short in ["99", "202", "2"] {
+            assert_eq!(
+                data(&[(AtlField::RecordingYear, short)]).date(),
+                None,
+                "a year of {short:?} is no date (and no panic)"
+            );
+            assert_eq!(
+                data(&[(AtlField::RecordingDate, short)]).date(),
+                None,
+                "a date of {short:?}"
+            );
+        }
         let not_ascii = data(&[
             (AtlField::RecordingYear, "2004"),
             (AtlField::RecordingDayMonth, "1\u{e9}2"),

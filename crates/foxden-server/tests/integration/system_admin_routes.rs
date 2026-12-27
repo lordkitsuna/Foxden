@@ -14,6 +14,11 @@ use axum::response::Response;
 use foxden_api::AppState;
 use foxden_api::ConfigStore;
 use foxden_api::ServerEnvironment;
+use foxden_core::ItemId;
+use foxden_core::Library;
+use foxden_core::LibraryOptions;
+use foxden_core::LibraryType;
+use foxden_core::MediaPathInfo;
 use foxden_core::ServerIdentity;
 use foxden_db::Database;
 use foxden_db::NewDevice;
@@ -129,6 +134,42 @@ async fn storage_needs_an_admin(pool: PgPool) {
             .is_some_and(|free| free >= 0)
     );
     assert_eq!(storage["Libraries"], Value::Array(Vec::new()));
+
+    let media = fixture.dirs.path().join("media");
+    fs::create_dir(&media).expect("a media folder");
+    let movies = Library {
+        id: ItemId::from_uuid(Uuid::new_v4()),
+        name: "Movies".to_owned(),
+        library_type: Some(LibraryType::Movies),
+        options: LibraryOptions {
+            path_infos: vec![MediaPathInfo {
+                path: media.display().to_string(),
+            }],
+            ..LibraryOptions::default()
+        },
+    };
+    fixture
+        .state
+        .database
+        .libraries()
+        .insert(&movies)
+        .await
+        .expect("a library");
+    let response = send(&fixture, "GET", "/System/Info/Storage", Some("admin")).await;
+    let storage: Value = serde_json::from_str(&text(response).await).expect("JSON");
+    let libraries = storage["Libraries"].as_array().expect("a list");
+    assert_eq!(libraries.len(), 1, "the library: {storage}");
+    assert_eq!(libraries[0]["Name"], "Movies");
+    assert_eq!(
+        libraries[0]["Folders"][0]["Path"],
+        media.display().to_string()
+    );
+    assert!(
+        libraries[0]["Folders"][0]["FreeSpace"]
+            .as_i64()
+            .is_some_and(|free| free >= 0),
+        "its folder's space"
+    );
 }
 
 #[foxden_test_database::test]

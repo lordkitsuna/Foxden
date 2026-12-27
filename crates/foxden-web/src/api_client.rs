@@ -140,6 +140,28 @@ impl ApiClient {
         Ok(Ok(serde_json::from_slice(&answer)?))
     }
 
+    /// `POST path` with a JSON body: the problems a 400
+    /// `ValidationProblemDetails` lists (`Err` inside), for a form to
+    /// show, else the answer ignored (a settings save's 204).
+    pub async fn post_checked<B: Serialize>(
+        &self,
+        caller: &Caller,
+        path: &str,
+        body: &B,
+    ) -> Result<Result<(), Vec<String>>, ApiFailure> {
+        let json = serde_json::to_vec(body)?;
+        let (status, answer) = self
+            .send_answer(caller, Outgoing::json(Method::POST, path), Body::from(json))
+            .await?;
+        if status == StatusCode::BAD_REQUEST {
+            return Ok(Err(problems(&answer)));
+        }
+        if !status.is_success() {
+            return Err(ApiFailure::Status(status));
+        }
+        Ok(Ok(()))
+    }
+
     /// `DELETE path` with a JSON body: the problems of a 400 (`Err`
     /// inside), else the answer ignored.
     pub async fn delete_or_problems<B: Serialize>(

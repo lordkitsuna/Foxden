@@ -159,6 +159,7 @@ impl EncodingJob {
             is_video_request,
             url_extension,
         );
+        normalize_subtitle_embed(&mut request, subtitle_stream.as_ref());
         shift_audio_codecs(&mut supported_audio_codecs, audio_stream.as_ref());
         shift_video_codecs(&mut supported_video_codecs, encoders);
         if let Some(first) = supported_audio_codecs.first() {
@@ -509,6 +510,18 @@ impl EncodingJob {
 /// `AttachMediaSourceInfo`'s stream choice; for video requests the
 /// missing video codec is inferred and sizes become ceilings
 /// (`EnforceResolutionLimit`).
+/// `NormalizeSubtitleEmbed`: DVB subtitles asked to be embedded are burnt
+/// in instead (converted for the output container they end up in the
+/// wrong place, Jellyfin says).
+fn normalize_subtitle_embed(request: &mut EncodingRequest, subtitle: Option<&MediaStream>) {
+    let is_dvb = subtitle
+        .and_then(|stream| stream.codec.as_deref())
+        .is_some_and(|codec| codec.eq_ignore_ascii_case("dvbsub"));
+    if is_dvb && request.subtitle_method == SubtitleDeliveryMethod::Embed {
+        request.subtitle_method = SubtitleDeliveryMethod::Encode;
+    }
+}
+
 fn select_streams(
     request: &mut EncodingRequest,
     streams: &[MediaStream],
@@ -700,6 +713,7 @@ mod tests {
     use super::EncoderOptions;
     use super::EncodingJob;
     use super::TranscodePermissions;
+    use crate::device_profile::SubtitleDeliveryMethod;
     use crate::encoding_request::EncodingRequest;
     use crate::media_source::MediaSource;
     use crate::transcoding_job::TranscodingJobKind;
@@ -758,6 +772,34 @@ mod tests {
             Some(640_000),
             "six channels of AAC, the first codec"
         );
+    }
+
+    #[test]
+    fn embedded_dvb_subtitles_are_burnt_in() {
+        let mut source = source();
+        let mut dvb = MediaStream::new(3, MediaStreamType::Subtitle);
+        dvb.codec = Some("dvbsub".to_owned());
+        source.streams.push(dvb);
+        let mut request = request("hevc,h264", "aac,ac3");
+        request.audio_stream_index = Some(2);
+        request.subtitle_stream_index = Some(3);
+        request.subtitle_method = SubtitleDeliveryMethod::Embed;
+        let job = EncodingJob::new(
+            request,
+            source,
+            true,
+            TranscodingJobKind::Hls,
+            ".m3u8",
+            ALLOWED,
+            EncoderOptions::default(),
+        );
+        assert_eq!(
+            job.request.subtitle_method,
+            SubtitleDeliveryMethod::Encode,
+            "as NormalizeSubtitleEmbed"
+        );
+        assert!(job.encodes_subtitle(), "{job:?}");
+        assert!(!job.copies_video(), "burning in needs the video encoded");
     }
 
     #[test]

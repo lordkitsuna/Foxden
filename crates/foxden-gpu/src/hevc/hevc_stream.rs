@@ -179,6 +179,8 @@ impl HevcStream {
 
     /// How many DPB slots the decoder needs for the current sequence: the
     /// DPB's pictures, the one being decoded among them, and one spare.
+    /// Each picture keeps its own sequence's count
+    /// (`HevcPicture::slot_count`).
     pub fn slot_count(&self) -> Option<usize> {
         self.format.map(|format| format.max_dec_pic_buffering + 1)
     }
@@ -347,6 +349,7 @@ impl HevcStream {
             id: PictureId(self.next_id),
             timestamp,
             slot: self.free_slot()?,
+            slot_count: self.slot_count().unwrap_or(1),
             order: data.pic_order_cnt_val,
             is_irap: nalu_type.is_irap(),
             is_idr: nalu_type.is_idr(),

@@ -211,7 +211,7 @@ fn add_related_tags(
 
 /// `GetPrimaryImageAspectRatio`: the primary image's width over height;
 /// the kind's usual shape for an image not fetched yet or of unknown size.
-fn primary_image_aspect_ratio(item: &Item) -> Option<f64> {
+pub(crate) fn primary_image_aspect_ratio(item: &Item) -> Option<f64> {
     let image = first_of(item, foxden_core::ImageType::Primary)?;
     let is_file = std::path::Path::new(&image.path).is_absolute();
     if is_file && image.width > 0 && image.height > 0 {

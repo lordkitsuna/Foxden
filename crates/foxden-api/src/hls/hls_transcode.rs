@@ -594,12 +594,13 @@ pub async fn live_playlist(
                 wait_for: None,
                 preset: None,
             };
-            started = Some(start(call, &job, &ffmpeg, &output, at).await?);
+            let running = start(call, &job, &ffmpeg, &output, at).await?;
             let minimum =
                 job.request
                     .min_segments
                     .unwrap_or(if segment_length >= 10 { 2 } else { 3 });
-            wait_for_segments(&output.playlist, minimum).await;
+            wait_for_segments(&output.playlist, minimum, &running).await;
+            started = Some(running);
         }
         drop(lock);
     }
@@ -615,9 +616,14 @@ pub async fn live_playlist(
 }
 
 /// `WaitForMinimumSegmentCount`: until the playlist lists `minimum`
-/// segments.
-async fn wait_for_segments(playlist: &Path, minimum: i32) {
+/// segments, or `job` has stopped. Jellyfin waits until the request is
+/// cancelled, so a source shorter than `minimum` segments, or an ffmpeg
+/// that fails at once, kept the request (and the playlist's lock) waiting
+/// for good.
+async fn wait_for_segments(playlist: &Path, minimum: i32, job: &TranscodingJob) {
     loop {
+        // Looked at before the read: the last read comes after the exit.
+        let exited = job.has_exited();
         if let Ok(text) = file_response::read_ffmpeg_text(playlist).await {
             let count = text
                 .lines()
@@ -627,7 +633,13 @@ async fn wait_for_segments(playlist: &Path, minimum: i32) {
                 return;
             }
         }
-        tokio::time::sleep(SEGMENT_POLL).await;
+        if exited {
+            return;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(SEGMENT_POLL) => {}
+            () = job.wait_exit() => {}
+        }
     }
 }
 

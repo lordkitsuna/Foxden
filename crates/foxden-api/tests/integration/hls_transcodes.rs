@@ -279,6 +279,33 @@ async fn live_playlists_and_their_segments(pool: PgPool) {
     assert!(f.transcodes.active_jobs().is_empty());
 }
 
+/// A source shorter than the segments `live.m3u8` waits for: the
+/// playlist is answered once ffmpeg has finished, not waited for until
+/// the client gives up.
+#[foxden_test_database::test]
+async fn a_live_playlist_of_a_short_source_is_answered(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 4)).await;
+    let id = f.heat.id;
+    let live = format!(
+        "/Videos/{id}/live.m3u8?{}&MinSegments=20",
+        query(&f, "short").replace("&SegmentContainer=mp4", "")
+    );
+    let answered =
+        tokio::time::timeout(Duration::from_secs(60), fetch(&f, Method::GET, &live)).await;
+    let (status, text) = answered.expect("answered once ffmpeg has finished");
+    assert_eq!(status, StatusCode::OK);
+    let text = String::from_utf8(text).expect("text");
+    let count = text.matches("#EXTINF:").count();
+    assert!((1..20).contains(&count), "{text}");
+    let stop = "/Videos/ActiveEncodings?deviceId=d&playSessionId=short";
+    let (status, _) = fetch(&f, Method::DELETE, stop).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
 #[foxden_test_database::test]
 async fn legacy_routes_stay_in_the_transcode_folder(pool: PgPool) {
     let f = common::fixture(pool).await;

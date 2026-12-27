@@ -23,6 +23,7 @@ mod hls_loader;
 mod hls_playlist;
 mod instant_mix;
 mod local_settings;
+mod media_play;
 mod media_session;
 mod media_support;
 mod multi_select;

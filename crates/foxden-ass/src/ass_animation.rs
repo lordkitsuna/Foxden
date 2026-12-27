@@ -28,16 +28,20 @@ impl StyledEvent {
             Placement::At { x, y } => Some(Point { x, y }),
             Placement::Moving { from, to, times } => {
                 let elapsed = (time - self.start) * 1000.0;
-                let span = times
-                    .filter(|span| span.end > span.start)
-                    .unwrap_or(TimeSpan {
-                        start: 0.0,
-                        end: (self.end - self.start) * 1000.0,
-                    });
-                let progress = if span.end > span.start {
-                    ((elapsed - span.start) / (span.end - span.start)).clamp(0.0, 1.0)
-                } else {
+                // libass: the times in either order; none, or both at or
+                // before the start, are the whole event.
+                let (mut start, mut end) = times.map_or((0.0, 0.0), |span| {
+                    (span.start.min(span.end), span.start.max(span.end))
+                });
+                if start <= 0.0 && end <= 0.0 {
+                    (start, end) = (0.0, (self.end - self.start) * 1000.0);
+                }
+                let progress = if elapsed <= start {
+                    0.0
+                } else if elapsed >= end {
                     1.0
+                } else {
+                    (elapsed - start) / (end - start)
                 };
                 Some(Point {
                     x: from.x + (to.x - from.x) * progress,
@@ -136,18 +140,22 @@ fn complex_fade(alphas: [f64; 3], times: [f64; 4], elapsed: f64) -> f64 {
 
 /// How far `transform` has gone at `elapsed` ms (0 to 1, accelerated).
 pub fn progress(transform: &Transform, elapsed: f64, duration: f64) -> f64 {
-    let span = transform.span.unwrap_or(TimeSpan {
-        start: 0.0,
-        end: duration,
-    });
-    let linear = if elapsed <= span.start {
-        0.0
-    } else if elapsed >= span.end || span.end <= span.start {
-        1.0
-    } else {
-        (elapsed - span.start) / (span.end - span.start)
+    // libass: an end of 0 (or none) is the event's end.
+    let span = match transform.span {
+        Some(span) if span.end != 0.0 => span,
+        span => TimeSpan {
+            start: span.map_or(0.0, |span| span.start),
+            end: duration,
+        },
     };
-    linear.powf(transform.acceleration.max(0.0))
+    if elapsed < span.start {
+        // Not started: nothing, whatever the acceleration.
+        return 0.0;
+    }
+    if elapsed >= span.end || span.end <= span.start {
+        return 1.0;
+    }
+    ((elapsed - span.start) / (span.end - span.start)).powf(transform.acceleration.max(0.0))
 }
 
 /// `style` at `elapsed` ms of an event lasting `duration` ms.
@@ -283,6 +291,11 @@ mod tests {
         let whole = styled("0:00:00.00", r"{\move(0,0,100,0)}x");
         assert_eq!(whole.anchor_at(5.0), at(50.0, 0.0), "over the event");
         assert!(whole.is_animated());
+        let reversed = styled("0:00:00.00", r"{\move(0,0,100,0,3000,1000)}x");
+        assert_eq!(reversed.anchor_at(2.0), at(50.0, 0.0), "times swapped");
+        let jump = styled("0:00:00.00", r"{\move(0,0,100,0,500,500)}x");
+        assert_eq!(jump.anchor_at(0.4), at(0.0, 0.0));
+        assert_eq!(jump.anchor_at(0.6), at(100.0, 0.0), "a jump at 500 ms");
     }
 
     #[test]
@@ -318,6 +331,12 @@ mod tests {
         assert_eq!(first_style(&after).colors[0], AssColor::parse("&H000000FF"));
         let whole = styled("0:00:00.00", r"{\t(\fscx200)}x");
         assert_eq!(first_style(&whole.at(5.0)).scale_x, 150.0, "over the event");
+        let to_the_end = styled("0:00:00.00", r"{\t(5000,0,\fscx200)}x");
+        assert_eq!(
+            first_style(&to_the_end.at(7.5)).scale_x,
+            150.0,
+            "an end of 0 is the event's end"
+        );
     }
 
     #[test]

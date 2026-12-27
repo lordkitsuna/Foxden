@@ -28,7 +28,7 @@ const DOVI_VIDEO_CONFIG: u64 = u64::from_be_bytes(*b"\0\0\0\0dvvC");
 const DISPLAY_UNIT_UNKNOWN: u64 = 4;
 
 /// Fills the codec-level fields of `stream` from `track` and its first
-/// frame (`None` when not read).
+/// frame as the codec sees it (`None` when not read).
 pub fn apply(
     stream: &mut StreamInfo,
     track: &MatroskaTrack,
@@ -44,8 +44,6 @@ pub fn apply(
             .filter_map(|(_, record)| DoviRecord::side_data(record)),
     );
     let codec_id = track.codec_id.as_deref().unwrap_or_default();
-    // Compressed or encrypted frames can't be parsed as they are.
-    let first_frame = first_frame.filter(|_| !track.has_encodings);
     let params = if codec_id.starts_with("V_MPEG4/ISO/AVC") {
         h264::video_params(&track.codec_private, first_frame, container.colour)
     } else if codec_id.starts_with("V_MPEGH/ISO/HEVC") {

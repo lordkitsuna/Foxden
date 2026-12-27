@@ -71,7 +71,11 @@ fn edit_end(track: &Track, movie_timescale: u32, shift: i64) -> Option<i64> {
         i64::from(track.timescale),
         i64::from(movie_timescale.max(1)),
     );
-    (duration > 0).then_some(edit.media_time + shift + duration)
+    (duration > 0).then_some(
+        edit.media_time
+            .saturating_add(shift)
+            .saturating_add(duration),
+    )
 }
 
 /// Each chunk's first sample number (1-based stsc runs) and sample count.
@@ -146,12 +150,12 @@ fn samples(track: &Track, shift: i64, limits: Limits) -> Vec<Mp4Sample> {
                 offset: position,
                 size,
                 dts,
-                pts: dts + offsets.next().unwrap_or(0),
+                pts: dts.saturating_add(offsets.next().unwrap_or(0)),
                 duration,
                 keyframe,
             });
             position += u64::from(size);
-            dts += duration;
+            dts = dts.saturating_add(duration);
         }
     }
     list
@@ -186,7 +190,7 @@ fn chunk_packets(track: &Track, sample_size: u32, shift: i64, limits: Limits) ->
                 keyframe: true,
             });
             position += u64::from(size);
-            dts += i64::from(samples);
+            dts = dts.saturating_add(i64::from(samples));
             left -= samples;
         }
     }
@@ -198,6 +202,8 @@ mod tests {
     use super::Limits;
     use super::Mp4Sample;
     use crate::mp4::track::DeltaRun;
+    use crate::mp4::track::Edit;
+    use crate::mp4::track::OffsetRun;
     use crate::mp4::track::SampleLocations;
     use crate::mp4::track::Track;
 
@@ -281,6 +287,50 @@ mod tests {
                 .iter()
                 .all(|packet| packet.offset + u64::from(packet.size) <= 4096),
             "packets in the file"
+        );
+    }
+
+    #[test]
+    fn extreme_edit_times_saturate() {
+        // An edit starting at i64::MAX moves the samples to -i64::MAX; a
+        // negative composition offset would then go below i64::MIN.
+        let track = Track {
+            edits: Some(vec![Edit {
+                segment_duration: 1000,
+                media_time: i64::MAX,
+            }]),
+            offsets: vec![OffsetRun {
+                count: 3,
+                offset: -5,
+            }],
+            ..claiming_too_much(b"vide", 3)
+        };
+        let samples = Mp4Sample::list(&track, 1000, Limits::NONE);
+        let times: Vec<(i64, i64)> = samples
+            .iter()
+            .map(|sample| (sample.dts, sample.pts))
+            .collect();
+        assert_eq!(
+            times,
+            [
+                (-i64::MAX, i64::MIN),
+                (-i64::MAX + 1, i64::MIN),
+                (-i64::MAX + 2, i64::MIN),
+            ],
+            "presentation times saturate"
+        );
+        // An edit starting at i64::MIN moves them to i64::MAX, past the
+        // edit's (saturated) end.
+        let track = Track {
+            edits: Some(vec![Edit {
+                segment_duration: 1000,
+                media_time: i64::MIN,
+            }]),
+            ..track
+        };
+        assert!(
+            Mp4Sample::list(&track, 1000, Limits::NONE).is_empty(),
+            "no sample within the edit"
         );
     }
 }

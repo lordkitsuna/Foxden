@@ -14,7 +14,8 @@ pub struct BlockHeader {
     pub relative: i16,
     /// Bytes before the frame data.
     pub length: u64,
-    pub laced: bool,
+    /// The flags byte (lacing in bits 1–2).
+    pub flags: u8,
     /// The `SimpleBlock` keyframe flag (always unset in a `Block`, where
     /// the absence of `ReferenceBlock` marks a keyframe).
     pub keyframe: bool,
@@ -31,7 +32,7 @@ impl BlockHeader {
             track,
             relative: i16::from_be_bytes([bytes[0], bytes[1]]),
             length: u64::try_from(length + 3).ok()?,
-            laced: (bytes[2] >> 1) & 3 != 0,
+            flags: bytes[2],
             keyframe: bytes[2] & 0x80 != 0,
         })
     }
@@ -48,7 +49,7 @@ mod tests {
         assert_eq!(header.relative, -2);
         assert_eq!(header.length, 4);
         assert!(header.keyframe, "0x80 is the keyframe flag");
-        assert!(header.laced, "0x06 is EBML lacing");
+        assert_eq!((header.flags >> 1) & 3, 3, "0x06 is EBML lacing");
         assert_eq!(BlockHeader::parse(&[0x81, 0x00]), None);
     }
 }

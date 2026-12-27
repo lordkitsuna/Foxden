@@ -12,6 +12,12 @@ use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
 use common::Fixture;
+use foxden_core::FileData;
+use foxden_core::ItemKind;
+use foxden_core::MediaStream;
+use foxden_core::MediaStreamType;
+use foxden_core::MediaType;
+use foxden_db::ItemMedia;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -114,5 +120,67 @@ async fn samsung_tvs_get_flac_as_opus(pool: PgPool) {
     assert_eq!(
         universal_transcodes::probe(&bytes, temp.path(), "out.ogg"),
         "opus,2"
+    );
+}
+
+/// ADR 0073: the layer applies first in a decision, so an administrator's
+/// direct play entry for the device (a TV that does play FLAC) is not
+/// taken away by it.
+#[foxden_test_database::test]
+async fn an_administrators_entry_for_the_device_stands(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut song = common::item(
+        ItemKind::Audio,
+        "/data/movies/song.flac",
+        "Song",
+        Some(&f.movies),
+    );
+    song.media_type = Some(MediaType::Audio);
+    song.is_folder = false;
+    song.run_time_ticks = Some(200_000_000);
+    song.file = Some(FileData {
+        container: Some("flac".to_owned()),
+        total_bitrate: Some(900_000),
+        ..FileData::default()
+    });
+    common::save_under(&f, &song, &f.movies).await;
+    let mut audio = MediaStream::new(0, MediaStreamType::Audio);
+    audio.codec = Some("flac".to_owned());
+    audio.audio.channels = Some(2);
+    let media = ItemMedia {
+        item: song.id,
+        streams: vec![audio],
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("media");
+    let song = song.id.as_uuid().simple().to_string();
+
+    let tv = first_source(&f, &song, TIZEN).await;
+    assert_eq!(tv["SupportsDirectPlay"], false, "the layer: {tv}");
+    let settings =
+        json!({"DeviceId": "admin-dev", "DirectPlay": [{"Container": "flac", "Type": "Audio"}]});
+    let (status, bytes) = send(
+        &f,
+        Method::POST,
+        "/foxden/Playback/DeviceOverrides",
+        TIZEN,
+        Body::from(settings.to_string()),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let tv = first_source(&f, &song, TIZEN).await;
+    assert_eq!(
+        tv["SupportsDirectPlay"], true,
+        "the administrator's entry: {tv}"
     );
 }

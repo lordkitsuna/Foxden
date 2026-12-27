@@ -14,7 +14,7 @@ use crate::wave_format::WaveFormat;
 const FLAC_STREAM_INFO_OFFSET: usize = 8;
 
 /// Fills the codec-level fields of `stream` from `track` and its first
-/// frame (`None` when not read).
+/// frame as the codec sees it (`None` when not read).
 ///
 /// # Errors
 /// [`ProbeError::Unsupported`] for streams left to ffprobe (DTS
@@ -28,8 +28,6 @@ pub fn apply(
     let codec = stream.codec_name.clone().unwrap_or_default();
     let codec_id = track.codec_id.as_deref().unwrap_or_default();
     let private = track.codec_private.as_slice();
-    // Compressed or encrypted frames can't be parsed as they are.
-    let first_frame = first_frame.filter(|_| !track.has_encodings);
     let params = match codec.as_str() {
         "aac" if private.is_empty() => Some(aac_from_codec_id(codec_id, channels)),
         "aac" => AacConfig::parse(private).map(|config| config.params()),

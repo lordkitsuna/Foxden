@@ -5,8 +5,10 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
 use axum::routing;
+use foxden_core::ImageType;
 use foxden_core::Item;
 use foxden_core::ItemId;
+use foxden_core::ItemImage;
 use foxden_core::ItemKind;
 use foxden_core::MediaType;
 use foxden_db::ContentRestrictions;
@@ -32,6 +34,7 @@ use crate::DtoOptions;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RelatedItems;
+use crate::dto::image_tags;
 use crate::dto::item_dto;
 use crate::items::item_list;
 use crate::items::items_request;
@@ -103,10 +106,10 @@ async fn get_search_hints(
         query.include_by_name = parent.is_none();
     }
     let page = state.database.items().query(&query).await?;
-    // Only the series' and albums' names: no images, so no display
-    // parents (the hints carry no image tags).
+    // The series' and albums' names, and the ancestors whose thumb or
+    // backdrop a hint without its own shows.
     let related_options = DtoOptions {
-        enable_images: false,
+        enable_images: true,
         enable_user_data: false,
         ..DtoOptions::default()
     };
@@ -174,7 +177,7 @@ fn search_kinds(params: &QueryParams) -> Result<Kinds, ApiError> {
     })
 }
 
-/// `GetSearchHintResult`: the item's hint (images come with Phase 9).
+/// `GetSearchHintResult`: the item's hint.
 fn search_hint(item: &Item, related: &RelatedItems) -> SearchHint {
     let id = JfGuid::from(item.id.as_uuid());
     let mut hint = SearchHint {
@@ -194,6 +197,7 @@ fn search_hint(item: &Item, related: &RelatedItems) -> SearchHint {
         is_folder: item.is_folder.then_some(true),
         ..SearchHint::default()
     };
+    add_images(&mut hint, item, related);
     match item.kind {
         ItemKind::Episode | ItemKind::Season => {
             hint.series = item
@@ -234,4 +238,64 @@ fn search_hint(item: &Item, related: &RelatedItems) -> SearchHint {
         _ => {}
     }
     hint
+}
+
+/// The hint's primary image (with its aspect ratio), and its thumb and
+/// backdrop: the item's own, else (`SetThumbImageInfo`,
+/// `SetBackdropImageInfo`) an episode's series' thumb, else the nearest
+/// ancestor's.
+fn add_images(hint: &mut SearchHint, item: &Item, related: &RelatedItems) {
+    if let Some(primary) = first_image(item, ImageType::Primary) {
+        hint.primary_image_tag = Some(image_tags::image_tag(item, primary));
+        hint.primary_image_aspect_ratio = image_tags::primary_image_aspect_ratio(item);
+    }
+    let series = item
+        .links
+        .series_id
+        .filter(|_| item.kind == ItemKind::Episode)
+        .and_then(|id| related.item(id))
+        .filter(|series| first_image(series, ImageType::Thumb).is_some());
+    let thumb_owner = Some(item)
+        .filter(|item| first_image(item, ImageType::Thumb).is_some())
+        .or(series)
+        .or_else(|| ancestor_with(item, related, ImageType::Thumb));
+    if let Some(owner) = thumb_owner
+        && let Some(thumb) = first_image(owner, ImageType::Thumb)
+    {
+        hint.thumb_image_tag = Some(image_tags::image_tag(owner, thumb));
+        hint.thumb_image_item_id = Some(owner.id.as_uuid().simple().to_string());
+    }
+    let backdrop_owner = Some(item)
+        .filter(|item| first_image(item, ImageType::Backdrop).is_some())
+        .or_else(|| ancestor_with(item, related, ImageType::Backdrop));
+    if let Some(owner) = backdrop_owner
+        && let Some(backdrop) = first_image(owner, ImageType::Backdrop)
+    {
+        hint.backdrop_image_tag = Some(image_tags::image_tag(owner, backdrop));
+        hint.backdrop_image_item_id = Some(owner.id.as_uuid().simple().to_string());
+    }
+}
+
+/// The item's first image of `kind`.
+fn first_image(item: &Item, kind: ImageType) -> Option<&ItemImage> {
+    item.images.iter().find(|image| image.kind == kind)
+}
+
+/// `GetParentWithImage`: the nearest loaded ancestor (by parent links)
+/// with an image of `kind`.
+fn ancestor_with<'related>(
+    item: &Item,
+    related: &'related RelatedItems,
+    kind: ImageType,
+) -> Option<&'related Item> {
+    let mut next = item.links.parent_id;
+    // Parent links form no cycle; the bound only guards a broken store.
+    for _ in 0..64 {
+        let parent = related.item(next?)?;
+        if first_image(parent, kind).is_some() {
+            return Some(parent);
+        }
+        next = parent.links.parent_id;
+    }
+    None
 }

@@ -10,6 +10,8 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_model::JfGuid;
+use foxden_model::generated::objects::LibraryStorageDto;
 use foxden_model::generated::objects::SystemStorageDto;
 
 use crate::ApiError;
@@ -53,32 +55,40 @@ pub const SYSTEM_ADMIN_ROUTES: &[ApiRoute] = &[
     },
 ];
 
-/// `GET /System/Info/Storage` (`RequiresElevation`). The transcode folder
-/// is created first, as `GetTranscodePath` does; libraries come with
-/// Phase 7.
+/// `GET /System/Info/Storage` (`RequiresElevation`): the folders in use
+/// (the transcode folder created first, as `GetTranscodePath` does; the
+/// metadata folder `<data>/metadata`, ADR 0070) and each library's media
+/// folders (`GetVirtualFolders`).
 async fn storage(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let paths = &state.environment.paths;
-    let server = state.config.server();
-    let transcodes = paths.transcode_dir();
+    let transcodes = state.transcode_folder();
     if let Err(error) = std::fs::create_dir_all(&transcodes) {
         tracing::warn!(%error, path = %transcodes.display(), "cannot create the transcode folder");
     }
-    let metadata = if server.metadata_path.trim().is_empty() {
-        paths.metadata_dir()
-    } else {
-        server.metadata_path.clone().into()
-    };
+    let metadata = paths.metadata_dir();
     let full =
         |path: &std::path::Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut libraries = Vec::new();
+    for library in state.database.libraries().shared().await? {
+        let mut folders = Vec::new();
+        for location in library.locations() {
+            folders.push(folder_storage(std::path::Path::new(location)));
+        }
+        libraries.push(LibraryStorageDto {
+            folders,
+            id: JfGuid::from(library.id.as_uuid()),
+            name: library.name,
+        });
+    }
     negotiation.json(&SystemStorageDto {
         cache_folder: folder_storage(&full(&paths.cache_dir)),
         image_cache_folder: folder_storage(&full(&paths.cache_dir.join("images"))),
         internal_metadata_folder: folder_storage(&full(&metadata)),
-        libraries: Vec::new(),
+        libraries,
         log_folder: folder_storage(&full(&paths.log_dir)),
         program_data_folder: folder_storage(&full(&paths.data_dir)),
         transcoding_temp_folder: folder_storage(&full(&transcodes)),

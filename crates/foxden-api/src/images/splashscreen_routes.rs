@@ -1,9 +1,10 @@
 //! `ImageController`'s splashscreen: an administrator's upload
 //! (`<data>/splashscreen-upload.<ext>`, recorded in the branding
-//! options), else `<data>/splashscreen.png` (Jellyfin draws one from
-//! library posters; we do not yet). Only the upload's file name is taken
-//! from the recorded location, so a location written into the file by
-//! hand or by a restore names no other file to serve or delete.
+//! options), else `<data>/splashscreen.png`, drawn from library posters
+//! after each full scan (`tasks::splashscreen_task`). Only the upload's
+//! file name is taken from the recorded location, so a location written
+//! into the file by hand or by a restore names no other file to serve or
+//! delete.
 
 use std::path::Path;
 use std::path::PathBuf;

@@ -651,8 +651,11 @@ SQL were never affected.
 - Packet times are ffmpeg's: cluster timestamp divided by
   `TrackTimestampScale`, plus the block's offset, less the codec delay, in
   the stream's time base. Laced frames share the block's duration
-  (`BlockDuration`, else `DefaultDuration` times the frame count) and step
-  by it; without one only the first frame has a time.
+  (`BlockDuration`, else `DefaultDuration` times the frame count, divided
+  by `TimestampScale` only then), the remainder spread as ffmpeg spreads
+  it (`d * (n + 1) / laces - d * n / laces`), and step by it; without one
+  only the first frame has a time. A block that would start before 0 has
+  none.
 - A duration the container leaves out stays `None`: ffprobe fills it from
   the codec (AAC, Opus, FLAC frame sizes), which the muxer must do too.
   ffprobe also reports an AC-3 track's last frame at its full 32 ms where
@@ -1898,6 +1901,12 @@ recurse without limit (a stack overflow aborts the whole server).
   picture order count type 1 is wrong (whole cycle summed); ours follows
   8-9. A new picture starts at `first_mb_in_slice == 0` or at an SPS,
   PPS, SEI or access unit delimiter.
+- `GpuTranscode` and `GpuFrameSampler` push all their packets before
+  following the stream's events, so `slot_count()` is by then the last
+  sequence's. A segment that crosses an SPS change of DPB size holds
+  pictures of another: decoders are made with each picture's own
+  `slot_count` (sizing by the stream's lost the segment when the earlier
+  DPB was larger).
 - vulkanalia's wrappers that return arrays of extensible structures
   (`get_physical_device_video_format_properties_khr`,
   `get_video_session_memory_requirements_khr`, the queue family
@@ -1943,6 +1952,11 @@ recurse without limit (a stack overflow aborts the whole server).
   H.264 leading B pictures) follow it in decode order but are shown
   before it. A transcoded segment ending at that keyframe must decode
   the keyframe and them; the segment starting there cannot (ADR 0047).
+  When the end falls among them, the segment takes all of them, not
+  only those shown inside: with hierarchical B pictures (x265's default
+  pyramid) one shown inside can follow, and reference, one shown past
+  the end (`segment_window::place_decoded`; stopping at the first shown
+  past the end lost the pictures after it).
 - libplacebo's tone mapping changes between versions (7.387 adds a film
   response and mastering clipping), and jellyfin-ffmpeg links its own
   libplacebo statically: the same filter arguments give visibly different
@@ -2446,6 +2460,13 @@ recurse without limit (a stack overflow aborts the whole server).
   resolved): `TrickplayPath` is checked on save, but a link made later
   or a hand-edited `storage.toml` would otherwise lead the writes into
   the media.
+- `TrickplayPath` must also be apart from the cache, transcode, log,
+  configuration and web folders, and hold neither data folder
+  (`storage_routes::folder_problems`, audit 2026-12-27): the cache
+  cleanup deletes files older than 30 days, the transcode folder is
+  emptied at every start, and a backup takes `Config/` and `Data/` whole.
+  A folder of its own inside the program data folder, like the default,
+  is fine.
 
 ## Chapter pictures (P19.1d)
 
@@ -2916,7 +2937,7 @@ thread of the main runtime or its blocking pool. Sockets and pipes are
 driven by the runtime that opened them: background work uses
 `AppState::for_background` (the `background_database` pool), so a busy
 lowered runtime never holds up the queries of requests. ffmpeg started
-with `thread_priority::spawn_lowered` (or from a background thread)
+by a `Confinement` with `Priority::Background` (or from a background thread)
 inherits nice 19. Most of a scan's CPU is async code (NFOs, comparing,
 saving): lowering only its blocking parts moved 1.7 of 45 CPU seconds.
 

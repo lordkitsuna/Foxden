@@ -21,11 +21,15 @@ use crate::matroska::attachment::Attachment;
 use crate::matroska::attachment::AttachmentReading;
 use crate::matroska::block_keyframes;
 use crate::matroska::cluster_sizes;
+use crate::matroska::content_encoding;
+use crate::matroska::content_encoding::ContentEncoding;
 use crate::matroska::cue_points::CuePoints;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::element;
+use crate::matroska::first_blocks::BlockTime;
 use crate::matroska::first_blocks::FirstBlocks;
 use crate::matroska::ids;
+use crate::matroska::lacing::Laces;
 use crate::matroska::matroska_audio;
 use crate::matroska::matroska_chapter::MatroskaChapter;
 use crate::matroska::matroska_stream::MatroskaStream;
@@ -402,9 +406,19 @@ fn apply_codec<R: Read + Seek>(
     let StreamSource::Track { number, .. } = stream.source else {
         return Ok(());
     };
-    let frame = match blocks.by_track.get(&number).and_then(|block| block.frame) {
-        Some((position, size)) => Some(reader.read_at(position, size.min(FIRST_FRAME_LIMIT))?),
-        None => None,
+    let Some(track) = tracks.iter().find(|track| track.number == number) else {
+        return Ok(());
+    };
+    let frame = match blocks.by_track.get(&number) {
+        Some(BlockTime {
+            frame: Some((position, size)),
+            flags,
+            ..
+        }) => {
+            let data = reader.read_at(*position, (*size).min(FIRST_FRAME_LIMIT))?;
+            first_frame(data, *flags, &track.content_encoding)
+        }
+        _ => None,
     };
     let is_video = match stream.info.codec_type.as_deref() {
         Some("video") => true,
@@ -415,15 +429,30 @@ fn apply_codec<R: Read + Seek>(
         }
         _ => return Ok(()),
     };
-    let Some(track) = tracks.iter().find(|track| track.number == number) else {
-        return Ok(());
-    };
     if is_video {
         matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
     } else {
         matroska_audio::apply(&mut stream.info, track, frame.as_deref())?;
     }
     Ok(())
+}
+
+/// The first frame of a block whose data after the header is `data`
+/// (`flags` its flags byte), as the codec sees it, the way ffmpeg's
+/// stream analysis gets it (`matroska_parse_block`): the first of laced
+/// frames, with the track's header stripping or zlib compression undone.
+/// `None` when the lacing does not fit (a block cut at
+/// [`FIRST_FRAME_LIMIT`]) or the encoding cannot be undone (encryption).
+fn first_frame(mut data: Vec<u8>, flags: u8, encoding: &ContentEncoding) -> Option<Vec<u8>> {
+    let laces = Laces::parse(flags, &data)?;
+    let end = laces.header_length.checked_add(*laces.sizes.first()?)?;
+    if end > data.len() {
+        return None;
+    }
+    data.truncate(end);
+    data.drain(..laces.header_length);
+    let mut budget = content_encoding::INFLATED_LIMIT;
+    encoding.decode(data, &mut budget).ok()
 }
 
 /// A PGS track's picture size, which ffprobe takes from the first
@@ -571,5 +600,39 @@ fn apply_tags(
         } else {
             matroska_tag::convert(&tag.simple, format_tags, target.kind.as_deref());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_frames_are_unlaced_and_decoded() {
+        // Xiph lacing (flags 0x82): two frames, the first of 3 bytes.
+        let laced = vec![1, 3, 0x0B, 0x77, 0x01, 0xAA, 0xBB];
+        assert_eq!(
+            first_frame(laced, 0x82, &ContentEncoding::Plain),
+            Some(vec![0x0B, 0x77, 0x01]),
+            "the first laced frame"
+        );
+        let stripped = ContentEncoding::HeaderStripping {
+            prefix: vec![0x0B, 0x77],
+        };
+        assert_eq!(
+            first_frame(vec![0x01, 0x02], 0x80, &stripped),
+            Some(vec![0x0B, 0x77, 0x01, 0x02]),
+            "the stripped header put back"
+        );
+        assert_eq!(
+            first_frame(vec![1], 0x80, &ContentEncoding::Unsupported),
+            None,
+            "encrypted frames are not parsed"
+        );
+        assert_eq!(
+            first_frame(vec![1, 200, 0], 0x82, &ContentEncoding::Plain),
+            None,
+            "lacing past the data"
+        );
     }
 }

@@ -12,6 +12,8 @@ use foxden_media::EncodingRequest;
 use foxden_media::MasterPlaylist;
 use foxden_media::MediaSource;
 use foxden_media::RemuxSource;
+use foxden_media::bitstream_options::BitstreamOption;
+use foxden_media::bitstream_options::BitstreamOptions;
 use foxden_media::device_profile::SubtitleDeliveryMethod;
 use foxden_media::encoding_job::EncoderOptions;
 use foxden_media::encoding_job::TranscodePermissions;
@@ -206,6 +208,41 @@ fn dolby_vision_profile_8_1_is_pq_with_supplemental_codecs() {
         1,
         "HDR: no 5.0 entry"
     );
+}
+
+#[test]
+fn a_copy_dropping_dolby_vision_names_its_hdr10_plus() {
+    // Profile 7 with HDR10+, for a client without Dolby Vision: the copy
+    // strips the RPU and keeps HDR10+ (`IsDoviRemoved`).
+    let mut stream = hdr_hevc();
+    stream.video.hdr10_plus_present = Some(true);
+    stream.video.dolby_vision = Some(DolbyVisionConfig {
+        version_major: 1,
+        version_minor: 0,
+        profile: 7,
+        level: 6,
+        rpu_present: 1,
+        el_present: 1,
+        bl_present: 1,
+        bl_signal_compatibility_id: 6,
+    });
+    let mut request = request();
+    request.video_range_type = Some("SDR,HDR10,HDR10Plus".to_owned());
+    let mut job = job(vec![stream, audio("eac3")], request);
+    // A copy, whatever the copy decision says (its own tests cover it).
+    job.output_video_codec = Some("copy".to_owned());
+    job.bitstream_options =
+        BitstreamOptions::from_options(&[BitstreamOption::HevcMetadataRemoveDovi]);
+    let text = playlist(&job, &BTreeMap::new());
+    assert!(
+        text.contains(",SUPPLEMENTAL-CODECS=\"hvc1.2.4.L153.B0/cdm4\","),
+        "{text}"
+    );
+    // An ffmpeg that cannot strip the RPU keeps it: no HDR10+ string, and
+    // none for Dolby Vision with an enhancement layer either.
+    job.bitstream_options = BitstreamOptions::default();
+    let text = playlist(&job, &BTreeMap::new());
+    assert!(!text.contains("SUPPLEMENTAL-CODECS"), "{text}");
 }
 
 #[test]

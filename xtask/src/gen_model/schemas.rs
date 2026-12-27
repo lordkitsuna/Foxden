@@ -54,7 +54,9 @@ pub fn direct_ref(property: &Value) -> Option<&str> {
     }
 }
 
-/// The `properties` of a schema in spec order (empty if absent).
+/// The `properties` of a schema in name order, not the spec's: xtask's
+/// `serde_json` has no `preserve_order`, so its maps sort their keys
+/// (empty if absent).
 pub fn properties(schema: &Value) -> Vec<(&str, &Value)> {
     let Some(map) = schema.get("properties").and_then(Value::as_object) else {
         return Vec::new();

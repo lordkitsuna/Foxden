@@ -442,7 +442,7 @@
             "type": "integer"
           },
           "MaxGuests": {
-            "description": "`null` for no limit.",
+            "description": "The most guests at once; `null` for the most a link takes (50).",
             "format": "uint32",
             "minimum": 0,
             "nullable": true,
@@ -3001,16 +3001,16 @@
             "description": "A malformed request: an id, a parameter or the body."
           },
           "401": {
-            "description": "The provider refused."
+            "description": "The provider refused, or no user is linked to the account and none was made."
           },
           "403": {
-            "description": "A link started by another user."
+            "description": "A link started by another user, or the user may not sign in (disabled, remote access, access schedule)."
           },
           "404": {
-            "description": "No such provider."
+            "description": "No such provider, or it is switched off."
           },
           "409": {
-            "description": "No user for the account."
+            "description": "A link refused: the account is linked to another user, or the user to another account there."
           },
           "502": {
             "description": "The provider cannot be reached."
@@ -3096,13 +3096,10 @@
             "description": "Not signed in."
           },
           "403": {
-            "description": "The password is wrong."
+            "description": "The password is wrong, or the user has none of their own to give."
           },
           "404": {
-            "description": "No such provider."
-          },
-          "409": {
-            "description": "Already linked, or the provider is switched off."
+            "description": "No such provider, or it is switched off."
           },
           "502": {
             "description": "The provider cannot be reached."
@@ -3154,10 +3151,7 @@
             "description": "A malformed request: an id, a parameter or the body."
           },
           "404": {
-            "description": "No such provider."
-          },
-          "409": {
-            "description": "The provider is switched off."
+            "description": "No such provider, or it is switched off."
           },
           "502": {
             "description": "The provider cannot be reached."
@@ -3565,7 +3559,7 @@
             "description": "Saved."
           },
           "400": {
-            "description": "The folder is not an absolute path, or it is in a library's folder or holds one."
+            "description": "The folder is not an absolute path or has . or .. parts; overlaps a library's folder, the cache, transcode, log, configuration or web folder; or holds the data folder."
           },
           "401": {
             "description": "Not signed in."
@@ -4363,7 +4357,7 @@
             "description": "The link."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "No key, no rustpiped instance named, or rustpiped refuses the key."
           },
           "401": {
             "description": "Not signed in."
@@ -4375,7 +4369,7 @@
             "description": "No such user."
           },
           "502": {
-            "description": "rustpiped refused the key or cannot be reached."
+            "description": "rustpiped cannot be reached."
           }
         },
         "security": [

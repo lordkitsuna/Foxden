@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_core::ServerPaths;
 use foxden_library::folder_overlap;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -60,7 +61,9 @@ pub const STORAGE_DOCS: &[FoxdenDoc] = &[
             AnswerDoc::status(204, "Saved."),
             AnswerDoc::status(
                 400,
-                "The folder is not an absolute path, or it is in a library's folder or holds one.",
+                "The folder is not an absolute path or has . or .. parts; overlaps a library's \
+                 folder, the cache, transcode, log, configuration or web folder; or holds \
+                 the data folder.",
             ),
         ],
     },
@@ -116,7 +119,11 @@ async fn save_settings(
     let JsonBody(settings) = body.map_err(|rejection| rejection.for_parameter("settings"))?;
     let trickplay_path = settings.trickplay_path.trim().to_owned();
     let locations = media_folders::locations(&state).await?;
-    let problems = folder_problems(&trickplay_path, &locations);
+    let server = ServerFolders {
+        paths: &state.environment.paths,
+        transcodes: &state.transcode_folder(),
+    };
+    let problems = folder_problems(&trickplay_path, &locations, &server);
     if !problems.is_empty() {
         return Err(ApiError::Validation(vec![(
             "TrickplayPath".to_owned(),
@@ -130,11 +137,23 @@ async fn save_settings(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// The server's own folders a trickplay folder is checked against.
+struct ServerFolders<'a> {
+    paths: &'a ServerPaths,
+    /// The transcode folder in use (`AppState::transcode_folder`).
+    transcodes: &'a Path,
+}
+
 /// Why `path` cannot be the trickplay folder (none for empty, the
 /// default): it must be absolute and plain, and apart from every media
 /// folder in `locations`, which belong to the *arr manager (ADR 0070),
-/// also with links resolved (`folder_overlap::overlaps`).
-fn folder_problems(path: &str, locations: &[String]) -> Vec<String> {
+/// also with links resolved (`folder_overlap::overlaps`). It must also
+/// be apart from the server's folders that are cleaned or swept (cache,
+/// transcodes, logs: their cleanups would delete the sets), the
+/// configuration and web folders, and hold none of the data folders (a
+/// backup would take them in as trickplay sets); a folder of its own
+/// inside the program data folder, like the default, is fine.
+fn folder_problems(path: &str, locations: &[String], server: &ServerFolders<'_>) -> Vec<String> {
     if path.is_empty() {
         return Vec::new();
     }
@@ -156,23 +175,69 @@ fn folder_problems(path: &str, locations: &[String]) -> Vec<String> {
             ));
         }
     }
+    let paths = server.paths;
+    let apart = [
+        paths.cache_dir.as_path(),
+        server.transcodes,
+        paths.log_dir.as_path(),
+        paths.config_dir.as_path(),
+        paths.web_dir.as_path(),
+    ];
+    for server_folder in apart {
+        if folder_overlap::overlaps(folder, server_folder) {
+            problems.push(format!(
+                "The folder overlaps the server folder {}, which is cleaned or kept for other files.",
+                server_folder.display()
+            ));
+        }
+    }
+    let internal_data = paths.internal_data_dir();
+    for data_folder in [paths.data_dir.as_path(), internal_data.as_path()] {
+        if folder_overlap::is_within(data_folder, folder) {
+            problems.push(format!(
+                "The folder holds the server folder {}.",
+                data_folder.display()
+            ));
+        }
+    }
     problems
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
+
+    fn server_paths() -> ServerPaths {
+        ServerPaths::new(
+            Path::new("/var/lib/foxden"),
+            None,
+            None,
+            None,
+            Path::new("/usr/share/foxden/web"),
+        )
+    }
 
     #[test]
     fn folders_must_be_absolute_plain_and_apart_from_the_media() {
+        let paths = server_paths();
+        let transcodes = paths.transcode_dir();
+        let server = ServerFolders {
+            paths: &paths,
+            transcodes: &transcodes,
+        };
         let media = ["/srv/media/movies".to_owned()];
-        assert!(folder_problems("", &media).is_empty(), "the default");
         assert!(
-            folder_problems("/srv/trickplay", &media).is_empty(),
+            folder_problems("", &media, &server).is_empty(),
+            "the default"
+        );
+        assert!(
+            folder_problems("/srv/trickplay", &media, &server).is_empty(),
             "a folder of its own"
         );
         assert!(
-            folder_problems("/srv/media/movies-trickplay", &media).is_empty(),
+            folder_problems("/srv/media/movies-trickplay", &media, &server).is_empty(),
             "a neighbour is apart"
         );
         for refused in [
@@ -182,8 +247,39 @@ mod tests {
             "/srv/media",
         ] {
             assert_eq!(
-                folder_problems(refused, &media).len(),
+                folder_problems(refused, &media, &server).len(),
                 1,
+                "{refused} is refused"
+            );
+        }
+    }
+
+    #[test]
+    fn folders_the_server_cleans_or_backs_up_are_refused() {
+        let paths = server_paths();
+        let transcodes = PathBuf::from("/srv/transcodes");
+        let server = ServerFolders {
+            paths: &paths,
+            transcodes: &transcodes,
+        };
+        for allowed in ["/var/lib/foxden/trickplay", "/var/lib/foxden/data/sets"] {
+            assert!(
+                folder_problems(allowed, &[], &server).is_empty(),
+                "{allowed} is a folder of its own"
+            );
+        }
+        for refused in [
+            "/var/lib/foxden/cache/trickplay",
+            "/var/lib/foxden/log/trickplay",
+            "/var/lib/foxden/config/trickplay",
+            "/srv/transcodes/trickplay",
+            "/usr/share/foxden/web/trickplay",
+            "/var/lib/foxden/data",
+            "/var/lib/foxden",
+            "/var/lib",
+        ] {
+            assert!(
+                !folder_problems(refused, &[], &server).is_empty(),
                 "{refused} is refused"
             );
         }
@@ -199,13 +295,19 @@ mod tests {
         std::os::unix::fs::symlink(media.join("Show"), &link).expect("a link");
         let locations = [media.to_string_lossy().into_owned()];
         let text = |path: &Path| path.to_string_lossy().into_owned();
+        let paths = server_paths();
+        let transcodes = paths.transcode_dir();
+        let server = ServerFolders {
+            paths: &paths,
+            transcodes: &transcodes,
+        };
         assert_eq!(
-            folder_problems(&text(&link.join("trickplay")), &locations).len(),
+            folder_problems(&text(&link.join("trickplay")), &locations, &server).len(),
             1,
             "a folder below a link into a library"
         );
         assert!(
-            folder_problems(&text(&root.path().join("trickplay")), &locations).is_empty(),
+            folder_problems(&text(&root.path().join("trickplay")), &locations, &server).is_empty(),
             "a folder of its own"
         );
     }

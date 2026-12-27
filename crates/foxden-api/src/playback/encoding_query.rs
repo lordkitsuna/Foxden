@@ -189,10 +189,12 @@ impl EncodingQuery<'_> {
         if is_video {
             request.max_width = self.number("maxWidth");
             request.max_height = self.number("maxHeight");
-            if action != HlsAction::Live {
-                request.always_burn_in_subtitle_when_transcoding =
-                    self.switch("alwaysBurnInSubtitleWhenTranscoding", false);
-            }
+            // Every `DynamicHlsController` video action binds it (`live.m3u8`
+            // too); `VideosController.GetVideoStream` does not, and its
+            // progressive transcodes take it anyway (a client asking for it
+            // wants the subtitles burnt in).
+            request.always_burn_in_subtitle_when_transcoding =
+                self.switch("alwaysBurnInSubtitleWhenTranscoding", false);
         } else if let Some(bitrate) = self.number("maxStreamingBitrate") {
             // `AudioBitRate = audioBitRate ?? maxStreamingBitrate`.
             request.audio_bit_rate = request.audio_bit_rate.or(Some(bitrate));
@@ -431,6 +433,16 @@ mod tests {
         assert_eq!(given.audio_bit_rate, Some(128_000), "the asked rate wins");
         let live = read_as(RequestKind::Video, HlsAction::Live, "container=ts").expect("valid");
         assert!(live.enable_subtitles_in_manifest, "live defaults to true");
+        let burnt = read_as(
+            RequestKind::Video,
+            HlsAction::Live,
+            "alwaysBurnInSubtitleWhenTranscoding=true",
+        )
+        .expect("valid");
+        assert!(
+            burnt.always_burn_in_subtitle_when_transcoding,
+            "GetLiveHlsStream binds it: {burnt:?}"
+        );
         assert_eq!(live.container.as_deref(), Some("ts"));
         let error = read_as(RequestKind::Video, HlsAction::Live, "container=a/b");
         assert!(matches!(error, Err(ApiError::Validation(_))), "{error:?}");

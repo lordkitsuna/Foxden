@@ -140,7 +140,8 @@ impl H264Stream {
     }
 
     /// How many DPB slots the decoder needs for the current sequence: the
-    /// DPB's pictures and the one being decoded.
+    /// DPB's pictures and the one being decoded. Each picture keeps its
+    /// own sequence's count (`H264Picture::slot_count`).
     pub fn slot_count(&self) -> Option<usize> {
         self.format.map(|format| format.max_dpb_frames + 1)
     }
@@ -257,6 +258,7 @@ impl H264Stream {
             id: PictureId(self.next_id),
             timestamp,
             slot: self.free_slot()?,
+            slot_count: self.slot_count().unwrap_or(1),
             frame_num,
             idr_pic_id: match data.is_idr {
                 IsIdr::Yes { idr_pic_id } => Some(idr_pic_id),

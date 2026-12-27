@@ -27,9 +27,12 @@ pub struct BlockTime {
     pub cluster: u64,
     /// Signed offset from the cluster timestamp.
     pub relative: i16,
-    /// Where the frame data starts and its size; `None` for laced blocks
-    /// (several frames) or an unknown size.
+    /// Where the data after the block header starts (a laced block's
+    /// lacing header, then its frames) and its size; `None` for an
+    /// unknown size.
     pub frame: Option<(u64, u64)>,
+    /// The block's flags byte, which says how its frames are laced.
+    pub flags: u8,
 }
 
 /// The first block seen for each track number.
@@ -118,7 +121,7 @@ impl FirstBlocks {
                     track,
                     relative,
                     length,
-                    laced,
+                    flags,
                     ..
                 } = header;
                 #[expect(clippy::cast_precision_loss, reason = "a time window, not a timestamp")]
@@ -130,12 +133,13 @@ impl FirstBlocks {
                 if tracks.contains(&track) {
                     let frame = block
                         .size
-                        .filter(|size| !laced && *size > length)
+                        .filter(|size| *size > length)
                         .map(|size| (block.data_start + length, size - length));
                     self.by_track.entry(track).or_insert(BlockTime {
                         cluster: cluster_time,
                         relative,
                         frame,
+                        flags,
                     });
                     if self.by_track.len() == tracks.len() {
                         return Ok((None, true));

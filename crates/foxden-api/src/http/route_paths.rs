@@ -18,6 +18,8 @@ enum Segment {
     Parameter,
     /// A literal start and a parameter (`Stream.{routeFormat}`).
     Prefixed(String),
+    /// A parameter and a literal end (`{index}.jpg`).
+    Suffixed(String),
 }
 
 /// Which templates a path may match: its segment count, and its first
@@ -50,6 +52,12 @@ impl RoutePaths {
                     && !rest.contains('{')
                 {
                     segments.push(Segment::Prefixed(prefix.to_owned()));
+                } else if let Some(rest) = segment.strip_prefix('{')
+                    && let Some((_name, suffix)) = rest.split_once('}')
+                    && !suffix.is_empty()
+                    && !suffix.contains(['{', '}'])
+                {
+                    segments.push(Segment::Suffixed(suffix.to_owned()));
                 } else {
                     segments.push(Segment::Literal(segment.to_owned()));
                 }
@@ -110,6 +118,12 @@ impl RoutePaths {
                                 .get(..prefix.len())
                                 .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
                     }
+                    Segment::Suffixed(suffix) => {
+                        actual.len() > suffix.len()
+                            && actual
+                                .get(actual.len() - suffix.len()..)
+                                .is_some_and(|end| end.eq_ignore_ascii_case(suffix))
+                    }
                     Segment::Parameter => continue,
                 };
                 if !literal_match {
@@ -137,6 +151,10 @@ fn rewrite(template: &Template, segments: &[&str]) -> String {
             Segment::Prefixed(prefix) => {
                 path.push_str(prefix);
                 path.push_str(&actual[prefix.len()..]);
+            }
+            Segment::Suffixed(suffix) => {
+                path.push_str(&actual[..actual.len() - suffix.len()]);
+                path.push_str(suffix);
             }
         }
     }
@@ -175,6 +193,26 @@ mod tests {
         );
         assert_eq!(paths.canonicalize("/videos/a/subtitles/2/stream."), None);
         assert_eq!(paths.canonicalize("/videos/a/subtitles/2/strea"), None);
+    }
+
+    #[test]
+    fn suffixed_parameters() {
+        let paths = RoutePaths::new(["/Videos/{itemId}/Trickplay/{width}/{index}.jpg"]);
+        assert_eq!(
+            paths
+                .canonicalize("/videos/AbC/trickplay/320/7.JPG")
+                .as_deref(),
+            Some("/Videos/AbC/Trickplay/320/7.jpg"),
+            "the suffix takes the template's casing, the value keeps its own"
+        );
+        assert_eq!(
+            paths.canonicalize("/Videos/AbC/Trickplay/320/7.jpg"),
+            None,
+            "already in the template's casing"
+        );
+        assert!(paths.is_api_route("/Videos/AbC/Trickplay/320/7.jpg"));
+        assert_eq!(paths.canonicalize("/videos/a/trickplay/320/.jpg"), None);
+        assert_eq!(paths.canonicalize("/videos/a/trickplay/320/7.png"), None);
     }
 
     #[test]

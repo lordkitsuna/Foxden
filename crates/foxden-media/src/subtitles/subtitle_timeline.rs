@@ -51,6 +51,13 @@ struct TimedPicture {
     picture: SubtitlePicture,
 }
 
+/// A packet fed, told apart by its time and bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FedPacket {
+    pts: i64,
+    data: Vec<u8>,
+}
+
 /// The pictures of one subtitle track decoded so far, packets fed in
 /// file order.
 #[derive(Debug)]
@@ -59,8 +66,9 @@ pub struct SubtitleTimeline {
     private: Vec<u8>,
     time_base: Rational,
     decoder: Decoder,
-    /// The time of the last packet fed.
-    fed_through: Option<i64>,
+    /// The last packet fed: reads overlap, and the next one's packets
+    /// are fed from after it.
+    last_fed: Option<FedPacket>,
     /// Times before this were dropped (or never fed).
     covered_from: i64,
     /// In feeding order; each picture's number is `first_number` plus its
@@ -80,7 +88,7 @@ impl SubtitleTimeline {
             private: private.to_vec(),
             time_base,
             decoder: new_decoder(codec, private)?,
-            fed_through: None,
+            last_fed: None,
             covered_from: i64::MIN,
             pictures: Vec::new(),
             first_number: 0,
@@ -91,21 +99,50 @@ impl SubtitleTimeline {
     /// (microseconds) on, in file order. Packets already fed are skipped;
     /// asking for a time before what the timeline still holds starts it
     /// again there, as ffmpeg's CLI starts again after a seek.
+    ///
+    /// Packets need not come in time order: a PGS display set stored a
+    /// segment per block (Matroska files ffmpeg muxed before its
+    /// `pgs_frame_merge`) has every segment at its presentation's time
+    /// or before it, so what was fed is found by the last packet, not
+    /// by a time.
     pub fn feed(&mut self, from: i64, packets: &[Packet]) {
         if from < self.covered_from {
             self.restart(from);
         }
-        for packet in packets {
+        let mut last = None;
+        for packet in &packets[self.fresh_from(packets)..] {
             let Some(pts) = packet.pts else {
                 continue;
             };
-            if self.fed_through.is_some_and(|fed| pts <= fed) {
-                continue;
-            }
-            self.fed_through = Some(pts);
             self.decode(packet);
+            last = Some((pts, packet));
+        }
+        if let Some((pts, packet)) = last {
+            self.last_fed = Some(FedPacket {
+                pts,
+                data: packet.data.clone(),
+            });
         }
         self.forget_before(from.saturating_sub(RETENTION_MICROSECONDS));
+    }
+
+    /// Where the packets not fed yet start in `packets`: after the last
+    /// packet fed when they hold it (overlapping reads), else at the
+    /// first one later than it.
+    fn fresh_from(&self, packets: &[Packet]) -> usize {
+        let Some(last) = &self.last_fed else {
+            return 0;
+        };
+        if let Some(position) = packets
+            .iter()
+            .rposition(|packet| packet.pts == Some(last.pts) && packet.data == last.data)
+        {
+            return position + 1;
+        }
+        packets
+            .iter()
+            .position(|packet| packet.pts.is_some_and(|pts| pts > last.pts))
+            .unwrap_or(packets.len())
     }
 
     /// The picture showing over a video frame at `time` (microseconds)
@@ -130,7 +167,7 @@ impl SubtitleTimeline {
     fn restart(&mut self, from: i64) {
         self.decoder =
             new_decoder(self.codec, &self.private).expect("the private data was accepted before");
-        self.fed_through = None;
+        self.last_fed = None;
         self.first_number += u64::try_from(self.pictures.len()).unwrap_or(u64::MAX);
         self.pictures.clear();
         self.covered_from = from;
@@ -285,20 +322,68 @@ mod tests {
     fn packets_are_fed_once_and_old_pictures_dropped() {
         let mut timeline = timeline();
         let packets = [packet(1000, None), packet(2000, None)];
+        let fed = |timeline: &SubtitleTimeline| timeline.last_fed.as_ref().map(|fed| fed.pts);
         timeline.feed(0, &packets);
-        assert_eq!(timeline.fed_through, Some(2000));
+        assert_eq!(fed(&timeline), Some(2000));
         for (position, pts) in [1000, 200_000, 400_000].into_iter().enumerate() {
             timeline.add(picture(pts, 0, u32::MAX, false), &packet(pts, None));
             assert_eq!(timeline.pictures.len(), position + 1);
         }
         // Asking for 400 s keeps what shows from two minutes before on.
         timeline.feed(400_000_000, &packets);
-        assert_eq!(timeline.fed_through, Some(2000), "nothing fed again");
+        assert_eq!(fed(&timeline), Some(2000), "nothing fed again");
         assert_eq!(timeline.pictures.len(), 2, "the first was replaced");
         assert_eq!(shown(&timeline, 300_000), Some(1), "numbers stay");
         // Asking for a time before what is kept starts again.
         timeline.feed(0, &[]);
         assert!(timeline.pictures.is_empty());
-        assert_eq!(timeline.fed_through, None);
+        assert_eq!(fed(&timeline), None);
+    }
+
+    /// A PGS segment.
+    fn segment(kind: u8, payload: &[u8]) -> Vec<u8> {
+        let mut data = vec![kind];
+        data.extend_from_slice(&u16::try_from(payload.len()).expect("short").to_be_bytes());
+        data.extend_from_slice(payload);
+        data
+    }
+
+    #[test]
+    fn a_display_set_stored_a_segment_per_packet_is_shown() {
+        let time_base = Rational { num: 1, den: 1000 };
+        let mut timeline =
+            SubtitleTimeline::new(PictureSubtitleCodec::Pgs, &[], time_base).expect("timeline");
+        // A 64x36 epoch showing a 4x2 object at (8, 8), every segment at
+        // the presentation's time.
+        let rle = [1, 1, 2, 2, 0, 0, 2, 2, 1, 1, 0, 0];
+        let mut object = vec![0, 0, 0, 0xC0, 0, 0, 16, 0, 4, 0, 2];
+        object.extend_from_slice(&rle);
+        let segments = [
+            segment(
+                0x16,
+                &[
+                    0, 64, 0, 36, 0x10, 0, 1, 0x80, 0, 0, 1, 0, 0, 0, 0, 0, 8, 0, 8,
+                ],
+            ),
+            segment(0x14, &[0, 0, 1, 235, 128, 128, 255, 2, 16, 128, 128, 255]),
+            segment(0x15, &object),
+            segment(0x80, &[]),
+        ];
+        let packets: Vec<Packet> = segments
+            .into_iter()
+            .map(|data| Packet {
+                data,
+                ..packet(1000, None)
+            })
+            .collect();
+        timeline.feed(0, &packets);
+        let (_, picture) = timeline.showing(1_000_000).expect("the display set shows");
+        assert_eq!(picture.bitmaps.len(), 1);
+        timeline.feed(0, &packets);
+        assert_eq!(
+            timeline.pictures.len(),
+            1,
+            "an overlapping read is not fed again"
+        );
     }
 }

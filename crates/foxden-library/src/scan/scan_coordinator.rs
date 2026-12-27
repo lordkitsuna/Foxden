@@ -293,26 +293,18 @@ impl ScanCoordinator {
         if !full && refreshes.is_empty() && folder_scans.is_empty() {
             return Ok(());
         }
-        let mut libraries = self.database.libraries().shared().await?;
-        // Libraries scanned whole: every one on a full scan or a refresh
-        // of the root, else those holding the refreshed items.
-        let whole = if full {
-            None
-        } else {
-            self.holding_libraries(&libraries, &refreshes).await?
-        };
-        match &whole {
-            None => folder_scans.clear(),
-            Some(held) => {
-                libraries.retain(|library| {
-                    held.contains(&library.id) || folder_scans.contains_key(&library.id)
-                });
-                folder_scans.retain(|library, _| !held.contains(library));
-            }
-        }
         let started = Instant::now();
+        let libraries = match self.plan(full, &refreshes, &mut folder_scans).await {
+            Ok(libraries) => libraries,
+            Err(error) => {
+                // Nothing was scanned: the next scan serves these requests
+                // (a library monitor's would otherwise wait for the next
+                // full scan).
+                self.restore(full, refreshes, folder_scans);
+                return Err(error);
+            }
+        };
         let library_count = libraries.len();
-        scan::remove_deleted_libraries(&self.database).await?;
         {
             let mut progress = self.lock();
             progress.queued = libraries.iter().map(|library| library.id).collect();
@@ -343,6 +335,63 @@ impl ScanCoordinator {
             "Library scan finished: {library_count} libraries in {seconds:.2} s"
         );
         Ok(())
+    }
+
+    /// The libraries a scan covers, with `folder_scans` cut to those
+    /// scanned by folder: every library on a full scan or a refresh of
+    /// the root, else those holding the refreshed items (scanned whole)
+    /// and those with folder scans. Deleted libraries' items go first.
+    async fn plan(
+        &self,
+        full: bool,
+        refreshes: &[RefreshScope],
+        folder_scans: &mut HashMap<ItemId, HashSet<PathBuf>>,
+    ) -> Result<Vec<Library>, LibraryError> {
+        let mut libraries = self.database.libraries().shared().await?;
+        let whole = if full {
+            None
+        } else {
+            self.holding_libraries(&libraries, refreshes).await?
+        };
+        match &whole {
+            None => folder_scans.clear(),
+            Some(held) => {
+                libraries.retain(|library| {
+                    held.contains(&library.id) || folder_scans.contains_key(&library.id)
+                });
+                folder_scans.retain(|library, _| !held.contains(library));
+            }
+        }
+        scan::remove_deleted_libraries(&self.database).await?;
+        Ok(libraries)
+    }
+
+    /// Puts the requests of a scan that failed before scanning back,
+    /// ahead of those made since.
+    fn restore(
+        &self,
+        full: bool,
+        refreshes: Vec<RefreshScope>,
+        folder_scans: HashMap<ItemId, HashSet<PathBuf>>,
+    ) {
+        if full {
+            self.full_scan.store(true, Ordering::SeqCst);
+        }
+        {
+            let mut queued = self
+                .refreshes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let newer = std::mem::replace(&mut *queued, refreshes);
+            queued.extend(newer);
+        }
+        let mut queued = self
+            .folder_scans
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (library, folders) in folder_scans {
+            queued.entry(library).or_default().extend(folders);
+        }
     }
 
     /// Brings the by-name items (genres, studios, people, artists) up to

@@ -91,4 +91,13 @@ mod tests {
         assert_eq!(entries, [("Tvdb", "1"), ("sonarr", "12334")]);
         assert_eq!(ids.get("SONARR"), Some("12334"));
     }
+
+    #[test]
+    fn every_jellyfin_provider_keeps_its_spelling() {
+        // `MetadataProvider` in Jellyfin 10.11, Zap2It among them.
+        let mut ids = ProviderIds::default();
+        assert!(ids.set("zap2it", "EP012345"), "set");
+        let names: Vec<&str> = ids.iter().map(|entry| entry.provider.as_str()).collect();
+        assert_eq!(names, ["Zap2It"]);
+    }
 }

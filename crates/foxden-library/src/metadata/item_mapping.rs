@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use foxden_core::AudioData;
 use foxden_core::EpisodeData;
 use foxden_core::Item;
 use foxden_core::ItemKind;
@@ -112,7 +113,8 @@ pub struct PersonIds<'a> {
 }
 
 /// Writes `metadata` into the item's fields. Episode fields go only to
-/// episodes, series fields to series, the album to audio items.
+/// episodes, series fields to series, the album to tracks and music
+/// videos.
 pub fn set_item_metadata(item: &mut Item, metadata: &ItemMetadata, ids: &PersonIds<'_>) {
     if let Some(name) = &metadata.names.name {
         item.names.name.clone_from(name);
@@ -205,9 +207,50 @@ fn set_kind_fields(item: &mut Item, metadata: &ItemMetadata) {
             });
         }
         ItemKind::Movie => item.set_collection_name(fields.collection_name.as_deref()),
+        // A music video's album (NFO `<album>`, its tags) is kept where a
+        // track's is; without this it was read and dropped.
+        ItemKind::MusicVideo if fields.album.is_some() => {
+            item.audio.get_or_insert_with(AudioData::default);
+        }
         _ => {}
     }
     if let Some(audio) = &mut item.audio {
         audio.album.clone_from(&fields.album);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use foxden_core::Item;
+    use foxden_core::ItemId;
+    use foxden_core::ItemKind;
+    use foxden_core::PathCase;
+
+    use super::PersonIds;
+
+    #[test]
+    fn a_music_videos_album_is_kept() {
+        let ids = PersonIds {
+            data_dir: Path::new("/data"),
+            path_case: PathCase::Sensitive,
+        };
+        let id = ItemId::from_uuid(uuid::Uuid::from_u128(1));
+        let mut video = Item::new(id, ItemKind::MusicVideo, "Song");
+        let mut metadata = super::item_metadata(&video);
+        metadata.kind_fields.album = Some("Album".to_owned());
+        super::set_item_metadata(&mut video, &metadata, &ids);
+        assert_eq!(
+            video
+                .audio
+                .as_ref()
+                .and_then(|audio| audio.album.as_deref()),
+            Some("Album"),
+            "the album the NFO or tags gave"
+        );
+        let mut movie = Item::new(id, ItemKind::Movie, "Heat");
+        super::set_item_metadata(&mut movie, &metadata, &ids);
+        assert_eq!(movie.audio, None, "movies have no album");
     }
 }

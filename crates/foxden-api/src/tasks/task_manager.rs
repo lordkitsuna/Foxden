@@ -1,7 +1,8 @@
 //! `TaskManager`: the server's scheduled tasks (Jellyfin's `TaskManager`).
 //! A task asked to run while it runs is queued once and runs when the
-//! current run ends; triggers queue it on their schedule (not when the
-//! task is disabled). `run_scheduled_tasks` starts the triggers.
+//! current run ends (not once shutdown began); triggers queue it on their
+//! schedule (not when the task is disabled). `run_scheduled_tasks` starts
+//! the triggers.
 
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -114,18 +115,37 @@ impl TaskManager {
         }
     }
 
-    /// `ExecuteQueuedTasks`: each queued task once, if idle.
+    /// `ExecuteQueuedTasks`: each queued task once, if idle. A task still
+    /// running stays queued for the end of its own run (Jellyfin drops
+    /// it when another task's end comes first, so the run asked for never
+    /// came). Once the server shuts down nothing queued starts: a fresh
+    /// run would not be cancelled, and shutdown would wait for it.
     fn run_queued(&self, state: &AppState) {
-        let queued =
-            std::mem::take(&mut *self.queue.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.environment.shutdown.is_cancelled() {
+            queue.clear();
+            return;
+        }
+        let queued = std::mem::take(&mut *queue);
         let mut seen: Vec<String> = Vec::new();
         for (id, options) in queued {
             if seen.contains(&id) {
                 continue;
             }
             seen.push(id.clone());
-            if let Some(worker) = self.find(&id) {
-                self.execute(state, &worker, options);
+            let Some(worker) = self.find(&id) else {
+                continue;
+            };
+            match worker.begin() {
+                Some(cancel) => {
+                    background::spawn(run(
+                        state.for_background(),
+                        Arc::clone(&worker),
+                        cancel,
+                        options,
+                    ));
+                }
+                None => queue.push((id, options)),
             }
         }
     }
@@ -354,6 +374,8 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::Ordering;
     use std::time::Duration;
 
     use foxden_core::ServerIdentity;
@@ -362,6 +384,7 @@ mod tests {
     use foxden_model::generated::enums::TaskState;
     use foxden_model::generated::objects::TaskTriggerInfo;
     use sqlx::PgPool;
+    use tokio::sync::Semaphore;
 
     use super::RunOptions;
     use super::TaskManager;
@@ -433,5 +456,123 @@ mod tests {
         let result = worker.last_result().expect("a result");
         assert_eq!(result.status, TaskCompletionStatus::Failed);
         assert_eq!(result.error_message.as_deref(), Some("the task panicked"));
+    }
+
+    /// A task whose runs are counted, each waiting for a permit.
+    struct Gated {
+        name: &'static str,
+        runs: Arc<AtomicUsize>,
+        permits: Arc<Semaphore>,
+    }
+
+    impl ScheduledTask for Gated {
+        fn type_name(&self) -> &'static str {
+            self.name
+        }
+
+        fn key(&self) -> &'static str {
+            self.name
+        }
+
+        fn name_phrase(&self) -> &'static str {
+            self.name
+        }
+
+        fn description_phrase(&self) -> &'static str {
+            self.name
+        }
+
+        fn category_phrase(&self) -> &'static str {
+            self.name
+        }
+
+        fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
+            Vec::new()
+        }
+
+        fn execute<'a>(&'a self, _context: TaskContext<'a>) -> TaskRun<'a> {
+            Box::pin(async move {
+                self.runs.fetch_add(1, Ordering::SeqCst);
+                self.permits.acquire().await.expect("never closed").forget();
+                Ok(())
+            })
+        }
+    }
+
+    /// Whether `check` holds within five seconds.
+    async fn eventually(check: impl Fn() -> bool) -> bool {
+        for _ in 0..100 {
+            if check() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        check()
+    }
+
+    #[foxden_test_database::test]
+    async fn a_run_queued_while_the_task_runs_follows_it(pool: PgPool) {
+        let dirs = tempfile::tempdir().expect("a folder");
+        let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+        let database = Database::from_pool(pool).await.expect("database");
+        let environment = Arc::new(ServerEnvironment::for_dir(dirs.path()));
+        let mut state = AppState::new(
+            config,
+            database,
+            Arc::new(ServerIdentity::with_id("0".repeat(32))),
+            Arc::clone(&environment),
+        );
+        let slow_runs = Arc::new(AtomicUsize::new(0));
+        let slow_permits = Arc::new(Semaphore::new(0));
+        let quick_runs = Arc::new(AtomicUsize::new(0));
+        state.tasks = Arc::new(TaskManager::new(
+            &environment.paths,
+            vec![
+                Box::new(Gated {
+                    name: "Tests.Slow",
+                    runs: Arc::clone(&slow_runs),
+                    permits: Arc::clone(&slow_permits),
+                }),
+                Box::new(Gated {
+                    name: "Tests.Quick",
+                    runs: Arc::clone(&quick_runs),
+                    permits: Arc::new(Semaphore::new(100)),
+                }),
+            ],
+        ));
+        let slow = Arc::clone(&state.tasks.workers()[0]);
+        let quick = Arc::clone(&state.tasks.workers()[1]);
+        state.tasks.execute(&state, &slow, RunOptions::default());
+        state.tasks.queue(&state, &slow, RunOptions::default());
+        // Another task ends while the slow one still runs.
+        state.tasks.execute(&state, &quick, RunOptions::default());
+        assert!(
+            eventually(|| quick.last_result().is_some()).await,
+            "the quick task ended"
+        );
+        slow_permits.add_permits(2);
+        assert!(
+            eventually(|| slow_runs.load(Ordering::SeqCst) == 2 && slow.state() == TaskState::Idle)
+                .await,
+            "the queued run followed the first: {} runs",
+            slow_runs.load(Ordering::SeqCst)
+        );
+
+        // Once shutdown began, nothing queued starts.
+        state.tasks.execute(&state, &slow, RunOptions::default());
+        state.tasks.queue(&state, &slow, RunOptions::default());
+        environment.shutdown.cancel();
+        slow_permits.add_permits(2);
+        assert!(
+            eventually(|| slow.state() == TaskState::Idle).await,
+            "the run ended"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            slow_runs.load(Ordering::SeqCst),
+            3,
+            "no queued run after shutdown began"
+        );
+        assert_eq!(slow.state(), TaskState::Idle);
     }
 }

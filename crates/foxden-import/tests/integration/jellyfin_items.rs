@@ -340,3 +340,48 @@ fn books_and_photos_are_left_out() {
         "the album's place goes to its parent's library"
     );
 }
+
+/// `Peoples.PersonType` is null where `MigrateLibraryDb` found no type;
+/// such a credit is kept with an unknown kind, as Jellyfin reads it.
+#[test]
+fn a_person_without_a_type_is_kept() {
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute(
+            "UPDATE Peoples SET PersonType = NULL WHERE Name = 'Fixture Director'",
+            [],
+        )
+        .expect("clears the type");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let config_dir = folder.path().join("config");
+    let target = ImportTarget {
+        data_dir: folder.path(),
+        config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder.path()),
+        ),
+    };
+    let import = JellyfinImport::read(&source_at(program_data), &target).expect("reads");
+    let heat = common::ours(&import, HEAT);
+    let heat = import
+        .items()
+        .iter()
+        .find(|item| item.id == heat)
+        .expect("imported");
+    let kinds: Vec<(&str, PersonKind)> = heat
+        .people
+        .iter()
+        .map(|person| (person.name.as_str(), person.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("Fixture Actor", PersonKind::Actor),
+            ("Fixture Director", PersonKind::Unknown),
+        ],
+        "both credits kept"
+    );
+}

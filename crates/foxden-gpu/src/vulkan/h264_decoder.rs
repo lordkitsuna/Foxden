@@ -38,7 +38,7 @@ pub struct H264Decoder<'device> {
 
 impl<'device> H264Decoder<'device> {
     /// A decoder for the sequence `picture` starts, with `slot_count` DPB
-    /// slots (`H264Stream::slot_count`).
+    /// slots (`H264Picture::slot_count`).
     ///
     /// # Errors
     /// The device cannot decode this profile, size or DPB, or a Vulkan
@@ -67,7 +67,7 @@ impl<'device> H264Decoder<'device> {
         })
     }
 
-    /// Whether `picture` (with the stream's `slot_count`) can be decoded
+    /// Whether `picture` (with its `slot_count`) can be decoded
     /// by this decoder, or needs a new one.
     #[must_use]
     pub fn fits(&self, picture: &H264Picture, slot_count: usize) -> bool {

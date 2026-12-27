@@ -13,6 +13,7 @@ use crate::device_profile::SubtitleDeliveryMethod;
 use crate::device_profile::VideoRangeType;
 use crate::encoding_job::EncoderOptions;
 use crate::encoding_job::EncodingJob;
+use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::hls_codec_string;
 use crate::subtitle_format;
 use crate::video_arguments;
@@ -479,13 +480,21 @@ fn audio_codecs(job: &EncodingJob, codec: &str) -> String {
 }
 
 /// `AppendPlaylistSupplementalCodecsField`: the Dolby Vision or HDR10+
-/// signalling of a copied video (the native remuxer never strips it).
+/// signalling of a copied video, unless the copy drops that metadata
+/// (`IsDoviRemoved`, `IsHdr10PlusRemoved`: ffmpeg's bitstream filter
+/// strips it, `HdrMetadataRemoval`). A Dolby Vision stream whose RPU
+/// stays gets its Dolby Vision string or none; one whose RPU is dropped
+/// may still name its HDR10+.
 fn supplemental_codecs_field(job: &EncodingJob) -> String {
     let Some(stream) = job.video_stream.as_ref().filter(|_| job.copies_video()) else {
         return String::new();
     };
     let (_, range_type) = video_range::video_color_range(stream);
     let codec = job.actual_video_codec().unwrap_or_default();
+    let removal = HdrMetadataRemoval::plan(&job.request, stream);
+    let removed = |plan: HdrMetadataRemoval| {
+        removal == plan && removal.possible(stream, job.bitstream_options)
+    };
     let is_dovi = matches!(
         range_type,
         VideoRangeType::DoviWithHdr10
@@ -497,7 +506,7 @@ fn supplemental_codecs_field(job: &EncodingJob) -> String {
             | VideoRangeType::DoviWithHlg
             | VideoRangeType::DoviWithSdr
     );
-    if is_dovi {
+    if is_dovi && !removed(HdrMetadataRemoval::Dovi) {
         let range = match range_type {
             VideoRangeType::DoviWithHdr10 | VideoRangeType::DoviWithHdr10Plus => "db1p",
             VideoRangeType::DoviWithHlg => "db4h",
@@ -516,7 +525,13 @@ fn supplemental_codecs_field(job: &EncodingJob) -> String {
             config.profile, config.level
         );
     }
-    if matches!(range_type, VideoRangeType::Hdr10Plus) {
+    let is_hdr10_plus = matches!(
+        range_type,
+        VideoRangeType::Hdr10Plus
+            | VideoRangeType::DoviWithHdr10Plus
+            | VideoRangeType::DoviWithElHdr10Plus
+    );
+    if is_hdr10_plus && !removed(HdrMetadataRemoval::Hdr10Plus) {
         let Some(level) = output_level(job, None) else {
             return String::new();
         };

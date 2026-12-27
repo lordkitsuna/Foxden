@@ -119,7 +119,7 @@ impl ItemRows {
         attach_user_root(&mut items);
         foxden_library::build::assign_user_data_keys(&mut items);
         let ancestors = ancestors(&items);
-        let items = in_link_order(items, &ancestors);
+        let items = in_link_order(items);
         Ok(Self {
             items,
             ancestors,
@@ -371,19 +371,91 @@ fn ancestors(items: &[Item]) -> Vec<ItemAncestors> {
     all
 }
 
-/// `items` ordered so every item comes after its parent, owner, series
-/// and season (by depth, then items without an owner first), for saving
-/// in batches.
-fn in_link_order(mut items: Vec<Item>, ancestors: &[ItemAncestors]) -> Vec<Item> {
-    let depths: HashMap<ItemId, usize> = ancestors
+/// `items` ordered so every item comes after the items it links to (its
+/// parent, top parent, owner, series and season), for saving in batches:
+/// each item's rank is one more than the highest rank among them, and
+/// items of a rank keep their order. Depth alone does not do: an extra
+/// or alternate version has an owner but no parent, and a loose
+/// episode's virtual season is as deep as the episode.
+fn in_link_order(items: Vec<Item>) -> Vec<Item> {
+    let positions: HashMap<ItemId, usize> = items
         .iter()
-        .map(|entry| (entry.item, entry.ancestors.len()))
+        .enumerate()
+        .map(|(position, item)| (item.id, position))
         .collect();
-    items.sort_by_key(|item| {
-        let depth = depths.get(&item.id).copied().unwrap_or_default();
-        (depth, item.links.owner_id.is_some())
-    });
-    items
+    let targets: Vec<Vec<usize>> = items
+        .iter()
+        .map(|item| link_targets(item, &positions))
+        .collect();
+    let mut ranks: Vec<Option<usize>> = vec![None; items.len()];
+    let mut on_path = vec![false; items.len()];
+    for start in 0..items.len() {
+        rank_from(start, &targets, &mut ranks, &mut on_path);
+    }
+    let mut ranked: Vec<(usize, Item)> = Vec::with_capacity(items.len());
+    for (rank, item) in ranks.into_iter().zip(items) {
+        ranked.push((rank.expect("every item is ranked"), item));
+    }
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, item)| item).collect()
+}
+
+/// The positions of the imported items `item` links to, itself aside (a
+/// collection folder is its own top parent).
+fn link_targets(item: &Item, positions: &HashMap<ItemId, usize>) -> Vec<usize> {
+    let links = &item.links;
+    let mut targets = Vec::new();
+    for link in [
+        links.parent_id,
+        links.top_parent_id,
+        links.owner_id,
+        links.series_id,
+        links.season_id,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if link != item.id
+            && let Some(position) = positions.get(&link)
+        {
+            targets.push(*position);
+        }
+    }
+    targets
+}
+
+/// Ranks `start` and, first, the items it links to, depth first without
+/// recursion; a link back into the chain being ranked (a cycle) is not
+/// counted.
+fn rank_from(
+    start: usize,
+    targets: &[Vec<usize>],
+    ranks: &mut [Option<usize>],
+    on_path: &mut [bool],
+) {
+    if ranks[start].is_some() {
+        return;
+    }
+    let mut stack = vec![start];
+    on_path[start] = true;
+    while let Some(&current) = stack.last() {
+        let unranked = targets[current]
+            .iter()
+            .copied()
+            .find(|target| ranks[*target].is_none() && !on_path[*target]);
+        if let Some(next) = unranked {
+            on_path[next] = true;
+            stack.push(next);
+            continue;
+        }
+        let highest = targets[current]
+            .iter()
+            .filter_map(|target| ranks[*target])
+            .max();
+        ranks[current] = Some(highest.map_or(0, |rank| rank + 1));
+        on_path[current] = false;
+        stack.pop();
+    }
 }
 
 /// A `BaseItemProviders` row.
@@ -460,7 +532,8 @@ fn read_people(
     struct Credit {
         item_id: String,
         name: String,
-        person_type: String,
+        /// Null where `MigrateLibraryDb` found none.
+        person_type: Option<String>,
         role: Option<String>,
         sort_order: Option<i64>,
     }
@@ -495,7 +568,11 @@ fn read_people(
             Some(id) => ItemId::from_uuid(source_values::guid(id)?),
             None => foxden_core::person_id(&credit.name, data_dir, PathCase::Sensitive),
         };
-        let kind: PersonKind = credit.person_type.parse().unwrap_or(PersonKind::Unknown);
+        let kind: PersonKind = credit
+            .person_type
+            .as_deref()
+            .and_then(|kind| kind.parse::<PersonKind>().ok())
+            .unwrap_or(PersonKind::Unknown);
         people.entry(item).or_default().push(ItemPerson {
             id,
             name: credit.name,
@@ -509,4 +586,72 @@ fn read_people(
         });
     }
     Ok(people)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(number: u128) -> ItemId {
+        ItemId::from_uuid(Uuid::from_u128(number))
+    }
+
+    fn item(number: u128, kind: ItemKind) -> Item {
+        Item::new(id(number), kind, "item")
+    }
+
+    fn position(items: &[Item], number: u128) -> usize {
+        items
+            .iter()
+            .position(|item| item.id == id(number))
+            .expect("the item is kept")
+    }
+
+    /// An extra (an owner, no parent) and a loose episode (its virtual
+    /// season as deep as itself) come after what they link to, though
+    /// listed first.
+    #[test]
+    fn items_come_after_the_items_they_link_to() {
+        let library = 1;
+        let series = 2;
+        let season = 3;
+        let episode = 4;
+        let movie = 5;
+        let trailer = 6;
+        let mut extra = item(trailer, ItemKind::Trailer);
+        extra.links.owner_id = Some(id(movie));
+        extra.links.top_parent_id = Some(id(library));
+        let mut loose = item(episode, ItemKind::Episode);
+        loose.links.parent_id = Some(id(series));
+        loose.links.series_id = Some(id(series));
+        loose.links.season_id = Some(id(season));
+        let mut virtual_season = item(season, ItemKind::Season);
+        virtual_season.links.parent_id = Some(id(series));
+        virtual_season.links.series_id = Some(id(series));
+        let mut show = item(series, ItemKind::Series);
+        show.links.parent_id = Some(id(library));
+        let mut film = item(movie, ItemKind::Movie);
+        film.links.parent_id = Some(id(library));
+        let mut folder = item(library, ItemKind::CollectionFolder);
+        folder.links.top_parent_id = Some(folder.id);
+        let ordered = in_link_order(vec![extra, loose, virtual_season, show, film, folder]);
+        let at = |number| position(&ordered, number);
+        assert!(at(library) < at(movie), "the library first");
+        assert!(at(movie) < at(trailer), "the owner first");
+        assert!(at(library) < at(series), "the library first");
+        assert!(at(series) < at(season), "the series first");
+        assert!(at(season) < at(episode), "the season first");
+    }
+
+    /// Items linking in a circle (which Jellyfin does not store) are all
+    /// kept.
+    #[test]
+    fn a_cycle_keeps_every_item() {
+        let mut first = item(1, ItemKind::Folder);
+        let mut second = item(2, ItemKind::Folder);
+        first.links.parent_id = Some(second.id);
+        second.links.parent_id = Some(first.id);
+        let ordered = in_link_order(vec![first, second]);
+        assert_eq!(ordered.len(), 2, "both kept");
+    }
 }

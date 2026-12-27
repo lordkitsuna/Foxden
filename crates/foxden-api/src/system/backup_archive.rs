@@ -2,6 +2,7 @@
 //! `<data>/backups` with Jellyfin's manifest, the tables as PostgreSQL
 //! `COPY` text, the configuration and the data folders.
 
+use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::io;
@@ -330,8 +331,12 @@ impl Sources {
     }
 
     /// The zip at `path`: every file of the folders, then the manifest.
+    /// A name comes once, from the first folder that has it: a trickplay
+    /// set still moving (ADR 0071) can be in the folder in use and the
+    /// previous one, and a second entry of a name fails the whole zip.
     fn write_zip(&self, path: &Path, manifest: &[u8]) -> Result<(), BackupError> {
         let mut zip = ZipWriter::new(private_file(path)?);
+        let mut names: HashSet<String> = HashSet::new();
         for (folder, prefix, skipped) in &self.folders {
             let mut files = Vec::new();
             collect_files(folder, skipped, &mut files);
@@ -341,6 +346,9 @@ impl Sources {
                     continue;
                 };
                 let name = format!("{prefix}/{}", relative.to_string_lossy());
+                if !names.insert(name.clone()) {
+                    continue;
+                }
                 let size = fs::metadata(&file)?.len();
                 zip.start_file(name, entry_options(size))?;
                 io::copy(&mut BufReader::new(File::open(&file)?), &mut zip)?;
@@ -400,4 +408,57 @@ pub fn read_manifest(path: &Path) -> Result<Option<BackupManifest>, BackupError>
     let mut text = Vec::new();
     entry.read_to_end(&mut text)?;
     Ok(Some(serde_json::from_slice(&text)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::fs::File;
+    use std::io::Read;
+
+    use zip::ZipArchive;
+
+    use super::Sources;
+
+    #[test]
+    fn a_set_in_both_trickplay_folders_is_written_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let current = dir.path().join("current");
+        let previous = dir.path().join("previous");
+        for (folder, text) in [(&current, "current"), (&previous, "previous")] {
+            fs::create_dir_all(folder.join("4c/set")).expect("folders");
+            fs::write(folder.join("4c/set/0.jpg"), text).expect("a tile");
+        }
+        fs::write(previous.join("4c/set/1.jpg"), "only here").expect("a tile");
+        let sources = Sources {
+            folders: vec![
+                (current, "Trickplay", Vec::new()),
+                (previous, "Trickplay", Vec::new()),
+            ],
+        };
+        let path = dir.path().join("backup.zip");
+        sources.write_zip(&path, b"{}").expect("the zip is written");
+        let mut archive = ZipArchive::new(File::open(&path).expect("opens")).expect("a zip");
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.expect("a name").into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "Trickplay/4c/set/0.jpg",
+                "Trickplay/4c/set/1.jpg",
+                "manifest.json"
+            ],
+            "each name once"
+        );
+        let mut text = String::new();
+        archive
+            .by_name("Trickplay/4c/set/0.jpg")
+            .expect("the entry")
+            .read_to_string(&mut text)
+            .expect("reads");
+        assert_eq!(text, "current", "the folder in use wins");
+    }
 }

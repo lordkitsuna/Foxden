@@ -5,7 +5,8 @@
 //!
 //! Requests go one at a time with at least 200 ms between them, as
 //! LRCLIB asks; a 429 is retried once after its `Retry-After` (5 s when
-//! absent, at most 10 minutes).
+//! absent) when that is 30 s at most. A longer one fails the request, and
+//! the requests after it until it has passed (10 minutes at most).
 
 use std::sync::Arc;
 use std::time::Duration;

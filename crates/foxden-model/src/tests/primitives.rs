@@ -126,6 +126,26 @@ fn datetime_parse_variants() {
         JfDateTime::from(utc("2026-01-01T10:00:00Z"))
     );
     assert_eq!(
+        "2024-05-13".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2024-05-13T00:00:00Z")),
+        "a date alone, as jellyfin-web's metadata editor sends it"
+    );
+    assert_eq!(
+        "2024-05-13T10:30".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2024-05-13T10:30:00Z")),
+        "no seconds"
+    );
+    assert_eq!(
+        "2024-05-13T10:30Z".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2024-05-13T10:30:00Z"))
+    );
+    assert_eq!(
+        "2024-05-13T12:30+02:00".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2024-05-13T10:30:00Z"))
+    );
+    assert!("2024-05".parse::<JfDateTime>().is_err(), "no day");
+    assert!("2024-05-13T10".parse::<JfDateTime>().is_err(), "no minutes");
+    assert_eq!(
         serde_json::from_str::<JfDateTime>("\"2026-13-01T10:00:00Z\"")
             .unwrap_err()
             .to_string(),

@@ -58,6 +58,9 @@ pub struct Member {
     pub catch_up: CatchUp,
     /// Seeks sent while the group waited for it.
     pub corrections: u32,
+    /// A queue change went to the group while its session was gone: its
+    /// player does not know the queue (or the entry) the group plays.
+    pub missed_queue: bool,
 }
 
 /// Jellyfin's `DefaultPing`, until the member reports its own.
@@ -81,6 +84,7 @@ impl Member {
             sync,
             catch_up: CatchUp::default(),
             corrections: 0,
+            missed_queue: false,
         }
     }
 

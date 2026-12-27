@@ -56,7 +56,8 @@ pub struct AssStyle {
 }
 
 impl Default for AssStyle {
-    /// libass's default style.
+    /// What the fields a `Style:` line leaves out keep (libass zeroes
+    /// them; see `libass_default` for the style of a missing name).
     fn default() -> Self {
         Self {
             name: "Default".to_owned(),
@@ -81,6 +82,22 @@ impl Default for AssStyle {
             margin_left: 20.0,
             margin_right: 20.0,
             margin_vertical: 20.0,
+        }
+    }
+}
+
+impl AssStyle {
+    /// The style libass gives every track (`set_default_style`), which
+    /// events of a missing style take when the script has no `Default`:
+    /// cyan secondary, a half transparent back, a 3-pixel shadow and the
+    /// font weight 200 its `Bold` value means there.
+    fn libass_default() -> Self {
+        Self {
+            secondary: AssColor::from_value(0x00FF_FF00),
+            back: AssColor::from_value(0x8000_0000),
+            weight: 200,
+            shadow: 3.0,
+            ..Self::default()
         }
     }
 }
@@ -172,17 +189,36 @@ impl AssScript {
         script
     }
 
-    /// The style named `name` (a leading `*` ignored), else `Default`,
-    /// else the first, else libass's default.
+    /// An event's style, as libass's `ass_lookup_style` finds it: the
+    /// last style named `name` exactly (leading `*`s dropped, `Default`
+    /// in any case read as `Default`), else the script's default style.
     pub fn style(&self, name: &str) -> AssStyle {
         let name = name.trim_start_matches('*');
+        let name = if name.eq_ignore_ascii_case("Default") {
+            "Default"
+        } else {
+            name
+        };
+        self.style_strict(name)
+            .unwrap_or_else(|| self.default_style())
+    }
+
+    /// The style `\r` names, as libass's `lookup_style_strict` finds it:
+    /// the last named `name` exactly; `None` (the event's own style then)
+    /// when there is none.
+    pub fn style_strict(&self, name: &str) -> Option<AssStyle> {
         self.styles
             .iter()
-            .find(|style| style.name.eq_ignore_ascii_case(name))
-            .or_else(|| self.styles.iter().find(|style| style.name == "Default"))
-            .or_else(|| self.styles.first())
+            .rev()
+            .find(|style| style.name == name)
             .cloned()
-            .unwrap_or_default()
+    }
+
+    /// libass's `default_style`: the last style named `Default`, else
+    /// the style libass gives every track (`set_default_style`).
+    fn default_style(&self) -> AssStyle {
+        self.style_strict("Default")
+            .unwrap_or_else(AssStyle::libass_default)
     }
 
     fn read_info(&mut self, key: &str, value: &str) {
@@ -237,22 +273,38 @@ fn read_style(format: &[String], value: &str, is_ssa: bool) -> AssStyle {
     let mut style = AssStyle::default();
     let flag = |text: &str| text.trim().parse::<i32>().is_ok_and(|value| value != 0);
     let number = |text: &str, default: f64| text.trim().parse::<f64>().unwrap_or(default);
+    let mut alpha_level = 0;
     for (name, field) in fields(format, value) {
         match name {
-            "Name" => style.name = field.trim().to_owned(),
+            // libass drops leading `*`s; a style without a name is
+            // `Default`.
+            "Name" => {
+                let name = field.trim().trim_start_matches('*');
+                style.name = if name.is_empty() { "Default" } else { name }.to_owned();
+            }
             "Fontname" => style.font_name = field.trim().trim_start_matches('@').to_owned(),
             "Fontsize" => style.font_size = number(field, style.font_size),
             "PrimaryColour" => style.primary = AssColor::parse(field),
             "SecondaryColour" => style.secondary = AssColor::parse(field),
-            "OutlineColour" | "TertiaryColour" => style.outline = AssColor::parse(field),
-            "BackColour" => style.back = AssColor::parse(field),
+            // SSA's `TertiaryColour` is not read: libass outlines SSA
+            // text in its `BackColour`.
+            "OutlineColour" => style.outline = AssColor::parse(field),
+            "BackColour" => {
+                style.back = AssColor::parse(field);
+                if is_ssa {
+                    style.outline = style.back;
+                }
+            }
+            "AlphaLevel" => alpha_level = field.trim().parse::<i64>().unwrap_or(0),
             "Bold" => style.weight = weight(field),
             "Italic" => style.italic = flag(field),
             "Underline" => style.underline = flag(field),
             "StrikeOut" => style.strike_out = flag(field),
             "ScaleX" => style.scale_x = number(field, 100.0).max(0.0),
             "ScaleY" => style.scale_y = number(field, 100.0).max(0.0),
-            "Spacing" => style.spacing = number(field, 0.0),
+            // libass holds a style's spacing at 0 or more (`\fsp` may
+            // still be negative).
+            "Spacing" => style.spacing = number(field, 0.0).max(0.0),
             "Angle" => style.angle = number(field, 0.0),
             "BorderStyle" => style.border_style = if number(field, 1.0) >= 3.0 { 3 } else { 1 },
             "Outline" => style.outline_width = number(field, 2.0).max(0.0),
@@ -260,6 +312,13 @@ fn read_style(format: &[String], value: &str, is_ssa: bool) -> AssStyle {
             "Alignment" => {
                 let raw = field.trim().parse::<u8>().unwrap_or(2);
                 style.alignment = if is_ssa {
+                    // libass's VSFilter compatibility for the two values
+                    // SSA leaves without a column.
+                    let raw = match raw {
+                        8 => 3,
+                        4 => 11,
+                        other => other,
+                    };
                     legacy_alignment(raw)
                 } else {
                     raw.clamp(1, 9)
@@ -271,18 +330,24 @@ fn read_style(format: &[String], value: &str, is_ssa: bool) -> AssStyle {
             _ => {}
         }
     }
+    if is_ssa {
+        // `set_style_alpha`: SSA's `AlphaLevel` for the text and its
+        // outline, a half transparent back.
+        let alpha = u8::try_from(alpha_level.clamp(0, 255)).unwrap_or(u8::MAX);
+        style.primary = style.primary.with_alpha(alpha);
+        style.secondary = style.secondary.with_alpha(alpha);
+        style.outline = style.outline.with_alpha(alpha);
+        style.back = style.back.with_alpha(0x80);
+    }
     style
 }
 
-/// A style's `Bold`: -1 and 1 bold, 0 normal, else a weight.
+/// A style's `Bold`: libass reads any value other than 0 as bold
+/// (`Bold = !!Bold`); weights come only from `\b` tags.
 fn weight(field: &str) -> u16 {
     match field.trim().parse::<i32>() {
-        Ok(-1 | 1) => 700,
-        Ok(value) => u16::try_from(value)
-            .ok()
-            .filter(|weight| *weight > 1)
-            .unwrap_or(400),
-        Err(_) => 400,
+        Ok(0) | Err(_) => 400,
+        Ok(_) => 700,
     }
 }
 
@@ -376,7 +441,7 @@ Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
         assert_eq!(script.wrap_style, 2);
         assert!(!script.scaled_border_and_shadow);
         assert_eq!(script.styles.len(), 2);
-        let sign = script.style("sign");
+        let sign = script.style("Sign");
         assert_eq!(sign.font_name, "Gelasio", "vertical-font marks dropped");
         assert_eq!(
             (sign.weight, sign.italic, sign.border_style, sign.alignment),
@@ -389,6 +454,12 @@ Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
         assert_eq!(script.style("Default").weight, 700);
         assert_eq!(script.style("missing").name, "Default");
         assert_eq!(
+            script.style("sign").font_name,
+            "DejaVu Sans",
+            "names match in their case, as in libass"
+        );
+        assert_eq!(script.style("default").font_name, "DejaVu Sans");
+        assert_eq!(
             script.events.len(),
             1,
             "comments and untimed lines are skipped"
@@ -397,6 +468,52 @@ Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
         assert_eq!((event.layer, event.start, event.end), (1, 0.5, 62.25));
         assert_eq!(event.text, "HARBOUR, MARKET", "the text keeps its commas");
         assert_eq!(event.margin_vertical, 15.0);
+    }
+
+    #[test]
+    fn styles_are_found_as_libass_finds_them() {
+        let script = AssScript::parse(
+            "[V4+ Styles]\nFormat: Name, Fontname, Bold, Spacing\n\
+             Style: Sign,First,600,-2\nStyle: *Sign,Second,0,1\n",
+        );
+        let sign = script.style("Sign");
+        assert_eq!(sign.font_name, "Second", "the last of a name wins");
+        assert_eq!(script.style_strict("Missing"), None);
+        let first = &script.styles[0];
+        assert_eq!(first.weight, 700, "any Bold other than 0 is bold");
+        assert_eq!(first.spacing, 0.0, "style spacing is not negative");
+        let fallback = script.style("Missing");
+        assert_eq!(
+            (
+                fallback.font_name.as_str(),
+                fallback.weight,
+                fallback.shadow
+            ),
+            ("Arial", 200, 3.0),
+            "no Default style: libass's own"
+        );
+        assert_eq!(fallback.back.alpha, 0x80);
+    }
+
+    #[test]
+    fn ssa_styles_outline_in_their_back_colour() {
+        let script = AssScript::parse(
+            "[V4 Styles]\nFormat: Name, PrimaryColour, TertiaryColour, BackColour, Alignment, AlphaLevel\n\
+             Style: Default,16777215,255,65280,8,16\n",
+        );
+        let style = script.style("Default");
+        assert_eq!(
+            style.outline,
+            AssColor::parse("&H1000FF00"),
+            "the back colour"
+        );
+        assert_eq!(style.primary.alpha, 16, "AlphaLevel");
+        assert_eq!(
+            style.back,
+            AssColor::parse("&H8000FF00"),
+            "half transparent"
+        );
+        assert_eq!(style.alignment, 3, "SSA 8 is read as bottom right");
     }
 
     #[test]

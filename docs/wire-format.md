@@ -249,8 +249,10 @@ IPv4 link-local), so the server cannot be used to reflect floods.
   `StartupWizardCompleted`, `OperatingSystem` "" (obsolete, still
   written). Info adds the full paths (`ProgramDataPath`, `WebPath`,
   `LogPath`, `CachePath`, `InternalMetadataPath` = `ItemsByNamePath` =
-  config `MetadataPath` or `<data>/metadata`, `TranscodingTempPath` =
-  `<cache>/transcodes`; administrators and the setup wizard only, left
+  `<data>/metadata` (the folder in use; config `MetadataPath` is not,
+  ADR 0070), `TranscodingTempPath` = the transcode folder in use
+  (`TranscodingTempPath`, else `<cache>/transcodes`, as
+  `GetTranscodePath`); administrators and the setup wizard only, left
   out for other users, who Jellyfin shows them to),
   `WebSocketPortNumber` = `InternalHttpPort`,
   `CompletedInstallations` [], `CastReceiverApplications` from config,
@@ -266,13 +268,15 @@ IPv4 link-local), so the server cannot be used to reflect floods.
 - `device.txt` lives in Jellyfin's `DataPath` = `<data>/data`.
 - `GET /System/Info/Storage` (`RequiresElevation`): per folder
   (`ProgramData`, `Web`, `ImageCache` = `<cache>/images`, `Cache`, `Log`,
-  `InternalMetadata`, `TranscodingTemp`, which is created first as
+  `InternalMetadata` = `<data>/metadata`, `TranscodingTemp` = the
+  transcode folder in use, which is created first as
   `GetTranscodePath` does) .NET `DriveInfo(path)` on Linux: `statfs`,
   `FreeSpace` = `f_bsize × f_bavail`, `UsedSpace` = `f_bsize × f_blocks` −
   free, `StorageType` = `DriveType` from the file system magic
   (`scripts/gen-drive-types.py` from .NET's tables), `DeviceId` = the path.
-  Any failure (missing folder) → -1, -1, no type, no device. `Libraries`
-  [] until Phase 7.
+  Any failure (missing folder) → -1, -1, no type, no device. `Libraries`:
+  each library `GET /Library/VirtualFolders` lists (`GetVirtualFolders`),
+  by name, with `Id`, `Name` and its media folders' storage as `Folders`.
 - `GET /System/Logs` (`RequiresElevation`): `.txt`/`.log` files directly in
   the log folder (extension case-sensitive) and the logs in the log
   archive (ADR 0028) not also there, `DateModified` desc, `DateCreated`
@@ -1333,7 +1337,12 @@ are skipped (Jellyfin does not check).
   numbers, `RunTimeTicks`, `ProductionYear`, `EndDate`, `IsFolder` (true
   only); `Series` for episodes and seasons, `Status` for series, artists
   and album artist for albums and songs, `Album`/`AlbumId` for songs in an
-  album folder (else the tagged album name). Image tags come with Phase 9.
+  album folder (else the tagged album name). `PrimaryImageTag` and
+  `PrimaryImageAspectRatio` from the item's own poster;
+  `ThumbImageTag`/`ThumbImageItemId` from its own thumb, else an
+  episode's series', else the nearest ancestor's;
+  `BackdropImageTag`/`BackdropImageItemId` from its own backdrop, else
+  the nearest ancestor's (item ids in `N` form).
 
 ## Trailers, suggestions, movie recommendations
 

@@ -34,6 +34,16 @@ pub struct GuestLinkOptions {
     pub expires: DateTime<Utc>,
 }
 
+impl GuestLinkOptions {
+    /// The most guests the link lets in at once: `max_guests`, at most
+    /// [`MAX_GUESTS_PER_LINK`].
+    #[must_use]
+    pub fn most_guests(&self) -> u32 {
+        self.max_guests
+            .map_or(MAX_GUESTS_PER_LINK, |most| most.min(MAX_GUESTS_PER_LINK))
+    }
+}
+
 /// A link into a group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestLink {
@@ -135,10 +145,7 @@ impl GuestLinks {
         now: DateTime<Utc>,
     ) -> Result<GuestPass, GuestRefusal> {
         let link = self.link(&guest.code, now).ok_or(GuestRefusal::NoLink)?;
-        let most = link
-            .options
-            .max_guests
-            .map_or(MAX_GUESTS_PER_LINK, |most| most.min(MAX_GUESTS_PER_LINK));
+        let most = link.options.most_guests();
         let count = u32::try_from(self.guest_count(&guest.code)).unwrap_or(u32::MAX);
         if count >= most {
             return Err(GuestRefusal::Full);
@@ -274,6 +281,22 @@ mod tests {
         assert_eq!(
             links.admit(guest("c", "one-more"), now),
             Err(GuestRefusal::Full)
+        );
+    }
+
+    #[test]
+    fn a_link_lets_in_its_number_up_to_the_ceiling() {
+        let now = Utc::now();
+        assert_eq!(
+            link("c", None, now).options.most_guests(),
+            MAX_GUESTS_PER_LINK
+        );
+        assert_eq!(link("c", Some(3), now).options.most_guests(), 3);
+        assert_eq!(
+            link("c", Some(MAX_GUESTS_PER_LINK + 1), now)
+                .options
+                .most_guests(),
+            MAX_GUESTS_PER_LINK
         );
     }
 

@@ -139,7 +139,8 @@ impl AssTrack {
     }
 
     /// Moves events placed by their margins out of each other's way,
-    /// layer by layer.
+    /// layer by layer (not those libass leaves where they are:
+    /// `StyledEvent::collides`).
     fn avoid_collisions(&mut self, active: &[usize], shown: &mut [ShownEvent], scale_y: f64) {
         let mut start = 0;
         while start < shown.len() {
@@ -155,7 +156,7 @@ impl AssTrack {
                 let Some(bounds) = shown[member].layout.bounds() else {
                     continue;
                 };
-                if !matches!(event.placement, Placement::Margins) {
+                if !matches!(event.placement, Placement::Margins) || !event.collides {
                     continue;
                 }
                 let direction = if event.alignment >= 7 {
@@ -352,6 +353,22 @@ mod tests {
         let before = measure.widths;
         track.shown(2.0, &bigger, &mut measure);
         assert_eq!(measure.widths - before, first, "laid out at the new size");
+    }
+
+    #[test]
+    fn transformed_and_rotated_events_stay_where_the_script_puts_them() {
+        let script = script_of(&["first", r"{\t(\bord4)}second", r"{\org(0,0)}third"]);
+        let mut track = AssTrack::new(&script);
+        let scale = track.scale(200.0, 100.0, 0.0);
+        let shown = track.shown(1.0, &scale, &mut Fixed);
+        let tops: Vec<f64> = shown
+            .iter()
+            .map(|event| event.layout.lines[0].top)
+            .collect();
+        assert!(
+            tops.iter().all(|top| (top - tops[0]).abs() < 1e-9),
+            "libass moves none of them: {tops:?}"
+        );
     }
 
     #[test]

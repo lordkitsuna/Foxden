@@ -192,8 +192,9 @@ async fn sessions(
 }
 
 /// `TranscodingInfo` of a session playing by transcode, from its
-/// device's transcode (Jellyfin's `ReportTranscodingProgress`).
-fn fill_transcoding_info(state: &AppState, session: &mut SharedSession) {
+/// device's transcode (Jellyfin's `ReportTranscodingProgress`), on this
+/// copy of the session: for `GET /Sessions` and the `Sessions` messages.
+pub fn fill_transcoding_info(state: &AppState, session: &mut SharedSession) {
     let info = session.info();
     let transcoding = info
         .play_state

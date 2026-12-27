@@ -84,6 +84,31 @@ async fn streams_chapters_and_attachments_are_kept(pool: PgPool) {
     );
 }
 
+/// `IsHearingImpaired` is nullable since `FixMediaStreams2`; Jellyfin
+/// reads null as false, and so does the import.
+#[foxden_test_database::test]
+async fn streams_without_a_hearing_impaired_flag_are_kept(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute("UPDATE MediaStreamInfos SET IsHearingImpaired = NULL", [])
+        .expect("clears the flag");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let id = common::ours(&import, HEAT);
+    let media = database.items().media_of(&[id]).await.expect("reads");
+    let heat = media.get(&id).expect("Heat's media");
+    assert_eq!(heat.streams.len(), 4);
+    assert!(
+        heat.streams
+            .iter()
+            .all(|stream| !stream.flags.is_hearing_impaired)
+    );
+}
+
 /// A scan reuses stored facts when size, modification time and sidecars
 /// match, so the import records them as a scan does.
 #[foxden_test_database::test]

@@ -156,16 +156,20 @@ impl SubscriptionSync<'_> {
         asked.extend_from_slice(&rechecks[..rechecks.len().min(MAX_RECHECKS)]);
         let current = look_up(client, &asked, user_id).await;
         // An ended broadcast rustpiped still holds as live waits for the
-        // next sync; any other answer (or none) settles it.
+        // next sync, as does one it was not asked about (a lookup that
+        // failed); any other answer (or none) settles it. The ended ones
+        // come first in `asked`.
         let settled: HashSet<RemoteItemKey> = ended
             .into_iter()
+            .take(current.answered)
             .filter(|key| {
                 !current
+                    .items
                     .iter()
                     .any(|item| item.kind == RemoteItemKind::Live && item.key() == *key)
             })
             .collect();
-        feed.items.extend(current);
+        feed.items.extend(current.items);
         let before: HashMap<ItemId, Item> =
             stored.iter().map(|item| (item.id, item.clone())).collect();
         let mut built = SubscriptionItems::build(SubscriptionInput {
@@ -307,24 +311,35 @@ async fn read_catalogues(
     catalogues
 }
 
+/// What `look_up` heard.
+struct LookedUp {
+    /// The items rustpiped holds.
+    items: Vec<RemoteItem>,
+    /// How many of the keys, from the first, rustpiped was asked about
+    /// and answered for (all of them unless a lookup failed).
+    answered: usize,
+}
+
 /// The current feed form of the items `keys` name, as far as rustpiped
 /// answers: a failed lookup is logged and leaves them as they are.
-async fn look_up(
-    client: &RustpipedClient,
-    keys: &[RemoteItemKey],
-    user_id: Uuid,
-) -> Vec<RemoteItem> {
-    let mut found = Vec::new();
+async fn look_up(client: &RustpipedClient, keys: &[RemoteItemKey], user_id: Uuid) -> LookedUp {
+    let mut looked_up = LookedUp {
+        items: Vec::new(),
+        answered: 0,
+    };
     for chunk in keys.chunks(MAX_LOOKUP) {
         match client.feed_items(chunk).await {
-            Ok(lookup) => found.extend(lookup.items),
+            Ok(lookup) => {
+                looked_up.items.extend(lookup.items);
+                looked_up.answered += chunk.len();
+            }
             Err(error) => {
                 tracing::warn!(user = %user_id, %error, "a rustpiped lookup failed");
                 break;
             }
         }
     }
-    found
+    looked_up
 }
 
 /// The library's stored items, its folder left out.

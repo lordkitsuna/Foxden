@@ -43,7 +43,7 @@ pub struct HevcDecoder<'device> {
 
 impl<'device> HevcDecoder<'device> {
     /// A decoder for the sequence `picture` starts, with `slot_count` DPB
-    /// slots (`HevcStream::slot_count`).
+    /// slots (`HevcPicture::slot_count`).
     ///
     /// # Errors
     /// The device cannot decode this profile, size, depth or DPB, or a
@@ -74,7 +74,7 @@ impl<'device> HevcDecoder<'device> {
         })
     }
 
-    /// Whether `picture` (with the stream's `slot_count`) can be decoded
+    /// Whether `picture` (with its `slot_count`) can be decoded
     /// by this decoder, or needs a new one.
     #[must_use]
     pub fn fits(&self, picture: &HevcPicture, slot_count: usize) -> bool {

@@ -77,7 +77,9 @@ impl SourceStream {
         }
     }
 
-    /// The DPB slots the current sequence needs.
+    /// The DPB slots the current sequence needs: the last one pushed. AV1
+    /// and VP9 need the same in every sequence; H.264 and HEVC pictures
+    /// carry their own (`SourcePicture::slot_count`).
     pub(crate) fn slot_count(&self) -> Option<usize> {
         match self {
             Self::H264(stream) => stream.slot_count(),
@@ -145,6 +147,18 @@ impl SourceStream {
 }
 
 impl SourcePicture {
+    /// The DPB slots the picture's sequence needs, for H.264 and HEVC,
+    /// whose sequences size their own DPB: a segment can hold pictures of
+    /// two sequences, and the stream only knows the last one's. `None`
+    /// for AV1 and VP9, whose count is the stream's in every sequence.
+    pub(crate) fn slot_count(&self) -> Option<usize> {
+        match self {
+            Self::H264(picture) => Some(picture.slot_count),
+            Self::Hevc(picture) => Some(picture.slot_count),
+            Self::Av1(_) | Self::Vp9(_) => None,
+        }
+    }
+
     /// The HDR10 metadata the stream gave (none for H.264 and VP9).
     pub(crate) fn hdr(&self) -> HdrMetadata {
         match self {

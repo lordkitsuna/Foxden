@@ -28,7 +28,8 @@ impl IpNetwork {
 
     /// Jellyfin `TryParseToSubnet`: trimmed text, an optional leading `!`
     /// (returned as `true`), then `address/length` or a single address
-    /// (`/32` or `/128`).
+    /// (`/32` or `/128`; the unspecified `0.0.0.0` or `::` is its whole
+    /// family, `/0`, as `NetworkConstants.IPv4Any` and `IPv6Any`).
     #[must_use]
     pub fn parse_subnet(text: &str) -> Option<(Self, bool)> {
         let text = text.trim();
@@ -39,7 +40,14 @@ impl IpNetwork {
             Self::parse(text)?
         } else {
             let address: IpAddr = text.parse().ok()?;
-            Self::new(address, if address.is_ipv4() { 32 } else { 128 })?
+            let length = if address.is_unspecified() {
+                0
+            } else if address.is_ipv4() {
+                32
+            } else {
+                128
+            };
+            Self::new(address, length)?
         };
         Some((network, negated))
     }
@@ -126,6 +134,18 @@ mod tests {
         assert!(!negated);
         assert!(single.contains(ip("10.1.2.3")) && !single.contains(ip("10.1.2.4")));
         assert!(IpNetwork::parse_subnet("host.lan").is_none());
+    }
+
+    #[test]
+    fn an_unspecified_address_is_its_whole_family() {
+        let (any, _) = IpNetwork::parse_subnet("0.0.0.0").unwrap();
+        assert_eq!(any.prefix_length(), 0, "IPv4Any");
+        assert!(any.contains(ip("8.8.8.8")) && !any.contains(ip("::1")));
+        let (any, _) = IpNetwork::parse_subnet("::").unwrap();
+        assert_eq!(any.prefix_length(), 0, "IPv6Any");
+        assert!(any.contains(ip("2001:db8::1")) && !any.contains(ip("10.0.0.1")));
+        let (single, _) = IpNetwork::parse_subnet("0.0.0.1").unwrap();
+        assert_eq!(single.prefix_length(), 32);
     }
 
     #[test]

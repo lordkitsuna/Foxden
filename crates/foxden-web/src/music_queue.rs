@@ -100,8 +100,17 @@ impl MusicQueue {
         };
     }
 
-    /// `entries` to play right after the current track.
+    /// `entries` to play right after the current track (while shuffled,
+    /// also after it in the order unshuffling puts back).
     pub fn insert_next(&mut self, entries: Vec<QueueEntry>) {
+        if let Some(original) = &mut self.unshuffled {
+            let playing = self.entries.get(self.current).map(|entry| &entry.id);
+            let at = original
+                .iter()
+                .position(|entry| Some(&entry.id) == playing)
+                .map_or(original.len(), |index| index + 1);
+            original.splice(at..at, entries.iter().cloned());
+        }
         let at = if self.entries.is_empty() {
             0
         } else {
@@ -110,19 +119,28 @@ impl MusicQueue {
         self.entries.splice(at..at, entries);
     }
 
-    /// `entries` at the end.
+    /// `entries` at the end (of the unshuffled order too).
     pub fn append(&mut self, entries: Vec<QueueEntry>) {
+        if let Some(original) = &mut self.unshuffled {
+            original.extend(entries.iter().cloned());
+        }
         self.entries.extend(entries);
     }
 
-    /// Removes entry `index` (not the current one).
+    /// Removes entry `index` (not the current one), from the unshuffled
+    /// order too.
     pub fn remove(&mut self, index: usize) {
         if index == self.current || index >= self.entries.len() {
             return;
         }
-        self.entries.remove(index);
+        let removed = self.entries.remove(index);
         if index < self.current {
             self.current -= 1;
+        }
+        if let Some(original) = &mut self.unshuffled
+            && let Some(at) = original.iter().position(|entry| entry.id == removed.id)
+        {
+            original.remove(at);
         }
     }
 
@@ -311,6 +329,24 @@ mod tests {
         queue.current = 3;
         queue.set_shuffle(false, || 0.0);
         assert_eq!(ids(&queue), "abcd@2", "back in order on the same track");
+    }
+
+    #[test]
+    fn edits_while_shuffled_stay_when_unshuffled() {
+        let mut queue = MusicQueue::new(vec![entry("a"), entry("b"), entry("c"), entry("d")], 1);
+        queue.set_shuffle(true, || 0.0);
+        assert_eq!(ids(&queue), "abdc@1");
+        queue.insert_next(vec![entry("x")]);
+        queue.append(vec![entry("y")]);
+        queue.remove(3);
+        assert_eq!(ids(&queue), "abxcy@1");
+        queue.current = 2;
+        queue.set_shuffle(false, || 0.0);
+        assert_eq!(
+            ids(&queue),
+            "abxcy@2",
+            "x and y kept, d not back, still on x"
+        );
     }
 
     #[test]

@@ -38,8 +38,10 @@ struct TrackState {
     number: u64,
     stream: usize,
     encoding: ContentEncoding,
-    /// `DefaultDuration` in segment timestamp units (0 when absent).
-    default_duration: i64,
+    /// `DefaultDuration` in nanoseconds (0 when absent).
+    default_duration: u64,
+    /// The segment's nanoseconds per timestamp unit.
+    segment_time_scale: u64,
     /// `TrackTimestampScale`.
     time_scale: f64,
     /// In the stream's time base.
@@ -127,7 +129,12 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             }
             None => (1_000_000, None),
         };
-        let time_scale = time_scale.max(1);
+        // ffmpeg's default for a zero scale, as the probe's.
+        let time_scale = if time_scale == 0 {
+            1_000_000
+        } else {
+            time_scale
+        };
         let mut streams = Vec::new();
         let mut tracks = Vec::new();
         if let Some(header) = layout.first(ids::TRACKS) {
@@ -420,7 +427,8 @@ fn track_state(track: &MatroskaTrack, stream: &MatroskaStream, time_scale: u64) 
         number: track.number,
         stream: stream.info.index,
         encoding: track.content_encoding.clone(),
-        default_duration: i64::try_from(track.default_duration / time_scale).unwrap_or(0),
+        default_duration: track.default_duration,
+        segment_time_scale: time_scale,
         time_scale: track_scale,
         codec_delay,
         subtitle: track.kind == TYPE_SUBTITLE,
@@ -610,24 +618,37 @@ impl Block {
         let header_length = usize::try_from(header.length).map_err(|_| invalid())?;
         let flags = self.data[header_length - 1];
         let laces = Laces::parse(flags, &self.data[header_length..]).ok_or_else(invalid)?;
-        let count = i64::try_from(laces.sizes.len()).map_err(|_| invalid())?;
-        let block_duration = self
-            .duration
-            .filter(|duration| *duration != 0)
-            .unwrap_or(track.default_duration.saturating_mul(count));
-        let lace_duration = block_duration / count;
+        let count = i128::try_from(laces.sizes.len()).map_err(|_| invalid())?;
+        // ffmpeg: the default duration of all the laces together, in
+        // segment units; each lace takes its share with the remainder
+        // spread (`block_duration * (n + 1) / laces - block_duration * n
+        // / laces`), so the laces add up to the block's span.
+        let block_duration = match self.duration.filter(|duration| *duration != 0) {
+            Some(duration) => i128::from(duration),
+            None => {
+                i128::from(track.default_duration) * count
+                    / i128::from(track.segment_time_scale.max(1))
+            }
+        };
+        // No time for a block that would start before 0 (ffmpeg's
+        // `cluster_time >= -block_time`).
+        let relative = i64::from(header.relative);
+        let before_zero =
+            cluster_time.is_some_and(|time| relative < 0 && time < relative.unsigned_abs());
         #[expect(clippy::cast_precision_loss, reason = "ffmpeg divides in doubles")]
         #[expect(clippy::cast_possible_truncation, reason = "ffmpeg truncates to int64")]
-        let mut pts = cluster_time.map(|time| {
+        let mut pts = cluster_time.filter(|_| !before_zero).map(|time| {
             // Saturating, as the casts do: the times are the file's.
             ((time as f64 / track.time_scale) as i64)
-                .saturating_add(i64::from(header.relative))
+                .saturating_add(relative)
                 .saturating_sub(track.codec_delay)
         });
         let keyframe = self.group_keyframe.unwrap_or(header.keyframe);
         let mut start = header_length + laces.header_length;
         let mut inflate_budget = content_encoding::INFLATED_LIMIT;
-        for size in laces.sizes {
+        for (lace, size) in (0_i128..).zip(laces.sizes) {
+            let share = block_duration * (lace + 1) / count - block_duration * lace / count;
+            let lace_duration = i64::try_from(share).unwrap_or(i64::MAX);
             let end = start.checked_add(size).ok_or_else(invalid)?;
             let frame = self.data.get(start..end).ok_or_else(invalid)?.to_vec();
             start = end;
@@ -799,6 +820,74 @@ mod tests {
         assert!(
             !everything.read_through_cues().expect("reads"),
             "nothing selected: every track is read"
+        );
+    }
+
+    /// Track 1 with `default_duration` nanoseconds per frame, in
+    /// millisecond units.
+    fn track(default_duration: u64) -> TrackState {
+        TrackState {
+            number: 1,
+            stream: 0,
+            encoding: ContentEncoding::Plain,
+            default_duration,
+            segment_time_scale: 1_000_000,
+            time_scale: 1.0,
+            codec_delay: 0,
+            subtitle: false,
+        }
+    }
+
+    fn times(data: Vec<u8>, cluster: u64, track: &TrackState) -> Vec<(Option<i64>, Option<i64>)> {
+        let mut queue = VecDeque::new();
+        Block::simple(data)
+            .packets(std::slice::from_ref(track), Some(cluster), &mut queue)
+            .expect("packets");
+        let mut found = Vec::new();
+        for packet in queue {
+            found.push((packet.pts, packet.duration));
+        }
+        found
+    }
+
+    #[test]
+    fn laces_spread_the_default_duration_as_ffmpeg_does() {
+        // Eight AAC frames of 21.333 ms (fixed lacing): 170 ms in all, not
+        // 8 × 21.
+        let mut data = vec![0x81, 0, 0, 0x84, 7];
+        data.extend([0; 16]);
+        let expected: Vec<(Option<i64>, Option<i64>)> = [
+            (1000, 21),
+            (1021, 21),
+            (1042, 21),
+            (1063, 22),
+            (1085, 21),
+            (1106, 21),
+            (1127, 21),
+            (1148, 22),
+        ]
+        .into_iter()
+        .map(|(pts, duration)| (Some(pts), Some(duration)))
+        .collect();
+        assert_eq!(
+            times(data, 1000, &track(21_333_333)),
+            expected,
+            "the laces add up to the block's span"
+        );
+    }
+
+    #[test]
+    fn blocks_before_zero_have_no_time() {
+        let block = vec![0x81, 0xFF, 0xFE, 0x80, 0xAA];
+        assert_eq!(
+            times(block.clone(), 0, &track(0)),
+            [(None, None)],
+            "2 ms before a cluster at 0"
+        );
+        assert_eq!(
+            times(block, 5, &track(0)),
+            [(Some(3), None)],
+            "2 ms before a cluster at 5"
         );
     }
 

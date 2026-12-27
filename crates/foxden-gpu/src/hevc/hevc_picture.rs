@@ -32,6 +32,10 @@ pub struct HevcPicture {
     pub timestamp: u64,
     /// The slot the decoded picture is written to.
     pub slot: DpbSlot,
+    /// The DPB slots its sequence needs (`HevcStream::slot_count` when
+    /// it began): a stream that changes sequence changes this, so a
+    /// decoder is sized by the picture, not by the stream's last value.
+    pub slot_count: usize,
     /// `PicOrderCntVal`.
     pub order: i32,
     /// An IRAP picture (IDR, CRA or BLA).

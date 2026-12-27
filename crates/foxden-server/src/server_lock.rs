@@ -86,6 +86,10 @@ pub fn report(outcome: LockOutcome) {
         LockOutcome::Off => tracing::warn!(
             "FOXDEN_SANDBOX=off: the process is not locked; the server still never writes to the media, but without the second guard"
         ),
+        LockOutcome::Failed(error) => tracing::warn!(
+            %error,
+            "Landlock refused the lock: the process is not locked; the server still never writes to the media, but without the second guard"
+        ),
     }
 }
 

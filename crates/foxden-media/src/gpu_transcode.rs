@@ -872,7 +872,7 @@ impl Encoding<'_> {
         pipeline: &mut Pipeline<'_, 'device>,
         packets: &[Packet],
     ) -> Result<Vec<TimedSample>, RemuxError> {
-        let slot_count = stream.slot_count().unwrap_or(1);
+        let stream_slots = stream.slot_count().unwrap_or(1);
         let mut visible: Option<VisibleRect> = None;
         let mut hdr = HdrMetadata::default();
         let mut encoded: Vec<TimedSample> = Vec::new();
@@ -881,6 +881,7 @@ impl Encoding<'_> {
             match event {
                 SourceEvent::Decode(picture) => {
                     let previous = pipeline.decoder.take();
+                    let slot_count = picture.slot_count().unwrap_or(stream_slots);
                     let decoder =
                         SourceDecoder::for_picture(previous, device, &picture, slot_count)
                             .map_err(gpu_error)?;

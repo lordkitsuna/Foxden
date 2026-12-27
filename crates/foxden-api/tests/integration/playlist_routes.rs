@@ -363,7 +363,9 @@ async fn updates(pool: PgPool) {
     });
     let (code, text) = common::post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "{text}");
-    assert_eq!(stored(&f, &mix).await.names.name, "Renamed");
+    let renamed = stored(&f, &mix).await;
+    assert_eq!(renamed.names.name, "Renamed");
+    assert_eq!(renamed.names.sort_name, "renamed", "sorts by the new name");
     let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
     let expected = json!({
         "OpenAccess": true,

@@ -19,6 +19,9 @@ use crate::Authorized;
 use crate::Download;
 use crate::Playback;
 use crate::UserItemTarget;
+use crate::events::activity_entries;
+use crate::events::activity_entries::ContentDownload;
+use crate::events::activity_log;
 use crate::http::file_response;
 use crate::http::file_response::ServedTypes;
 use crate::items::item_access;
@@ -80,8 +83,20 @@ async fn download(
     if !item_access::can_download(&item, user.as_ref()) {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    // Jellyfin also writes a "UserDownloadingContent" activity entry;
-    // the activity log does not exist yet.
+    if let Some(user) = &user {
+        // `LogDownloadAsync`.
+        let culture = state.config.server().ui_culture.clone();
+        let download = ContentDownload {
+            user_id: user.id,
+            user_name: &user.username,
+            item_id: item.id.as_uuid(),
+            item_name: &item.names.name,
+            client: info.client.as_deref(),
+            device: info.device.as_deref(),
+        };
+        let entry = activity_entries::content_download(&culture, download);
+        activity_log::add_activity(&state, entry).await;
+    }
     let path = item.path.as_deref().unwrap_or_default();
     let name = Path::new(path)
         .file_name()

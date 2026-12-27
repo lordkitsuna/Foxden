@@ -16,6 +16,7 @@ name_enum! {
         MusicBrainzAlbumArtist,
         MusicBrainzArtist,
         MusicBrainzReleaseGroup,
+        Zap2It,
         TvRage,
         AudioDbArtist,
         AudioDbAlbum,

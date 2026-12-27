@@ -231,9 +231,12 @@ pub fn set_device_specific_data(
     let is_audio = item.media_type == Some(MediaType::Audio);
     let source_id = source.id.clone();
     let mut options = decision_options(state, item, source, profile, user, request, caller);
+    // ADR 0073: the known client's limits come first, so they never take
+    // back what an administrator set for the device.
+    let known = apply_known_client(&mut options, caller);
     let effect = apply_override(state, user, caller, &mut options);
     let builder = StreamBuilder::new(&AssumedEncoders);
-    let mut applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
+    let mut applied = apply_layers(state, &builder, &mut options, caller, is_audio, known)?;
     let decide = |options| {
         if is_audio {
             builder.optimal_audio_stream(options)
@@ -389,8 +392,25 @@ struct AppliedLayers {
     bolder: Vec<String>,
 }
 
+/// ADR 0073: the caller's app's known limits, unless the device's
+/// settings turn the layer off; the layers applied so far.
+fn apply_known_client(options: &mut MediaOptions, caller: &Caller<'_>) -> AppliedLayers {
+    let mut applied = AppliedLayers::default();
+    let disabled = caller
+        .overrides
+        .is_some_and(|settings| settings.disables(known_client::LAYER));
+    if let Some(known) = KnownClient::find(caller.client)
+        && !disabled
+    {
+        known.apply(options);
+        applied.names.push(known_client::LAYER.to_owned());
+    }
+    applied
+}
+
 /// Our layers over the faithful decision (ADR 0011, ADR 0019), as their
-/// switches, the caller and what the device learned allow.
+/// switches, the caller and what the device learned allow, after those
+/// in `applied` (the known client's).
 ///
 /// # Errors
 /// A trial decision fails (400, as the decision itself would).
@@ -400,19 +420,13 @@ fn apply_layers(
     options: &mut MediaOptions,
     caller: &Caller<'_>,
     is_audio: bool,
+    mut applied: AppliedLayers,
 ) -> Result<AppliedLayers, ApiError> {
-    let mut applied = AppliedLayers::default();
     let disabled = |layer: &str| {
         caller
             .overrides
             .is_some_and(|settings| settings.disables(layer))
     };
-    if let Some(known) = KnownClient::find(caller.client)
-        && !disabled(known_client::LAYER)
-    {
-        known.apply(options);
-        applied.names.push(known_client::LAYER.to_owned());
-    }
     if caller.stereo_downmix {
         applied.names.push(STEREO_DOWNMIX_LAYER.to_owned());
     }

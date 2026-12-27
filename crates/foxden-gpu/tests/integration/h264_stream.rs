@@ -134,6 +134,46 @@ fn b_pyramid_reorders_and_keeps_four_references() {
 }
 
 #[test]
+fn pictures_keep_their_own_sequences_slot_count() {
+    // h264_high_bframes keeps four frames in its DPB, h264_baseline three:
+    // the one followed by the other changes sequence, as a segment of a
+    // file whose encoder settings change does.
+    let mut data = std::fs::read(fixture("h264_high_bframes", "h264")).expect("fixture stream");
+    data.extend(std::fs::read(fixture("h264_baseline", "h264")).expect("fixture stream"));
+    let mut stream = H264Stream::new();
+    stream.push(0, &data).expect("the stream parses");
+    stream.finish().expect("the stream ends");
+    let last = stream.slot_count().expect("a sequence started");
+    let mut decoded = Vec::new();
+    while let Some(event) = stream.next_event() {
+        if let StreamEvent::Decode(picture) = event {
+            decoded.push(picture);
+        }
+    }
+    assert_eq!(decoded.len(), 48, "pictures decoded");
+    assert_eq!(last, 4, "the stream ends with the baseline sequence");
+    for picture in &decoded {
+        assert!(
+            usize::from(picture.slot.0) < picture.slot_count,
+            "{:?} is outside its sequence's slots",
+            picture.id
+        );
+    }
+    let (first, second) = decoded.split_at(24);
+    assert!(first.iter().all(|picture| picture.slot_count == 5));
+    assert!(second.iter().all(|picture| picture.slot_count == last));
+    // Four references and the picture decoded beside them take five
+    // slots: a decoder sized by the stream's last count could not hold
+    // the first sequence.
+    assert!(
+        first
+            .iter()
+            .any(|picture| usize::from(picture.slot.0) >= last),
+        "the first sequence uses a slot the second has not"
+    );
+}
+
+#[test]
 fn slices_of_a_picture_are_gathered() {
     let run = check_order("h264_slices");
     for picture in &run.decoded {

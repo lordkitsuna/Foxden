@@ -376,8 +376,8 @@ fn collapsed_kinds(
 }
 
 /// `AllowBoxSetCollapsing`: none of the filters that would make
-/// collections misleading. (Filters accepted but not stored, such as
-/// `isHd` or `videoTypes`, can't refuse it here.)
+/// collections misleading, and no sort by rating or runtime. Studio
+/// names count as studio ids (Jellyfin turns `studios` into `StudioIds`).
 fn allows_collapsing(query: &ItemQuery) -> bool {
     let flags = [
         query.is_favorite,
@@ -396,17 +396,32 @@ fn allows_collapsing(query: &ItemQuery) -> bool {
         query.presence.has_theme_video,
         query.ratings.has_official_rating,
         query.ratings.has_parental_rating,
+        query.video.has_subtitles,
+        query.video.is_3d,
+        query.video.is_4k,
+        query.video.is_hd,
+        query.video.is_placeholder,
     ];
     let values = &query.values;
+    let sorts_by_rating_or_runtime = query.sort.iter().any(|spec| {
+        matches!(
+            spec.field,
+            ItemSortField::CommunityRating | ItemSortField::CriticRating | ItemSortField::Runtime
+        )
+    });
     flags.iter().all(Option::is_none)
         && query.years.is_empty()
+        && query.image_types.is_empty()
+        && query.video.video_types.is_empty()
         && query.ratings.official_ratings.is_empty()
         && values.genres.is_empty()
         && values.genre_ids.is_empty()
         && values.tags.is_empty()
+        && values.studios.is_empty()
         && values.studio_ids.is_empty()
         && values.person_ids.is_empty()
         && values.person.is_none()
+        && !sorts_by_rating_or_runtime
 }
 
 /// The page with movies and series in the user's collections replaced by
@@ -508,5 +523,40 @@ const fn empty_page() -> ItemPage {
     ItemPage {
         items: Vec::new(),
         total_record_count: Some(0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allows(query: &str) -> bool {
+        let params = QueryParams::from_query(query);
+        let request = ItemsRequest::from_query(&params, "US").expect("valid");
+        allows_collapsing(&request.query)
+    }
+
+    #[test]
+    fn filters_and_sorts_that_refuse_collapsing() {
+        assert!(allows("includeItemTypes=Movie&recursive=true"), "no filter");
+        assert!(allows("sortBy=SortName,PremiereDate"), "a plain sort");
+        for refused in [
+            "isHd=true",
+            "is4K=true",
+            "hasSubtitles=false",
+            "is3D=false",
+            "isPlaceHolder=false",
+            "videoTypes=VideoFile",
+            "imageTypes=Logo",
+            "studios=Warner Bros.",
+            "studioIds=0123456789abcdef0123456789abcdef",
+            "sortBy=CommunityRating",
+            "sortBy=SortName,Runtime",
+            "sortBy=CriticRating",
+            "genres=Crime",
+            "isFavorite=true",
+        ] {
+            assert!(!allows(refused), "{refused} keeps the movies");
+        }
     }
 }

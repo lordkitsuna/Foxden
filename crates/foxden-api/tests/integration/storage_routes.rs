@@ -71,5 +71,23 @@ async fn media_folders_and_relative_paths_are_refused(pool: PgPool) {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {body}");
     }
+    // The server's own folders: the data folder itself, and the cache,
+    // whose cleanup would delete the sets.
+    let cache = f.state.environment.paths.cache_dir.join("trickplay");
+    for refused in [f.data_path.clone(), cache] {
+        let (status, body) = common::post(
+            &f,
+            "admin-token",
+            "/foxden/System/Storage",
+            &json!({"TrickplayPath": refused.display().to_string()}),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "{}: {body}",
+            refused.display()
+        );
+    }
     assert_eq!(f.config.storage().trickplay_path, "", "nothing saved");
 }

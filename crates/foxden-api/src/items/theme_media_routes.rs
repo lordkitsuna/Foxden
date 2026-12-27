@@ -130,9 +130,7 @@ impl ThemeRequest {
         Ok(Self {
             user,
             item,
-            inherit_from_parent: params
-                .optional::<bool>("inheritFromParent")?
-                .unwrap_or(false),
+            inherit_from_parent: params.optional_bool("inheritFromParent")?.unwrap_or(false),
             sort,
             options: DtoOptions::all_fields(authorized.auth.info.client.as_deref()),
         })

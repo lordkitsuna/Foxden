@@ -62,6 +62,8 @@ struct Fake {
     /// What rustpiped says of the ended broadcast: "live" (not settled
     /// yet), "vod" (saved) or "ended".
     broadcast_now: Arc<Mutex<&'static str>>,
+    /// Whether `/x/feed/items` fails (503).
+    lookup_fails: Arc<AtomicBool>,
     /// Whether the Twitch channel lists saved broadcasts, and how often
     /// the list was read.
     saved_vods: Arc<AtomicBool>,
@@ -147,6 +149,9 @@ async fn lookup(
     State(fake): State<Fake>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
+    if fake.lookup_fails.load(Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let learned = fake.flags_learned.load(Ordering::SeqCst);
     let mut items = Vec::new();
     let mut missing = Vec::new();
@@ -314,6 +319,7 @@ async fn fake_rustpiped() -> Fake {
         fresh: Arc::new(AtomicBool::new(false)),
         flags_learned: Arc::new(AtomicBool::new(false)),
         broadcast_now: Arc::new(Mutex::new("ended")),
+        lookup_fails: Arc::new(AtomicBool::new(false)),
         saved_vods: Arc::new(AtomicBool::new(false)),
         vod_list_reads: Arc::new(AtomicUsize::new(0)),
         youtube_live: Arc::new(AtomicBool::new(false)),
@@ -888,9 +894,21 @@ async fn live_broadcasts_come_and_go(pool: PgPool) {
     run_task(&f, &live_task).await;
     assert_eq!(names(&items(&f, &streamer, "Episode").await), ["Live now!"]);
 
-    // Saved: the broadcast's episode becomes its VOD's.
+    // Saved, but the lookup fails: kept until rustpiped answers.
     *fake.broadcast_now.lock().expect("broadcast") = "vod";
+    fake.lookup_fails.store(true, Ordering::SeqCst);
     let sync = sync_task(&f).await;
+    run_task(&f, &sync).await;
+    let episodes = items(&f, &streamer, "Episode").await;
+    assert_eq!(episodes.len(), 1, "{episodes:?}");
+    assert_eq!(
+        episodes[0]["Id"],
+        live.as_str(),
+        "the broadcast's episode, not settled by a failed lookup"
+    );
+    fake.lookup_fails.store(false, Ordering::SeqCst);
+
+    // Saved: the broadcast's episode becomes its VOD's.
     run_task(&f, &sync).await;
     let episodes = items(&f, &streamer, "Episode").await;
     assert_eq!(names(&episodes), ["Live now!"], "the saved broadcast");

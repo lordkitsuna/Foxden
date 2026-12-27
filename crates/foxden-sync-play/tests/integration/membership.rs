@@ -1,10 +1,15 @@
 //! Joining, leaving and errors.
 
+use foxden_core::ItemId;
 use foxden_sync_play::CommandKind;
 use foxden_sync_play::GroupId;
 use foxden_sync_play::Message;
+use foxden_sync_play::QueueMode;
+use foxden_sync_play::QueueUpdateReason;
+use foxden_sync_play::QueuedItem;
 use foxden_sync_play::Request;
 use foxden_sync_play::SyncPlaySettings;
+use uuid::Uuid;
 
 use crate::common;
 use crate::common::Room;
@@ -66,6 +71,52 @@ fn a_member_coming_back_is_told_where_the_group_is() {
     let pause = common::only_command(&room.take("b"), CommandKind::Pause);
     assert_eq!(pause.position, room.position());
     assert!(room.take("a").is_empty());
+}
+
+#[test]
+fn a_member_coming_back_after_a_queue_change_is_told_the_queue() {
+    let mut room = Room::playing(SyncPlaySettings::default(), &["a", "b"]);
+    room.groups
+        .session_ended(&common::session("b"), room.now, &mut room.sent);
+    // While b is gone, the group moves on to another item.
+    room.request(
+        "a",
+        Request::Queue {
+            items: vec![QueuedItem {
+                item_id: ItemId::from_uuid(Uuid::from_u128(2)),
+                run_time: Some(common::seconds(3600)),
+            }],
+            mode: QueueMode::Queue,
+        },
+    );
+    let first = room.playing_entry();
+    room.request("a", Request::NextItem(first));
+    let while_gone = room.take("b");
+    assert!(while_gone.is_empty(), "b is gone: {while_gone:?}");
+    room.clear();
+    room.groups
+        .session_connected(&common::session("b"), room.now, &mut room.sent);
+    let messages = room.take("b");
+    let [Message::PlayQueue(snapshot)] = messages.as_slice() else {
+        panic!("the queue, not a command for an entry b does not know: {messages:?}");
+    };
+    assert_eq!(snapshot.reason, QueueUpdateReason::NewPlaylist);
+    assert_eq!(snapshot.playing_index, Some(1), "the new item");
+    assert_eq!(snapshot.entries.len(), 2, "the queue as it is now");
+    assert!(room.take("a").is_empty());
+    // A second time, with nothing missed, b only hears where the group is.
+    room.groups
+        .session_ended(&common::session("b"), room.now, &mut room.sent);
+    room.clear();
+    room.groups
+        .session_connected(&common::session("b"), room.now, &mut room.sent);
+    let messages = room.take("b");
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, Message::PlayQueue(_))),
+        "nothing missed: {messages:?}"
+    );
 }
 
 #[test]

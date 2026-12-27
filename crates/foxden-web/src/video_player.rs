@@ -11,6 +11,7 @@ use web_sys::HtmlMediaElement;
 
 use crate::episode_search_run;
 use crate::equalizer_chain;
+use crate::playback_report;
 use crate::playback_report::PlaybackEvent;
 use crate::player::EpisodeSearch;
 use crate::player::PlaybackTarget;
@@ -52,7 +53,11 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
             player.load_equalizer();
         }
     });
+    let reports = StoredValue::new(None::<IntervalHandle>);
     on_cleanup(move || {
+        if let Some(Some(handle)) = reports.try_get_value() {
+            handle.clear();
+        }
         equalizer.remove();
         if player.group.is_active() {
             player.group.end();
@@ -71,6 +76,21 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         player.sleep.restore();
         player.load_equalizer();
         player.autoplay();
+    });
+    // In the browser only: progress reports on the clock, paused too
+    // (jellyfin-web's progress timer), for as long as a playback lasts.
+    Effect::new(move |_| {
+        if let Some(handle) = reports.get_value() {
+            handle.clear();
+        }
+        let heartbeat = move || {
+            let paused = player.paused.get_untracked();
+            player
+                .target
+                .with_value(|target| player.session.heartbeat(target, paused));
+        };
+        let handle = set_interval_with_handle(heartbeat, playback_report::REPORT_INTERVAL).ok();
+        reports.set_value(handle);
     });
     let labels = player.target.with_value(|target| target.labels.clone());
     let ready = move || player.state.get() == PlayerState::Ready;

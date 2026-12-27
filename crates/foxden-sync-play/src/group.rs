@@ -189,6 +189,8 @@ impl Group {
             let known = &mut self.members[index];
             known.gone_since = None;
             known.sync = sync;
+            // Told the queue below (an idle group's comes when it plays).
+            known.missed_queue = false;
             let info = self.info(now);
             self.send(out, &session_id, Message::GroupJoined(info));
         } else {
@@ -246,7 +248,10 @@ impl Group {
         }
     }
 
-    /// The member's session is back: it is told where the group is.
+    /// The member's session is back: it is told where the group is. One
+    /// that missed a queue change is told the queue instead, as a member
+    /// joining again is, and loads it: clients ignore commands for an
+    /// entry they do not know.
     pub fn reconnect(
         &mut self,
         session_id: &SessionId,
@@ -259,10 +264,18 @@ impl Group {
         if self.members[index].gone_since.take().is_none() {
             return;
         }
+        let missed_queue = std::mem::take(&mut self.members[index].missed_queue);
         match self.playback {
             Playback::Idle { position } => {
                 let stop = self.command(CommandKind::Stop, now, position, now);
                 self.send(out, session_id, stop);
+            }
+            Playback::Waiting(_) | Playback::Paused { .. } | Playback::Playing(_)
+                if missed_queue =>
+            {
+                self.members[index].sync = SyncStatus::Loading { since: now };
+                let snapshot = self.snapshot(QueueUpdateReason::NewPlaylist, now);
+                self.send(out, session_id, snapshot);
             }
             Playback::Paused { position } => {
                 self.members[index].sync = SyncStatus::InSync;

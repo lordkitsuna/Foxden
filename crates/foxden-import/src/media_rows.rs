@@ -133,6 +133,8 @@ struct SourceAudio {
 
 impl SourceStream {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        // Nullable since `FixMediaStreams2`; Jellyfin reads null as false.
+        let is_hearing_impaired: Option<bool> = row.get("IsHearingImpaired")?;
         Ok(Self {
             item_id: row.get("ItemId")?,
             index: row.get("StreamIndex")?,
@@ -153,7 +155,7 @@ impl SourceStream {
             flags: StreamFlags {
                 is_default: row.get("IsDefault")?,
                 is_forced: row.get("IsForced")?,
-                is_hearing_impaired: row.get("IsHearingImpaired")?,
+                is_hearing_impaired: is_hearing_impaired.unwrap_or(false),
             },
             audio: SourceAudio {
                 channels: row.get("Channels")?,

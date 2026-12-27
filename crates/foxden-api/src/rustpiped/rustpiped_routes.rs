@@ -105,7 +105,11 @@ pub const RUSTPIPED_DOCS: &[FoxdenDoc] = &[
             AnswerDoc::json(200, "The link.", foxden_openapi::schema::<LinkStatusDto>),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(404, "No such user."),
-            AnswerDoc::status(502, "rustpiped refused the key or cannot be reached."),
+            AnswerDoc::status(
+                400,
+                "No key, no rustpiped instance named, or rustpiped refuses the key.",
+            ),
+            AnswerDoc::status(502, "rustpiped cannot be reached."),
         ],
     },
     FoxdenDoc {

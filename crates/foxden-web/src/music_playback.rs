@@ -23,12 +23,14 @@ use web_sys::wasm_bindgen::JsValue;
 use crate::base_url;
 use crate::browser_settings;
 use crate::browser_settings::MediaKind;
+use crate::browser_time;
 use crate::device_profile::DeviceProfile;
 use crate::equalizer_chain;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
 use crate::group_message::QueueUpdate;
 use crate::instant_mix;
+use crate::media_play;
 use crate::media_session;
 use crate::media_session::MediaAction;
 use crate::media_support::MediaSupport;
@@ -50,6 +52,7 @@ use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
 use crate::playback_info::RequestProfile;
 use crate::playback_info::StreamCaller;
+use crate::playback_report;
 use crate::playback_report::PlaybackEvent;
 use crate::playback_report::PlaybackReport;
 use crate::remote_command;
@@ -64,6 +67,7 @@ use crate::sync_play_link::PendingLoad;
 use crate::sync_play_link::PlayerHandle;
 use crate::track_item::TrackItem;
 use crate::track_item::TrackItems;
+use crate::utc_time::UtcTime;
 
 /// Ids per `Items?Ids=` request (the address stays short).
 const LOOKUP_CHUNK: usize = 100;
@@ -71,9 +75,6 @@ const LOOKUP_CHUNK: usize = 100;
 /// (jellyfin-web's defaults).
 const REWIND_SECONDS: f64 = 10.0;
 const FAST_FORWARD_SECONDS: f64 = 30.0;
-
-/// Seconds between progress reports while playing.
-const REPORT_INTERVAL: f64 = 10.0;
 
 /// Seconds before the end at which the next track is prepared.
 const PRELOAD_SECONDS: f64 = 15.0;
@@ -111,7 +112,11 @@ pub struct MusicPlayback {
     /// The current track's plan, once asked.
     plan: StoredValue<Option<PlaybackPlan>>,
     started: StoredValue<bool>,
-    last_report: StoredValue<f64>,
+    /// The track the start report named: its progress and stop reports
+    /// name it too, though the queue has moved on by the stop.
+    reported_id: StoredValue<Option<String>>,
+    /// When the last report went, on the browser's clock.
+    last_report: StoredValue<UtcTime>,
     last_save: StoredValue<f64>,
     /// Where the loading track should start.
     start_at: StoredValue<f64>,
@@ -142,7 +147,8 @@ impl MusicPlayback {
             target: StoredValue::new(target),
             plan: StoredValue::new(None),
             started: StoredValue::new(false),
-            last_report: StoredValue::new(f64::NEG_INFINITY),
+            reported_id: StoredValue::new(None),
+            last_report: StoredValue::new(UtcTime(f64::NEG_INFINITY)),
             last_save: StoredValue::new(0.0),
             start_at: StoredValue::new(0.0),
             generation: StoredValue::new(0),
@@ -463,7 +469,7 @@ impl MusicPlayback {
                 .apply(self.deck.active_index(), &element, factor)
                 .await;
             if !in_group && self.generation.get_value() == generation {
-                drop(element.play());
+                media_play::play(&element);
             }
         });
     }
@@ -517,7 +523,7 @@ impl MusicPlayback {
         }
         if let Some(element) = self.element() {
             if element.paused() {
-                drop(element.play());
+                media_play::play(&element);
             } else {
                 drop(element.pause());
             }
@@ -532,7 +538,7 @@ impl MusicPlayback {
         let Some(index) = self.queue.with_untracked(MusicQueue::following) else {
             return;
         };
-        if self.deck.has_next_at(index) && !self.deck.is_fading() {
+        if self.is_preloaded(index) && !self.deck.is_fading() {
             self.advance(false);
         } else {
             self.queue.update(|queue| queue.current = index);
@@ -629,6 +635,16 @@ impl MusicPlayback {
         }
     }
 
+    /// Element `which` failed: the playing one's track stopped (its stop
+    /// report, as jellyfin-web sends on a playback error).
+    pub fn failed_now(self, which: usize) {
+        if !self.deck.is_active(which) {
+            return;
+        }
+        self.failed.set(true);
+        self.finish_report();
+    }
+
     /// Element `which` began or went on playing.
     pub fn played(self, which: usize) {
         if !self.deck.is_active(which) {
@@ -691,9 +707,7 @@ impl MusicPlayback {
             self.volume.set(element.volume());
         }
         self.muted.set(element.muted());
-        if self.started.get_value() && position - self.last_report.get_value() >= REPORT_INTERVAL {
-            self.report(PlaybackEvent::Progress { paused: false });
-        }
+        self.heartbeat();
         self.save(false);
         let duration = self.duration.get_untracked();
         media_session::set_position(position, duration);
@@ -728,11 +742,21 @@ impl MusicPlayback {
         }
         match following {
             _ if repeat == Repeat::One => {}
-            Some(index) if !self.deck.has_next_at(index) => self.prepare(index),
+            Some(index) if !self.is_preloaded(index) => self.prepare(index),
             Some(_) if crossfade > 0.0 && remaining <= crossfade => self.advance(true),
             None if !self.mix_asked.get_value() => self.extend_with_mix(),
             _ => {}
         }
+    }
+
+    /// Whether queue entry `index` is the track preloaded.
+    fn is_preloaded(self, index: usize) -> bool {
+        self.queue.with_untracked(|queue| {
+            queue
+                .entries
+                .get(index)
+                .is_some_and(|entry| self.deck.has_next_at(index, &entry.id))
+        })
     }
 
     /// Asks how to play queue entry `index` and preloads it.
@@ -755,12 +779,16 @@ impl MusicPlayback {
             let still = self.queue.with_untracked(|queue| queue.following()) == Some(index);
             if let Some(plan) = plan.filter(|_| still && self.generation.get_value() == generation)
             {
-                self.deck.preload(Preloaded { index, plan });
+                self.deck.preload(Preloaded {
+                    index,
+                    item_id: entry.id.clone(),
+                    plan,
+                });
                 // The standby element, which the preload just filled.
                 let standby = 1 - self.deck.active_index();
                 let factor = gain_factor(&target, &entry).await;
                 if let Some(element) = self.deck.element(standby)
-                    && self.deck.has_next_at(index)
+                    && self.deck.has_next_at(index, &entry.id)
                 {
                     self.deck.gain.apply(standby, &element, factor).await;
                 }
@@ -770,11 +798,9 @@ impl MusicPlayback {
 
     /// The preloaded next track takes over (gapless, or crossfading).
     fn advance(self, fade: bool) {
-        let volume = if self.muted.get_untracked() {
-            0.0
-        } else {
-            self.volume.get_untracked()
-        };
+        // The elements' `muted` silences them: their volume stays the
+        // viewer's, which `sync` copies back into the bar.
+        let volume = self.volume.get_untracked();
         self.finish_report();
         let Some(next) = self.deck.advance(volume, fade) else {
             return;
@@ -901,11 +927,7 @@ impl MusicPlayback {
                 self.position.set(seconds);
                 self.group.follow.reached(&self.native_media());
                 self.group.follow.keep_in_step(&self.native_media());
-                if self.started.get_value()
-                    && seconds - self.last_report.get_value() >= REPORT_INTERVAL
-                {
-                    self.report(PlaybackEvent::Progress { paused: false });
-                }
+                self.heartbeat();
                 self.save(false);
                 let duration = self.duration.get_untracked();
                 media_session::set_position(seconds, duration);
@@ -920,7 +942,10 @@ impl MusicPlayback {
                 sync_play_link::request(GroupRequest::NextItem);
             }
             NativeEvent::Finished => self.track_finished(),
-            NativeEvent::Error => self.failed.set(true),
+            NativeEvent::Error => {
+                self.failed.set(true);
+                self.finish_report();
+            }
         }
     }
 
@@ -942,11 +967,23 @@ impl MusicPlayback {
         queue.save(&user_id, &cookie_path());
     }
 
+    /// A progress report when one is due (`playback_report::REPORT_INTERVAL`),
+    /// paused or not: on the position's moves and the player's timer.
+    pub fn heartbeat(self) {
+        if self.started.get_value()
+            && playback_report::is_due(self.last_report.get_value(), browser_time::now())
+        {
+            let paused = self.paused.get_untracked();
+            self.report(PlaybackEvent::Progress { paused });
+        }
+    }
+
     /// The stop report of the track that played, if it started.
     fn finish_report(self) {
         if self.started.get_value() {
             self.report(PlaybackEvent::Stop);
             self.started.set_value(false);
+            self.reported_id.set_value(None);
         }
     }
 
@@ -954,17 +991,20 @@ impl MusicPlayback {
         if !self.target.with_value(|target| target.reports) {
             return;
         }
-        let Some(plan) = self.plan.get_value() else {
-            return;
+        let item_id = if event == PlaybackEvent::Start {
+            let current = self
+                .queue
+                .with_untracked(|queue| queue.current_entry().map(|entry| entry.id.clone()));
+            self.reported_id.set_value(current.clone());
+            current
+        } else {
+            self.reported_id.get_value()
         };
-        let Some(item_id) = self
-            .queue
-            .with_untracked(|queue| queue.current_entry().map(|entry| entry.id.clone()))
-        else {
+        let (Some(item_id), Some(plan)) = (item_id, self.plan.get_value()) else {
             return;
         };
         let position = self.position.get_untracked();
-        self.last_report.set_value(position);
+        self.last_report.set_value(browser_time::now());
         let report = PlaybackReport {
             subtitle_stream_index: None,
             ..PlaybackReport::new(item_id, &plan, position, event)

@@ -13,6 +13,7 @@ use crate::media_session::MediaSession;
 use crate::music_now_playing::NowPlayingView;
 use crate::music_playback::FollowEvent;
 use crate::music_playback::MusicPlayback;
+use crate::playback_report;
 use crate::remote_command::RemoteCommand;
 use crate::sync_play_link;
 
@@ -88,7 +89,11 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
             music.load_equalizer();
         }
     });
+    let reports = StoredValue::new(None::<IntervalHandle>);
     on_cleanup(move || {
+        if let Some(Some(handle)) = reports.try_get_value() {
+            handle.clear();
+        }
         equalizer.remove();
         clicks.remove();
         leave.remove();
@@ -110,6 +115,14 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
         media_session.set_value(Some(MediaSession::install(move |action| {
             music.media_action(action)
         })));
+        // Progress reports on the clock, paused too (jellyfin-web's
+        // progress timer).
+        if let Some(handle) = reports.get_value() {
+            handle.clear();
+        }
+        let heartbeat = move || music.heartbeat();
+        reports
+            .set_value(set_interval_with_handle(heartbeat, playback_report::REPORT_INTERVAL).ok());
     });
     view! {
         <div class="music-bar" hidden=move || music.queue.with(|queue| queue.entries.is_empty())>
@@ -146,7 +159,7 @@ fn Deck(music: MusicPlayback, which: usize) -> impl IntoView {
             on:seeked=move |_| music.followed(which, FollowEvent::CanPlay)
             on:waiting=move |_| music.followed(which, FollowEvent::Waiting)
             on:playing=move |_| music.followed(which, FollowEvent::Playing)
-            on:error=move |_| if music.deck.is_active(which) { music.failed.set(true) }
+            on:error=move |_| music.failed_now(which)
         ></audio>
     }
 }

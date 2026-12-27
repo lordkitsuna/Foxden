@@ -130,13 +130,15 @@ impl<'pool> ActivityLogRepository<'pool> {
                 severity: row.severity,
             });
         }
-        if entries.is_empty() && query.start_index > 0 {
+        // No rows carry the count: a page past the end, or `limit=0`
+        // (Jellyfin counts every match then too).
+        if entries.is_empty() {
             total = self.count(query).await?;
         }
         Ok(ActivityPage { entries, total })
     }
 
-    /// How many entries match, for a page past the end.
+    /// How many entries match, for a page without rows.
     async fn count(&self, query: ActivityQuery) -> Result<i64, Error> {
         let nil = Uuid::nil();
         let total = sqlx::query_scalar!(

@@ -1,6 +1,7 @@
 //! The foxden-db integration tests as one test program: one link
 //! instead of one per file (each linked the whole dependency tree).
 
+mod activity_log;
 mod chapter_pictures;
 mod database;
 mod episode_fingerprints;

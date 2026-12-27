@@ -161,11 +161,10 @@ fn full_path(path: &Path) -> String {
 fn full_info(state: &AppState, origin: &ClientOrigin) -> SystemInfo {
     let server = state.config.server();
     let paths = &state.environment.paths;
-    let metadata = if server.metadata_path.trim().is_empty() {
-        full_path(&paths.metadata_dir())
-    } else {
-        server.metadata_path.clone()
-    };
+    // The folders in use: `MetadataPath` is not (metadata always goes to
+    // `<data>/metadata`, ADR 0070), `TranscodingTempPath` is
+    // (`GetTranscodePath`).
+    let metadata = full_path(&paths.metadata_dir());
     let public = public_info(state, origin);
     SystemInfo {
         cache_path: Some(full_path(&paths.cache_dir)),
@@ -191,7 +190,7 @@ fn full_info(state: &AppState, origin: &ClientOrigin) -> SystemInfo {
         startup_wizard_completed: public.startup_wizard_completed,
         supports_library_monitor: true,
         system_architecture: Some("X64".to_owned()),
-        transcoding_temp_path: Some(full_path(&paths.transcode_dir())),
+        transcoding_temp_path: Some(full_path(&state.transcode_folder())),
         version: public.version,
         web_path: Some(full_path(&paths.web_dir)),
         web_socket_port_number: state.config.network().internal_http_port,

@@ -193,6 +193,20 @@ async fn downloads(pool: PgPool) {
         download.header(&header::CONTENT_SECURITY_POLICY),
         Some("sandbox")
     );
+    let logged: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT name, item_id FROM activity_log WHERE type = 'UserDownloadingContent'",
+    )
+    .fetch_all(f.database.pool())
+    .await
+    .expect("entries");
+    assert_eq!(
+        logged,
+        [(
+            format!("admin is downloading {}", heat.names.name),
+            Some(heat.id.as_uuid().simple().to_string())
+        )],
+        "LogDownloadAsync"
+    );
     let file = admin(&f, &format!("/Items/{}/File", heat.id)).await;
     assert_eq!(
         file.header(&header::CONTENT_TYPE),

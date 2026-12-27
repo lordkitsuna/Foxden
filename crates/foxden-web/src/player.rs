@@ -37,6 +37,7 @@ use crate::group_follow::FollowOutcome;
 use crate::group_follow::GroupFollow;
 use crate::hls_loader;
 use crate::hls_loader::LoaderError;
+use crate::media_play;
 use crate::media_support::MediaSupport;
 use crate::native_group_media::NativeGroupMedia;
 use crate::native_player::NativeEvent;
@@ -635,7 +636,7 @@ impl Player {
             return;
         }
         if !self.group.is_active() {
-            drop(element.play());
+            media_play::play(&element);
         }
     }
 
@@ -748,7 +749,7 @@ impl Player {
         }
         if let Some(element) = self.video.get_untracked() {
             if element.paused() {
-                drop(element.play());
+                media_play::play(&element);
             } else {
                 drop(element.pause());
             }

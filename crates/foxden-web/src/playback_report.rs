@@ -5,12 +5,29 @@
 //! serializers (with nested `BaseItemDto`s) added about 60 KB to the
 //! WASM package (ADR 0032).
 
+use std::time::Duration;
+
 use serde::Serialize;
 
 use crate::browser_api::BrowserApi;
 use crate::browser_api::Delivery;
 use crate::playback_info::PlaybackPlan;
 use crate::ticks;
+use crate::utc_time::UtcTime;
+
+/// Time between progress reports, as jellyfin-web sends them: on the
+/// clock, not the media's (a seek back must not silence them), and while
+/// paused too. The server's HLS job dies a minute after the last report,
+/// and a playback without one for five minutes is stopped.
+pub const REPORT_INTERVAL: Duration = Duration::from_secs(10);
+
+/// What a timer may fire early by, on a coarse clock.
+const TIMER_SLACK_MS: f64 = 500.0;
+
+/// Whether a progress report is due at `now`, the last sent at `last`.
+pub fn is_due(last: UtcTime, now: UtcTime) -> bool {
+    now - last >= REPORT_INTERVAL.as_secs_f64() * 1000.0 - TIMER_SLACK_MS
+}
 
 /// Which report a playback sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,5 +86,22 @@ impl PlaybackReport {
             };
             drop(api.post_and_forget(path, &self, delivery).await);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_is_due_every_ten_seconds_of_the_clock() {
+        let last = UtcTime(1_000_000.0);
+        assert!(!is_due(last, last + 5_000.0));
+        assert!(
+            is_due(last, last + 9_800.0),
+            "a timer firing a little early"
+        );
+        assert!(is_due(last, last + 60_000.0));
+        assert!(is_due(UtcTime(f64::NEG_INFINITY), last), "nothing sent yet");
     }
 }

@@ -243,6 +243,10 @@ pub struct StyledEvent {
     pub clip: Option<EventClip>,
     /// `\t` transforms of the clip rectangle.
     pub clip_transforms: Vec<Transform>,
+    /// Whether it makes room for other events placed by their margins
+    /// (and they for it): libass leaves events with `\pos`, `\move`,
+    /// `\org` or `\t` out of collisions.
+    pub collides: bool,
 }
 
 /// A clip rectangle, or (inverse) its outside.
@@ -275,8 +279,10 @@ impl StyledEvent {
                 }
                 AssPiece::Tag(AssTag::Reset(name)) => {
                     let karaoke = current.karaoke;
-                    current = match name {
-                        Some(name) => RunStyle::of(&script.style(&name)),
+                    // A style the script does not have resets to the
+                    // event's own, as libass does.
+                    current = match name.and_then(|name| script.style_strict(&name)) {
+                        Some(style) => RunStyle::of(&style),
                         None => base.clone(),
                     };
                     current.karaoke = karaoke;
@@ -295,14 +301,17 @@ impl StyledEvent {
                     times,
                     acceleration,
                     tags,
-                }) => styled.add_transform(
-                    Transform {
-                        span: times,
-                        acceleration,
-                        tags,
-                    },
-                    &mut current,
-                ),
+                }) => {
+                    styled.collides = false;
+                    styled.add_transform(
+                        Transform {
+                            span: times,
+                            acceleration,
+                            tags,
+                        },
+                        &mut current,
+                    );
+                }
                 AssPiece::Tag(tag) => {
                     styled.apply_event_tag(&tag, &mut fixed);
                     current.apply(&tag, &base);
@@ -334,6 +343,7 @@ impl StyledEvent {
             origin: None,
             clip: None,
             clip_transforms: Vec::new(),
+            collides: true,
         }
     }
 
@@ -413,6 +423,7 @@ impl StyledEvent {
             AssTag::Position { x, y } if !fixed.placement => {
                 self.placement = Placement::At { x: *x, y: *y };
                 fixed.placement = true;
+                self.collides = false;
             }
             AssTag::Move { from, to, times } if !fixed.placement => {
                 self.placement = Placement::Moving {
@@ -421,6 +432,7 @@ impl StyledEvent {
                     times: *times,
                 };
                 fixed.placement = true;
+                self.collides = false;
             }
             AssTag::Fade { fade_in, fade_out } if self.fade.is_none() => {
                 self.fade = Some(Fade::Simple {
@@ -437,6 +449,7 @@ impl StyledEvent {
             AssTag::WrapStyle(style) => self.wrap_style = *style,
             AssTag::Origin { x, y } if self.origin.is_none() => {
                 self.origin = Some(Point { x: *x, y: *y });
+                self.collides = false;
             }
             AssTag::Clip {
                 inverse,
@@ -511,6 +524,19 @@ Style: Sign,Gelasio,40,&H00FFFFFF,&H000000FF,&H00800000,&H64000000,0,1,0,0,100,1
         assert_eq!(runs[3].1.font_name, "Gelasio", "\\r takes another style");
         assert_eq!(runs[4].1.font_name, "DejaVu Sans", "plain \\r the event's");
         assert_eq!(event.border_style, 1);
+    }
+
+    #[test]
+    fn a_reset_to_a_missing_style_is_the_events_own() {
+        let script = AssScript::parse(&format!(
+            "{SCRIPT}\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:00.00,0:00:10.00,Sign,{{\\bord9}}a{{\\rMissing}}b{{\\rsign}}c\n"
+        ));
+        let event = StyledEvent::new(&script.events[0], &script);
+        let runs = runs(&event);
+        assert_eq!(runs.len(), 2, "b and c share the Sign style: {runs:?}");
+        assert_eq!(runs[1].0, "bc");
+        assert_eq!(runs[1].1.font_name, "Gelasio", "not Default's font");
+        assert_eq!(runs[1].1.border_x, 2.0, "the style's border again");
     }
 
     #[test]

@@ -1451,6 +1451,42 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     assert_eq!(f.config.server().server_name, "Den", "the rest kept");
 }
 
+#[foxden_test_database::test]
+async fn a_refused_settings_save_shows_the_reasons(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    // An address without a key: the API's 400, refused before any request.
+    let refused = send(
+        &f,
+        "POST",
+        "/web/dashboard/denkeeper",
+        Some(&cookie),
+        Some("Address=http%3A%2F%2Fdenkeeper.invalid&ApiKey="),
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let page = text(refused).await;
+    for expected in [
+        "role=\"alert\"",
+        "The Denkeeper API key is required.",
+        "value=\"http://denkeeper.invalid\"",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+}
+
 /// Branding (P23.8k): the dashboard page saves it, every page carries the
 /// custom CSS (unable to end its style element) and the sign-in page the
 /// disclaimer, markdown with any HTML shown as text.

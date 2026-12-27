@@ -185,6 +185,23 @@ async fn another_browser_or_a_bad_start_is_refused(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// A provider switched off is not found, as its docs say (audit, 2026-12-27:
+/// they said 409).
+#[foxden_test_database::test]
+async fn a_switched_off_provider_is_not_found(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let served = identity_provider().await;
+    let provider = add_provider(&f, "Oidc", false, oidc_settings(&served)).await;
+    let start = json!({"ReturnTo": "/web/home"});
+    let uri = format!("/foxden/SignIn/Oidc/{provider}/Start");
+    let (status, _) = anonymous(&f, Method::POST, &uri, Some(&start)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let link = format!("/foxden/SignIn/Oidc/{provider}/Link");
+    let start = json!({"ReturnTo": "/web/settings/sign-in", "Password": ""});
+    let (status, _) = common::post(&f, "erin-token", &link, &start).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
 #[foxden_test_database::test]
 async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
     let f = common::fixture(pool).await;

@@ -47,7 +47,9 @@ pub(crate) fn repr(colour: VideoColour, format: PictureFormat) -> ffi::pl_color_
     }
 }
 
-/// The primaries, transfer and HDR metadata; unknown ones are guessed by
+/// The primaries, transfer and HDR metadata, each H.273 code as
+/// libplacebo's own libav mapping takes it (`pl_primaries_from_av`,
+/// `pl_transfer_from_av`); unspecified and unknown ones are guessed by
 /// libplacebo.
 pub(crate) fn space(picture: &PictureColour) -> ffi::pl_color_space {
     let colour = picture.description;
@@ -56,13 +58,22 @@ pub(crate) fn space(picture: &PictureColour) -> ffi::pl_color_space {
         4 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_470M,
         5 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_601_625,
         6 | 7 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_601_525,
+        8 => ffi::pl_color_primaries::PL_COLOR_PRIM_FILM_C,
         9 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_2020,
+        10 => ffi::pl_color_primaries::PL_COLOR_PRIM_CIE_1931,
+        11 => ffi::pl_color_primaries::PL_COLOR_PRIM_DCI_P3,
+        12 => ffi::pl_color_primaries::PL_COLOR_PRIM_DISPLAY_P3,
+        22 => ffi::pl_color_primaries::PL_COLOR_PRIM_EBU_3213,
         _ => ffi::pl_color_primaries::PL_COLOR_PRIM_UNKNOWN,
     };
     let transfer = match colour.transfer.0 {
-        1 | 6 | 14 | 15 => ffi::pl_color_transfer::PL_COLOR_TRC_BT_1886,
+        1 | 6 | 7 | 11 | 12 | 14 | 15 => ffi::pl_color_transfer::PL_COLOR_TRC_BT_1886,
+        4 => ffi::pl_color_transfer::PL_COLOR_TRC_GAMMA22,
+        5 => ffi::pl_color_transfer::PL_COLOR_TRC_GAMMA28,
+        8 => ffi::pl_color_transfer::PL_COLOR_TRC_LINEAR,
         13 => ffi::pl_color_transfer::PL_COLOR_TRC_SRGB,
         16 => ffi::pl_color_transfer::PL_COLOR_TRC_PQ,
+        17 => ffi::pl_color_transfer::PL_COLOR_TRC_ST428,
         18 => ffi::pl_color_transfer::PL_COLOR_TRC_HLG,
         _ => ffi::pl_color_transfer::PL_COLOR_TRC_UNKNOWN,
     };
@@ -105,4 +116,68 @@ fn luminance(steps: u32) -> f32 {
     #[expect(clippy::cast_possible_truncation, reason = "see above")]
     let luminance = (f64::from(steps) * 0.0001) as f32;
     luminance
+}
+
+#[cfg(test)]
+mod tests {
+    use foxden_placebo_sys::ffi;
+
+    use super::space;
+    use crate::picture_colour::PictureColour;
+    use crate::video_colour::ColourPrimaries;
+    use crate::video_colour::TransferCharacteristics;
+    use crate::video_colour::VideoColour;
+
+    fn colour(primaries: u8, transfer: u8) -> PictureColour {
+        PictureColour::without_hdr(VideoColour {
+            primaries: ColourPrimaries(primaries),
+            transfer: TransferCharacteristics(transfer),
+            ..VideoColour::BT709
+        })
+    }
+
+    #[test]
+    fn wide_gamut_primaries_are_named_not_guessed() {
+        // PQ in Display P3 tone mapped to BT.709: guessed primaries
+        // (BT.709) would skip the gamut mapping.
+        let display_p3 = space(&colour(12, 16));
+        assert_eq!(
+            display_p3.primaries,
+            ffi::pl_color_primaries::PL_COLOR_PRIM_DISPLAY_P3
+        );
+        assert_eq!(display_p3.transfer, ffi::pl_color_transfer::PL_COLOR_TRC_PQ);
+        let cases = [
+            (8, ffi::pl_color_primaries::PL_COLOR_PRIM_FILM_C),
+            (10, ffi::pl_color_primaries::PL_COLOR_PRIM_CIE_1931),
+            (11, ffi::pl_color_primaries::PL_COLOR_PRIM_DCI_P3),
+            (22, ffi::pl_color_primaries::PL_COLOR_PRIM_EBU_3213),
+            (2, ffi::pl_color_primaries::PL_COLOR_PRIM_UNKNOWN),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(
+                space(&colour(code, 1)).primaries,
+                expected,
+                "primaries {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn transfers_follow_libplacebos_libav_mapping() {
+        let cases = [
+            (4, ffi::pl_color_transfer::PL_COLOR_TRC_GAMMA22),
+            (5, ffi::pl_color_transfer::PL_COLOR_TRC_GAMMA28),
+            (7, ffi::pl_color_transfer::PL_COLOR_TRC_BT_1886),
+            (8, ffi::pl_color_transfer::PL_COLOR_TRC_LINEAR),
+            (17, ffi::pl_color_transfer::PL_COLOR_TRC_ST428),
+            (2, ffi::pl_color_transfer::PL_COLOR_TRC_UNKNOWN),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(
+                space(&colour(1, code)).transfer,
+                expected,
+                "transfer {code}"
+            );
+        }
+    }
 }

@@ -40,7 +40,7 @@ pub struct ProcessLock {
 }
 
 /// What `ProcessLock::apply` did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockOutcome {
     /// Writes and program starts are restricted (perhaps only some of
     /// the rights, on an older kernel).
@@ -49,6 +49,10 @@ pub enum LockOutcome {
     Unsupported,
     /// `FOXDEN_SANDBOX=off`.
     Off,
+    /// The kernel has Landlock but refused the lock: nothing is
+    /// restricted. The error, for the caller to log (the lock comes
+    /// before logging starts).
+    Failed(String),
 }
 
 impl ProcessLock {
@@ -124,10 +128,7 @@ impl ProcessLock {
                 ACTIVE.store(true, Ordering::Relaxed);
                 LockOutcome::Locked
             }
-            Err(error) => {
-                tracing::warn!(%error, "cannot lock the server's writes");
-                LockOutcome::Unsupported
-            }
+            Err(error) => LockOutcome::Failed(error.to_string()),
         }
     }
 
@@ -187,7 +188,7 @@ mod tests {
         );
         drop(std::fs::remove_dir_all(&allowed));
         drop(std::fs::remove_dir_all(&other));
-        if outcome == LockOutcome::Unsupported {
+        if outcome != LockOutcome::Locked {
             return;
         }
         let [inside, outside, removed, read, system, dropped] = results;

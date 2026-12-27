@@ -351,6 +351,14 @@ pub fn folder_item(state: &AppState, id: ItemId, kind: ItemKind, path: &str, nam
     let now = Utc::now();
     item.dates.date_created = now;
     item.dates.date_modified = now;
+    item.names.sort_name = sort_name(state, &item);
+    item.presentation_unique_key = Some(foxden_core::base_presentation_key(id));
+    item
+}
+
+/// The sort name of the folder `item` as named now (`CreateSortName`
+/// with the server's sort settings; a forced sort name wins).
+fn sort_name(state: &AppState, item: &Item) -> String {
     let server = state.config.server();
     let options = SortOptions {
         remove_words: &server.sort_remove_words,
@@ -358,15 +366,13 @@ pub fn folder_item(state: &AppState, id: ItemId, kind: ItemKind, path: &str, nam
         replace_characters: &server.sort_replace_characters,
     };
     let input = SortInput {
-        kind,
-        name,
-        forced: None,
-        parent_index_number: None,
-        index_number: None,
+        kind: item.kind,
+        name: &item.names.name,
+        forced: item.names.forced_sort_name.as_deref(),
+        parent_index_number: item.parent_index_number,
+        index_number: item.index_number,
     };
-    item.names.sort_name = foxden_core::sort_name(&input, &options);
-    item.presentation_unique_key = Some(foxden_core::base_presentation_key(id));
-    item
+    foxden_core::sort_name(&input, &options)
 }
 
 /// `GET /Playlists/{playlistId}` (`GetPlaylist`): sharing and the ids of
@@ -467,7 +473,10 @@ async fn update_playlist(
         playlist_items::add(&state, &mut playlist.item, user.as_ref(), &ids).await?;
     }
     if let Some(name) = &update.name {
+        // Jellyfin's `Name` setter drops the sort name, made again from
+        // the new name.
         playlist.item.names.name.clone_from(name);
+        playlist.item.names.sort_name = sort_name(&state, &playlist.item);
         state.database.items().save(&playlist.item).await?;
     }
     if let Some(users) = &update.users {

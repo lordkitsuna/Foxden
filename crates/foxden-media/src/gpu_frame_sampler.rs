@@ -214,13 +214,14 @@ impl GpuFrameSampler {
             stream.push(timestamp, &data).map_err(decode_error)?;
         }
         stream.finish().map_err(decode_error)?;
-        let slot_count = stream.slot_count().unwrap_or(1);
+        let stream_slots = stream.slot_count().unwrap_or(1);
         let mut visible: Option<VisibleRect> = None;
         let mut hdr = HdrMetadata::default();
         let mut shown: Option<ShownPicture> = None;
         while let Some(event) = stream.next_event() {
             match event {
                 SourceEvent::Decode(picture) => {
+                    let slot_count = picture.slot_count().unwrap_or(stream_slots);
                     let current =
                         SourceDecoder::for_picture(decoder.take(), device, &picture, slot_count)
                             .map_err(gpu_transcode::gpu_error)?;

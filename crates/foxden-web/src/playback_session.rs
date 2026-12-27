@@ -1,21 +1,21 @@
 //! `PlaybackSession`: the reports of one playback, as jellyfin-web sends
-//! them: start, progress every 10 s and on pause, stop (keep-alive, so it
-//! survives leaving the page) and, for a transcode, its end
-//! (`DELETE Videos/ActiveEncodings`). Each carries the play method,
-//! source and stream indexes of the current plan.
+//! them: start, progress every 10 s (on the clock, paused too) and on
+//! pause, stop (keep-alive, so it survives leaving the page) and, for a
+//! transcode, its end (`DELETE Videos/ActiveEncodings`). Each carries the
+//! play method, source and stream indexes of the current plan.
 
 use leptos::html::Video;
 use leptos::prelude::*;
 
 use crate::browser_api::Delivery;
+use crate::browser_time;
 use crate::playback_info::PlayMethod;
 use crate::playback_info::PlaybackPlan;
+use crate::playback_report;
 use crate::playback_report::PlaybackEvent;
 use crate::playback_report::PlaybackReport;
 use crate::player::PlaybackTarget;
-
-/// Seconds between progress reports while playing.
-const REPORT_INTERVAL: f64 = 10.0;
+use crate::utc_time::UtcTime;
 
 /// The reports of one playback.
 #[derive(Debug, Clone, Copy)]
@@ -26,7 +26,8 @@ pub struct PlaybackSession {
     position: RwSignal<f64>,
     plan: RwSignal<Option<PlaybackPlan>>,
     started: StoredValue<bool>,
-    last_report: StoredValue<f64>,
+    /// When the last report went, on the browser's clock.
+    last_report: StoredValue<UtcTime>,
 }
 
 impl PlaybackSession {
@@ -40,7 +41,7 @@ impl PlaybackSession {
             position,
             plan,
             started: StoredValue::new(false),
-            last_report: StoredValue::new(f64::NEG_INFINITY),
+            last_report: StoredValue::new(UtcTime(f64::NEG_INFINITY)),
         }
     }
 
@@ -61,12 +62,29 @@ impl PlaybackSession {
         }
     }
 
-    /// A progress report every `REPORT_INTERVAL` seconds of playback.
+    /// Whether the element is paused (a seek while paused moves the
+    /// position too); mpv's positions come while it plays.
+    fn is_paused(self) -> bool {
+        match self.video.get_untracked() {
+            Some(element) if !element.current_src().is_empty() => element.paused(),
+            _ => false,
+        }
+    }
+
+    /// The position moved: a progress report when one is due
+    /// (`playback_report::REPORT_INTERVAL`).
     pub fn tick(self, target: &PlaybackTarget) {
+        self.heartbeat(target, self.is_paused());
+    }
+
+    /// The report timer (every `playback_report::REPORT_INTERVAL`): a
+    /// progress report when one is due, paused or not, which keeps the
+    /// server's transcode and session alive.
+    pub fn heartbeat(self, target: &PlaybackTarget, paused: bool) {
         if self.started.get_value()
-            && self.position() - self.last_report.get_value() >= REPORT_INTERVAL
+            && playback_report::is_due(self.last_report.get_value(), browser_time::now())
         {
-            self.report(target, PlaybackEvent::Progress { paused: false });
+            self.report(target, PlaybackEvent::Progress { paused });
         }
     }
 
@@ -104,7 +122,7 @@ impl PlaybackSession {
             return;
         }
         let position = self.position();
-        self.last_report.set_value(position);
+        self.last_report.set_value(browser_time::now());
         PlaybackReport::new(target.item_id.clone(), &plan, position, event)
             .send(&target.api, event);
     }

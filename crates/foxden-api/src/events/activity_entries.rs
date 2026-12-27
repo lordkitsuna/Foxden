@@ -110,6 +110,43 @@ pub fn locked_out(culture: &str, user_id: Uuid, user_name: &str) -> NewActivity 
     activity
 }
 
+/// A user downloading an item's file.
+#[derive(Debug, Clone, Copy)]
+pub struct ContentDownload<'a> {
+    pub user_id: Uuid,
+    pub user_name: &'a str,
+    pub item_id: Uuid,
+    pub item_name: &'a str,
+    /// The caller's client and device names, from its authorization.
+    pub client: Option<&'a str>,
+    pub device: Option<&'a str>,
+}
+
+/// `LibraryController.LogDownloadAsync`: who downloads what, with the
+/// app and device.
+#[must_use]
+pub fn content_download(culture: &str, download: ContentDownload<'_>) -> NewActivity {
+    let mut activity = entry(
+        phrase(
+            culture,
+            "UserDownloadingItemWithValues",
+            &[download.user_name, download.item_name],
+        ),
+        "UserDownloadingContent",
+        download.user_id,
+    );
+    activity.short_overview = Some(phrase(
+        culture,
+        "AppDeviceValues",
+        &[
+            download.client.unwrap_or_default(),
+            download.device.unwrap_or_default(),
+        ],
+    ));
+    activity.item_id = Some(download.item_id.simple().to_string());
+    activity
+}
+
 /// What a user change is (`UserCreatedLogger`, `UserDeletedLogger`,
 /// `UserPasswordChangedLogger`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,6 +335,33 @@ mod tests {
             "1 year, 1 month, 5 days and 1 hour"
         );
         assert_eq!(thousands(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn downloads_name_the_user_item_app_and_device() {
+        let user_id = Uuid::from_u128(7);
+        let item_id = Uuid::from_u128(9);
+        let download = ContentDownload {
+            user_id,
+            user_name: "ann",
+            item_id,
+            item_name: "Heat",
+            client: Some("Foxden Web"),
+            device: None,
+        };
+        let entry = content_download("en-US", download);
+        assert_eq!(entry.name, "ann is downloading Heat");
+        assert_eq!(entry.kind, "UserDownloadingContent");
+        assert_eq!(entry.user_id, user_id);
+        assert_eq!(
+            entry.short_overview.as_deref(),
+            Some("App: Foxden Web, Device: ")
+        );
+        assert_eq!(
+            entry.item_id.as_deref(),
+            Some("00000000000000000000000000000009")
+        );
+        assert_eq!(entry.severity, "Information");
     }
 
     #[test]

@@ -143,15 +143,21 @@ class Page {
       if (message.sessionId !== this.sessionId || message.method !== "Fetch.requestPaused") return;
       const { requestId, request } = message.params;
       const answer = await handler(request);
-      if (answer) {
-        await this.send("Fetch.fulfillRequest", {
-          requestId,
-          responseCode: 200,
-          responseHeaders: [{ name: "Content-Type", value: answer.contentType }],
-          body: Buffer.from(answer.body).toString("base64"),
-        });
-      } else {
-        await this.send("Fetch.continueRequest", { requestId });
+      try {
+        if (answer) {
+          await this.send("Fetch.fulfillRequest", {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: "Content-Type", value: answer.contentType }],
+            body: Buffer.from(answer.body).toString("base64"),
+          });
+        } else {
+          await this.send("Fetch.continueRequest", { requestId });
+        }
+      } catch (error) {
+        // The page left (or cancelled the request) while it waited
+        // here: there is nothing left to answer.
+        if (!String(error.message).includes("Invalid InterceptionId")) throw error;
       }
     });
     await this.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });

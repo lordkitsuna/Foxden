@@ -191,7 +191,7 @@ pub struct GuestLinkDto {
     pub code: String,
     pub group_id: String,
     pub control: bool,
-    /// `null` for no limit.
+    /// The most guests at once; `null` for the most a link takes (50).
     pub max_guests: Option<u32>,
     /// When it ends at the latest (UTC).
     pub expires: String,
@@ -335,10 +335,8 @@ async fn look(
         let link = groups.guest_link(&code, now)?;
         let group = groups.get(link.group_id)?;
         let guests = groups.guest_count(&code);
-        let is_full = link
-            .options
-            .max_guests
-            .is_some_and(|most| u32::try_from(guests).unwrap_or(u32::MAX) >= most);
+        // As `admit` counts: a link without a number has the ceiling.
+        let is_full = u32::try_from(guests).unwrap_or(u32::MAX) >= link.options.most_guests();
         Some(GuestLinkInfoDto {
             group_name: group.info(now).name,
             control: link.options.control,

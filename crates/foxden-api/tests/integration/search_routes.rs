@@ -5,7 +5,11 @@ use crate::common;
 use std::path::Path;
 
 use axum::http::StatusCode;
+use chrono::TimeZone;
 use chrono::Utc;
+use foxden_core::ImageType;
+use foxden_core::Item;
+use foxden_core::ItemImage;
 use foxden_core::ItemKind;
 use foxden_core::ItemPerson;
 use foxden_core::LibraryType;
@@ -185,4 +189,67 @@ async fn restrictions_and_artists(pool: PgPool) {
     assert_eq!(artists["SearchHints"][0]["Type"], "MusicArtist");
     let (status, _) = common::get(&f, "admin-token", "/Search/Hints").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "a term is required");
+}
+
+/// `item` saved with an image of each of `kinds`, each written at its
+/// own second.
+async fn with_images(f: &Fixture, item: &Item, kinds: &[ImageType]) -> Item {
+    let mut item = item.clone();
+    for (second, kind) in (1..).zip(kinds) {
+        let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, second).single();
+        let path = format!("/images/{}.jpg", kind.as_str());
+        item.images.push(ItemImage::new(*kind, path, time));
+    }
+    f.database.items().save(&item).await.expect("saves");
+    item
+}
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+#[foxden_test_database::test]
+async fn hints_carry_own_and_inherited_images(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let movies = with_images(&f, &f.movies, &[ImageType::Thumb, ImageType::Backdrop]).await;
+    let heat = with_images(&f, &f.heat, &[ImageType::Primary]).await;
+    let alien = with_images(&f, &f.alien, &[ImageType::Backdrop]).await;
+
+    let result = hints(&f, "admin-token", "/Search/Hints?searchTerm=heat").await;
+    let hint = &result["SearchHints"][0];
+    assert_eq!(hint["Name"], "Heat");
+    let poster = image_tag(&heat, &heat.images[0]);
+    assert_eq!(hint["PrimaryImageTag"], poster, "its own poster");
+    let ratio = hint["PrimaryImageAspectRatio"].as_f64().expect("a ratio");
+    assert!((ratio - 2.0 / 3.0).abs() < 1e-9, "a movie's shape: {ratio}");
+    assert_eq!(hint["ThumbImageItemId"], id(&movies), "the library's thumb");
+    assert_eq!(hint["ThumbImageTag"], image_tag(&movies, &movies.images[0]));
+    assert_eq!(hint["BackdropImageItemId"], id(&movies));
+    assert_eq!(
+        hint["BackdropImageTag"],
+        image_tag(&movies, &movies.images[1])
+    );
+
+    let result = hints(&f, "admin-token", "/Search/Hints?searchTerm=alien").await;
+    let hint = &result["SearchHints"][0];
+    assert_eq!(hint["Name"], "Alien");
+    assert!(hint.get("PrimaryImageTag").is_none(), "no poster: {hint}");
+    assert_eq!(hint["BackdropImageItemId"], id(&alien), "its own backdrop");
+    assert_eq!(
+        hint["BackdropImageTag"],
+        image_tag(&alien, &alien.images[0])
+    );
+    assert_eq!(hint["ThumbImageItemId"], id(&movies));
+}
+
+/// The tag Jellyfin gives `image` of `owner`: the MD5 of the owner's
+/// path and the image's write time in ticks.
+fn image_tag(owner: &Item, image: &ItemImage) -> String {
+    let ticks = image
+        .date_modified
+        .map_or(0, foxden_core::dotnet_date::ticks);
+    let path = owner.path.as_deref().unwrap_or_default();
+    foxden_core::md5_guid(&format!("{path}{ticks}"))
+        .simple()
+        .to_string()
 }

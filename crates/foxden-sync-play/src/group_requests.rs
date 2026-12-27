@@ -111,6 +111,11 @@ impl Group {
     ) {
         let snapshot = self.snapshot(reason, now);
         self.send_to_all(out, &snapshot);
+        // The members gone now miss it (`send_to_all` skips them); the
+        // others have the whole queue again.
+        for member in &mut self.members {
+            member.missed_queue = !member.is_connected();
+        }
     }
 
     /// A new playing item (or the same from the start): every member
@@ -332,6 +337,7 @@ impl Group {
             return false;
         }
         self.members[index].sync = SyncStatus::Loading { since: now };
+        self.members[index].missed_queue = false;
         let session_id = self.members[index].session_id.clone();
         let snapshot = self.snapshot(QueueUpdateReason::SetCurrentItem, now);
         self.send(out, &session_id, snapshot);

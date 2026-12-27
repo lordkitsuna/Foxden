@@ -35,7 +35,7 @@ const SERVER_ID: &str = "0123456789abcdef0123456789abcdef";
 struct Fixture {
     app: Router,
     config: Arc<ConfigStore>,
-    _dirs: TempDir,
+    dirs: TempDir,
 }
 
 async fn fixture(pool: PgPool) -> Fixture {
@@ -72,7 +72,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     Fixture {
         app: foxden_server::app(state, &dirs.path().join("web")),
         config,
-        _dirs: dirs,
+        dirs,
     }
 }
 
@@ -182,6 +182,37 @@ async fn info_is_open_only_during_the_wizard(pool: PgPool) {
         info.get("ProgramDataPath").is_none() && info.get("LogPath").is_none(),
         "no folders for a user who is not an administrator: {info}"
     );
+}
+
+#[foxden_test_database::test]
+async fn info_names_the_folders_in_use(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let transcodes = fixture.dirs.path().join("transcodes-elsewhere");
+    std::fs::create_dir(&transcodes).expect("folder");
+    std::fs::write(
+        fixture.dirs.path().join("encoding.toml"),
+        format!(
+            "TranscodingTempPath = {:?}\n",
+            transcodes.display().to_string()
+        ),
+    )
+    .expect("encoding.toml");
+    let mut server = (*fixture.config.server()).clone();
+    server.metadata_path = "/nowhere/metadata-setting".to_owned();
+    fixture.config.save_server(server).expect("save");
+    let response = send(&fixture, get("/System/Info")).await;
+    let info: Value = serde_json::from_str(&text(response).await).expect("JSON");
+    assert_eq!(
+        info["TranscodingTempPath"],
+        transcodes.display().to_string(),
+        "the transcode folder set"
+    );
+    let metadata = info["InternalMetadataPath"].as_str().expect("a folder");
+    assert!(
+        metadata != "/nowhere/metadata-setting" && metadata.ends_with("metadata"),
+        "the metadata folder in use, not the unused setting: {metadata}"
+    );
+    assert_eq!(info["ItemsByNamePath"], metadata);
 }
 
 #[foxden_test_database::test]

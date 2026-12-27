@@ -11,6 +11,7 @@ use web_sys::HtmlMediaElement;
 use web_sys::Storage;
 
 use crate::equalizer_chain::Profile;
+use crate::media_play;
 use crate::music_gain::MusicGain;
 use crate::playback_info::PlaybackPlan;
 
@@ -25,6 +26,8 @@ pub const CROSSFADES: [u32; 3] = [0, 3, 6];
 pub struct Preloaded {
     /// Its place in the queue.
     pub index: usize,
+    /// Its track: the entry at `index` changes when the queue does.
+    pub item_id: String,
     pub plan: PlaybackPlan,
 }
 
@@ -90,10 +93,12 @@ impl MusicDeck {
         self.element(1 - self.active.get_value())
     }
 
-    /// Whether queue entry `index` is the one loaded.
-    pub fn has_next_at(self, index: usize) -> bool {
-        self.next
-            .with_value(|next| next.as_ref().is_some_and(|next| next.index == index))
+    /// Whether queue entry `index`, track `item_id`, is the one loaded.
+    pub fn has_next_at(self, index: usize, item_id: &str) -> bool {
+        self.next.with_value(|next| {
+            next.as_ref()
+                .is_some_and(|next| next.index == index && next.item_id == item_id)
+        })
     }
 
     /// Loads `next` on the standby element (it stays paused).
@@ -115,7 +120,7 @@ impl MusicDeck {
         self.active.set_value(1 - self.active.get_value());
         if let Some(element) = self.active() {
             element.set_volume(if fade { 0.0 } else { volume });
-            drop(element.play());
+            media_play::play(&element);
         }
         if fade {
             self.fading.set_value(true);
@@ -208,4 +213,38 @@ impl MusicDeck {
 
 fn local_storage() -> Option<Storage> {
     web_sys::window()?.local_storage().ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::playback_info::PlayMethod;
+    use crate::playback_info::SourceFacts;
+
+    #[test]
+    fn the_preload_is_the_next_track_only_while_its_entry_is() {
+        let deck = MusicDeck::new();
+        deck.preload(Preloaded {
+            index: 2,
+            item_id: "b".to_owned(),
+            plan: PlaybackPlan {
+                url: String::new(),
+                play_method: PlayMethod::DirectPlay,
+                is_hls: false,
+                media_source_id: String::new(),
+                play_session_id: String::new(),
+                audio_stream_index: None,
+                subtitle_stream_index: None,
+                streams: Vec::new(),
+                fonts: Vec::new(),
+                source: SourceFacts::default(),
+            },
+        });
+        assert!(deck.has_next_at(2, "b"));
+        assert!(
+            !deck.has_next_at(2, "x"),
+            "another track queued next at the same place"
+        );
+        assert!(!deck.has_next_at(3, "b"), "moved down the queue");
+    }
 }

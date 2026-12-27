@@ -85,7 +85,7 @@ async fn item_counts(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let user = user_checks::query_user(&state, &authorized.auth.info, &params).await?;
-    let is_favorite = params.optional::<bool>("isFavorite")?;
+    let is_favorite = params.optional_bool("isFavorite")?;
     let count = async |kind: ItemKind| -> Result<i32, ApiError> {
         let query = ItemQuery {
             user_id: user.as_ref().map(|user| user.id),
@@ -184,7 +184,7 @@ async fn media_folders(
     negotiation: Negotiation,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let is_hidden = params.optional::<bool>("isHidden")?;
+    let is_hidden = params.optional_bool("isHidden")?;
     let query = ItemQuery {
         restrictions: Some(ContentRestrictions::for_viewer(None)),
         include_kinds: vec![ItemKind::CollectionFolder, ItemKind::PlaylistsFolder],

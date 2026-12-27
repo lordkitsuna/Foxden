@@ -212,6 +212,7 @@ async fn walk_media_folders(
         return Vec::new();
     }
     let mut walks = JoinSet::new();
+    let mut started: Vec<(usize, PathBuf)> = Vec::new();
     for (index, info) in library.options.path_infos.iter().enumerate() {
         let folder = PathBuf::from(&info.path);
         let mut options = options.clone();
@@ -226,6 +227,7 @@ async fn walk_media_folders(
             }
             options.only = Some(inside);
         }
+        started.push((index, folder.clone()));
         walks.spawn(async move {
             let walked = walk::walk(&folder, options).await;
             (index, folder, walked)
@@ -236,6 +238,13 @@ async fn walk_media_folders(
         match joined {
             Ok(done) => walked.push(done),
             Err(error) => tracing::error!(%error, "a folder walk failed"),
+        }
+    }
+    // A walk that failed as a task (a panic) gave no tree: its folder's
+    // items must not count as gone.
+    for (index, folder) in started {
+        if !walked.iter().any(|(done, _, _)| *done == index) {
+            report.unreadable_folders.push(folder);
         }
     }
     walked.sort_by_key(|(index, _, _)| *index);

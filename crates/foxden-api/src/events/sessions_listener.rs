@@ -7,6 +7,8 @@
 //! reports, and for plain activity and automatic progress only to those
 //! whose interval has passed since their last list. Administrators and
 //! API keys see every session, other users the sessions they are in.
+//! Each session carries its `TranscodingInfo`, as `GET /Sessions` gives
+//! it (the dashboard replaces its sessions with these lists).
 
 use foxden_auth::AuthorizationInfo;
 use foxden_core::PermissionKind;
@@ -15,13 +17,13 @@ use foxden_model::generated::enums::SessionMessageType;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::sessions::periodic_subscribers::Delivery;
 use crate::sessions::periodic_subscribers::PeriodicSubscribers;
 use crate::sessions::session_registry;
 use crate::sessions::session_registry::SessionEvent;
-use crate::sessions::session_registry::SessionRegistry;
 use crate::sessions::session_registry::SharedSession;
-use crate::sessions::session_sockets::SessionSockets;
+use crate::sessions::session_routes;
 use crate::sessions::session_sockets::SocketKey;
 
 /// Whose sessions a subscriber sees.
@@ -63,12 +65,7 @@ impl SessionsListener {
     }
 
     /// A session event: sends the lists that are due.
-    pub fn notify(
-        &self,
-        sessions: &SessionRegistry,
-        sockets: &SessionSockets,
-        event: SessionEvent,
-    ) {
+    pub fn notify(&self, state: &AppState, event: SessionEvent) {
         // `SendData(false)` for activity and automatic progress.
         let delivery = if matches!(
             event,
@@ -84,9 +81,14 @@ impl SessionsListener {
         }
         // The sessions' large parts are shared, not copied; each viewer's
         // list is written once, whatever its number of subscribers.
-        let all = sessions.all_shared();
+        let mut all = state.sessions.all_shared();
+        for session in &mut all {
+            session_routes::fill_transcoding_info(state, session);
+        }
         self.subscribers
-            .send(sockets, delivery, |viewer| sessions_text(&all, viewer));
+            .send(&state.session_sockets, delivery, |viewer| {
+                sessions_text(&all, viewer)
+            });
     }
 }
 

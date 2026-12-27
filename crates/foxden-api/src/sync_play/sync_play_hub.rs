@@ -46,7 +46,10 @@ impl SyncPlayHub {
         read(&self.lock())
     }
 
-    /// Changes the groups at `now` and sends what they say.
+    /// Changes the groups at `now` and sends what they say, before the
+    /// next change: two changes at once (a request and the timer, two
+    /// members) reach every socket in the order they were made, so no
+    /// member gets an older `Pause` after a newer `Unpause`.
     pub fn change<T>(
         &self,
         state: &AppState,
@@ -57,12 +60,13 @@ impl SyncPlayHub {
         let (answer, any_group) = {
             let mut groups = self.lock();
             let answer = change(&mut groups, now, &mut out);
+            // Only queued here (`SessionSockets` takes no other lock).
+            deliver(state, &out);
             (answer, !groups.is_empty())
         };
         if any_group {
             self.group_made.notify_one();
         }
-        deliver(state, &out);
         answer
     }
 }

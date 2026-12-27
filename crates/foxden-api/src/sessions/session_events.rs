@@ -16,10 +16,7 @@ use crate::sessions::session_registry::SharedSession;
 
 /// Tells the listeners about `event`.
 pub fn publish(state: &AppState, event: SessionEvent) {
-    state
-        .feeds
-        .sessions
-        .notify(&state.sessions, &state.session_sockets, event);
+    state.feeds.sessions.notify(state, event);
 }
 
 /// Ends a device's sessions, every user's (a revoked or deleted device),

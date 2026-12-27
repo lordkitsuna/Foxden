@@ -69,6 +69,7 @@ fn main() -> anyhow::Result<()> {
     // Before any thread starts too: it sets environment variables.
     let anv_debug = driver_environment::apply(&config.transcoding());
     let runtime = tokio::runtime::Runtime::new().context("starting the async runtime")?;
+    let locked = lock == LockOutcome::Locked;
     let restart = runtime.block_on(run(options, paths, lock, config, anv_debug));
     // Dropping the runtime would wait for every blocking task without
     // end (a file copy, a hash of a large file); `run` gave its own work
@@ -77,7 +78,7 @@ fn main() -> anyhow::Result<()> {
     let restart = restart?;
     if !restart {
         Ok(())
-    } else if lock == LockOutcome::Locked && SystemdNotifier::from_environment().is_some() {
+    } else if locked && SystemdNotifier::from_environment().is_some() {
         // A fresh start from systemd, so the new process locks anew.
         std::process::exit(server_lock::RESTART_EXIT_STATUS)
     } else {
@@ -325,9 +326,6 @@ fn spawn_systemd_notifications(supervisor: &mut TaskSupervisor) {
     });
 }
 
-/// Starts the task that turns SIGINT/SIGTERM into a shutdown.
-/// Runs library scans on request (the "Scan Media Library" task asks on
-/// its schedule) and the real-time monitor that requests them.
 /// Moves the trickplay sets to a newly configured folder (ADR 0071), at
 /// background priority; nothing when no move is due.
 fn spawn_trickplay_move(supervisor: &mut TaskSupervisor, state: &AppState) {
@@ -345,6 +343,8 @@ fn spawn_trickplay_move(supervisor: &mut TaskSupervisor, state: &AppState) {
     });
 }
 
+/// Runs library scans on request (the "Scan Media Library" task asks on
+/// its schedule) and the real-time monitor that requests them.
 fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     let scans = Arc::clone(&state.scans);
     supervisor.spawn("library-scans", |token| async move {
@@ -405,6 +405,7 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
     });
 }
 
+/// Starts the task that turns SIGINT/SIGTERM into a shutdown.
 fn spawn_signal_watch(supervisor: &mut TaskSupervisor) {
     // Cancels the root token: a task's own token is a child, and cancelling
     // a child does not reach its parent.

@@ -99,9 +99,6 @@ pub struct MatroskaTrack {
     pub flags: TrackFlags,
     pub video: VideoFields,
     pub audio: AudioFields,
-    /// `ContentEncodings` present: block data may be compressed or
-    /// encrypted.
-    pub has_encodings: bool,
     /// How the frames are stored.
     pub content_encoding: ContentEncoding,
     /// `BlockAdditionMapping`s: `BlockAddIDType` (0 when absent) and
@@ -152,7 +149,6 @@ impl MatroskaTrack {
             },
             video,
             audio,
-            has_encodings: element::last(&children, ids::CONTENT_ENCODINGS).is_some(),
             content_encoding: ContentEncoding::of_track(&children)?,
             block_additions: block_additions(&children)?,
         })

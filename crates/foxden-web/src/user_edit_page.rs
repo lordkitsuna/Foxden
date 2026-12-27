@@ -119,8 +119,9 @@ pub async fn show(
         }
         UserTab::Access => TabContent::Access(access_lists(&state.api, &caller).await?, policy),
         UserTab::Parental => {
-            let sections = parental_sections(&state.api, &caller, text).await?;
-            TabContent::Parental(sections, policy, id.clone())
+            let groups = rating_groups(&state.api, &caller).await?;
+            let shown = shown_parental_policy(&groups, &policy);
+            TabContent::Parental(parental_sections(&groups, text), shown, id.clone())
         }
         UserTab::Password => TabContent::Password {
             is_self,
@@ -193,6 +194,7 @@ fn saved_message(saved: &str) -> &'static str {
         "mismatch" => "PasswordMatchError",
         "reset" => "PasswordResetComplete",
         "password" => "PasswordSaved",
+        "wrong-current" => "FoxdenWrongCurrentPassword",
         "schedule-error" => "ErrorStartHourGreaterThanEnd",
         other => sign_in_tab::message_key(other).unwrap_or("SettingsSaved"),
     }
@@ -423,17 +425,153 @@ fn access_form(
     }
 }
 
-/// Parental control: the highest rating (the server's ratings, those of
-/// one score grouped as jellyfin-web groups them), unrated items, tags.
-async fn parental_sections(
-    api: &ApiClient,
-    caller: &Caller,
-    text: Translations,
-) -> Result<Vec<ConfigSection>, ApiFailure> {
+/// The highest rating a user may watch: a score and its sub-score
+/// (`MaxParentalRating`, `MaxParentalSubRating`). The server reads no
+/// sub-score as 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RatingLimit {
+    score: i32,
+    sub_score: Option<i32>,
+}
+
+impl RatingLimit {
+    /// The limit as a choice's value: `17`, or `17:1` with a sub-score.
+    fn to_choice_value(self) -> String {
+        match self.sub_score {
+            Some(sub_score) => format!("{}:{sub_score}", self.score),
+            None => self.score.to_string(),
+        }
+    }
+
+    /// The limit a choice's value names.
+    fn from_choice_value(text: &str) -> Option<Self> {
+        let (score, sub_score) = match text.split_once(':') {
+            Some((score, sub_score)) => (score, Some(sub_score.parse::<i32>().ok()?)),
+            None => (text, None),
+        };
+        Some(Self {
+            score: score.parse::<i32>().ok()?,
+            sub_score,
+        })
+    }
+
+    /// The order the server compares limits in.
+    fn rank(self) -> (i32, i32) {
+        (self.score, self.sub_score.unwrap_or(0))
+    }
+}
+
+/// The ratings of one score and sub-score, as one choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RatingGroup {
+    limit: RatingLimit,
+    /// The ratings' names, joined with `/`.
+    label: String,
+}
+
+/// The server's ratings, those of one score and sub-score in a row
+/// grouped as jellyfin-web groups them.
+async fn rating_groups(api: &ApiClient, caller: &Caller) -> Result<Vec<RatingGroup>, ApiFailure> {
     let ratings: Vec<ParentalRating> = api.get(caller, "/Localization/ParentalRatings").await?;
-    let choices = rating_choices(ratings);
+    Ok(grouped_ratings(ratings))
+}
+
+fn grouped_ratings(ratings: Vec<ParentalRating>) -> Vec<RatingGroup> {
+    let mut groups: Vec<RatingGroup> = Vec::new();
+    for rating in ratings {
+        let limit = match (&rating.rating_score, rating.value) {
+            (Some(score), _) => RatingLimit {
+                score: score.score,
+                sub_score: score.sub_score,
+            },
+            (None, Some(score)) => RatingLimit {
+                score,
+                sub_score: None,
+            },
+            (None, None) => continue,
+        };
+        match groups.last_mut() {
+            Some(last) if last.limit == limit => {
+                last.label = format!("{}/{}", last.label, rating.name);
+            }
+            _ => groups.push(RatingGroup {
+                limit,
+                label: rating.name,
+            }),
+        }
+    }
+    groups
+}
+
+/// The choice `policy`'s limit shows as: the group with its score and
+/// sub-score, else (a limit no rating has) the highest group within it.
+fn chosen_limit(groups: &[RatingGroup], policy: &Value) -> Option<RatingLimit> {
+    let number = |key: &str| {
+        policy
+            .get(key)
+            .and_then(Value::as_i64)
+            .and_then(|number| i32::try_from(number).ok())
+    };
+    let wanted = RatingLimit {
+        score: number("MaxParentalRating")?,
+        sub_score: number("MaxParentalSubRating"),
+    };
+    if groups.iter().any(|group| group.limit == wanted) {
+        return Some(wanted);
+    }
+    let mut within = None;
+    for group in groups {
+        if group.limit.rank() <= wanted.rank() {
+            within = Some(group.limit);
+        }
+    }
+    within
+}
+
+/// `policy` as the parental tab's form shows it: the limit as its
+/// choice's value.
+fn shown_parental_policy(groups: &[RatingGroup], policy: &Value) -> Value {
+    let mut shown = policy.clone();
+    if let Some(object) = shown.as_object_mut() {
+        let chosen = chosen_limit(groups, policy)
+            .map_or(Value::Null, |limit| Value::String(limit.to_choice_value()));
+        object.insert("MaxParentalRating".to_owned(), chosen);
+    }
+    shown
+}
+
+/// Writes the posted limit into `policy`, its score and sub-score (both
+/// null for none); a limit that is not a choice changes neither.
+fn apply_rating_limit(groups: &[RatingGroup], policy: &mut Value, form: &PostedForm) {
+    let Some(posted) = form.value("MaxParentalRating") else {
+        return;
+    };
+    let limit = if posted.is_empty() {
+        None
+    } else {
+        let Some(known) = RatingLimit::from_choice_value(posted)
+            .filter(|limit| groups.iter().any(|group| group.limit == *limit))
+        else {
+            return;
+        };
+        Some(known)
+    };
+    let Some(object) = policy.as_object_mut() else {
+        return;
+    };
+    let score = limit.map_or(Value::Null, |limit| Value::from(limit.score));
+    let sub_score = limit
+        .and_then(|limit| limit.sub_score)
+        .map_or(Value::Null, Value::from);
+    object.insert("MaxParentalRating".to_owned(), score);
+    object.insert("MaxParentalSubRating".to_owned(), sub_score);
+}
+
+/// Parental control: the highest rating (`groups`), unrated items, tags.
+fn parental_sections(groups: &[RatingGroup], text: Translations) -> Vec<ConfigSection> {
+    let choices = rating_choices(groups);
     let unrated = unrated_choices(text);
-    Ok(vec![ConfigSection {
+    vec![ConfigSection {
         title: "TabParentalControl",
         fields: vec![
             ConfigField::new(
@@ -452,35 +590,20 @@ async fn parental_sections(
             ConfigField::new("BlockedTags", "LabelBlockContentWithTags", FieldKind::List)
                 .with_help("BlockContentWithTagsHelp"),
         ],
-    }])
+    }]
 }
 
-/// The ratings as choices: none first, then one per score, the names of
-/// a score joined (jellyfin-web's grouping).
-fn rating_choices(ratings: Vec<ParentalRating>) -> Vec<Choice> {
+/// The rating groups as choices, after none.
+fn rating_choices(groups: &[RatingGroup]) -> Vec<Choice> {
     let mut choices = vec![Choice {
         value: String::new(),
         label: String::new(),
     }];
-    for rating in ratings {
-        let Some(score) = rating
-            .rating_score
-            .as_ref()
-            .map(|score| score.score)
-            .or(rating.value)
-        else {
-            continue;
-        };
-        let value = score.to_string();
-        match choices.last_mut() {
-            Some(last) if last.value == value => {
-                last.label = format!("{}/{}", last.label, rating.name)
-            }
-            _ => choices.push(Choice {
-                value,
-                label: rating.name,
-            }),
-        }
+    for group in groups {
+        choices.push(Choice {
+            value: group.limit.to_choice_value(),
+            label: group.label.clone(),
+        });
     }
     choices
 }
@@ -586,11 +709,12 @@ async fn save_policy(
             }
         }
         UserTab::Parental => {
-            let sections = parental_sections(api, caller, caller.translations()).await?;
+            let groups = rating_groups(api, caller).await?;
+            let sections = parental_sections(&groups, caller.translations());
             config_form::apply(&sections, &mut policy, form);
-            if let Some(object) = policy.as_object_mut() {
-                object.insert("MaxParentalSubRating".to_owned(), Value::Null);
-            }
+            // After the form's fields: the limit's choice names a score
+            // and a sub-score, which the form alone cannot write.
+            apply_rating_limit(&groups, &mut policy, form);
         }
         UserTab::Password | UserTab::SignIn => {}
     }
@@ -862,6 +986,108 @@ async fn save_password(
         new_pw: Some(new.to_owned()),
         ..UpdateUserPassword::default()
     };
-    api.post_ignoring_answer(caller, &path, &change).await?;
-    Ok("password")
+    // A wrong current password (an administrator changing their own) is
+    // a 403: said on the page, not an error page.
+    match api.post_ignoring_answer(caller, &path, &change).await {
+        Ok(()) => Ok("password"),
+        Err(ApiFailure::Status(StatusCode::FORBIDDEN)) => Ok("wrong-current"),
+        Err(failure) => Err(failure),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use foxden_model::generated::objects::ParentalRatingScore;
+
+    use super::*;
+
+    fn rating(name: &str, score: i32, sub_score: Option<i32>) -> ParentalRating {
+        ParentalRating {
+            name: name.to_owned(),
+            rating_score: Some(ParentalRatingScore { score, sub_score }),
+            value: Some(score),
+        }
+    }
+
+    /// Part of the United States' ratings, as the server lists them.
+    fn us_ratings() -> Vec<RatingGroup> {
+        grouped_ratings(vec![
+            rating("TV-14", 14, Some(0)),
+            rating("TV-14-D", 14, Some(1)),
+            rating("TV-14-L", 14, Some(1)),
+            rating("R", 17, Some(0)),
+            rating("NC-17", 17, Some(1)),
+            rating("TV-MA", 17, Some(1)),
+        ])
+    }
+
+    #[test]
+    fn ratings_of_one_score_and_sub_score_share_a_choice() {
+        let choices = rating_choices(&us_ratings());
+        let shown: Vec<(&str, &str)> = choices
+            .iter()
+            .map(|choice| (choice.value.as_str(), choice.label.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("", ""),
+                ("14:0", "TV-14"),
+                ("14:1", "TV-14-D/TV-14-L"),
+                ("17:0", "R"),
+                ("17:1", "NC-17/TV-MA"),
+            ]
+        );
+        assert_eq!(
+            RatingLimit::from_choice_value("17"),
+            Some(RatingLimit {
+                score: 17,
+                sub_score: None
+            })
+        );
+        assert_eq!(RatingLimit::from_choice_value("17:x"), None);
+    }
+
+    #[test]
+    fn the_shown_limit_is_the_stored_one_or_the_highest_within_it() {
+        let groups = us_ratings();
+        let shown =
+            |policy: Value| shown_parental_policy(&groups, &policy)["MaxParentalRating"].clone();
+        let exact = serde_json::json!({ "MaxParentalRating": 17, "MaxParentalSubRating": 1 });
+        assert_eq!(shown(exact), "17:1");
+        // No sub-score is read as 0 by the server: R, not NC-17.
+        let no_sub = serde_json::json!({ "MaxParentalRating": 17, "MaxParentalSubRating": null });
+        assert_eq!(shown(no_sub), "17:0");
+        let between = serde_json::json!({ "MaxParentalRating": 15 });
+        assert_eq!(shown(between), "14:1");
+        let none = serde_json::json!({ "MaxParentalRating": null });
+        assert_eq!(shown(none), Value::Null);
+    }
+
+    #[test]
+    fn a_saved_limit_keeps_its_sub_score() {
+        let groups = us_ratings();
+        let sections = parental_sections(&groups, Translations::choose(None, None));
+        let mut policy = serde_json::json!({
+            "MaxParentalRating": 14, "MaxParentalSubRating": 0, "BlockedTags": [],
+        });
+        let form = PostedForm::parse("MaxParentalRating=17%3A1&BlockedTags=gore");
+        config_form::apply(&sections, &mut policy, &form);
+        apply_rating_limit(&groups, &mut policy, &form);
+        assert_eq!(policy["MaxParentalRating"], 17);
+        assert_eq!(policy["MaxParentalSubRating"], 1);
+        let unknown = PostedForm::parse("MaxParentalRating=99%3A0");
+        apply_rating_limit(&groups, &mut policy, &unknown);
+        assert_eq!(policy["MaxParentalRating"], 17, "not a choice: kept");
+        let cleared = PostedForm::parse("MaxParentalRating=");
+        config_form::apply(&sections, &mut policy, &cleared);
+        apply_rating_limit(&groups, &mut policy, &cleared);
+        assert_eq!(policy["MaxParentalRating"], Value::Null);
+        assert_eq!(policy["MaxParentalSubRating"], Value::Null);
+    }
+
+    #[test]
+    fn a_wrong_current_password_has_its_own_message() {
+        assert_eq!(saved_message("wrong-current"), "FoxdenWrongCurrentPassword");
+    }
 }

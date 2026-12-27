@@ -9,6 +9,7 @@ use crate::CodecName;
 use crate::ProbeError;
 use crate::attached_picture::PNG_SIGNATURE;
 use crate::codec_names;
+use crate::id3v1_genres::GENRES;
 use crate::mp4::boxes;
 use crate::mp4::boxes::FourCc;
 use crate::probe_result;
@@ -267,7 +268,7 @@ fn item_value(kind: &FourCc, payload: &[u8]) -> Result<Option<String>, ProbeErro
     let value = cursor.rest();
     Ok(match kind {
         b"trkn" | b"disk" => number_of_total(value),
-        b"gnre" => None,
+        b"gnre" => id3v1_genre(value),
         b"cpil" | b"pgap" | b"pcst" | b"hdvd" | b"stik" | b"rtng" | b"akID" | b"egid" => {
             value.first().map(u8::to_string)
         }
@@ -278,6 +279,16 @@ fn item_value(kind: &FourCc, payload: &[u8]) -> Result<Option<String>, ProbeErro
             _ => Some(String::from_utf8_lossy(value).into_owned()),
         },
     })
+}
+
+/// `gnre` (`mov_metadata_gnre`): a byte ffmpeg skips, then an ID3v1
+/// genre number, one-based; numbers past the table give none.
+fn id3v1_genre(value: &[u8]) -> Option<String> {
+    let genre = usize::from(*value.get(1)?);
+    if !(1..GENRES.len()).contains(&genre) {
+        return None;
+    }
+    Some(GENRES[genre - 1].to_owned())
 }
 
 /// `trkn`/`disk`: "n" or "n/total".
@@ -376,6 +387,26 @@ mod tests {
         );
         assert_eq!(integer(&[0xFF, 0xFE], true).as_deref(), Some("-2"));
         assert_eq!(integer(&[0x01, 0x00], false).as_deref(), Some("256"));
+    }
+
+    #[test]
+    fn genre_numbers_are_id3v1_names() {
+        // An ilst `gnre` item: a `data` box (type 0, locale 0) of [0, 18].
+        let payload = [
+            0, 0, 0, 18, b'd', b'a', b't', b'a', 0, 0, 0, 0, 0, 0, 0, 0, 0, 18,
+        ];
+        assert_eq!(
+            item_value(b"gnre", &payload).expect("parses").as_deref(),
+            Some("Rock"),
+            "one-based"
+        );
+        assert_eq!(id3v1_genre(&[0, 0]), None, "no genre 0");
+        assert_eq!(id3v1_genre(&[0, 192]), None, "past ffmpeg's table");
+        assert_eq!(
+            id3v1_genre(&[0, 191]).as_deref(),
+            Some("Garage Rock"),
+            "the last one ffmpeg takes"
+        );
     }
 
     #[test]

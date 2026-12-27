@@ -173,9 +173,17 @@ pub(crate) async fn transcode(
         container,
         position_ticks: job.request.start_time_ticks,
     });
-    let file = file_response::open_ffmpeg_output(&output)
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let file = match file_response::open_ffmpeg_output(&output).await {
+        Ok(file) => file,
+        Err(error) => {
+            // The request counted on the job ends here, as the reader's
+            // drop would end it: ffmpeg must not run on for nobody.
+            if let Some(job) = &running {
+                manager.end_request(job);
+            }
+            return Err(ApiError::Internal(error.to_string()));
+        }
+    };
     drop(lock);
     let reader = ProgressiveReader {
         file,

@@ -74,7 +74,8 @@ async fn theme_media_of_an_item_or_its_parents(pool: PgPool) {
     let own =
         ok::<ThemeMediaResult>(&f, "admin-token", &format!("/Items/{alien}/ThemeSongs")).await;
     assert_eq!(own["TotalRecordCount"], 0, "none of its own");
-    let inherited = format!("/Items/{alien}/ThemeSongs?inheritFromParent=true");
+    // Any case, as .NET's `bool.Parse`.
+    let inherited = format!("/Items/{alien}/ThemeSongs?inheritFromParent=True");
     let inherited = ok::<ThemeMediaResult>(&f, "admin-token", &inherited).await;
     assert_eq!(names(&inherited["Items"]), ["Library"], "the library's");
     assert_eq!(

@@ -130,7 +130,17 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     };
     // ffmpeg finds a burnt-in subtitle's file itself.
     let unprepared = (backend == BackendKind::Gpu).then(|| job.clone());
-    let job = with_subtitle_file(state, job, backend, &slot).await?;
+    let job = match with_subtitle_file(state, job, backend, &slot).await {
+        Ok(job) => job,
+        Err(error) => {
+            // Not left behind empty: it would count against the stream
+            // limit and as the play session's job until it idled out.
+            if slot.try_lock().is_ok_and(|open| open.is_none()) {
+                state.media.hls_jobs.remove(&key, &slot);
+            }
+            return Err(error);
+        }
+    };
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
     let worker_slot = Arc::clone(&slot);
     let made = tokio::task::spawn_blocking(move || maker.make(&worker_slot, plan))

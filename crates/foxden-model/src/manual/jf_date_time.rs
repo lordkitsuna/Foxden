@@ -3,8 +3,10 @@
 //! Serialization matches `JsonDateTimeConverter`: the fractional part is
 //! written in .NET ticks (100 ns) — 7 digits when the sub-second part is
 //! below one millisecond, otherwise with trailing zeros trimmed; a `Z`
-//! suffix is always written. Deserialization accepts RFC 3339 with any
-//! number of fraction digits (0–9); a missing offset means UTC.
+//! suffix is always written. Deserialization accepts what .NET's
+//! `Utf8JsonReader.GetDateTime` reads: RFC 3339 with any number of
+//! fraction digits (0–9), seconds left out, or a date alone (midnight); a
+//! missing offset means UTC.
 
 use core::fmt;
 use core::str::FromStr;
@@ -72,23 +74,38 @@ impl fmt::Display for JfDateTime {
 impl FromStr for JfDateTime {
     type Err = Error;
 
-    /// Parses an RFC 3339 date-time; a missing offset means UTC.
+    /// Parses an RFC 3339 date-time, or one of the shorter forms .NET
+    /// reads ([`shorter_form`]); a missing offset means UTC.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         let datetime = match DateTime::parse_from_rfc3339(value) {
             Ok(datetime) => datetime.with_timezone(&Utc),
-            // .NET's `GetDateTime` also reads offset-less values; chrono's
-            // `NaiveDateTime::from_str` accepts `T`-separated values with 0–9
-            // fraction digits.
-            Err(source) => value
-                .parse::<NaiveDateTime>()
-                .map(|naive| naive.and_utc())
-                .map_err(|_| Error::DateTimeParse {
-                    value: value.to_owned(),
-                    source,
-                })?,
+            Err(source) => shorter_form(value).ok_or_else(|| Error::DateTimeParse {
+                value: value.to_owned(),
+                source,
+            })?,
         };
         Ok(Self(datetime))
     }
+}
+
+/// The forms of .NET's `GetDateTime` (the ISO 8601-1:2019 extended
+/// profile) that are not RFC 3339: no offset (UTC), no seconds, or a date
+/// alone (midnight UTC). jellyfin-web's metadata editor sends a date it
+/// changed alone (`"PremiereDate": "2024-05-13"`).
+fn shorter_form(value: &str) -> Option<DateTime<Utc>> {
+    // `T`-separated, with 0–9 fraction digits.
+    if let Ok(naive) = value.parse::<NaiveDateTime>() {
+        return Some(naive.and_utc());
+    }
+    if let Ok(zoned) = DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M%:z") {
+        return Some(zoned.with_timezone(&Utc));
+    }
+    let minutes = value.strip_suffix(['Z', 'z']).unwrap_or(value);
+    if let Ok(naive) = NaiveDateTime::parse_from_str(minutes, "%Y-%m-%dT%H:%M") {
+        return Some(naive.and_utc());
+    }
+    let date = value.parse::<NaiveDate>().ok()?;
+    Some(date.and_time(NaiveTime::MIN).and_utc())
 }
 
 impl Default for JfDateTime {

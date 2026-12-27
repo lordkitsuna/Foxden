@@ -50,7 +50,7 @@ async fn available_options(
     params: QueryParams,
 ) -> Result<Response, ApiError> {
     let content_type = params.optional::<CollectionType>("libraryContentType")?;
-    let is_new_library = params.optional::<bool>("isNewLibrary")?.unwrap_or(false);
+    let is_new_library = params.optional_bool("isNewLibrary")?.unwrap_or(false);
     let types = representative_types(content_type);
     let config = state.config.server();
     let disabled_image_fetchers = |item_type: &str| -> Vec<String> {

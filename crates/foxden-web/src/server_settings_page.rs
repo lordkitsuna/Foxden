@@ -39,6 +39,7 @@ use crate::network_settings;
 use crate::page_error::PageError;
 use crate::playback_settings;
 use crate::posted_form::PostedForm;
+use crate::shell_data::ShellData;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
@@ -394,7 +395,7 @@ pub async fn save_metadata(
     save(&state, &caller, &body, SettingsKind::Metadata).await
 }
 
-/// `GET /web/dashboard/playback/{resume|streaming|transcoding}`.
+/// `GET /web/dashboard/playback/{resume|streaming|streamlimits|storage|transcoding|trickplay}`.
 pub async fn show_playback(
     State(state): State<WebState>,
     Path(page): Path<String>,
@@ -452,6 +453,21 @@ async fn show(
         kind.sections(&state.api, caller, text),
     );
     let (config, sections) = (config?, sections?);
+    render(state, caller, shell, kind, config, sections, None).await
+}
+
+/// The page of `kind` showing `config` (as the server answers it), with
+/// the reasons the server `refused` a save above the form.
+async fn render(
+    state: &WebState,
+    caller: &Caller,
+    shell: ShellData,
+    kind: SettingsKind,
+    config: Value,
+    sections: Vec<ConfigSection>,
+    refused: Option<Vec<String>>,
+) -> Result<Response, PageError> {
+    let text = caller.translations();
     let scan = match kind {
         SettingsKind::LibraryDisplay => Some(LibraryScanSettings::load(&state.api, caller).await?),
         _ => None,
@@ -462,11 +478,12 @@ async fn show(
         None => config,
     };
     let content = move || {
+        let refused = refused.map(|problems| refused_view(kind, problems, text));
         let splash =
             (kind == SettingsKind::Branding).then(|| branding_page::splash_section(&config, text));
         let scan = scan.map(|scan| scan.section(text));
         let form = config_form::render(sections, &config, kind.page_path(), text);
-        view! { {form}{splash}{scan} }
+        view! { {refused}{form}{splash}{scan} }
     };
     Ok(dashboard_page::render_page(
         state,
@@ -476,6 +493,28 @@ async fn show(
         kind.dashboard_page(),
         content,
     ))
+}
+
+/// The server's reasons for refusing a save of `kind`.
+fn refused_view(
+    kind: SettingsKind,
+    problems: Vec<String>,
+    text: Translations,
+) -> impl IntoView + use<> {
+    let mut items = Vec::new();
+    for problem in problems {
+        items.push(view! { <li>{problem}</li> });
+    }
+    // The form does not show a typed API key again.
+    let secret_again =
+        (kind == SettingsKind::Denkeeper).then(|| view! { <p>{text.get("FoxdenSecretAgain")}</p> });
+    view! {
+        <div class="settings-hint" role="alert">
+            <p>{text.get("FoxdenProviderRefused")}</p>
+            <ul>{items}</ul>
+            {secret_again}
+        </div>
+    }
 }
 
 /// `POST /web/dashboard/settings`.
@@ -570,7 +609,7 @@ async fn save(
     body: &str,
     kind: SettingsKind,
 ) -> Result<Response, PageError> {
-    dashboard_page::admin_shell(&state.api, caller).await?;
+    let shell = dashboard_page::admin_shell(&state.api, caller).await?;
     let text = caller.translations();
     let (config, sections) = futures_util::join!(
         state.api.get::<Value>(caller, kind.api_path()),
@@ -582,10 +621,19 @@ async fn save(
         Some(scope) => config_form::apply(&sections, &mut config[scope], &posted),
         None => config_form::apply(&sections, &mut config, &posted),
     }
-    state
+    // A refused save (a folder overlapping a library, a Denkeeper that
+    // does not answer) shows the server's reasons above the form as
+    // posted, instead of an error page.
+    if let Err(problems) = state
         .api
-        .post_ignoring_answer(caller, kind.api_path(), &config)
-        .await?;
+        .post_checked(caller, kind.api_path(), &config)
+        .await?
+    {
+        let mut response =
+            render(state, caller, shell, kind, config, sections, Some(problems)).await?;
+        *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+        return Ok(response);
+    }
     Ok(Redirect::to(
         &caller
             .base()
