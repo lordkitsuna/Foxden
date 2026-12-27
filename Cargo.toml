@@ -107,7 +107,7 @@ libc = "0.2.191"
 libwebp-sys = "0.14.5"
 jpegxl-rs = { version = "0.17.0", default-features = false, features = ["vendored"] }
 jxl-encoder = { version = "0.3.4", default-features = false, features = ["std", "jpeg-reencoding"] }
-if-addrs = { version = "0.15.0", features = ["link-local"] }
+if-addrs = { version = "0.16.0", features = ["link-local"] }
 # Reads Jellyfin's jellyfin.db for the importer (ADR 0059); bundled
 # SQLite, so hosts need no libsqlite3.
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
