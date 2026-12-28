@@ -1703,6 +1703,56 @@ async fn video_pictures_follow_the_librarys_image_fetchers(pool: PgPool) {
 }
 
 #[foxden_test_database::test]
+async fn locked_items_take_embedded_pictures_only_on_a_full_image_refresh(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let folder = f.media().join("Ronin (1998)");
+    fs::create_dir_all(&folder).expect("folder");
+    let ronin = folder.join("Ronin (1998).mkv");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/image_attachments.mka");
+    fs::copy(&source, &ronin).expect("copy");
+    fs::write(
+        folder.join("Ronin (1998).nfo"),
+        "<movie><title>Ronin</title><lockdata>true</lockdata></movie>",
+    )
+    .expect("nfo");
+    f.scan(5).await;
+    let ronin_id = ItemId::from_key(
+        ItemKind::Movie,
+        &ronin.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    assert!(
+        image_sources(&f.database, ronin_id).await.is_empty(),
+        "a locked item's scan runs no image fetcher"
+    );
+    let scope = |images| RefreshScope {
+        root: ronin_id,
+        options: RefreshOptions {
+            metadata: MetadataRefreshMode::Default,
+            images,
+            ..RefreshOptions::default()
+        },
+    };
+    f.refresh(10, Some(&scope(MetadataRefreshMode::Default)))
+        .await;
+    assert!(
+        image_sources(&f.database, ronin_id).await.is_empty(),
+        "nor a default image refresh"
+    );
+    f.refresh(20, Some(&scope(MetadataRefreshMode::FullRefresh)))
+        .await;
+    assert!(
+        image_sources(&f.database, ronin_id)
+            .await
+            .contains(&ImageSource::Embedded),
+        "a full image refresh does (ProviderManager.CanRefreshImages)"
+    );
+}
+
+#[foxden_test_database::test]
 async fn replace_all_images_reads_nfo_images_again_and_keeps_uploads(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");

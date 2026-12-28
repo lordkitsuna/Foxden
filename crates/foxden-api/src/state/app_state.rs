@@ -577,7 +577,7 @@ fn content_type_overrides(server: &ServerConfiguration) -> Vec<ContentTypeOverri
 
 /// `MetadataOptions[].DisabledImageFetchers` as the scan reads them
 /// (options without an item type match no item, as in Jellyfin).
-fn disabled_image_fetchers(server: &ServerConfiguration) -> Vec<DisabledImageFetchers> {
+pub(crate) fn disabled_image_fetchers(server: &ServerConfiguration) -> Vec<DisabledImageFetchers> {
     let mut disabled = Vec::new();
     for options in &server.metadata_options {
         if let Some(item_type) = &options.item_type {

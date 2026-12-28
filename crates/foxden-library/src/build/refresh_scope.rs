@@ -100,6 +100,16 @@ impl RefreshTargets {
         })
     }
 
+    /// A full image refresh (`ImageRefreshMode=FullRefresh`, which
+    /// "Replace all images" sends too): the only one that runs image
+    /// fetchers for a locked item (`ProviderManager.CanRefreshImages`).
+    #[must_use]
+    pub fn refreshes_images_fully(&self, id: ItemId) -> bool {
+        self.options_for(id).is_some_and(|options| {
+            options.replace_all_images || options.images == MetadataRefreshMode::FullRefresh
+        })
+    }
+
     /// `ReplaceAllImages`: NFO and embedded images are dropped and read
     /// again (uploads stay, ADR 0018).
     #[must_use]

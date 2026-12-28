@@ -2090,7 +2090,10 @@ P9.1b (`foxden_api::image_tags`).
   picture a tenth of the way in (ten seconds without a run time), at
   the video's size, as `frame.jpg` in its metadata folder, taken by the
   picture queue after scans and refreshes. It runs where the library's
-  type options for the item type list the fetcher, or have none.
+  type options for the item type list the fetcher, or, with none, where
+  the server's `MetadataOptions` for the type do not disable it. A
+  locked item still gets one (the queue does not know the refresh mode;
+  Jellyfin would skip it but on a full image refresh).
   `/Libraries/AvailableOptions` offers it for video types, on by default
   for a new library as in Jellyfin. The image counts as extracted from
   the file (source `Embedded`): kept while the file is unchanged and no
@@ -2874,7 +2877,9 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   with no `TypeOptions` for that type, when the server's
   `MetadataOptions` for it do not disable it. A file probed with the
   extractor off keeps the embedded images it had (only "Replace all
-  images" drops them).
+  images" drops them). A locked item (`LockData`) runs neither but on a
+  full image refresh (`ImageRefreshMode=FullRefresh`, or "Replace all
+  images"), as Jellyfin's `ProviderManager.CanRefreshImages`.
 - Update reports (`/Library/Series|Movies/Added|Updated`,
   `/Library/Media/Updated`) ask for the incremental scan the realtime
   monitor asks for, when a series has the TheTVDB id, a movie the IMDb

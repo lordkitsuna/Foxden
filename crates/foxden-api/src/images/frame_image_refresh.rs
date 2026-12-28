@@ -3,8 +3,9 @@
 //! tenth of the way in (ten seconds in without a run time), at the
 //! video's own size, stored as `frame.jpg` in the item's metadata folder.
 //! Taken by the picture queue after scans and refreshes, where the
-//! library's type options list the fetcher (Jellyfin's default for new
-//! libraries; without type options it is on). The picture is taken as
+//! fetcher runs (`ImageFetchers`: the library's type options list it,
+//! Jellyfin's default for new libraries; without them, the server's
+//! metadata options for the type do not turn it off). The picture is taken as
 //! chapter pictures are (ADR 0062): the first keyframe of the ten seconds
 //! after that time, else the picture shown then.
 //!
@@ -25,6 +26,8 @@ use foxden_core::LibraryOptions;
 use foxden_core::MediaStreamType;
 use foxden_core::ServerPaths;
 use foxden_images::ImageFacts;
+use foxden_library::build::DisabledImageFetchers;
+use foxden_library::build::ImageFetchers;
 use foxden_media::chapter_pictures;
 use foxden_media::chapter_pictures::ChapterPictureRequest;
 use foxden_media::file_position;
@@ -35,6 +38,7 @@ use crate::events::server_events;
 use crate::images::chapter_image_refresh;
 use crate::images::trickplay_refresh;
 use crate::rustpiped::remote_playback;
+use crate::state::app_state;
 
 /// The fetcher's name in library options (`VideoImageProvider.Name`).
 pub const SCREEN_GRABBER: &str = "Screen Grabber";
@@ -61,7 +65,8 @@ pub async fn refresh(
     let folder = ServerPaths::item_metadata_dir(&state.environment.paths.metadata_dir(), item.id);
     let file = folder.join("frame.jpg");
     let file_name = file.to_string_lossy().into_owned();
-    let wanted = grabber_enabled(options, item)
+    let disabled = app_state::disabled_image_fetchers(&state.config.server());
+    let wanted = grabber_enabled(options, &disabled, item)
         && !item.is_virtual
         && !item.is_folder
         && !chapter_image_refresh::is_shortcut(path)
@@ -116,17 +121,17 @@ pub async fn refresh(
     Ok(true)
 }
 
-/// `IsImageFetcherEnabled`: the item type's options list the fetcher, or
-/// there are none for the type.
-fn grabber_enabled(options: &LibraryOptions, item: &Item) -> bool {
-    options
-        .type_options(item.kind.as_str())
-        .is_none_or(|type_options| {
-            type_options
-                .image_fetchers
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(SCREEN_GRABBER))
-        })
+/// `IsImageFetcherEnabled` for the screen grabber.
+fn grabber_enabled(
+    options: &LibraryOptions,
+    server: &[DisabledImageFetchers],
+    item: &Item,
+) -> bool {
+    let fetchers = ImageFetchers {
+        library: Some(options),
+        server,
+    };
+    fetchers.is_enabled(item.kind.as_str(), SCREEN_GRABBER)
 }
 
 /// A tenth of the run time, else ten seconds.
@@ -198,16 +203,33 @@ mod tests {
     }
 
     #[test]
-    fn type_options_without_the_grabber_turn_it_off() {
+    fn the_grabber_follows_the_librarys_and_the_servers_options() {
         let movie = Item::new(ItemId::from_uuid(Uuid::nil()), ItemKind::Movie, "Heat");
         let mut options = LibraryOptions::default();
-        assert!(grabber_enabled(&options, &movie), "on without type options");
+        assert!(
+            grabber_enabled(&options, &[], &movie),
+            "on without type options"
+        );
+        let server = [DisabledImageFetchers {
+            item_type: "Movie".to_owned(),
+            fetchers: vec!["Screen Grabber".to_owned()],
+        }];
+        assert!(
+            !grabber_enabled(&options, &server, &movie),
+            "the server turns it off"
+        );
         options.type_options.push(TypeOptions {
             item_type: "Movie".to_owned(),
             ..TypeOptions::default()
         });
-        assert!(!grabber_enabled(&options, &movie), "off when not listed");
+        assert!(
+            !grabber_enabled(&options, &[], &movie),
+            "off when not listed"
+        );
         options.type_options[0].image_fetchers = vec!["screen grabber".to_owned()];
-        assert!(grabber_enabled(&options, &movie), "listed, case ignored");
+        assert!(
+            grabber_enabled(&options, &server, &movie),
+            "the library's type options win, case ignored"
+        );
     }
 }

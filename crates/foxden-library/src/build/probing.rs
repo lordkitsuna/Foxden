@@ -145,7 +145,8 @@ pub async fn probe_media(
             // Recorded as matched: the next scan finds it unchanged.
             file.sidecar_files.push(saved.clone());
         }
-        if extracts_pictures(item, options) {
+        let locked = item.is_locked || stored.get(&item.id).is_some_and(|known| known.is_locked);
+        if extracts_pictures(item, locked, options) {
             // A reprobed file's pictures replace those carried over.
             item.images
                 .retain(|image| image.source != ImageSource::Embedded);
@@ -439,13 +440,21 @@ fn save_lyrics(path: &Path, lyrics: &str) -> Option<String> {
 
 /// Whether the library runs the fetcher for the pictures embedded in the
 /// item's file (`Embedded Image Extractor` for a video, `Image Extractor`
-/// for a track).
-fn extracts_pictures(item: &Item, options: &ProbeOptions<'_>) -> bool {
+/// for a track). A locked item runs none but on a full image refresh,
+/// as Jellyfin's `CanRefreshImages` (the pictures it has stay).
+fn extracts_pictures(item: &Item, locked: bool, options: &ProbeOptions<'_>) -> bool {
     let fetcher = match item.media_type {
         Some(MediaType::Audio) => AUDIO_IMAGE_EXTRACTOR,
         Some(MediaType::Video) => EMBEDDED_IMAGE_EXTRACTOR,
         _ => return false,
     };
+    if locked
+        && !options
+            .refresh
+            .is_some_and(|refresh| refresh.refreshes_images_fully(item.id))
+    {
+        return false;
+    }
     options
         .image_fetchers
         .is_enabled(item.kind.as_str(), fetcher)

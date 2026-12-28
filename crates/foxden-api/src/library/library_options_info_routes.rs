@@ -10,6 +10,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
 use axum::routing;
+use foxden_library::build;
 use foxden_model::generated::enums::CollectionType;
 use foxden_model::generated::enums::ImageType;
 use foxden_model::generated::objects::ImageOption;
@@ -38,9 +39,9 @@ pub const LIBRARY_OPTIONS_INFO_ROUTES: &[ApiRoute] = &[ApiRoute::new(
 /// The NFO reader (`NfoProvider::NAME`).
 const NFO: &str = "Nfo";
 /// Pictures embedded in video files (Jellyfin's `EmbeddedImageProvider`).
-const EMBEDDED_IMAGES: &str = "Embedded Image Extractor";
+const EMBEDDED_IMAGES: &str = build::EMBEDDED_IMAGE_EXTRACTOR;
 /// Cover art embedded in audio files (Jellyfin's `AudioImageProvider`).
-const AUDIO_IMAGES: &str = "Image Extractor";
+const AUDIO_IMAGES: &str = build::AUDIO_IMAGE_EXTRACTOR;
 
 /// `GET /Libraries/AvailableOptions?libraryContentType=&isNewLibrary=`.
 async fn available_options(
