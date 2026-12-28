@@ -19,6 +19,10 @@ pub struct Scale {
     /// For outlines and shadows (the play resolution's, or the video's
     /// when the script does not scale them).
     pub border: f64,
+    /// For `\blur` and `\be`: the picture over libass's layout
+    /// resolution (`LayoutRes`, else the video's size), whatever
+    /// `ScaledBorderAndShadow` says (libass's `blur_scale`).
+    pub blur: f64,
     /// The picture's size on the screen.
     pub width: f64,
     pub height: f64,
@@ -370,6 +374,7 @@ mod tests {
         x: 1.0,
         y: 1.0,
         border: 1.0,
+        blur: 1.0,
         width: 200.0,
         height: 100.0,
     };

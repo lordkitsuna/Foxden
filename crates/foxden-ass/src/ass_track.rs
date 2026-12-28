@@ -87,23 +87,21 @@ impl AssTrack {
     /// unknown).
     pub fn scale(&self, width: f64, height: f64, video_height: f64) -> Scale {
         let scale_y = height / self.play_res_y;
-        // Unscaled borders follow libass's layout resolution: the
-        // script's `LayoutRes`, else the video's storage size, else the
-        // play resolution.
+        // Blur, and unscaled borders, follow libass's layout resolution:
+        // the script's `LayoutRes`, else the video's storage size, else
+        // the play resolution.
         let layout_height = match self.layout_res_y {
             Some(layout_res_y) => layout_res_y,
             None if video_height > 0.0 => video_height,
             None => self.play_res_y,
         };
-        let border = if self.scaled_border {
-            scale_y
-        } else {
-            height / layout_height
-        };
+        let blur = height / layout_height;
+        let border = if self.scaled_border { scale_y } else { blur };
         Scale {
             x: width / self.play_res_x,
             y: scale_y,
             border,
+            blur,
             width,
             height,
         }
@@ -412,6 +410,27 @@ mod tests {
         assert!(
             (half.scale(400.0, 200.0, 1000.0).border - 0.2).abs() < 1e-9,
             "a LayoutRes needs both sizes"
+        );
+    }
+
+    #[test]
+    fn blur_scales_with_the_video_either_way() {
+        let scaled = AssTrack::new(&AssScript::parse(
+            "[Script Info]\nPlayResX: 384\nPlayResY: 288\nScaledBorderAndShadow: yes\n",
+        ));
+        let scale = scaled.scale(1920.0, 1080.0, 1080.0);
+        assert!(
+            (scale.border - 3.75).abs() < 1e-9,
+            "borders by the play resolution: {scale:?}"
+        );
+        assert!(
+            (scale.blur - 1.0).abs() < 1e-9,
+            "blur by the video (libass's blur_scale): {scale:?}"
+        );
+        let overlay = scaled.scale(960.0, 540.0, 1080.0);
+        assert!(
+            (overlay.blur - 0.5).abs() < 1e-9,
+            "a picture shown at half the video's size: {overlay:?}"
         );
     }
 

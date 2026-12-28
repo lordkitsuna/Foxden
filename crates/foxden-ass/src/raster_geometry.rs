@@ -81,5 +81,5 @@ pub fn blur_radius(style: &RunStyle, scale: &Scale) -> f64 {
     } else {
         0.0
     };
-    (style.blur + edge) * scale.border
+    (style.blur + edge) * scale.blur
 }
