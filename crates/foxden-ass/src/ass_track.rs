@@ -25,6 +25,9 @@ pub struct AssTrack {
     timeline: EventTimeline,
     play_res_x: f64,
     play_res_y: f64,
+    /// The script's `LayoutResY`, when it names both `LayoutResX` and
+    /// `LayoutResY` (libass's `ass_layout_res`).
+    layout_res_y: Option<f64>,
     scaled_border: bool,
     /// The vertical shift each showing event got to avoid others (script
     /// pixels), kept while it shows.
@@ -57,6 +60,8 @@ impl AssTrack {
             timeline,
             play_res_x: script.play_res_x,
             play_res_y: script.play_res_y,
+            layout_res_y: (script.layout_res_x > 0.0 && script.layout_res_y > 0.0)
+                .then_some(script.layout_res_y),
             scaled_border: script.scaled_border_and_shadow,
             shifts: HashMap::new(),
             layouts: HashMap::new(),
@@ -82,10 +87,18 @@ impl AssTrack {
     /// unknown).
     pub fn scale(&self, width: f64, height: f64, video_height: f64) -> Scale {
         let scale_y = height / self.play_res_y;
-        let border = if !self.scaled_border && video_height > 0.0 {
-            height / video_height
-        } else {
+        // Unscaled borders follow libass's layout resolution: the
+        // script's `LayoutRes`, else the video's storage size, else the
+        // play resolution.
+        let layout_height = match self.layout_res_y {
+            Some(layout_res_y) => layout_res_y,
+            None if video_height > 0.0 => video_height,
+            None => self.play_res_y,
+        };
+        let border = if self.scaled_border {
             scale_y
+        } else {
+            height / layout_height
         };
         Scale {
             x: width / self.play_res_x,
@@ -382,6 +395,23 @@ mod tests {
         assert!(
             (scale.border - 0.2).abs() < 1e-9,
             "ScaledBorderAndShadow: no scales by the video: {scale:?}"
+        );
+        let laid_out = AssTrack::new(&AssScript::parse(
+            "[Script Info]\nPlayResX: 200\nPlayResY: 100\nLayoutResX: 800\nLayoutResY: 400\n\
+             ScaledBorderAndShadow: no\n",
+        ));
+        let scale = laid_out.scale(400.0, 200.0, 1000.0);
+        assert!(
+            (scale.border - 0.5).abs() < 1e-9,
+            "LayoutRes before the video, as in libass: {scale:?}"
+        );
+        let half = AssTrack::new(&AssScript::parse(
+            "[Script Info]\nPlayResX: 200\nPlayResY: 100\nLayoutResY: 400\n\
+             ScaledBorderAndShadow: no\n",
+        ));
+        assert!(
+            (half.scale(400.0, 200.0, 1000.0).border - 0.2).abs() < 1e-9,
+            "a LayoutRes needs both sizes"
         );
     }
 

@@ -13,6 +13,11 @@ const DEFAULT_PLAY_RES_Y: f64 = 288.0;
 pub struct AssScript {
     pub play_res_x: f64,
     pub play_res_y: f64,
+    /// `LayoutResX`/`LayoutResY` (libass 0.17): the size the script was
+    /// laid out over, which libass puts before the storage size; 0 when
+    /// the script names none (libass needs both).
+    pub layout_res_x: f64,
+    pub layout_res_y: f64,
     /// `WrapStyle`: 0 smart (upper line wider), 1 end of line, 2 none, 3
     /// smart (lower line wider).
     pub wrap_style: u8,
@@ -133,6 +138,8 @@ impl AssScript {
         let mut script = Self {
             play_res_x: 0.0,
             play_res_y: 0.0,
+            layout_res_x: 0.0,
+            layout_res_y: 0.0,
             wrap_style: 0,
             scaled_border_and_shadow: true,
             styles: Vec::new(),
@@ -164,9 +171,11 @@ impl AssScript {
             match (section, key.trim()) {
                 (Section::Info, key) => script.read_info(key, value),
                 (Section::Styles | Section::Events, "Format") => {
+                    // libass compares field names in any case
+                    // (`ass_strcasecmp`): they are kept in lower case.
                     let fields = value
                         .split(',')
-                        .map(|field| field.trim().to_owned())
+                        .map(|field| field.trim().to_ascii_lowercase())
                         .collect();
                     if section == Section::Styles {
                         style_format = fields;
@@ -178,9 +187,7 @@ impl AssScript {
                     script.styles.push(read_style(&style_format, value, is_ssa));
                 }
                 (Section::Events, "Dialogue") => {
-                    if let Some(event) = read_event(&event_format, value) {
-                        script.events.push(event);
-                    }
+                    script.events.push(read_event(&event_format, value));
                 }
                 _ => {}
             }
@@ -226,6 +233,8 @@ impl AssScript {
         match key {
             "PlayResX" => self.play_res_x = number().unwrap_or(0.0),
             "PlayResY" => self.play_res_y = number().unwrap_or(0.0),
+            "LayoutResX" => self.layout_res_x = number().unwrap_or(0.0),
+            "LayoutResY" => self.layout_res_y = number().unwrap_or(0.0),
             "WrapStyle" => {
                 self.wrap_style = value
                     .trim()
@@ -256,7 +265,8 @@ impl AssScript {
     }
 }
 
-/// `value`'s fields by `format`'s names; the last takes the rest.
+/// `value`'s fields by `format`'s names (lower case); the last takes the
+/// rest.
 fn fields<'a>(format: &'a [String], value: &'a str) -> Vec<(&'a str, &'a str)> {
     let mut parts = value.splitn(format.len().max(1), ',');
     let mut named = Vec::new();
@@ -278,38 +288,38 @@ fn read_style(format: &[String], value: &str, is_ssa: bool) -> AssStyle {
         match name {
             // libass drops leading `*`s; a style without a name is
             // `Default`.
-            "Name" => {
+            "name" => {
                 let name = field.trim().trim_start_matches('*');
                 style.name = if name.is_empty() { "Default" } else { name }.to_owned();
             }
-            "Fontname" => style.font_name = field.trim().trim_start_matches('@').to_owned(),
-            "Fontsize" => style.font_size = number(field, style.font_size),
-            "PrimaryColour" => style.primary = AssColor::parse(field),
-            "SecondaryColour" => style.secondary = AssColor::parse(field),
+            "fontname" => style.font_name = field.trim().trim_start_matches('@').to_owned(),
+            "fontsize" => style.font_size = number(field, style.font_size),
+            "primarycolour" => style.primary = AssColor::parse(field),
+            "secondarycolour" => style.secondary = AssColor::parse(field),
             // SSA's `TertiaryColour` is not read: libass outlines SSA
             // text in its `BackColour`.
-            "OutlineColour" => style.outline = AssColor::parse(field),
-            "BackColour" => {
+            "outlinecolour" => style.outline = AssColor::parse(field),
+            "backcolour" => {
                 style.back = AssColor::parse(field);
                 if is_ssa {
                     style.outline = style.back;
                 }
             }
-            "AlphaLevel" => alpha_level = field.trim().parse::<i64>().unwrap_or(0),
-            "Bold" => style.weight = weight(field),
-            "Italic" => style.italic = flag(field),
-            "Underline" => style.underline = flag(field),
-            "StrikeOut" => style.strike_out = flag(field),
-            "ScaleX" => style.scale_x = number(field, 100.0).max(0.0),
-            "ScaleY" => style.scale_y = number(field, 100.0).max(0.0),
+            "alphalevel" => alpha_level = field.trim().parse::<i64>().unwrap_or(0),
+            "bold" => style.weight = weight(field),
+            "italic" => style.italic = flag(field),
+            "underline" => style.underline = flag(field),
+            "strikeout" => style.strike_out = flag(field),
+            "scalex" => style.scale_x = number(field, 100.0).max(0.0),
+            "scaley" => style.scale_y = number(field, 100.0).max(0.0),
             // libass holds a style's spacing at 0 or more (`\fsp` may
             // still be negative).
-            "Spacing" => style.spacing = number(field, 0.0).max(0.0),
-            "Angle" => style.angle = number(field, 0.0),
-            "BorderStyle" => style.border_style = if number(field, 1.0) >= 3.0 { 3 } else { 1 },
-            "Outline" => style.outline_width = number(field, 2.0).max(0.0),
-            "Shadow" => style.shadow = number(field, 2.0).max(0.0),
-            "Alignment" => {
+            "spacing" => style.spacing = number(field, 0.0).max(0.0),
+            "angle" => style.angle = number(field, 0.0),
+            "borderstyle" => style.border_style = if number(field, 1.0) >= 3.0 { 3 } else { 1 },
+            "outline" => style.outline_width = number(field, 2.0).max(0.0),
+            "shadow" => style.shadow = number(field, 2.0).max(0.0),
+            "alignment" => {
                 let raw = field.trim().parse::<u8>().unwrap_or(2);
                 style.alignment = if is_ssa {
                     // libass's VSFilter compatibility for the two values
@@ -324,9 +334,9 @@ fn read_style(format: &[String], value: &str, is_ssa: bool) -> AssStyle {
                     raw.clamp(1, 9)
                 };
             }
-            "MarginL" => style.margin_left = number(field, 0.0),
-            "MarginR" => style.margin_right = number(field, 0.0),
-            "MarginV" => style.margin_vertical = number(field, 0.0),
+            "marginl" => style.margin_left = number(field, 0.0),
+            "marginr" => style.margin_right = number(field, 0.0),
+            "marginv" => style.margin_vertical = number(field, 0.0),
             _ => {}
         }
     }
@@ -364,7 +374,9 @@ pub fn legacy_alignment(value: u8) -> u8 {
     }
 }
 
-fn read_event(format: &[String], value: &str) -> Option<AssEvent> {
+/// A `Dialogue:` line; fields the format leaves out, and times that do
+/// not read, are 0 (an event ending at 0 never shows), as in libass.
+fn read_event(format: &[String], value: &str) -> AssEvent {
     let mut event = AssEvent {
         layer: 0,
         start: 0.0,
@@ -375,37 +387,63 @@ fn read_event(format: &[String], value: &str) -> Option<AssEvent> {
         margin_vertical: 0.0,
         text: String::new(),
     };
-    let mut timed = (false, false);
     let number = |text: &str| text.trim().parse::<f64>().unwrap_or(0.0);
     for (name, field) in fields(format, value) {
         match name {
-            "Layer" => event.layer = field.trim().parse().unwrap_or(0),
-            "Start" => {
-                event.start = parse_time(field)?;
-                timed.0 = true;
-            }
-            "End" => {
-                event.end = parse_time(field)?;
-                timed.1 = true;
-            }
-            "Style" => event.style = field.trim().to_owned(),
-            "MarginL" => event.margin_left = number(field),
-            "MarginR" => event.margin_right = number(field),
-            "MarginV" => event.margin_vertical = number(field),
-            "Text" => event.text = field.to_owned(),
+            "layer" => event.layer = field.trim().parse().unwrap_or(0),
+            "start" => event.start = parse_time(field),
+            "end" => event.end = parse_time(field),
+            "style" => event.style = field.trim().to_owned(),
+            "marginl" => event.margin_left = number(field),
+            "marginr" => event.margin_right = number(field),
+            "marginv" => event.margin_vertical = number(field),
+            "text" => event.text = field.to_owned(),
             _ => {}
         }
     }
-    (timed == (true, true)).then_some(event)
+    event
 }
 
-/// `H:MM:SS.cc` in seconds.
-pub fn parse_time(text: &str) -> Option<f64> {
-    let mut seconds = 0.0;
-    for part in text.trim().split(':') {
-        seconds = seconds * 60.0 + part.trim().parse::<f64>().ok()?;
+/// An event time in seconds, as libass's `string2timecode` reads it:
+/// `sscanf`'s `%d:%d:%d.%d`, the last number counted in centiseconds
+/// whatever its digits (`0:00:01.5` is 1.05 s, `0:00:01.500` 6 s), the
+/// rest of the field ignored; 0 when the four numbers do not read.
+pub fn parse_time(text: &str) -> f64 {
+    let mut rest = text;
+    let mut numbers = [0.0; 4];
+    for (index, number) in numbers.iter_mut().enumerate() {
+        if index > 0 {
+            let separator = if index == 3 { '.' } else { ':' };
+            let Some(after) = rest.strip_prefix(separator) else {
+                return 0.0;
+            };
+            rest = after;
+        }
+        let Some((value, after)) = scan_integer(rest) else {
+            return 0.0;
+        };
+        *number = f64::from(value);
+        rest = after;
     }
-    Some(seconds)
+    let [hours, minutes, seconds, centiseconds] = numbers;
+    // libass's milliseconds (whole numbers, exact in an f64), then
+    // seconds.
+    let milliseconds = ((hours * 60.0 + minutes) * 60.0 + seconds) * 1000.0 + centiseconds * 10.0;
+    milliseconds / 1000.0
+}
+
+/// `sscanf`'s `%d` at the start of `text`: white space skipped, a sign,
+/// at least one digit; the number and what follows it.
+fn scan_integer(text: &str) -> Option<(i32, &str)> {
+    let text = text.trim_start_matches(|character: char| matches!(character, ' ' | '\t'..='\r'));
+    let sign = usize::from(text.starts_with(['+', '-']));
+    let digits = text[sign..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return None;
+    }
+    let (number, rest) = text.split_at(sign + digits);
+    let value = number.parse::<i32>().ok()?;
+    Some((value, rest))
 }
 
 #[cfg(test)]
@@ -428,6 +466,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\
 Comment: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,a comment\r
 Dialogue: 1,0:00:00.50,0:01:02.25,Sign,,0,0,15,,HARBOUR, MARKET\r
 Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
+Dialogue: 0,0:00:01.5,0:00:01.500,Default,,0,0,0,,libass's fractions\r
 ";
 
     #[test]
@@ -459,15 +498,51 @@ Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
             "names match in their case, as in libass"
         );
         assert_eq!(script.style("default").font_name, "DejaVu Sans");
-        assert_eq!(
-            script.events.len(),
-            1,
-            "comments and untimed lines are skipped"
-        );
+        assert_eq!(script.events.len(), 3, "comments are skipped");
         let event = &script.events[0];
         assert_eq!((event.layer, event.start, event.end), (1, 0.5, 62.25));
         assert_eq!(event.text, "HARBOUR, MARKET", "the text keeps its commas");
         assert_eq!(event.margin_vertical, 15.0);
+        let untimed = &script.events[1];
+        assert_eq!(
+            (untimed.start, untimed.end, untimed.text.as_str()),
+            (0.0, 2.0, "untimed"),
+            "a start that does not read is 0, as in libass"
+        );
+        let fractions = &script.events[2];
+        assert_eq!(
+            (fractions.start, fractions.end),
+            (1.05, 6.0),
+            "fractions are centiseconds whatever their digits"
+        );
+    }
+
+    #[test]
+    fn format_names_match_in_any_case() {
+        let script = AssScript::parse(
+            "[Script Info]\nLayoutResX: 1920\nLayoutResY: 1080\n\n\
+             [V4+ Styles]\nFormat: NAME, FontName, FONTSIZE, bold\n\
+             Style: Sign,Gelasio,40,1\n\n\
+             [Events]\nFormat: Layer, START, end, style, TEXT\n\
+             Dialogue: 2,0:00:01.00,0:00:02.00,Sign,a, b\n",
+        );
+        let sign = script.style("Sign");
+        assert_eq!(
+            (sign.font_name.as_str(), sign.font_size, sign.weight),
+            ("Gelasio", 40.0, 700)
+        );
+        let event = &script.events[0];
+        assert_eq!(
+            (
+                event.layer,
+                event.start,
+                event.end,
+                event.style.as_str(),
+                event.text.as_str()
+            ),
+            (2, 1.0, 2.0, "Sign", "a, b")
+        );
+        assert_eq!((script.layout_res_x, script.layout_res_y), (1920.0, 1080.0));
     }
 
     #[test]
@@ -534,9 +609,18 @@ Dialogue: 0,bad,0:00:02.00,Default,,0,0,0,,untimed\r
     }
 
     #[test]
-    fn times() {
-        assert_eq!(parse_time("1:02:03.45"), Some(3723.45));
-        assert_eq!(parse_time("0:00:00.5"), Some(0.5));
-        assert_eq!(parse_time("x"), None);
+    fn times_read_as_libass_reads_them() {
+        assert_eq!(parse_time("1:02:03.45"), 3723.45);
+        assert_eq!(parse_time("0:00:00.5"), 0.05, "5 centiseconds");
+        assert_eq!(parse_time("0:00:01.500"), 6.0, "500 centiseconds");
+        assert_eq!(
+            parse_time(" 0: 01:02.03 trailing"),
+            62.03,
+            "sscanf's blanks"
+        );
+        assert_eq!(parse_time("0:00:01.-50"), 0.5, "signed, as %d reads");
+        assert_eq!(parse_time("0:00:05"), 0.0, "no fraction: unread");
+        assert_eq!(parse_time("1.5:00:00.00"), 0.0);
+        assert_eq!(parse_time("x"), 0.0);
     }
 }

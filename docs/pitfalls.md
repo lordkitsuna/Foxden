@@ -1838,8 +1838,30 @@ recurse without limit (a stack overflow aborts the whole server).
   and empty cues give no event.
 - ffmpeg's `ass` encoder writes the end as the rounded start plus the
   rounded duration; libass itself gets milliseconds.
+- A script line cannot carry those milliseconds: libass reads a line's
+  times in centiseconds (below), so `BurnInScript` keeps SubRip and
+  WebVTT cues beside the header with their own times (`cues()`), and
+  `burnt_subtitles` adds them to the parsed script as events.
+- A negative duration (left on the last cue when its end comes before
+  its start: the demuxer's queue fixes the others) becomes libavcodec's
+  `end_display_time`, an unsigned 32-bit count of milliseconds, about
+  49.7 days: the `subtitles=` filter shows that cue to the end. A 0
+  duration shows nothing.
 
 ## ASS burn-in rendering (foxden-ass `raster`, ADR 0058)
+- foxden-ass reads scripts as libass does (`ass.c`), not as the format
+  is usually described: an event time is `sscanf("%d:%d:%d.%d")` with
+  the last number in centiseconds whatever its digits (`0:00:01.5` is
+  1.05 s, `0:00:01.500` 6 s, `0:00:05` without a fraction 0); an event
+  whose Start does not read starts at 0 and is kept; `Format` field
+  names match in any case (`FontName`, `Fontname`), while the keys
+  (`Format:`, `Style:`, `Dialogue:`, `[Script Info]` names) keep theirs.
+- `LayoutResX`/`LayoutResY` (libass 0.17, both needed) come before the
+  video's size as the resolution unscaled borders and shadows
+  (`ScaledBorderAndShadow: no`) follow. libass also derives its pixel
+  aspect correction from them (glyphs stretched by the frame's aspect
+  over theirs), which foxden-ass does not do: it matters only when the
+  two aspects differ (anamorphic sources).
 - cosmic-text panics ("no default font found") when it shapes with no
   fonts at all: `RasterFonts` draws nothing then, and `has_fonts`
   tells the caller to leave the job to ffmpeg.

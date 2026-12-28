@@ -152,7 +152,13 @@ reads and the system has fonts.
   (`vf_subtitles` passes `pts * time_base * 1000` to a `long long`),
   compared with the script's times as they are: HLS copies timestamps,
   so a track extracted relative to the file's start is drawn against
-  the source's times, as ffmpeg draws it.
+  the source's times, as ffmpeg draws it. SubRip and WebVTT cues keep
+  their millisecond times beside the script (`BurnInScript::cues`,
+  amended 2026-12-27, P35): `subtitles=` hands them to libass in
+  milliseconds, while a script line's times are read in centiseconds,
+  as libass reads them, so lines would round them to 10 ms steps
+  (ffmpeg's `ass` encoder does). A negative duration shows to the end,
+  as libavcodec's unsigned `end_display_time` makes it.
 - Fonts: the system's (fontconfig alias rules) and every file in the
   media's attachment folder, as `fontsdir`.
 

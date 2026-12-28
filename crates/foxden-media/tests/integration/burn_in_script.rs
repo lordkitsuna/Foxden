@@ -1,8 +1,8 @@
 //! `BurnInScript` against jellyfin-ffmpeg: each text subtitle file in
 //! testdata/subtitles/burn-in/ converted as the `subtitles=` filter reads
 //! it, compared with ffmpeg's `-c:s ass` output of the same file
-//! (`scripts/gen-burn-in-oracles.sh`), our millisecond times written as
-//! ffmpeg's `ass` encoder writes centiseconds.
+//! (`scripts/gen-burn-in-oracles.sh`), our cues' millisecond times
+//! written as ffmpeg's `ass` encoder writes centiseconds.
 
 use std::path::PathBuf;
 
@@ -10,16 +10,6 @@ use foxden_media::subtitles::burn_in_script::BurnInScript;
 
 fn folder() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/subtitles/burn-in")
-}
-
-/// `h:mm:ss.mmm` in milliseconds.
-fn milliseconds(time: &str) -> i64 {
-    let (clock, fraction) = time.split_once('.').expect("a fraction");
-    let mut seconds: i64 = 0;
-    for part in clock.split(':') {
-        seconds = seconds * 60 + part.parse::<i64>().expect("a number");
-    }
-    seconds * 1000 + fraction.parse::<i64>().expect("milliseconds")
 }
 
 /// Centiseconds as the `ass` encoder writes them (hours above 9 clamped).
@@ -36,26 +26,19 @@ fn centiseconds(centiseconds: i64) -> String {
     )
 }
 
-/// Our script's lines as ffmpeg's `-c:s ass` writes them: the start
-/// rounded to centiseconds, the end as the start plus the rounded
-/// duration.
-fn as_ffmpeg_writes(script: &str) -> Vec<String> {
-    let mut lines = Vec::new();
-    for line in script.lines() {
-        let Some(fields) = line.strip_prefix("Dialogue: ") else {
-            lines.push(line.to_owned());
-            continue;
-        };
-        let parts: Vec<&str> = fields.splitn(4, ',').collect();
-        let (start, end) = (milliseconds(parts[1]), milliseconds(parts[2]));
-        let start_cs = (start + 5) / 10;
-        let end_cs = start_cs + (end - start + 5) / 10;
+/// Our script as ffmpeg's `-c:s ass` writes it: the header's lines, then
+/// a `Dialogue` line per cue, its start rounded to centiseconds and its
+/// end the start plus the rounded duration.
+fn as_ffmpeg_writes(script: &BurnInScript) -> Vec<String> {
+    let mut lines: Vec<String> = script.as_str().lines().map(str::to_owned).collect();
+    for cue in script.cues() {
+        let start_cs = (cue.start_ms + 5) / 10;
+        let end_cs = start_cs + (cue.duration_ms + 5) / 10;
         lines.push(format!(
-            "Dialogue: {},{},{},{}",
-            parts[0],
+            "Dialogue: 0,{},{},Default,,0,0,0,,{}",
             centiseconds(start_cs),
             centiseconds(end_cs),
-            parts[3]
+            cue.text
         ));
     }
     lines
@@ -90,7 +73,7 @@ fn burn_in_scripts_match_ffmpeg() {
             .lines()
             .filter(|line| !line.starts_with("; "))
             .collect();
-        assert_eq!(as_ffmpeg_writes(script.as_str()), expected, "{name}");
+        assert_eq!(as_ffmpeg_writes(&script), expected, "{name}");
         checked += 1;
     }
     assert_eq!(checked, 6, "every fixture compared");
@@ -102,6 +85,7 @@ fn ass_files_pass_through_and_others_are_left_to_ffmpeg() {
     let script =
         BurnInScript::from_file(ass.as_bytes(), "ASS", None).expect("ASS is read as it is");
     assert_eq!(script.as_str(), ass, "unchanged");
+    assert!(script.cues().is_empty(), "its events are its own");
     assert!(
         BurnInScript::from_file(b"{1}{2}text", "sub", None).is_none(),
         "MicroDVD left to ffmpeg"

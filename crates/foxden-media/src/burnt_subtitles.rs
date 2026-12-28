@@ -8,6 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use foxden_ass::AssEvent;
 use foxden_ass::AssRasterizer;
 use foxden_ass::AssScript;
 use foxden_ass::FontFaces;
@@ -55,9 +56,10 @@ pub enum LoadedBurnIn {
         /// How its canvas is scaled to the output.
         scaling: SubtitleScaling,
     },
-    /// A text subtitle and the faces it is drawn with.
+    /// A text subtitle and the faces it is drawn with (boxed: a script
+    /// with its cues is far larger than a picture stream's index).
     Text {
-        script: BurnInScript,
+        script: Box<BurnInScript>,
         faces: FontFaces,
     },
 }
@@ -70,7 +72,7 @@ impl LoadedBurnIn {
         match burn_in {
             SubtitleBurnIn::Picture { stream, scaling } => Self::Picture { stream, scaling },
             SubtitleBurnIn::Text { script, fonts } => Self::Text {
-                script,
+                script: Box::new(script),
                 faces: load_fonts(&fonts),
             },
         }
@@ -197,11 +199,31 @@ impl TextSubtitles {
                 "the subtitle has no frame to be drawn on".to_owned(),
             ));
         }
-        let script = AssScript::parse(script.as_str());
+        let script = ass_script(script);
         Ok(Self {
             rasterizer: AssRasterizer::new(&script, width, height, RasterFonts::from_faces(faces)),
         })
     }
+}
+
+/// `script` as libass holds it in ffmpeg's `subtitles=`: its text read,
+/// then its cues as events at their millisecond times.
+fn ass_script(script: &BurnInScript) -> AssScript {
+    let mut ass = AssScript::parse(script.as_str());
+    for cue in script.cues() {
+        ass.events.push(AssEvent {
+            layer: 0,
+            start: seconds(cue.start_ms),
+            end: seconds(cue.start_ms + cue.duration_ms),
+            style: "Default".to_owned(),
+            margin_left: 0.0,
+            margin_right: 0.0,
+            margin_vertical: 0.0,
+            // As libass trims a chunk's text (`process_event_tail`).
+            text: cue.text.trim_end_matches([' ', '\t', '\r']).to_owned(),
+        });
+    }
+    ass
 }
 
 /// The system's fonts and the font files in `fonts` (the media's
@@ -252,7 +274,11 @@ pub fn text_time(pts: i64, time_base: Rational) -> f64 {
     let milliseconds = (i128::from(pts) * i128::from(time_base.num) * 1000)
         .checked_div(i128::from(time_base.den))
         .unwrap_or(0);
-    let milliseconds = i64::try_from(milliseconds).unwrap_or(i64::MAX);
+    seconds(i64::try_from(milliseconds).unwrap_or(i64::MAX))
+}
+
+/// `milliseconds` in seconds.
+fn seconds(milliseconds: i64) -> f64 {
     #[expect(
         clippy::cast_precision_loss,
         reason = "milliseconds of a video fit 53 bits"
@@ -309,5 +335,38 @@ mod tests {
         let matroska = Rational { num: 1, den: 1000 };
         assert!((text_time(41_708, matroska) - 41.708).abs() < 1e-9);
         assert!((text_time(5, Rational { num: 1, den: 0 })).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cues_are_events_at_their_milliseconds() {
+        let script = BurnInScript::from_file(
+            b"1\n00:00:01,234 --> 00:00:02,005\n<i>first</i>\n\n2\n00:00:03,000 --> 00:00:02,500\nlast\n",
+            "srt",
+            None,
+        )
+        .expect("SubRip");
+        let ass = ass_script(&script);
+        assert_eq!(ass.play_res_y, 288.0, "libavcodec's header");
+        let events: Vec<(f64, f64, &str, &str)> = ass
+            .events
+            .iter()
+            .map(|event| {
+                (
+                    event.start,
+                    event.end,
+                    event.style.as_str(),
+                    event.text.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            events[0],
+            (1.234, 2.005, "Default", r"{\i1}first{\i0}"),
+            "milliseconds a script line could not carry"
+        );
+        assert!(
+            events[1].1 > 4_000_000.0,
+            "a last cue ending before it starts shows to the end: {events:?}"
+        );
     }
 }
