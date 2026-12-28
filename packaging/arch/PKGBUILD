@@ -45,7 +45,8 @@ pkgver() {
 _source_url() {
   local commit
   commit="$(git rev-parse HEAD)"
-  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  # makepkg's pkgver() rewrites this file's pkgver line: not the source.
+  if [[ -n "$(git status --porcelain --untracked-files=no -- ':/' ':(top,exclude)packaging/arch/PKGBUILD')" ]]; then
     echo "the checkout has uncommitted changes: commit and push them, or set FOXDEN_SOURCE_URL" >&2
     return 1
   fi
