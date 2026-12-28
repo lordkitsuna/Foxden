@@ -75,11 +75,18 @@ not identical; the gaps are listed below.
   ignored; `\frx`/`\fry` without perspective; `\xbord` and `\ybord`
   draw the larger of the two; a `\kf` syllable broken across lines
   sweeps each part on its own; WOFF2 fonts and WOFF fonts with a
-  compressed `name` table are not registered (no name to give them);
-  the server's fallback fonts (`/FallbackFont/Fonts`) are not used.
+  compressed `name` table are not registered (no name to give them).
 - 2026-12-18: while the player's controls show, events placed by their
   bottom margin (alignments 1 to 3, no `\pos` or `\move`) move up
   together just enough to clear them (128 CSS pixels, the clearance
   text subtitles get); signs placed by position and other alignments stay where the script
   puts them (`ShownEvent::lift_bottom`). The ass-render check compares
   with libass with the controls hidden, then checks the lift.
+- P35 (2026-12-27): the server's fallback fonts are used when the
+  `encoding` configuration's `EnableFallbackFont` is on, as
+  jellyfin-web's `renderSsaAss` reads it: every file of `GET
+  FallbackFont/Fonts` is loaded with the video's fonts (the same 4 s
+  wait), and their families stand between each style's font and
+  `sans-serif` in the canvas font, where libass falls back to them for
+  a missing family or glyph. A WOFF2 fallback font is not registered
+  (above).

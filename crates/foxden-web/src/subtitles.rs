@@ -12,6 +12,7 @@ use web_sys::Storage;
 use crate::ass_overlay;
 use crate::ass_overlay::AssDisplay;
 use crate::ass_overlay::AssSetup;
+use crate::fallback_fonts::FallbackFonts;
 use crate::playback_info::StreamAnswer;
 use crate::subtitle_style::SubtitleStyle;
 use crate::subtitle_track::SubtitleTrack;
@@ -145,12 +146,14 @@ impl Subtitles {
     /// Shows `stream` (delivered apart) instead of the current track, or
     /// nothing; resolves once it has loaded or after a few seconds, so
     /// that playback can wait for it (ADR 0021). An ASS/SSA track is drawn
-    /// by our renderer with `fonts` (the video's attachments).
+    /// by our renderer with `fonts` (the video's attachments) and the
+    /// server's fallback fonts when it enables them (`fallback`).
     pub async fn show(
         self,
         video: &HtmlMediaElement,
         stream: Option<&StreamAnswer>,
         fonts: &[String],
+        fallback: &FallbackFonts,
     ) -> ShowOutcome {
         self.hide();
         let generation = self.generation.get_value().wrapping_add(1);
@@ -167,6 +170,7 @@ impl Subtitles {
                 video: video.clone(),
                 script_url: url,
                 fonts: fonts.to_vec(),
+                fallback: fallback.clone(),
                 offset,
             };
             let started = match ass_overlay::load_renderer(setup).await {

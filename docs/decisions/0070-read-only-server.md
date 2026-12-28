@@ -54,6 +54,14 @@ paths in advance.
   it is never written, moved from, pruned or deleted
   (`trickplay_placement`, after the audit of 2026-12-18 found scans
   deleting them).
+- `ServerConfiguration.CachePath` and `MetadataPath` are accepted,
+  checked and stored (`POST /System/Configuration`), for the clients
+  that send them, but never acted on: the cache folder is the startup
+  options' (`--cachedir`, which the lock above is built from) and
+  metadata always goes to `<data>/metadata`. Foxden's own General
+  settings page leaves both out (2026-12-27, after the audit of that
+  day found an administrator could move the cache there with no
+  effect); the dashboard's paths card shows the folders in use.
 - Folders the server writes to are checked against the library folders
   with links resolved (`foxden_library::folder_overlap`):
   `TranscodingTempPath` and `TrickplayPath` when saved, the transcode

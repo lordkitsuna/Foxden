@@ -16,6 +16,7 @@ mod browser_settings;
 mod browser_time;
 mod clock_sync;
 mod device_profile;
+mod fallback_fonts;
 mod fmp4_codecs;
 mod group_follow;
 mod group_message;

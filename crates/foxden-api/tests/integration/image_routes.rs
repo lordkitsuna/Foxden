@@ -1020,6 +1020,15 @@ async fn the_splashscreen(pool: PgPool) {
         .await,
         StatusCode::NO_CONTENT
     );
+    let stored = f.data_path.join("splashscreen-upload.png");
+    assert!(
+        stored.is_file(),
+        "kept in the internal data folder, which backups hold"
+    );
+    assert_eq!(
+        f.config.branding().splashscreen_location.as_deref(),
+        Some(&*stored.to_string_lossy())
+    );
     assert_eq!(
         upload(
             &f,

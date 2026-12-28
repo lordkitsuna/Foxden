@@ -1,7 +1,8 @@
 //! `AssOverlay`: ASS/SSA subtitles drawn by our own renderer over the
 //! video (ADR 0036). Split into a WASM chunk of its own (`ass_renderer`)
 //! that loads when an ASS track first plays: `load_renderer` fetches the
-//! chunk, then the script and the video's fonts, and starts drawing on a
+//! chunk, then the script, the video's fonts and, when the server enables
+//! them, its fallback fonts (`FallbackFonts`), and starts drawing on a
 //! canvas laid over the picture, once per animation frame when the
 //! active events or the picture change (every frame of playback while
 //! one is animated). Each frame resolves the events' animation for the
@@ -19,6 +20,7 @@ use web_sys::CanvasRenderingContext2d;
 use web_sys::Document;
 use web_sys::FontFace;
 use web_sys::FontFaceDescriptors;
+use web_sys::FontFaceSet;
 use web_sys::HtmlCanvasElement;
 use web_sys::HtmlMediaElement;
 use web_sys::HtmlVideoElement;
@@ -39,6 +41,7 @@ use foxden_ass::Scale;
 use foxden_ass::ShownEvent;
 
 use crate::ass_canvas::AssCanvas;
+use crate::fallback_fonts::FallbackFonts;
 use crate::sparse_font;
 
 /// How long fonts may take before the subtitles start without them
@@ -52,6 +55,8 @@ pub struct AssSetup {
     pub script_url: String,
     /// The video's font attachments.
     pub fonts: Vec<String>,
+    /// Where the server's fallback fonts are asked for.
+    pub fallback: FallbackFonts,
     /// Seconds the events are shifted by (later when positive).
     pub offset: f64,
 }
@@ -103,7 +108,9 @@ async fn start(setup: AssSetup) -> Result<Box<dyn AssDisplay>, AssError> {
         .await?
         .as_string()
         .ok_or_else(|| error("the script is not text"))?;
-    let fonts = load_fonts(&setup.fonts).await;
+    let fallback = setup.fallback.urls().await;
+    let fonts = load_fonts(&setup.fonts, &fallback).await;
+    let fallback_families = fonts.fallback_families();
     let track = AssTrack::new(&AssScript::parse(&text));
     let document = setup
         .video
@@ -122,7 +129,13 @@ async fn start(setup: AssSetup) -> Result<Box<dyn AssDisplay>, AssError> {
     let state = Rc::new(RefCell::new(Overlay {
         video: setup.video,
         canvas,
-        drawing: AssCanvas::new(context, scratch, scratch_context, fonts.names),
+        drawing: AssCanvas::new(
+            context,
+            scratch,
+            scratch_context,
+            fonts.names,
+            &fallback_families,
+        ),
         track,
         offset: setup.offset,
         drawn: None,
@@ -399,50 +412,51 @@ async fn fetch(url: &str) -> Result<Response, AssError> {
 #[derive(Default)]
 struct LoadedFonts {
     faces: Vec<FontFace>,
-    /// What their files say about them.
+    /// What their files say about them (the fallback fonts' included).
     names: Vec<FontNames>,
+    /// The fallback fonts' names, by their place in the server's list
+    /// (empty for one not loaded).
+    fallback: Vec<Vec<FontNames>>,
 }
 
-/// Fetches the fonts and adds them to the document under the names
-/// their files give; gives up on what is not loaded within a few
-/// seconds.
-async fn load_fonts(urls: &[String]) -> LoadedFonts {
+impl LoadedFonts {
+    /// The fallback fonts' family names in the server's order, each
+    /// once.
+    fn fallback_families(&self) -> Vec<String> {
+        let mut families: Vec<String> = Vec::new();
+        for font in self.fallback.iter().flatten() {
+            for family in &font.families {
+                if !families.contains(family) {
+                    families.push(family.clone());
+                }
+            }
+        }
+        families
+    }
+}
+
+/// Fetches the video's fonts (`carried`) and the server's `fallback`
+/// ones and adds them to the document under the names their files give;
+/// gives up on what is not loaded within a few seconds.
+async fn load_fonts(carried: &[String], fallback: &[String]) -> LoadedFonts {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return LoadedFonts::default();
     };
-    let added = Rc::new(RefCell::new(LoadedFonts::default()));
+    let added = Rc::new(RefCell::new(LoadedFonts {
+        fallback: vec![Vec::new(); fallback.len()],
+        ..LoadedFonts::default()
+    }));
     let loads = Array::new();
-    for url in urls {
-        let url = url.clone();
-        let added = Rc::clone(&added);
-        let fonts = document.fonts();
-        let load = wasm_bindgen_futures::future_to_promise(async move {
-            let loaded: Result<(), AssError> = async {
-                let response = fetch(&url).await?;
-                let buffer: ArrayBuffer =
-                    JsFuture::from(response.array_buffer()?).await?.dyn_into()?;
-                let names = sparse_font::names(|offset, length| {
-                    let start = u32::try_from(offset).ok()?;
-                    let end = start.checked_add(u32::try_from(length).ok()?)?;
-                    (end <= buffer.byte_length())
-                        .then(|| Uint8Array::new(&buffer).subarray(start, end).to_vec())
-                });
-                for face in faces(&names, &buffer) {
-                    fonts.add(&face)?;
-                    drop(JsFuture::from(face.load()?).await);
-                    added.borrow_mut().faces.push(face);
-                }
-                added.borrow_mut().names.extend(names);
-                Ok(())
-            }
-            .await;
-            // A failed font does not stop the others.
-            if let Err(error) = loaded {
-                leptos::logging::warn!("font {url} not loaded: {error:?}");
-            }
-            Ok(JsValue::UNDEFINED)
-        });
-        loads.push(&load);
+    for url in carried {
+        loads.push(&load_font(url.clone(), None, &added, document.fonts()));
+    }
+    for (place, url) in fallback.iter().enumerate() {
+        loads.push(&load_font(
+            url.clone(),
+            Some(place),
+            &added,
+            document.fonts(),
+        ));
     }
     let timeout = Promise::new(&mut |resolve, _reject| {
         if let Some(window) = web_sys::window() {
@@ -457,6 +471,47 @@ async fn load_fonts(urls: &[String]) -> LoadedFonts {
     let all = Promise::all(&loads);
     drop(JsFuture::from(Promise::race(&Array::of2(&all, &timeout))).await);
     added.take()
+}
+
+/// Fetches the font at `url` and adds its faces to `fonts` and to
+/// `added`, at `fallback_place` among the fallback fonts when it is one;
+/// the promise resolves when done, also when the font failed (a failed
+/// font does not stop the others).
+fn load_font(
+    url: String,
+    fallback_place: Option<usize>,
+    added: &Rc<RefCell<LoadedFonts>>,
+    fonts: FontFaceSet,
+) -> Promise {
+    let added = Rc::clone(added);
+    wasm_bindgen_futures::future_to_promise(async move {
+        let loaded: Result<(), AssError> = async {
+            let response = fetch(&url).await?;
+            let buffer: ArrayBuffer = JsFuture::from(response.array_buffer()?).await?.dyn_into()?;
+            let names = sparse_font::names(|offset, length| {
+                let start = u32::try_from(offset).ok()?;
+                let end = start.checked_add(u32::try_from(length).ok()?)?;
+                (end <= buffer.byte_length())
+                    .then(|| Uint8Array::new(&buffer).subarray(start, end).to_vec())
+            });
+            for face in faces(&names, &buffer) {
+                fonts.add(&face)?;
+                drop(JsFuture::from(face.load()?).await);
+                added.borrow_mut().faces.push(face);
+            }
+            let mut known = added.borrow_mut();
+            if let Some(slot) = fallback_place.and_then(|place| known.fallback.get_mut(place)) {
+                slot.clone_from(&names);
+            }
+            known.names.extend(names);
+            Ok(())
+        }
+        .await;
+        if let Err(error) = loaded {
+            leptos::logging::warn!("font {url} not loaded: {error:?}");
+        }
+        Ok(JsValue::UNDEFINED)
+    })
 }
 
 /// The faces of a font file whose fonts are `names`: one per family
@@ -483,4 +538,38 @@ fn faces(names: &[FontNames], buffer: &ArrayBuffer) -> Vec<FontFace> {
         }
     }
     faces
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    fn font(families: &[&str]) -> FontNames {
+        FontNames {
+            families: families
+                .iter()
+                .map(|family| (*family).to_owned())
+                .collect::<BTreeSet<String>>(),
+            ..FontNames::default()
+        }
+    }
+
+    #[test]
+    fn fallback_families_keep_the_servers_order_once_each() {
+        let loaded = LoadedFonts {
+            fallback: vec![
+                vec![font(&["Noto Sans JP"]), font(&["Noto Sans JP"])],
+                Vec::new(),
+                vec![font(&["Arial Unicode", "Noto Sans JP"])],
+            ],
+            ..LoadedFonts::default()
+        };
+        assert_eq!(
+            loaded.fallback_families(),
+            ["Noto Sans JP", "Arial Unicode"],
+            "a font not loaded leaves no name; each family once"
+        );
+    }
 }

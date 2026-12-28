@@ -24,15 +24,19 @@ the content:
   while the server runs. No `pg_dump` is needed.
 - `Config/`: every file of the configuration folder. `Data/`: the
   internal data folder without `backups/` (and without the subtitle cache
-  unless `Subtitles`, and without trickplay sets); `Metadata/` when
+  unless `Subtitles`, and without trickplay sets; it holds the uploaded
+  splash screen, which `branding.toml` in `Config/` names, since
+  2026-12-27); `Metadata/` when
   `Metadata` is chosen; `Trickplay/` the trickplay folder when
   `Trickplay` is chosen (ADR 0071; restored into the folder in use,
   as are an older backup's `Data/trickplay` files). `Database` false leaves out
   the tables, as in Jellyfin.
 - Restore (`POST /Backup/Restore`) restarts the server, which restores
-  before anything else runs: in one transaction every table is emptied
-  and filled from the archive, identity sequences are moved past the
-  restored rows, then the files are put back. Only archives with exactly
+  before anything else runs: the files are put back first, then in one
+  transaction every table is emptied and filled from the archive and
+  identity sequences are moved past the restored rows (either order is
+  safe, as nothing serves yet; corrected 2026-12-27 to match
+  `backup_restore`). Only archives with exactly
   this server's migrations are restored (a different schema cannot take
   the rows); others are refused before restarting (400).
 - Creating a backup needs 5 GiB free in the backup folder, as in

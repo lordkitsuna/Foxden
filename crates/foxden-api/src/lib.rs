@@ -91,6 +91,7 @@ pub use http::route_paths::RoutePaths;
 pub use images::image_service::ImageService;
 pub use images::picture_queue::PictureQueue;
 pub use images::picture_queue::run_picture_queue;
+pub use images::splashscreen_routes::move_old_splashscreen_upload;
 pub use images::trickplay_storage;
 pub use items::items_request::ItemsRequest;
 pub use items::user_item_target::UserItemTarget;

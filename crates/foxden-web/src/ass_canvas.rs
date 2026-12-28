@@ -7,7 +7,9 @@
 //! overlapping strokes never darken; the outline's inside is cut out
 //! where the text goes, as libass does. Runs are rotated and sheared
 //! about the event's origin, sweeping karaoke fills part of a run, and
-//! `\clip`/`\iclip` rectangles clip the whole event (ADR 0036).
+//! `\clip`/`\iclip` rectangles clip the whole event (ADR 0036). Each
+//! style's font is followed by the server's fallback fonts, when it sends
+//! them, then the browser's sans serif.
 
 use std::collections::HashMap;
 
@@ -60,8 +62,12 @@ pub struct AssCanvas {
     /// The picture's top-left corner in the canvas (CSS pixels).
     pub picture_origin: Point,
     fonts: HashMap<String, FontMetrics>,
-    /// The fonts the video carries, as read from their files.
+    /// The fonts the video carries (and the fallback fonts), as read
+    /// from their files.
     carried: Vec<FontNames>,
+    /// The fallback fonts' families as a CSS font list's tail
+    /// (`"A", "B", `), put between each style's font and `sans-serif`.
+    fallback_stack: String,
     /// Texts measured, by font and spacing: an animated event is laid
     /// out again on every frame, and `measureText` is a call into the
     /// browser each time.
@@ -111,6 +117,7 @@ impl AssCanvas {
         scratch: HtmlCanvasElement,
         scratch_context: CanvasRenderingContext2d,
         carried: Vec<FontNames>,
+        fallback_families: &[String],
     ) -> Self {
         Self {
             context,
@@ -120,6 +127,7 @@ impl AssCanvas {
             picture_origin: NOWHERE,
             fonts: HashMap::new(),
             carried,
+            fallback_stack: fallback_stack(fallback_families),
             widths: HashMap::new(),
         }
     }
@@ -217,7 +225,8 @@ impl AssCanvas {
             self.fonts.insert(key, metrics);
             return metrics;
         }
-        self.context.set_font(&css_font(style, MEASURE_SIZE));
+        self.context
+            .set_font(&css_font(style, MEASURE_SIZE, &self.fallback_stack));
         let measured = self.context.measure_text("H").ok();
         let (ascent, descent) = measured.map_or((0.0, 0.0), |text| {
             (
@@ -249,7 +258,7 @@ impl AssCanvas {
         } else {
             &self.context
         };
-        context.set_font(&css_font(style, size));
+        context.set_font(&css_font(style, size, &self.fallback_stack));
         // `letterSpacing` is not in web-sys yet.
         drop(Reflect::set(
             context,
@@ -501,7 +510,11 @@ impl TextMeasure for AssCanvas {
     fn width(&mut self, style: &RunStyle, scale: &Scale, text: &str) -> f64 {
         let metrics = self.metrics(style);
         let key = MeasuredText {
-            font: css_font(style, style.font_size * scale.y * metrics.css_per_size),
+            font: css_font(
+                style,
+                style.font_size * scale.y * metrics.css_per_size,
+                &self.fallback_stack,
+            ),
             spacing_bits: (style.spacing * scale.y).to_bits(),
             text: text.to_owned(),
         };
@@ -627,13 +640,56 @@ fn blur_radius(style: &RunStyle, scale: &Scale) -> f64 {
     (style.blur + edge) * scale.border
 }
 
-/// The CSS font for `style` at `size` CSS pixels, the browser's sans
-/// serif behind it.
-fn css_font(style: &RunStyle, size: f64) -> String {
+/// The CSS font for `style` at `size` CSS pixels, the fallback fonts
+/// (`fallback_stack`) and the browser's sans serif behind it.
+fn css_font(style: &RunStyle, size: f64, fallback_stack: &str) -> String {
     let slant = if style.italic { "italic" } else { "normal" };
-    let family = style.font_name.replace(['"', '\\'], "");
+    let family = quoted_family(&style.font_name);
     format!(
-        "{slant} {} {size:.3}px \"{family}\", sans-serif",
+        "{slant} {} {size:.3}px {family}, {fallback_stack}sans-serif",
         style.weight
     )
+}
+
+/// `families` as the start of a CSS font list, each followed by `, `.
+fn fallback_stack(families: &[String]) -> String {
+    let mut stack = String::new();
+    for family in families {
+        stack.push_str(&quoted_family(family));
+        stack.push_str(", ");
+    }
+    stack
+}
+
+/// `family` as a quoted CSS family name, without the quotes and
+/// backslashes it may hold.
+fn quoted_family(family: &str) -> String {
+    format!("\"{}\"", family.replace(['"', '\\'], ""))
+}
+
+#[cfg(test)]
+mod tests {
+    use foxden_ass::AssStyle;
+
+    use super::*;
+
+    #[test]
+    fn fallback_fonts_come_between_the_style_font_and_sans_serif() {
+        let style = RunStyle::of(&AssStyle {
+            font_name: "Main".to_owned(),
+            weight: 700,
+            italic: true,
+            ..AssStyle::default()
+        });
+        assert_eq!(
+            css_font(&style, 20.0, &fallback_stack(&[])),
+            "italic 700 20.000px \"Main\", sans-serif",
+            "no fallback fonts"
+        );
+        let stack = fallback_stack(&["Noto Sans JP".to_owned(), "Odd\"Name\\".to_owned()]);
+        assert_eq!(
+            css_font(&style, 20.0, &stack),
+            "italic 700 20.000px \"Main\", \"Noto Sans JP\", \"OddName\", sans-serif"
+        );
+    }
 }

@@ -308,7 +308,9 @@ pub async fn metadata_choices(
     Ok((languages, regions))
 }
 
-/// jellyfin-web's general settings.
+/// jellyfin-web's general settings, without its paths: `CachePath` and
+/// `MetadataPath` are stored but never used, the server's folders being
+/// its startup options' (ADR 0070).
 fn general_sections(languages: &[LocalizationOption]) -> Vec<ConfigSection> {
     let languages = languages
         .iter()
@@ -331,15 +333,6 @@ fn general_sections(languages: &[LocalizationOption]) -> Vec<ConfigSection> {
                     FieldKind::Choice(languages),
                 )
                 .with_help("LabelDisplayLanguageHelp"),
-            ],
-        },
-        ConfigSection {
-            title: "HeaderPaths",
-            fields: vec![
-                ConfigField::new("CachePath", "LabelCachePath", FieldKind::Text)
-                    .with_help("LabelCachePathHelp"),
-                ConfigField::new("MetadataPath", "LabelMetadataPath", FieldKind::Text)
-                    .with_help("LabelMetadataPathHelp"),
             ],
         },
         ConfigSection {

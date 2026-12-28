@@ -1,9 +1,11 @@
 //! The playback settings' fields (jellyfin-web's Playback pages): resume
 //! (`/System/Configuration`), streaming (its remote bit rate limit),
 //! transcoding (the `encoding` named configuration: the keys our encoders
-//! read; hardware acceleration is left out, as the GPU pipeline finds its
-//! device itself) and trickplay (`TrickplayOptions`, the keys our
-//! generator reads), shown by `server_settings_page`.
+//! read, and the fallback fonts the web player's ASS renderer reads;
+//! hardware acceleration and its tone mapping switch are left out, as
+//! the GPU pipeline finds its device itself) and trickplay
+//! (`TrickplayOptions`, the keys our generator reads), shown by
+//! `server_settings_page`.
 
 use crate::config_form::Choice;
 use crate::config_form::ConfigField;
@@ -76,48 +78,10 @@ fn plain_choices(values: &[&str]) -> Vec<Choice> {
 
 /// The transcoding settings our encoders read.
 pub fn transcoding_sections(text: Translations) -> Vec<ConfigSection> {
-    let presets = preset_choices(text);
     vec![
         ConfigSection {
             title: "Transcoding",
-            fields: vec![
-                ConfigField::new(
-                    "EncodingThreadCount",
-                    "LabelTranscodingThreadCount",
-                    FieldKind::Number,
-                )
-                .with_help("LabelTranscodingThreadCountHelp"),
-                ConfigField::new(
-                    "EncoderPreset",
-                    "LabelEncoderPreset",
-                    FieldKind::Choice(presets),
-                )
-                .with_help("EncoderPresetHelp"),
-                ConfigField::new("H264Crf", "LabelH264Crf", FieldKind::Number),
-                ConfigField::new("H265Crf", "LabelH265Crf", FieldKind::Number),
-                ConfigField::new(
-                    "DeinterlaceMethod",
-                    "LabelDeinterlaceMethod",
-                    FieldKind::Choice(plain_choices(&["yadif", "bwdif"])),
-                )
-                .with_help("DeinterlaceMethodHelp"),
-                ConfigField::new(
-                    "DeinterlaceDoubleRate",
-                    "UseDoubleRateDeinterlacing",
-                    FieldKind::Flag,
-                )
-                .with_help("UseDoubleRateDeinterlacingHelp"),
-                ConfigField::new(
-                    "MaxMuxingQueueSize",
-                    "LabelMaxMuxingQueueSize",
-                    FieldKind::Number,
-                )
-                .with_help("LabelMaxMuxingQueueSizeHelp"),
-                ConfigField::new("EnableFallbackFont", "EnableFallbackFont", FieldKind::Flag)
-                    .with_help("EnableFallbackFontHelp"),
-                ConfigField::new("FallbackFontPath", "LabelFallbackFontPath", FieldKind::Text)
-                    .with_help("LabelFallbackFontPathHelp"),
-            ],
+            fields: transcoding_fields(text),
         },
         ConfigSection {
             title: "LabelEncodingFormatOptions",
@@ -128,9 +92,56 @@ pub fn transcoding_sections(text: Translations) -> Vec<ConfigSection> {
             ],
         },
         audio_section(),
-        tone_mapping_section(),
         throttling_section(),
     ]
+}
+
+/// The encoder's settings, tone mapping's (as jellyfin-web lists them
+/// with the others) and the fallback fonts (which the web player's ASS
+/// renderer reads, as jellyfin-web's does).
+fn transcoding_fields(text: Translations) -> Vec<ConfigField> {
+    let mut fields = vec![
+        ConfigField::new(
+            "EncodingThreadCount",
+            "LabelTranscodingThreadCount",
+            FieldKind::Number,
+        )
+        .with_help("LabelTranscodingThreadCountHelp"),
+        ConfigField::new(
+            "EncoderPreset",
+            "LabelEncoderPreset",
+            FieldKind::Choice(preset_choices(text)),
+        )
+        .with_help("EncoderPresetHelp"),
+        ConfigField::new("H264Crf", "LabelH264Crf", FieldKind::Number),
+        ConfigField::new("H265Crf", "LabelH265Crf", FieldKind::Number),
+        ConfigField::new(
+            "DeinterlaceMethod",
+            "LabelDeinterlaceMethod",
+            FieldKind::Choice(plain_choices(&["yadif", "bwdif"])),
+        )
+        .with_help("DeinterlaceMethodHelp"),
+        ConfigField::new(
+            "DeinterlaceDoubleRate",
+            "UseDoubleRateDeinterlacing",
+            FieldKind::Flag,
+        )
+        .with_help("UseDoubleRateDeinterlacingHelp"),
+        ConfigField::new(
+            "MaxMuxingQueueSize",
+            "LabelMaxMuxingQueueSize",
+            FieldKind::Number,
+        )
+        .with_help("LabelMaxMuxingQueueSizeHelp"),
+    ];
+    fields.extend(tone_mapping_fields());
+    fields.extend([
+        ConfigField::new("EnableFallbackFont", "EnableFallbackFont", FieldKind::Flag)
+            .with_help("EnableFallbackFontHelp"),
+        ConfigField::new("FallbackFontPath", "LabelFallbackFontPath", FieldKind::Text)
+            .with_help("LabelFallbackFontPathHelp"),
+    ]);
+    fields
 }
 
 /// The encoder presets, "Auto" first.
@@ -182,47 +193,46 @@ fn audio_section() -> ConfigSection {
     }
 }
 
-/// The software tone mapping settings.
-fn tone_mapping_section() -> ConfigSection {
-    ConfigSection {
-        title: "EnableTonemapping",
-        fields: vec![
-            ConfigField::new("EnableTonemapping", "EnableTonemapping", FieldKind::Flag)
-                .with_help("AllowTonemappingHelp"),
-            ConfigField::new(
-                "TonemappingAlgorithm",
-                "LabelTonemappingAlgorithm",
-                FieldKind::Choice(plain_choices(&[
-                    "none", "clip", "linear", "gamma", "reinhard", "hable", "mobius", "bt2390",
-                ])),
-            )
-            .with_help("TonemappingAlgorithmHelp"),
-            ConfigField::new(
-                "TonemappingRange",
-                "LabelTonemappingRange",
-                FieldKind::Choice(plain_choices(&["auto", "tv", "pc"])),
-            )
-            .with_help("TonemappingRangeHelp"),
-            ConfigField::new(
-                "TonemappingDesat",
-                "LabelTonemappingDesat",
-                FieldKind::Decimal,
-            )
-            .with_help("LabelTonemappingDesatHelp"),
-            ConfigField::new(
-                "TonemappingPeak",
-                "LabelTonemappingPeak",
-                FieldKind::Decimal,
-            )
-            .with_help("LabelTonemappingPeakHelp"),
-            ConfigField::new(
-                "TonemappingParam",
-                "LabelTonemappingParam",
-                FieldKind::Decimal,
-            )
-            .with_help("LabelTonemappingParamHelp"),
-        ],
-    }
+/// The tone mapping settings, which HDR sources are tone mapped with
+/// (in software and by the GPU pipeline). `EnableTonemapping` is left
+/// out: it switches Jellyfin's hardware tone mapping, which jellyfin-web
+/// shows only with a hardware acceleration chosen, and no encoder of
+/// ours reads it (docs/pitfalls.md).
+fn tone_mapping_fields() -> Vec<ConfigField> {
+    vec![
+        ConfigField::new(
+            "TonemappingAlgorithm",
+            "LabelTonemappingAlgorithm",
+            FieldKind::Choice(plain_choices(&[
+                "none", "clip", "linear", "gamma", "reinhard", "hable", "mobius", "bt2390",
+            ])),
+        )
+        .with_help("TonemappingAlgorithmHelp"),
+        ConfigField::new(
+            "TonemappingRange",
+            "LabelTonemappingRange",
+            FieldKind::Choice(plain_choices(&["auto", "tv", "pc"])),
+        )
+        .with_help("TonemappingRangeHelp"),
+        ConfigField::new(
+            "TonemappingDesat",
+            "LabelTonemappingDesat",
+            FieldKind::Decimal,
+        )
+        .with_help("LabelTonemappingDesatHelp"),
+        ConfigField::new(
+            "TonemappingPeak",
+            "LabelTonemappingPeak",
+            FieldKind::Decimal,
+        )
+        .with_help("LabelTonemappingPeakHelp"),
+        ConfigField::new(
+            "TonemappingParam",
+            "LabelTonemappingParam",
+            FieldKind::Decimal,
+        )
+        .with_help("LabelTonemappingParamHelp"),
+    ]
 }
 
 /// Throttling and segment deletion.

@@ -1357,6 +1357,12 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     ] {
         assert!(general.contains(expected), "{expected}: {general}");
     }
+    for unused in ["name=\"CachePath\"", "name=\"MetadataPath\""] {
+        assert!(
+            !general.contains(unused),
+            "{unused}: stored, never used (ADR 0070): {general}"
+        );
+    }
     let saved = send(
         &f,
         "POST",
@@ -2245,9 +2251,14 @@ async fn dashboard_playback_settings(pool: PgPool) {
         "name=\"EncoderPreset\"",
         "name=\"DownMixAudioBoost\"",
         "name=\"TonemappingAlgorithm\"",
+        "name=\"EnableFallbackFont\"",
     ] {
         assert!(transcoding.contains(expected), "{expected}: {transcoding}");
     }
+    assert!(
+        !transcoding.contains("name=\"EnableTonemapping\""),
+        "the hardware tone mapping switch no encoder reads is left out: {transcoding}"
+    );
     let saved = send(
         &f,
         "POST",

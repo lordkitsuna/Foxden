@@ -30,6 +30,7 @@ use crate::browser_time;
 use crate::device_profile::DeviceProfile;
 use crate::equalizer_chain;
 use crate::equalizer_chain::EqualizerChain;
+use crate::fallback_fonts::FallbackFonts;
 use crate::gap_verdict::GapQuestion;
 use crate::gap_verdict::GapVerdict;
 use crate::group_follow;
@@ -488,9 +489,10 @@ impl Player {
             if let Some(element) = self.video.get_untracked() {
                 let element: HtmlMediaElement = element.into();
                 leptos::task::spawn_local(async move {
+                    let fallback = self.fallback_fonts();
                     let shown = self
                         .subtitles
-                        .show(&element, stream.as_ref(), &plan.fonts)
+                        .show(&element, stream.as_ref(), &plan.fonts, &fallback)
                         .await;
                     if shown == ShowOutcome::RendererFailed {
                         self.resume_at.set_value(self.position.get_untracked());
@@ -620,9 +622,10 @@ impl Player {
         } else {
             element.set_src(&plan.url);
         }
+        let fallback = self.fallback_fonts();
         let shown = self
             .subtitles
-            .show(&element, plan.external_subtitle(), &plan.fonts)
+            .show(&element, plan.external_subtitle(), &plan.fonts, &fallback)
             .await;
         if self.generation.try_get_value() != Some(generation) {
             return;
@@ -667,6 +670,13 @@ impl Player {
             audio: plan.audio_stream_index,
             subtitle: Some(plan.subtitle_stream_index.unwrap_or(-1)),
         });
+    }
+
+    /// Where the ASS renderer asks for the server's fallback fonts: the
+    /// API as the page's user.
+    fn fallback_fonts(self) -> FallbackFonts {
+        self.target
+            .with_value(|target| FallbackFonts::new(target.api.clone(), target.api_key.clone()))
     }
 
     /// Asks again for `choice` with ASS burned in by the server, after

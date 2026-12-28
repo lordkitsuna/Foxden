@@ -2195,7 +2195,9 @@ P9.1b (`foxden_api::image_tags`).
   its date (Jellyfin gives none, so a tagged request got 304 without a
   cached copy; ADR 0012).
 - `POST` (administrators): base64 image as for other uploads, stored as
-  `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.
+  `<data>/data/splashscreen-upload.<ext>` (Jellyfin's `DataPath`, which
+  backups hold; uploads made before 2026-12-27 sat in `<data>` and are
+  moved there at start); `DELETE` removes it and the setting.
   Only that file is served or deleted: of `SplashscreenLocation` only the
   file name counts, and `POST /System/Configuration/branding` keeps the
   stored location whatever the body says.

@@ -1297,6 +1297,11 @@ recurse without limit (a stack overflow aborts the whole server).
   when 0 and `TonemappingRange` when `auto`; numbers print as .NET
   prints doubles (100, 0.5). Missing `encoding.toml` keys take Jellyfin's
   defaults (bt2390, peak 100).
+  The GPU pipeline tone maps HDR with the same settings and does not
+  read the switch either (Jellyfin's default leaves it off, so gating
+  the GPU on it would move every HDR transcode to the CPU). The web
+  dashboard therefore leaves `EnableTonemapping` out, as jellyfin-web
+  does while no hardware acceleration is chosen; the API keeps it.
 - Video copies that must drop Dolby Vision or HDR10+ metadata for the
   client (`HdrMetadataRemoval`, P12.3b2) are allowed only when the ffmpeg
   found has the filter options (`BitstreamOptions`, probed with
@@ -2769,7 +2774,7 @@ recurse without limit (a stack overflow aborts the whole server).
   files to: uploaded item images below the item's metadata folder
   (`image_upload::delete_uploaded_file`), profile images below
   `<config>/users`, the splash screen only as
-  `<data>/splashscreen-upload.<ext>` (only the file name is taken from
+  `<data>/data/splashscreen-upload.<ext>` (only the file name is taken from
   `SplashscreenLocation`). `Path::starts_with` compares components but
   keeps `..`, so `image_upload::is_below` also refuses `..` parts.
 - A user's folder is `foxden_core::user_folder`: the name when

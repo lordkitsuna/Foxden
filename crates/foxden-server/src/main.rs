@@ -172,6 +172,8 @@ async fn run(
         .context("connecting to PostgreSQL and migrating")?;
     tracing::info!("database ready");
     let config = reopen_after_restore(&paths, &database, config).await?;
+    // After a restore, which may bring back an older server's files.
+    foxden_api::move_old_splashscreen_upload(&paths, &config);
 
     let port =
         u16::try_from(config.network().internal_http_port).context("HTTP port out of range")?;
