@@ -20,7 +20,6 @@ AllowRemoteAccessHelp
 AllowSegmentDeletion
 AllowSegmentDeletionHelp
 AllowSubtitleManagement
-AllowTonemappingHelp
 AllowedRemoteAddressesHelp
 AlwaysBurnInSubtitleWhenTranscoding
 AlwaysBurnInSubtitleWhenTranscodingHelp
@@ -115,7 +114,6 @@ EnableFallbackFontHelp
 EnableNextVideoInfoOverlay
 EnablePlugin
 EnableQuickConnect
-EnableTonemapping
 EncoderPresetHelp
 EncodingFormatHelp
 Engineer
@@ -230,8 +228,6 @@ LabelBitrate
 LabelBlockContentWithTags
 LabelBurnSubtitles
 LabelCache
-LabelCachePath
-LabelCachePathHelp
 LabelCancelled
 LabelCertificatePassword
 LabelCertificatePasswordHelp
@@ -299,8 +295,6 @@ LabelMaxResumePercentage
 LabelMaxResumePercentageHelp
 LabelMetadata
 LabelMetadataDownloadLanguage
-LabelMetadataPath
-LabelMetadataPathHelp
 LabelMinAudiobookResume
 LabelMinAudiobookResumeHelp
 LabelMinResumeDuration
