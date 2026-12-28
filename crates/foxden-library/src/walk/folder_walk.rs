@@ -11,7 +11,10 @@
 //! top level are ignored as items but still listed, since their files are
 //! the owner's extras. A folder below the root that cannot be listed
 //! (whole) is in the tree as empty and named in `FolderTree::unreadable`,
-//! so a scan knows its files are not gone. A walk limited to some entries
+//! so a scan knows its files are not gone; so is a folder (the root
+//! included) holding an entry whose lookup failed (permission denied, an
+//! I/O error, a stale network handle), which stays in its listing as
+//! neither a file nor a folder. A walk limited to some entries
 //! of the root (`WalkOptions::only`) leaves the root's other entries out
 //! of the tree, and does not list below them.
 
@@ -81,7 +84,8 @@ struct FolderListing {
     extras_folders: HashSet<PathBuf>,
     /// The key of each folder among the entries.
     folder_keys: HashMap<PathBuf, FolderKey>,
-    /// The folder could not be listed (whole); `entries` is empty.
+    /// The folder could not be listed (whole; `entries` is empty), or an
+    /// entry in it could not be looked up.
     unreadable: bool,
     /// The folder held nothing, entries left out by `only` included.
     empty: bool,
@@ -97,7 +101,8 @@ struct RootListing {
 ///
 /// # Errors
 /// `root` cannot be read. Folders below it that cannot be read are logged,
-/// listed as empty and named in the tree's `unreadable`.
+/// listed as empty and named in the tree's `unreadable`, as are folders
+/// (the root included) with an entry that cannot be looked up.
 pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
     let root_path = root.to_path_buf();
     let only: Option<HashSet<PathBuf>> = options.only.map(|folders| folders.into_iter().collect());
@@ -226,6 +231,7 @@ fn list_folder(job: FolderJob, only: Option<&HashSet<PathBuf>>) -> io::Result<Fo
     let mut folder_keys = HashMap::new();
     let mut own_rules = None;
     let mut empty = true;
+    let mut lookup_failed = false;
     for dir_entry in fs::read_dir(&job.path)? {
         let dir_entry = dir_entry?;
         empty = false;
@@ -234,7 +240,18 @@ fn list_folder(job: FolderJob, only: Option<&HashSet<PathBuf>>) -> io::Result<Fo
         if !is_ignore_file && only.is_some_and(|kept| !kept.contains(&path)) {
             continue;
         }
-        let metadata = entry_metadata(&dir_entry, &path);
+        let metadata = match entry_metadata(&dir_entry, &path) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                tracing::warn!(
+                    entry = %path.display(),
+                    %error,
+                    "cannot look up entry; the scan removes nothing"
+                );
+                lookup_failed = true;
+                None
+            }
+        };
         let entry = scanned_entry(path, metadata.as_ref());
         if entry.is_directory
             && let Some(key) = metadata
@@ -274,7 +291,7 @@ fn list_folder(job: FolderJob, only: Option<&HashSet<PathBuf>>) -> io::Result<Fo
         effective,
         extras_folders,
         folder_keys,
-        unreadable: false,
+        unreadable: lookup_failed,
         empty,
     })
 }
@@ -296,18 +313,52 @@ fn is_extras_folder(entry: &ScannedEntry) -> bool {
 }
 
 /// The metadata of a listed entry, following a symbolic link (a broken
-/// link keeps its own). Blocking.
-fn entry_metadata(entry: &fs::DirEntry, path: &Path) -> Option<fs::Metadata> {
+/// link keeps its own); none for an entry gone since the listing.
+/// Blocking.
+///
+/// # Errors
+/// The lookup failed otherwise (permission denied, an I/O error, a stale
+/// network handle): the entry may still be there.
+fn entry_metadata(entry: &fs::DirEntry, path: &Path) -> io::Result<Option<fs::Metadata>> {
     // The listing gives the file type without a lookup; for anything but
     // a link, the entry's own metadata is the followed one.
     let plain = entry.file_type().is_ok_and(|kind| !kind.is_symlink());
-    if plain {
-        entry.metadata().ok()
+    let followed = if plain {
+        entry.metadata()
     } else {
         fs::metadata(path)
-            .or_else(|_| fs::symlink_metadata(path))
-            .ok()
+    };
+    match followed {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if plain => none_if_gone(error),
+        // A broken link: its target, or a folder on the way, is missing,
+        // or the links loop (that answer never changes, so it must not
+        // stop removals in the library on every scan).
+        Err(error) if is_missing(&error) || foxden_os::path_errors::is_link_loop(&error) => {
+            match fs::symlink_metadata(path) {
+                Ok(metadata) => Ok(Some(metadata)),
+                Err(error) => none_if_gone(error),
+            }
+        }
+        Err(error) => Err(error),
     }
+}
+
+/// `Ok(None)` when `error` says the entry is gone, else the error.
+fn none_if_gone(error: io::Error) -> io::Result<Option<fs::Metadata>> {
+    if error.kind() == io::ErrorKind::NotFound {
+        Ok(None)
+    } else {
+        Err(error)
+    }
+}
+
+/// The path, or a folder on the way to it, does not exist.
+fn is_missing(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 /// The folder's device and inode.

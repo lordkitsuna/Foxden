@@ -125,7 +125,9 @@ pub struct DoviRecord {
     pub el_present_flag: u8,
     pub bl_present_flag: u8,
     pub dv_bl_signal_compatibility_id: u8,
-    /// "none", "limited", "reserved" or "extended".
+    /// "none", "limited", "reserved" or "extended"; empty from ffprobe
+    /// before 7.1, which does not print it.
+    #[serde(default)]
     pub dv_md_compression: String,
 }
 

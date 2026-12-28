@@ -1,6 +1,7 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
@@ -10,6 +11,8 @@ use foxden_core::ServerIdentity;
 use foxden_db::Database;
 use foxden_library::build::ChapterSettings;
 use foxden_library::build::ContentTypeOverride;
+use foxden_library::build::DisabledImageFetchers;
+use foxden_library::build::FallbackProbe;
 use foxden_library::build::ProbeHook;
 use foxden_library::build::SortSettings;
 use foxden_library::scan::ChangeHook;
@@ -29,6 +32,7 @@ use foxden_media::encoder_speeds::SpeedLearning;
 use foxden_media::encoding_job::EncoderOptions;
 use foxden_media::encoding_job::EncodingJob;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
+use foxden_media::ffprobe_runner::FfprobeRunner;
 use foxden_media::gpu_backend::GpuAvailability;
 use foxden_media::job_pacing::PacingSource;
 use foxden_media::transcode_manager;
@@ -193,7 +197,9 @@ impl AppState {
             &format!("{agent} foxden-lrclib"),
         )
         .expect("the LRCLIB client builds");
+        let ffprobe = Arc::new(OnceLock::new());
         let hooks = ScanHooks {
+            ffprobe: Arc::clone(&ffprobe),
             pictures: Arc::clone(&pictures),
             subtitle_extractions: Arc::clone(&subtitle_extractions),
             providers: Arc::clone(&metadata_providers),
@@ -226,7 +232,7 @@ impl AppState {
             pictures,
             lrclib,
             sync_play,
-            media: MediaState::new(transcodes, subtitle_extractions, hls_sources),
+            media: MediaState::new(transcodes, subtitle_extractions, hls_sources, ffprobe),
             feeds: SocketFeeds::new(library_change_notifier, refresh_progress_notifier),
             sign_in: SignInState::new(),
             denkeeper: DenkeeperState::new(denkeeper_http),
@@ -351,7 +357,9 @@ impl AppState {
     /// `MediaEncoder.SetFFmpegPath` at startup (blocking: runs
     /// `ffmpeg -version`): the binary from `startup_option`, the `encoding`
     /// configuration or `$PATH`; without one, and with the `Ffmpeg`
-    /// fallback policy, a warning for the logs and the dashboard.
+    /// fallback policy, a warning for the logs and the dashboard. The
+    /// ffprobe beside it, once `ffprobe -version` runs, becomes the scans'
+    /// fallback probe (ADR 0009); one that does not run is logged once.
     pub fn find_ffmpeg(&mut self, startup_option: Option<&str>) {
         let configured = self
             .config
@@ -368,6 +376,17 @@ impl AppState {
                     .join(ENCODER_SPEEDS_FILE);
                 let host = encoder_speeds::host_fingerprint(&found.version);
                 self.media.encoder_speeds = Arc::new(EncoderSpeeds::open(&path, &host));
+                match FfprobeRunner::try_new(&found.ffprobe) {
+                    Ok(runner) => {
+                        let _ = self.media.ffprobe.set(runner);
+                    }
+                    Err(error) => tracing::warn!(
+                        ffprobe = %found.ffprobe.display(),
+                        %error,
+                        "ffprobe does not run: media files the native probe does not read get no \
+                         media facts"
+                    ),
+                }
                 self.media.ffmpeg = Some(found);
             }
             Err(missing) => {
@@ -441,6 +460,8 @@ fn user_agent(identity: &ServerIdentity) -> String {
 
 /// What scans run besides the scan itself.
 struct ScanHooks {
+    /// The ffprobe found at startup (ADR 0009).
+    ffprobe: Arc<OnceLock<FfprobeRunner>>,
     pictures: Arc<PictureQueue>,
     subtitle_extractions: Arc<SubtitleExtractions>,
     providers: Arc<MetadataProviders>,
@@ -500,6 +521,7 @@ fn scan_config_source(
         ProgressHook::new(move |step| notifier.tell(step))
     };
     let providers = hooks.providers;
+    let ffprobe = hooks.ffprobe;
     Arc::new(move || {
         let server = config.server();
         let fanout = usize::try_from(server.library_scan_fanout_concurrency).unwrap_or(0);
@@ -528,10 +550,12 @@ fn scan_config_source(
                 ui_culture: server.ui_culture.clone(),
             },
             probe_hook: Some(probe_hook.clone()),
+            fallback_probe: ffprobe.get().map(ffprobe_fallback),
             change_hook: Some(change_hook.clone()),
             progress_hook: Some(progress_hook.clone()),
             local_providers: providers.local().to_vec(),
             content_types: content_type_overrides(&server),
+            disabled_image_fetchers: disabled_image_fetchers(&server),
             disc_folders: library_settings_routes::load(&config).disc_folders,
         }
     })
@@ -551,12 +575,34 @@ fn content_type_overrides(server: &ServerConfiguration) -> Vec<ContentTypeOverri
     overrides
 }
 
+/// `MetadataOptions[].DisabledImageFetchers` as the scan reads them
+/// (options without an item type match no item, as in Jellyfin).
+fn disabled_image_fetchers(server: &ServerConfiguration) -> Vec<DisabledImageFetchers> {
+    let mut disabled = Vec::new();
+    for options in &server.metadata_options {
+        if let Some(item_type) = &options.item_type {
+            disabled.push(DisabledImageFetchers {
+                item_type: item_type.clone(),
+                fetchers: options.disabled_image_fetchers.clone().unwrap_or_default(),
+            });
+        }
+    }
+    disabled
+}
+
 /// Queues each probed file's embedded text subtitles for extraction into
 /// the subtitle cache after the scan, ADR 0021.
 fn subtitle_extraction_hook(extractions: Arc<SubtitleExtractions>) -> ProbeHook {
     ProbeHook::new(move |probed| {
         extractions.queue_probed(probed.item.as_uuid(), probed.path, probed.result);
     })
+}
+
+/// Probes the media files foxden-probe does not read with `ffprobe`
+/// (ADR 0009).
+fn ffprobe_fallback(ffprobe: &FfprobeRunner) -> FallbackProbe {
+    let ffprobe = ffprobe.clone();
+    FallbackProbe::new(move |path: &Path| ffprobe.probe(path))
 }
 
 /// The throttling and segment deletion settings, read from the `encoding`

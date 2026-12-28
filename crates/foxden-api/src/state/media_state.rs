@@ -4,9 +4,11 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::OnceLock;
 
 use foxden_media::encoder_speeds::EncoderSpeeds;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
+use foxden_media::ffprobe_runner::FfprobeRunner;
 use foxden_media::gpu_backend::GpuAvailability;
 use foxden_media::gpu_playbacks::GpuPlaybacks;
 use foxden_media::shared_gpu::SharedGpu;
@@ -27,6 +29,10 @@ use crate::subtitles::converted_subtitles::ConvertedSubtitles;
 pub struct MediaState {
     /// The jellyfin-ffmpeg binary found at startup, if any.
     pub ffmpeg: Option<FfmpegBinary>,
+    /// Its ffprobe once it ran at startup, shared with the library scans
+    /// (which start before ffmpeg is looked for): their fallback for the
+    /// files the native probe does not read (ADR 0009).
+    pub ffprobe: Arc<OnceLock<FfprobeRunner>>,
     /// The Vulkan Video device found at startup (`probe_gpu`), if any.
     pub gpu: GpuAvailability,
     /// The device GPU transcodes share, opened by the first.
@@ -66,9 +72,11 @@ impl MediaState {
         transcodes: Arc<TranscodeManager>,
         subtitle_extractions: Arc<SubtitleExtractions>,
         hls_sources: Arc<HlsSources>,
+        ffprobe: Arc<OnceLock<FfprobeRunner>>,
     ) -> Self {
         Self {
             ffmpeg: None,
+            ffprobe,
             gpu: GpuAvailability::Missing("not probed".to_owned()),
             gpu_device: Arc::new(SharedGpu::new()),
             gpu_playbacks: Arc::new(GpuPlaybacks::new()),

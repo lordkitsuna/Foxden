@@ -1,9 +1,11 @@
 //! Native media probing, replaces ffprobe (L1).
 //!
 //! [`probe_file`] reads a media file's container and returns a
-//! [`ProbeResult`] in ffprobe's shape. A container it cannot read yet is
-//! [`ProbeError::Unsupported`]: the caller falls back to ffprobe, whose JSON
-//! deserializes into the same type.
+//! [`ProbeResult`] in ffprobe's shape. A file it cannot read yet is
+//! [`ProbeError::Unsupported`]: the caller may run ffprobe on it
+//! (foxden-media's `FfprobeRunner`; a library scan does, ADR 0009) and
+//! read the answer with [`ProbeResult::from_ffprobe_json`] into the same
+//! type.
 
 mod ape_tag;
 mod attached_picture;
@@ -17,6 +19,7 @@ mod codec_names;
 mod codec_tag;
 mod common_vui;
 mod container;
+mod ffprobe_json;
 mod file_probe;
 mod flac_probe;
 mod format_timing;

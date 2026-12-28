@@ -11,6 +11,8 @@ use foxden_core::TrickplayStore;
 use crate::IoPermits;
 use crate::build::ChapterSettings;
 use crate::build::ContentTypeOverride;
+use crate::build::DisabledImageFetchers;
+use crate::build::FallbackProbe;
 use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
 use crate::build::SortSettings;
@@ -43,6 +45,9 @@ pub struct ScanConfig {
     pub chapters: ChapterSettings,
     /// Run on each probed media file (the server's subtitle extraction).
     pub probe_hook: Option<ProbeHook>,
+    /// Probes the media files foxden-probe does not read (the server's
+    /// ffprobe, ADR 0009; none without one).
+    pub fallback_probe: Option<FallbackProbe>,
     /// Told what each library scan changed (the server's notifications).
     pub change_hook: Option<ChangeHook>,
     /// Told how each library scan is getting on.
@@ -51,6 +56,8 @@ pub struct ScanConfig {
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
     /// Folders whose content type was set (`ContentTypes`).
     pub content_types: Vec<ContentTypeOverride>,
+    /// The server's `MetadataOptions[].DisabledImageFetchers`.
+    pub disabled_image_fetchers: Vec<DisabledImageFetchers>,
     /// Disc folders number the discs of badly tagged albums (P23.8q).
     pub disc_folders: bool,
 }
@@ -71,8 +78,10 @@ impl ScanConfig {
             metadata_language: &self.metadata_language,
             chapters: &self.chapters,
             probe_hook: self.probe_hook.as_ref(),
+            fallback_probe: self.fallback_probe.as_ref(),
             local_providers: &self.local_providers,
             content_types: &self.content_types,
+            disabled_image_fetchers: &self.disabled_image_fetchers,
             refresh: &[],
             disc_folders: self.disc_folders,
             folders: None,

@@ -45,6 +45,7 @@ pub mod ffmpeg_command;
 pub mod ffmpeg_frame_sampler;
 pub mod ffmpeg_input;
 pub mod ffmpeg_progress;
+pub mod ffprobe_runner;
 pub mod file_position;
 pub mod fingerprint_match;
 

@@ -8,6 +8,7 @@ mod confinement;
 pub mod folder_move;
 pub mod journal_stream;
 pub mod open_files;
+pub mod path_errors;
 pub mod process_lock;
 pub mod readahead;
 mod systemd_notifier;

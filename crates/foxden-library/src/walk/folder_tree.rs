@@ -14,7 +14,8 @@ use crate::walk::ScannedEntry;
 pub struct FolderTree {
     root: PathBuf,
     folders: HashMap<PathBuf, Vec<ScannedEntry>>,
-    /// Folders below the root that could not be listed, sorted.
+    /// Folders that could not be listed (below the root), or hold an entry
+    /// that could not be looked up (the root too), sorted.
     unreadable: Vec<PathBuf>,
     /// The root held nothing when listed.
     root_empty: bool,
@@ -96,8 +97,10 @@ impl FolderTree {
         self.folders.contains_key(folder)
     }
 
-    /// The folders below the root that could not be listed: they are in
-    /// the tree as empty, so the files in them are missing from it.
+    /// The folders below the root that could not be listed (they are in
+    /// the tree as empty), and the folders, the root included, holding an
+    /// entry that could not be looked up (it is there as neither a file
+    /// nor a folder): files in them may be missing from the tree.
     #[must_use]
     pub fn unreadable(&self) -> &[PathBuf] {
         &self.unreadable

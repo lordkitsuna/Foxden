@@ -13,6 +13,7 @@ mod conformance_cases;
 mod decode_times;
 mod encoder_cases;
 mod ffmpeg_binary;
+mod ffprobe_runner;
 mod frame_samplers;
 #[cfg(feature = "gpu")]
 mod gpu_burn_in;

@@ -32,6 +32,7 @@ use tokio::task::JoinSet;
 use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
+use crate::build::ImageFetchers;
 use crate::build::LocalMetadataOptions;
 use crate::build::ProbeOptions;
 use crate::build::RefreshTargets;
@@ -97,6 +98,7 @@ pub async fn scan_library(
     probe.refresh = Some(&refresh);
     probe.embedded_subtitles = library.options.allow_embedded_subtitles;
     probe.embedded_video = embedded_video_options(library);
+    probe.image_fetchers.library = Some(&library.options);
     probe.walked = &trees;
     probe.database = Some(database);
     build::probe_media(&mut items, &stored, &probe).await;
@@ -384,10 +386,15 @@ pub(crate) fn probe_options<'a>(
             path_case: settings.person_path_case,
         },
         hook: settings.probe_hook,
+        fallback: settings.fallback_probe,
         refresh: None,
         chapters: settings.chapters,
         embedded_subtitles: EmbeddedSubtitleOptions::AllowAll,
         embedded_video: EmbeddedVideoOptions::default(),
+        image_fetchers: ImageFetchers {
+            library: None,
+            server: settings.disabled_image_fetchers,
+        },
         walked: &[],
         database: None,
     }

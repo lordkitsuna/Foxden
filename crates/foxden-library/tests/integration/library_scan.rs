@@ -26,6 +26,7 @@ use foxden_core::RefreshOptions;
 use foxden_core::ServerPaths;
 use foxden_core::TrickplayInfo;
 use foxden_core::TrickplayStore;
+use foxden_core::TypeOptions;
 use foxden_db::Database;
 use foxden_library::IoPermits;
 use foxden_library::build::ChapterSettings;
@@ -145,8 +146,10 @@ impl Fixture {
             metadata_language: "en",
             chapters: &ChapterSettings::default(),
             probe_hook: None,
+            fallback_probe: None,
             local_providers: &local_providers(),
             content_types: &[],
+            disabled_image_fetchers: &[],
             disc_folders: true,
             refresh: scope.as_slice(),
             folders,
@@ -499,6 +502,36 @@ async fn a_folder_that_cannot_be_listed_removes_nothing(pool: PgPool) {
     assert_eq!(
         report.removed, 0,
         "no removals while a folder cannot be listed"
+    );
+    let kinds = fixture.kinds().await;
+    assert!(
+        kinds.iter().any(|name| name.contains("Ronin"))
+            && kinds.iter().any(|name| name.contains("Heat")),
+        "kept: {kinds:?}"
+    );
+}
+
+#[foxden_test_database::test]
+async fn a_folder_whose_entries_cannot_be_looked_up_removes_nothing(pool: PgPool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let locked = fixture.media().join("Ronin (1998)");
+    // Readable but not searchable: listed, its entries not looked up.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o444)).expect("lock");
+    if fs::metadata(locked.join("Ronin (1998).mkv")).is_ok() {
+        // Running as root: permissions do not stop the lookup.
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+        return;
+    }
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    let report = fixture.scan(100).await;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+    assert_eq!(report.unreadable_folders, [locked], "reported");
+    assert_eq!(
+        report.removed, 0,
+        "no removals while an entry cannot be looked up"
     );
     let kinds = fixture.kinds().await;
     assert!(
@@ -920,10 +953,12 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         metadata_language: "en".to_owned(),
         chapters: ChapterSettings::default(),
         probe_hook: None,
+        fallback_probe: None,
         change_hook: None,
         progress_hook: None,
         local_providers: local_providers(),
         content_types: Vec::new(),
+        disabled_image_fetchers: Vec::new(),
         disc_folders: true,
     };
     let coordinator = Arc::new(ScanCoordinator::new(
@@ -1101,10 +1136,12 @@ impl Background {
             metadata_language: "en".to_owned(),
             chapters: ChapterSettings::default(),
             probe_hook: None,
+            fallback_probe: None,
             change_hook: None,
             progress_hook: None,
             local_providers: local_providers(),
             content_types: Vec::new(),
+            disabled_image_fetchers: Vec::new(),
             disc_folders: true,
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
@@ -1603,6 +1640,65 @@ async fn video_pictures_fill_missing_kinds(pool: PgPool) {
         refreshed,
         [(ImageType::Primary, ImageSource::Embedded)],
         "a full image refresh extracts the picture again"
+    );
+}
+
+/// Where the stored images of `id` come from.
+async fn image_sources(database: &Database, id: ItemId) -> Vec<ImageSource> {
+    let item = database.items().get(id).await.expect("reads");
+    let images = item.expect("stored").images;
+    images.iter().map(|image| image.source).collect()
+}
+
+#[foxden_test_database::test]
+async fn video_pictures_follow_the_librarys_image_fetchers(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    // As jellyfin-web creates a movie library: the embedded extractor off.
+    f.library.options.type_options.push(TypeOptions {
+        item_type: "Movie".to_owned(),
+        image_fetchers: vec!["Screen Grabber".to_owned()],
+        ..TypeOptions::default()
+    });
+    let ronin = f.media().join("Ronin (1998)/Ronin (1998).mkv");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/image_attachments.mka");
+    fs::copy(&source, &ronin).expect("copy");
+    f.scan(5).await;
+    let ronin_id = ItemId::from_key(
+        ItemKind::Movie,
+        &ronin.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let sources = || image_sources(&f.database, ronin_id);
+    assert!(sources().await.is_empty(), "the extractor is off");
+    let touch = |seconds: u64| {
+        let later = SystemTime::now() + Duration::from_secs(seconds);
+        fs::File::options()
+            .write(true)
+            .open(&ronin)
+            .expect("opens")
+            .set_modified(later)
+            .expect("touch");
+    };
+    f.library.options.type_options[0]
+        .image_fetchers
+        .push("embedded image extractor".to_owned());
+    touch(60);
+    f.scan(70).await;
+    assert_eq!(
+        sources().await,
+        [ImageSource::Embedded],
+        "turned on (case ignored): extracted when the file is probed"
+    );
+    f.library.options.type_options[0].image_fetchers.clear();
+    touch(120);
+    f.scan(130).await;
+    assert_eq!(
+        sources().await,
+        [ImageSource::Embedded],
+        "turned off again: a reprobed file keeps the picture it had"
     );
 }
 

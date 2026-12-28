@@ -6,17 +6,24 @@
 //! metadata). New and changed files are probed with foxden-probe on blocking
 //! threads, within the scan's `IoPermits`. Tags of a new track replace the
 //! folder-based values (Jellyfin's refresh of a new item); a changed
-//! track's tags merge as a scan does. Files foxden-probe cannot read natively
-//! keep no media facts until the ffprobe fallback exists (ADR 0009).
+//! track's tags merge as a scan does. Files foxden-probe does not read
+//! natively (`ProbeError::Unsupported`) are probed by the server's ffprobe
+//! (`FallbackProbe`, ADR 0009), and keep no media facts without one.
+//! A probe that fails (an error, a transient one on a network share
+//! included, or a panic) records nothing about the file: it keeps the
+//! stored item's size, write time and sidecar set (none for a new item),
+//! so the next scan probes it again.
 //! A video's sidecar subtitle and audio files are found and probed with it
 //! (`Sidecars`, numbered before the file's own streams); another sidecar
 //! set probes an unchanged video again. A track's first lyrics file is its
 //! lyrics stream; a track without one has the lyrics of its tags written
 //! to `<name>.lrc` in its metadata folder (Jellyfin may write beside the
 //! track; media folders stay read-only here, ADR 0023). Pictures embedded in a probed
-//! file become its images
-//! (`audio_cover`, `video_images`), and the probe hook runs on each probed
-//! file (`ProbeHook`: the server's subtitle extraction, ADR 0021).
+//! file become its images (`audio_cover`, `video_images`) where the
+//! library runs the fetcher for them (`ImageFetchers`; a file probed with
+//! it off keeps the images it had), and the probe hook runs on each file
+//! probed natively (`ProbeHook`: the server's subtitle extraction, ADR
+//! 0021, which reads only such files).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -35,15 +42,18 @@ use foxden_core::ServerPaths;
 use foxden_db::ItemKeyframes;
 use foxden_db::ItemMedia;
 use foxden_os::background;
+use foxden_probe::ProbeError;
 use foxden_probe::ProbeResult;
 use foxden_probe::ProbedFile;
 use foxden_probe::ProbedItem;
 use tokio::task::JoinSet;
 
-use crate::IoPermits;
+use crate::build::AUDIO_IMAGE_EXTRACTOR;
+use crate::build::EMBEDDED_IMAGE_EXTRACTOR;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
 use crate::build::extracted_image::ExtractedImage;
+use crate::build::fallback_probe::FallbackProbe;
 use crate::build::pending_pictures::PendingPictures;
 use crate::build::probe_hook::ProbeHook;
 use crate::build::probe_hook::ProbedMedia;
@@ -97,10 +107,12 @@ pub async fn probe_media(
         sidecar_folders::find_sidecars(items, options.metadata_dir, options.walked).await;
     let plan = plan_probes(items, stored, sidecars, options);
     let mut jobs = plan.probes;
+    let mut started: Vec<usize> = jobs.iter().map(|job| job.index).collect();
     if !plan.sidecars_only.is_empty() {
+        started.extend(plan.sidecars_only.iter().map(|job| job.index));
         jobs.extend(renumber_sidecars(items, plan.sidecars_only, options).await);
     }
-    let mut probes = start_probes(jobs, options.permits, options.hook);
+    let mut probes = start_probes(jobs, options);
     // Pictures wait to be written in batches; each result is applied as
     // its probe ends, so the scan never holds every file's pictures.
     let mut pictures = PendingPictures::default();
@@ -133,11 +145,13 @@ pub async fn probe_media(
             // Recorded as matched: the next scan finds it unchanged.
             file.sidecar_files.push(saved.clone());
         }
-        // A reprobed file's pictures replace those carried over.
-        item.images
-            .retain(|image| image.source != ImageSource::Embedded);
-        for image in embedded_images(item, &found, options.cache_dir) {
-            pictures.push(index, image);
+        if extracts_pictures(item, options) {
+            // A reprobed file's pictures replace those carried over.
+            item.images
+                .retain(|image| image.source != ImageSource::Embedded);
+            for image in embedded_images(item, &found, options.cache_dir) {
+                pictures.push(index, image);
+            }
         }
         scanned.keyframes = Some(ItemKeyframes {
             item: item.id,
@@ -164,6 +178,28 @@ pub async fn probe_media(
         }
     }
     pictures.save_into(items).await;
+    forget_failed(items, &started, stored);
+}
+
+/// Puts back the stored size, write time and sidecar set of each item of
+/// `started` that got no media (its probe failed or its task panicked),
+/// or clears them for a new item, so the next scan probes it again.
+fn forget_failed(items: &mut [ScannedItem], started: &[usize], stored: &HashMap<ItemId, Item>) {
+    for &index in started {
+        let scanned = &mut items[index];
+        if scanned.media.is_some() {
+            continue;
+        }
+        let item = &mut scanned.item;
+        let previous = stored.get(&item.id).and_then(|stored| stored.file.as_ref());
+        if let Some(file) = &mut item.file {
+            file.size = previous.and_then(|previous| previous.size);
+            file.file_modified = previous.and_then(|previous| previous.file_modified);
+            file.sidecar_files = previous
+                .map(|previous| previous.sidecar_files.clone())
+                .unwrap_or_default();
+        }
+    }
 }
 
 /// What a scan probes.
@@ -401,6 +437,20 @@ fn save_lyrics(path: &Path, lyrics: &str) -> Option<String> {
     }
 }
 
+/// Whether the library runs the fetcher for the pictures embedded in the
+/// item's file (`Embedded Image Extractor` for a video, `Image Extractor`
+/// for a track).
+fn extracts_pictures(item: &Item, options: &ProbeOptions<'_>) -> bool {
+    let fetcher = match item.media_type {
+        Some(MediaType::Audio) => AUDIO_IMAGE_EXTRACTOR,
+        Some(MediaType::Video) => EMBEDDED_IMAGE_EXTRACTOR,
+        _ => return false,
+    };
+    options
+        .image_fetchers
+        .is_enabled(item.kind.as_str(), fetcher)
+}
+
 /// The pictures embedded in a probed file to save as its images.
 fn embedded_images(item: &Item, probed: &Probed, cache_dir: &Path) -> Vec<ExtractedImage> {
     let pictures = &probed.result.pictures;
@@ -458,27 +508,36 @@ fn keep_tag_gain(item: &mut Item, stored: Option<&Item>) {
 /// reads); each ends with its item's index and what it found.
 fn start_probes(
     jobs: Vec<ProbeJob>,
-    permits: &IoPermits,
-    hook: Option<&ProbeHook>,
+    options: &ProbeOptions<'_>,
 ) -> JoinSet<Option<(usize, Probed)>> {
     let mut tasks = JoinSet::new();
     for job in jobs {
-        let permits = permits.clone();
-        let hook = hook.cloned();
+        let permits = options.permits.clone();
+        let hook = options.hook.cloned();
+        let fallback = options.fallback.cloned();
         tasks.spawn(async move {
             let _permit = permits.acquire().await;
             let index = job.index;
-            let probed = background::spawn_blocking(move || probe(&job, hook.as_ref())).await;
+            let probed =
+                background::spawn_blocking(move || probe(&job, hook.as_ref(), fallback.as_ref()))
+                    .await;
             probed.ok().flatten().map(|probed| (index, probed))
         });
     }
     tasks
 }
 
-fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
+/// The probe of `job`'s file: native, and the hook run on it; else, for
+/// a file foxden-probe does not read, the fallback's (without the hook:
+/// what it does reads the file natively again). Failures are logged.
+fn read_probe(
+    job: &ProbeJob,
+    hook: Option<&ProbeHook>,
+    fallback: Option<&FallbackProbe>,
+) -> Option<ProbeResult> {
     let path = job.path.as_path();
     match foxden_probe::probe_file(path) {
-        Ok(mut result) => {
+        Ok(result) => {
             if let Some(hook) = hook {
                 hook.run(&ProbedMedia {
                     item: job.item,
@@ -486,56 +545,91 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                     result: &result,
                 });
             }
-            let file = ProbedFile {
-                item: job.media,
-                video_type: None,
-                path,
+            Some(result)
+        }
+        Err(error @ ProbeError::Unsupported(_)) => {
+            let Some(fallback) = fallback else {
+                tracing::warn!(
+                    file = %path.display(),
+                    %error,
+                    "cannot probe media file, and no ffprobe was found to fall back on"
+                );
+                return None;
             };
-            let mut info = foxden_probe::media_info(&result, &file);
-            let mut track = None;
-            let mut saved_lyrics = None;
-            if job.media == ProbedItem::Audio {
-                let tags = metadata::atl_track(&result.raw_tags);
-                let index = sidecar_streams::next_index(&info.streams);
-                if let Some(stream) = job.sidecars.lyric_stream(index) {
-                    info.streams.push(stream);
-                } else if let Some(lyrics) = metadata::embedded_lyrics(&tags.lyrics)
-                    && let Some(target) = &job.lyrics_target
-                    && let Some(saved) = save_lyrics(target, &lyrics)
-                {
-                    info.streams
-                        .push(sidecar_streams::lyric_stream(index, &saved, None));
-                    saved_lyrics = Some(saved);
+            match fallback.probe(path) {
+                Ok(result) => {
+                    tracing::debug!(file = %path.display(), %error, "media file probed by ffprobe");
+                    Some(result)
                 }
-                track = Some(tags);
-                // Results wait for the scan's others: keep the one
-                // picture the cover comes from, and not the raw tags.
-                result.raw_tags = foxden_probe::RawTags::default();
-                let cover = audio_cover::chosen_stream(&info);
-                result
-                    .pictures
-                    .retain(|picture| Some(picture.stream_index) == cover);
-            } else {
-                if job.sidecars != Sidecars::default() {
-                    let own = std::mem::take(&mut info.streams);
-                    info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
+                Err(fallback_error) => {
+                    tracing::warn!(
+                        file = %path.display(),
+                        native = %error,
+                        ffprobe = %fallback_error,
+                        "cannot probe media file, natively or with ffprobe"
+                    );
+                    None
                 }
-                // After numbering: the streams kept keep their indexes.
-                info.streams
-                    .retain(|stream| keeps_subtitle(stream, job.embedded_subtitles));
             }
-            Some(Probed {
-                info,
-                result,
-                track,
-                saved_lyrics,
-            })
         }
         Err(error) => {
             tracing::warn!(file = %path.display(), %error, "cannot probe media file");
             None
         }
     }
+}
+
+fn probe(
+    job: &ProbeJob,
+    hook: Option<&ProbeHook>,
+    fallback: Option<&FallbackProbe>,
+) -> Option<Probed> {
+    let path = job.path.as_path();
+    let mut result = read_probe(job, hook, fallback)?;
+    let file = ProbedFile {
+        item: job.media,
+        video_type: None,
+        path,
+    };
+    let mut info = foxden_probe::media_info(&result, &file);
+    let mut track = None;
+    let mut saved_lyrics = None;
+    if job.media == ProbedItem::Audio {
+        let tags = metadata::atl_track(&result.raw_tags);
+        let index = sidecar_streams::next_index(&info.streams);
+        if let Some(stream) = job.sidecars.lyric_stream(index) {
+            info.streams.push(stream);
+        } else if let Some(lyrics) = metadata::embedded_lyrics(&tags.lyrics)
+            && let Some(target) = &job.lyrics_target
+            && let Some(saved) = save_lyrics(target, &lyrics)
+        {
+            info.streams
+                .push(sidecar_streams::lyric_stream(index, &saved, None));
+            saved_lyrics = Some(saved);
+        }
+        track = Some(tags);
+        // Results wait for the scan's others: keep the one
+        // picture the cover comes from, and not the raw tags.
+        result.raw_tags = foxden_probe::RawTags::default();
+        let cover = audio_cover::chosen_stream(&info);
+        result
+            .pictures
+            .retain(|picture| Some(picture.stream_index) == cover);
+    } else {
+        if job.sidecars != Sidecars::default() {
+            let own = std::mem::take(&mut info.streams);
+            info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
+        }
+        // After numbering: the streams kept keep their indexes.
+        info.streams
+            .retain(|stream| keeps_subtitle(stream, job.embedded_subtitles));
+    }
+    Some(Probed {
+        info,
+        result,
+        track,
+        saved_lyrics,
+    })
 }
 
 /// Whether `stream` stays under `allowed` (`AllowEmbeddedSubtitles`, as

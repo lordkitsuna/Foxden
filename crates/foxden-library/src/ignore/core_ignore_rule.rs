@@ -25,7 +25,9 @@ const THEME_SONG_STEM: &str = "theme";
 
 /// Whether the entry at `path` (its full path, `/`-separated) is skipped:
 /// it matches a built-in ignore pattern; or it is an extras folder below
-/// the library's top level; or it is a `theme.<audio>` file.
+/// the library's top level; or it is a `theme.<audio>` file (the stem
+/// compared ordinally, as Jellyfin does: `Theme.mp3` is a track, though
+/// it is a theme song extra in a movie or series folder).
 #[must_use]
 pub fn is_core_ignored(path: &str, is_directory: bool, parent: ParentKind) -> bool {
     if ignore_patterns::is_ignored_path(path) {
@@ -35,5 +37,5 @@ pub fn is_core_ignored(path: &str, is_directory: bool, parent: ParentKind) -> bo
     if is_directory {
         return parent == ParentKind::Folder && extras::folder_extra_type(name).is_some();
     }
-    extensions::stem(name).eq_ignore_ascii_case(THEME_SONG_STEM) && extensions::is_audio(name)
+    extensions::stem(name) == THEME_SONG_STEM && extensions::is_audio(name)
 }

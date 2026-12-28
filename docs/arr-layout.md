@@ -46,7 +46,23 @@ Folders (case-insensitive) → `ExtraType`, from Jellyfin `NamingOptions.cs`:
 `interviews` Interview, `scenes` Scene, `samples` Sample, `shorts` Short,
 `featurettes` Featurette, `clips` Clip, `extras`/`extra`/`other` Unknown.
 Files: `trailer.<video>` Trailer, `sample.<video>` Sample, `theme.<audio>`
-ThemeSong.
+ThemeSong (names ignoring case). A video whose stem ends with one of
+Jellyfin's suffixes (`ExtraRuleType.Suffix`; digits after it are
+allowed, `-trailer2`; case ignored) is an extra too: `-trailer`,
+`.trailer`, `_trailer`, `- trailer` Trailer; `-sample`, `.sample`,
+`_sample`, `- sample` Sample; `-scene` Scene, `-clip` Clip, `-interview`
+Interview, `-behindthescenes` BehindTheScenes, `-deleted`/`-deletedscene`
+DeletedScene, `-featurette` Featurette, `-short` Short, `-extra`/`-other`
+Unknown. So `Movie (2020)-trailer.mkv` beside `Movie (2020).mkv` is the
+movie's trailer, not a second movie, and a version named ` - Trailer` or
+` - Sample` (ADR 0080) is an extra. Extras are collected from a movie's
+own folder and a series folder only; in a mixed folder such files are
+neither movies nor extras, and a home videos library leaves them out
+(as Jellyfin does: `Party-clip.mp4` is no home video).
+
+The resolvers skip a file named exactly `theme.<audio>` (Jellyfin's
+`CoreResolutionIgnoreRule` compares the stem ordinally): `Theme.mp3` in
+an album folder is a track.
 
 Theme songs and videos come only from these files: Jellyfin downloads
 none, and neither does Foxden. Denkeeper writes them (`theme.mp3` in

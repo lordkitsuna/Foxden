@@ -11,6 +11,8 @@ use foxden_core::TrickplayStore;
 use crate::IoPermits;
 use crate::build::ChapterSettings;
 use crate::build::ContentTypeOverride;
+use crate::build::DisabledImageFetchers;
+use crate::build::FallbackProbe;
 use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
 use crate::build::RefreshScope;
@@ -44,8 +46,13 @@ pub struct ScanSettings<'a> {
     pub chapters: &'a ChapterSettings,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
+    /// Probes the media files foxden-probe does not read (ADR 0009).
+    pub fallback_probe: Option<&'a FallbackProbe>,
     /// Folders whose content type was set (`ContentTypes`).
     pub content_types: &'a [ContentTypeOverride],
+    /// The server's turned-off image fetchers per item type, for items
+    /// whose library has no type options for their type.
+    pub disabled_image_fetchers: &'a [DisabledImageFetchers],
     /// The local metadata providers (`MetadataProviders::local`), ordered
     /// per library by its `LocalMetadataReaderOrder`.
     pub local_providers: &'a [Arc<dyn LocalMetadataProvider>],

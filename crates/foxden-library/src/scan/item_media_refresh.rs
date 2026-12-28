@@ -30,6 +30,8 @@ pub async fn refresh_item_media(
         return Ok(false);
     };
     let metadata = tokio::fs::metadata(&path).await.ok();
+    // What a failed probe leaves stored (it records nothing).
+    let stored_file = item.file.clone();
     let Some(file) = &mut item.file else {
         return Ok(false);
     };
@@ -50,12 +52,16 @@ pub async fn refresh_item_media(
         library_scan::probe_options(settings, &metadata_dir, AudioTagOptions::default());
     // The embedded title and numbers stay as the last scan set them: this
     // probe does not know whether an NFO gave them.
-    if let Some(library) = scanned_library {
+    if let Some(library) = &scanned_library {
         options.embedded_subtitles = library.options.allow_embedded_subtitles;
+        options.image_fetchers.library = Some(&library.options);
     }
     // No stored copy: the item is probed whatever its file times say.
     build::probe_media(&mut items, &std::collections::HashMap::new(), &options).await;
-    let [scanned] = items;
+    let [mut scanned] = items;
+    if scanned.media.is_none() {
+        scanned.item.file = stored_file;
+    }
     let items = database.items();
     items.save_many(std::slice::from_ref(&scanned.item)).await?;
     if let Some(media) = &scanned.media {

@@ -278,6 +278,68 @@ async fn a_folder_that_cannot_be_listed_is_named() {
     );
 }
 
+#[tokio::test]
+async fn a_folder_whose_entries_cannot_be_looked_up_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (_dir, root) = library();
+    let locked = root.join("Heat (1995)");
+    // Readable but not searchable: listed, its entries not looked up.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o444)).expect("lock");
+    if fs::metadata(locked.join("movie.nfo")).is_ok() {
+        // Running as root: permissions do not stop the lookup.
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+        return;
+    }
+    let tree = walked(&root).await;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+    assert_eq!(tree.unreadable(), std::slice::from_ref(&locked), "named");
+    let movie = tree
+        .entry(&locked.join("Heat (1995).mkv"))
+        .expect("still listed");
+    assert!(
+        !movie.is_file && !movie.is_directory,
+        "neither a file nor a folder: {movie:?}"
+    );
+    assert!(
+        walked(&root).await.unreadable().is_empty(),
+        "readable again"
+    );
+}
+
+#[tokio::test]
+async fn a_link_that_cannot_be_followed_names_its_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().expect("temp dir");
+    let root = dir.path().join("library");
+    let elsewhere = dir.path().join("elsewhere");
+    create(&root, &[("Folder/b.mkv", "video")]);
+    create(&elsewhere, &[("a.mkv", "video")]);
+    std::os::unix::fs::symlink(elsewhere.join("a.mkv"), root.join("Folder/a.mkv")).expect("link");
+    std::os::unix::fs::symlink(root.join("gone.mkv"), root.join("Folder/c.mkv"))
+        .expect("broken link");
+    fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o000)).expect("lock");
+    if fs::metadata(elsewhere.join("a.mkv")).is_ok() {
+        // Running as root: permissions do not stop the lookup.
+        fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o755)).expect("unlock");
+        return;
+    }
+    let tree = walked(&root).await;
+    fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o755)).expect("unlock");
+    let folder = root.join("Folder");
+    assert_eq!(
+        tree.unreadable(),
+        std::slice::from_ref(&folder),
+        "the link's folder (a broken link alone names none)"
+    );
+    assert_eq!(
+        tree.files(&folder),
+        Some(vec![folder.join("b.mkv").to_string_lossy().into_owned()]),
+        "the readable file is still a file"
+    );
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn files_are_told_from_links_and_folders() {

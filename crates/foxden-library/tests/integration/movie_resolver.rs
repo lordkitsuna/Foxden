@@ -80,6 +80,10 @@ async fn a_radarr_movie_folder() {
                 ExtraType::Featurette
             ),
             (
+                Path::new("Heat (1995)/Heat (1995) - sample.mkv"),
+                ExtraType::Sample
+            ),
+            (
                 Path::new("Heat (1995)/Trailers/Teaser.mkv"),
                 ExtraType::Trailer
             ),
@@ -87,6 +91,42 @@ async fn a_radarr_movie_folder() {
             (Path::new("Heat (1995)/trailer.mp4"), ExtraType::Trailer),
         ],
         "extras folders and extra files"
+    );
+}
+
+#[tokio::test]
+async fn suffix_extras_belong_to_the_movie() {
+    let (_dir, root, found) = movies(&[
+        "Up (2009)/Up (2009).mkv",
+        "Up (2009)/Up (2009)-trailer.mkv",
+        "Up (2009)/Up (2009)-Featurette2.mp4",
+    ])
+    .await;
+    assert_eq!(found.len(), 1, "one movie, not three: {found:?}");
+    let movie = &found[0];
+    assert_eq!(
+        relative(&root, &movie.path),
+        Path::new("Up (2009)/Up (2009).mkv"),
+        "the movie's own folder"
+    );
+    let extras: Vec<(&Path, ExtraType)> = movie
+        .extras
+        .iter()
+        .map(|extra| (relative(&root, &extra.path), extra.extra_type))
+        .collect();
+    assert_eq!(
+        extras,
+        [
+            (
+                Path::new("Up (2009)/Up (2009)-Featurette2.mp4"),
+                ExtraType::Featurette
+            ),
+            (
+                Path::new("Up (2009)/Up (2009)-trailer.mkv"),
+                ExtraType::Trailer
+            ),
+        ],
+        "extras by Jellyfin's suffixes, digits at the end allowed"
     );
 }
 

@@ -19,6 +19,8 @@ use foxden_core::MediaStreamType;
 use foxden_core::PathCase;
 use foxden_library::build::BuildContext;
 use foxden_library::build::ChapterSettings;
+use foxden_library::build::FallbackProbe;
+use foxden_library::build::ImageFetchers;
 use foxden_library::build::ProbeHook;
 use foxden_library::build::ProbeOptions;
 use foxden_library::build::ScannedItem;
@@ -27,6 +29,7 @@ use foxden_library::metadata::AudioTagOptions;
 use foxden_library::metadata::EmbeddedVideoOptions;
 use foxden_library::metadata::PersonIds;
 use foxden_library::walk::WalkOptions;
+use foxden_probe::ProbeResult;
 use tempfile::TempDir;
 
 const DATA_DIR: &str = "/var/lib/jellyfin";
@@ -71,6 +74,7 @@ async fn probe_library(
 #[derive(Default)]
 struct Setup<'a> {
     hook: Option<&'a ProbeHook>,
+    fallback: Option<&'a FallbackProbe>,
     chapters: ChapterSettings,
     /// The internal metadata folder (a missing one when `None`).
     metadata_dir: Option<&'a Path>,
@@ -125,6 +129,7 @@ async fn probe_library_with(
             path_case: PathCase::Insensitive,
         },
         hook: setup.hook,
+        fallback: setup.fallback,
         metadata_dir: setup
             .metadata_dir
             .unwrap_or(Path::new("/nonexistent/metadata")),
@@ -134,6 +139,7 @@ async fn probe_library_with(
             .embedded_subtitles
             .unwrap_or(EmbeddedSubtitleOptions::AllowAll),
         embedded_video: setup.embedded_video,
+        image_fetchers: ImageFetchers::default(),
         walked: &trees,
         database: None,
     };
@@ -578,6 +584,118 @@ async fn unreadable_files_get_no_facts() {
     let track = find(&items, ItemKind::Audio);
     assert_eq!(track.run_time_ticks, None, "no run time");
     assert_eq!(track.names.name, "01", "file name kept");
+}
+
+/// A hand-written ffprobe answer for a Matroska remux with DTS-HD MA
+/// (foxden-probe's `ffprobe_json` tests).
+fn ffprobe_answer() -> ProbeResult {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/ffprobe/dts_hd_ma_remux.ffprobe.json");
+    ProbeResult::from_ffprobe_json(&fs::read(path).expect("the sample")).expect("it parses")
+}
+
+#[tokio::test]
+async fn files_the_native_probe_leaves_go_to_the_fallback() {
+    let (dir, _) = scan(
+        LibraryType::Movies,
+        &[
+            ("Remux (2020)/Remux (2020).mkv", None),
+            ("Clip (2021)/Clip (2021).mp4", Some("h264_aac.mp4")),
+        ],
+        &HashMap::new(),
+    )
+    .await;
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let fallback = {
+        let asked = std::sync::Arc::clone(&asked);
+        FallbackProbe::new(move |path: &Path| -> Result<ProbeResult, String> {
+            let name = path.file_name().expect("name").to_string_lossy();
+            asked.lock().expect("asked").push(name.into_owned());
+            Ok(ffprobe_answer())
+        })
+    };
+    let hooked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let hook = {
+        let hooked = std::sync::Arc::clone(&hooked);
+        ProbeHook::new(move |probed| {
+            let name = probed.path.file_name().expect("name").to_string_lossy();
+            hooked.lock().expect("hooked").push(name.into_owned());
+        })
+    };
+    let setup = Setup {
+        hook: Some(&hook),
+        fallback: Some(&fallback),
+        ..Setup::default()
+    };
+    let root = dir.path().join("media");
+    let items = probe_library_with(&root, LibraryType::Movies, &HashMap::new(), &setup).await;
+    assert_eq!(
+        *asked.lock().expect("asked"),
+        ["Remux (2020).mkv"],
+        "only the file the native probe does not read goes to ffprobe"
+    );
+    assert_eq!(
+        *hooked.lock().expect("hooked"),
+        ["Clip (2021).mp4"],
+        "the hook runs on native probes only"
+    );
+    let scanned = items
+        .iter()
+        .find(|scanned| scanned.item.names.name == "Remux")
+        .expect("the remux");
+    let movie = &scanned.item;
+    assert_eq!(
+        movie.run_time_ticks,
+        Some(14_250_080_000),
+        "ffprobe's duration"
+    );
+    let file = movie.file.as_ref().expect("file data");
+    assert_eq!(file.container.as_deref(), Some("mkv"));
+    assert_eq!((file.width, file.height), (Some(3840), Some(2160)));
+    assert_eq!(file.total_bitrate, Some(57_860_000), "the streams' sum");
+    assert_eq!(file.peak_bitrate, None, "ffprobe gives no peak");
+    assert!(file.has_subtitles, "PGS and SubRip streams");
+    let media = scanned.media.as_ref().expect("probed media");
+    let audio: Vec<Option<&str>> = media
+        .streams
+        .iter()
+        .filter(|stream| stream.kind == MediaStreamType::Audio)
+        .map(|stream| stream.profile.as_deref())
+        .collect();
+    assert_eq!(audio, [Some("DTS-HD MA"), None], "DTS-HD MA and AC-3");
+    assert_eq!(media.chapters.len(), 3, "ffprobe's chapters");
+    assert_eq!(media.attachments.len(), 1, "the font");
+    let keyframes = scanned.keyframes.as_ref().expect("keyframes row");
+    assert_eq!(keyframes.keyframes, None, "ffprobe gives no keyframes");
+}
+
+#[tokio::test]
+async fn a_failed_probe_records_nothing_about_the_file() {
+    let (dir, items) = scan(LibraryType::Music, &[("A/B/01.mp3", None)], &HashMap::new()).await;
+    let track = find(&items, ItemKind::Audio);
+    let file = track.file.as_ref().expect("file data");
+    assert_eq!(
+        (file.size, file.file_modified),
+        (None, None),
+        "a new file: no size or write time, so the next scan probes it"
+    );
+    // What an earlier probe of the file, before it changed, recorded.
+    let mut stored = track.clone();
+    let then = Utc.timestamp_opt(1_600_000_000, 0).single().expect("time");
+    let old_sidecars = vec!["/elsewhere/01.lrc".to_owned()];
+    if let Some(file) = &mut stored.file {
+        file.size = Some(1);
+        file.file_modified = Some(then);
+        file.sidecar_files.clone_from(&old_sidecars);
+    }
+    let previous: HashMap<ItemId, Item> = [(stored.id, stored)].into();
+    let second = probe_library(&dir.path().join("media"), LibraryType::Music, &previous).await;
+    let file = find(&second, ItemKind::Audio).file.expect("file data");
+    assert_eq!(
+        (file.size, file.file_modified, file.sidecar_files),
+        (Some(1), Some(then), old_sidecars),
+        "the stored ones kept, so the next scan probes it again"
+    );
 }
 
 #[tokio::test]

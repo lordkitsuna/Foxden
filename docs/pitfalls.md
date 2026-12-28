@@ -72,6 +72,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   left to ffprobe: its profile and layout come from deep inside XLL/LBR
   data, and jellyfin-ffmpeg cannot encode it for fixtures. ffmpeg looks
   for the extension substream at the core frame size rounded up to 4.
+- A scan's ffprobe fallback (`ProbeResult::from_ffprobe_json`, ADR 0009)
+  leaves empty what only the native readers fill: `raw_tags`, `pictures`,
+  `peak_bitrate`, `keyframes`. Read them as unknown, not as "the file has
+  none"; the `ProbeHook` does not run on such results. `FfprobeRunner`
+  blocks (a std child and reader threads): call it from blocking threads.
 - MP4 `mlpa` (TrueHD) sample entries hold the sample rate as a plain
   32-bit integer, so the 16.16 read gives 0; the decoder's rate comes from
   the major sync.
@@ -469,10 +474,18 @@ SQL were never affected.
 
 ## Scan removals (`scan_library`, `walk`)
 - A scan deletes stored items it no longer finds only when nothing could
-  have hidden them: every media folder was listed and is not empty, and
-  no folder below them failed to list (`FolderTree::unreadable`). Any of
-  those skips every removal of that library for that scan and goes into
-  `ScanReport::unreadable_folders`. An empty media folder is usually a
+  have hidden them: every media folder was listed and is not empty, no
+  folder below them failed to list, and no entry's lookup failed
+  (`FolderTree::unreadable`; a walk task that panicked counts too). Any
+  of those skips every removal of that library for that scan and goes
+  into `ScanReport::unreadable_folders`. An entry whose lookup fails with
+  anything but "not found" (permission denied, EIO, a stale NFS handle,
+  a link it cannot follow) names its folder: it stays in the listing as
+  neither a file nor a folder, so without that its item, a whole series
+  for a folder, would be deleted. A link whose target is missing, and a
+  loop of links (`ELOOP`, `foxden_os::path_errors::is_link_loop`: that
+  answer never changes), are broken links (files of no kind) and block
+  nothing. An empty media folder is usually a
   share that is not mounted (its mount point stays), and a failed
   listing on a network share is often transient; deleting would lose
   edits, uploaded images and hours of trickplay. Jellyfin also treats
@@ -483,6 +496,15 @@ SQL were never affected.
   media folder, so "empty" there means the media folder's whole listing
   (`FolderTree::root_was_empty`), not the entries kept: a series folder
   removed from a media folder that holds others is removed.
+
+## Failed probes (`probe_media`)
+- A file is probed again only when its size, write time or sidecar set
+  differ from the stored item's. A probe that fails (any error, a
+  transient one on a network share included, or a panicked task) puts
+  the stored values back (none for a new item), so the next scan tries
+  again; recording the walk's values would leave the file without
+  streams or run time until it changes. The cost: a file that never
+  probes is read again on every scan (header reads only).
 
 ## Versions (ADR 0080)
 - An item owned by another with no extra type is a version of it

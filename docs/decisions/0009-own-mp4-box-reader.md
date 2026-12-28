@@ -82,3 +82,30 @@ Shared with these readers: `Metadata` (AVDictionary order and case rules),
 (`estimate_timings_from_bit_rate`). When a reader meets something it does
 not handle, it returns `Unsupported` rather than guess, so the caller uses
 ffprobe for that file.
+
+## Amendment (P35, 2026-12-27): the ffprobe fallback
+
+Until now nothing ran ffprobe: a file a reader returned `Unsupported` for
+(DTS beyond the core, MPEG-TS, AVI, ASF, compressed ID3v2 frames,
+chained Ogg and the rest above) kept no streams, run time or chapters.
+A library scan now probes such a file with jellyfin-ffmpeg's ffprobe,
+the program beside the ffmpeg found at startup (`FfmpegBinary`), run
+as Jellyfin runs it (`-analyzeduration 200M -probesize 1G -i file:...
+-print_format json -show_streams -show_chapters -show_format`, without
+`-show_frames`), confined like ffmpeg's background work (background
+priority, the media's folder read-only, no network), killed after 60 s
+or 64 MiB of answer. The answer deserializes into `ProbeResult`
+(`ProbeResult::from_ffprobe_json`, foxden-probe), so the normalizer is
+the same for both sources.
+
+Layers: the JSON reading stays in foxden-probe (L1, beside the type it
+fills, no I/O); the runner is in foxden-media (`FfprobeRunner`, L3), with
+every other ffmpeg child; foxden-library (L3, before foxden-media) gets
+it as a `FallbackProbe` the server passes in, as it does the `ProbeHook`.
+
+An ffprobe answer has no raw tags (a track's tags come from ffprobe's
+`format.tags`, as Jellyfin's do when ATL fails), no picture bytes, no peak
+bit rate and no keyframes (HLS falls back to equal segments), and the
+probe hook (subtitle extraction, which demuxes natively) does not run
+on it. Without a usable ffprobe such files keep no facts, as before: one
+startup warning when ffprobe does not run, and the per-file warning.

@@ -2843,6 +2843,13 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   providers `Chapter Names` and `Audio Fingerprint` (episodes); no
   savers, remote fetchers, subtitle or lyric fetchers. A new library
   starts with Jellyfin's defaults (only `Image Extractor` of these on).
+  Scans honour the two extractors as Jellyfin's `IsImageFetcherEnabled`
+  does: a file's embedded pictures become its images only when the
+  library's `TypeOptions` for the item's type list the extractor, or,
+  with no `TypeOptions` for that type, when the server's
+  `MetadataOptions` for it do not disable it. A file probed with the
+  extractor off keeps the embedded images it had (only "Replace all
+  images" drops them).
 - Update reports (`/Library/Series|Movies/Added|Updated`,
   `/Library/Media/Updated`) ask for the incremental scan the realtime
   monitor asks for, when a series has the TheTVDB id, a movie the IMDb

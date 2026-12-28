@@ -104,8 +104,12 @@ fn test_theme_song() {
         "theme"
     );
     assert!(
-        ignore::is_core_ignored("/Movies/Up/Theme.FLAC", false, ParentKind::Library),
-        "case"
+        ignore::is_core_ignored("/Movies/Up/theme.FLAC", false, ParentKind::Library),
+        "extension case ignored"
+    );
+    assert!(
+        !ignore::is_core_ignored("/Music/Up/Theme.mp3", false, ParentKind::Folder),
+        "the stem compared ordinally, as Jellyfin does"
     );
     assert!(
         !ignore::is_core_ignored("/Movies/Up/theme.mkv", false, ParentKind::Folder),
