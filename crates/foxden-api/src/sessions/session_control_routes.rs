@@ -135,7 +135,13 @@ async fn play(
     };
     let caller = caller_session(&state, &authorized, &origin).await?;
     check_target(&state, &authorized, &session_id).await?;
-    play_command::send_play(&state, Some(&caller), &session_id, request).await?;
+    Box::pin(play_command::send_play(
+        &state,
+        Some(&caller),
+        &session_id,
+        request,
+    ))
+    .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

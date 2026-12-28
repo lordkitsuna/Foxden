@@ -189,6 +189,50 @@ async fn faithful_decisions_teach_nothing(pool: PgPool) {
     assert!(learned(&f).await.is_empty(), "no bolder layer to blame");
 }
 
+/// Serves `f` from a configuration whose `extensions.toml` is
+/// `extensions`; the folder, to keep while `f` is used.
+fn with_extensions(f: &mut Fixture, extensions: &str) -> tempfile::TempDir {
+    let dirs = tempfile::tempdir().expect("config");
+    std::fs::write(dirs.path().join("extensions.toml"), extensions).expect("written");
+    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    let mut server = (*config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    config.save_server(server).expect("saved");
+    let state = AppState::new(
+        config,
+        f.database.clone(),
+        Arc::new(ServerIdentity::with_id(common::SERVER_ID.to_owned())),
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
+    f.app = foxden_api::api_router(state);
+    dirs
+}
+
+/// The safe retry learns from stored decisions: with decision records
+/// off, a device's decisions are still stored for it, and the list stays
+/// switched off.
+#[foxden_test_database::test]
+async fn learns_without_decision_records(pool: PgPool) {
+    let mut f = common::fixture(pool).await;
+    remux(&f, &f.heat, "truehd").await;
+    let _dirs = with_extensions(&mut f, "DecisionRecords = false\n");
+    let (session, direct) = decide(&f, &f.heat, "").await;
+    assert!(direct, "the AC-3 track plays");
+    let (_, direct) = decide(&f, &f.heat, "?enableDirectPlay=false").await;
+    assert!(!direct, "the client's fallback");
+    let limits = learned(&f).await;
+    assert_eq!(limits.len(), 1, "{limits:?}");
+    assert_eq!(limits[0]["PlaySessionId"], session.as_str());
+    assert!(!decide(&f, &f.heat, "").await.1, "faithful from now on");
+    assert_eq!(
+        common::get(&f, "admin-token", "/foxden/Playback/Decisions")
+            .await
+            .0,
+        StatusCode::NOT_FOUND,
+        "no decision list"
+    );
+}
+
 #[foxden_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
@@ -205,19 +249,7 @@ async fn switched_off(pool: PgPool) {
         )
         .await
         .expect("learned");
-    let dirs = tempfile::tempdir().expect("config");
-    std::fs::write(dirs.path().join("extensions.toml"), "SafeRetry = false\n").expect("written");
-    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
-    let mut server = (*config.server()).clone();
-    server.is_startup_wizard_completed = true;
-    config.save_server(server).expect("saved");
-    let state = AppState::new(
-        config,
-        f.database.clone(),
-        Arc::new(ServerIdentity::with_id(common::SERVER_ID.to_owned())),
-        Arc::new(ServerEnvironment::for_dir(dirs.path())),
-    );
-    f.app = foxden_api::api_router(state);
+    let _dirs = with_extensions(&mut f, "SafeRetry = false\n");
     assert!(
         decide(&f, &f.heat, "").await.1,
         "what was learned is ignored"

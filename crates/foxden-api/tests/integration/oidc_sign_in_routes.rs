@@ -275,6 +275,42 @@ async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// A user who signs in through an OpenID Connect provider has no password
+/// to confirm a link with: refused before any password check, so the
+/// attempts never count towards the lockout.
+#[foxden_test_database::test]
+async fn a_user_without_a_password_is_refused_without_a_lockout(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let served = identity_provider().await;
+    let keeper = add_provider(&f, "Oidc", true, oidc_settings(&served)).await;
+    let other = add_provider(&f, "Oidc", false, oidc_settings(&served)).await;
+    let erin = f.users[1].simple().to_string();
+    let (status, text) = common::get(&f, "admin-token", &format!("/Users/{erin}")).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let user: Value = serde_json::from_str(&text).expect("JSON");
+    let mut policy = user["Policy"].clone();
+    policy["AuthenticationProviderId"] = Value::from(keeper.as_str());
+    let uri = format!("/Users/{erin}/Policy");
+    let (status, text) = common::post(&f, "admin-token", &uri, &policy).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+
+    let link = format!("/foxden/SignIn/Oidc/{other}/Link");
+    let guess = json!({"ReturnTo": "/web/settings/sign-in", "Password": "guess"});
+    for _ in 0..4 {
+        let (status, text) = common::post(&f, "erin-token", &link, &guess).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{text}");
+        assert!(text.contains("no password"), "a clear answer: {text}");
+    }
+    let (status, text) = common::get(&f, "admin-token", &format!("/Users/{erin}")).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let user: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(user["Policy"]["IsDisabled"], false, "not locked out");
+    assert_eq!(
+        user["Policy"]["InvalidLoginAttemptCount"], 0,
+        "no failed sign-in counted"
+    );
+}
+
 #[foxden_test_database::test]
 async fn an_administrator_tests_an_oidc_provider(pool: PgPool) {
     let f = common::fixture(pool).await;

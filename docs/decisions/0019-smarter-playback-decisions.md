@@ -80,3 +80,8 @@ and how, is checked per client at M3.
   `ContainerBitrateExceedsLimit`. Such a decision is replaced by the
   average's (direct play, as Jellyfin), and the layer is not recorded.
   The peak counts only where the transcode lowers the video's bit rate.
+- P35 (user decision, 2026-12-27): the safe retry learns from stored
+  decisions, so a device's decisions are stored while `SafeRetry` is
+  on even with `DecisionRecords` off (which then only keeps the
+  dashboard list away). Before, the bolder layers stayed on with
+  nothing ever learned, breaking the promise of one failed attempt.

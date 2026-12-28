@@ -13,10 +13,13 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_core::ImageType;
+use foxden_core::ItemId;
 use foxden_core::Library;
 use foxden_core::LibraryOptions;
 use foxden_core::LibraryType;
 use foxden_core::MediaPathInfo;
+use foxden_db::ItemLists;
 use foxden_db::RenameOutcome;
 use foxden_library::VirtualFolders;
 use foxden_library::scan::RefreshState;
@@ -170,18 +173,38 @@ async fn list(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let libraries = folders(&state).list().await?;
+    let ids: Vec<ItemId> = libraries.iter().map(|library| library.id).collect();
+    let mut with_primary: Vec<ItemId> = Vec::new();
+    for folder in state
+        .database
+        .items()
+        .get_many_with(&ids, ItemLists::BASIC)
+        .await?
+    {
+        if folder
+            .images
+            .iter()
+            .any(|image| image.kind == ImageType::Primary)
+        {
+            with_primary.push(folder.id);
+        }
+    }
     let mut infos = Vec::with_capacity(libraries.len());
     for library in &libraries {
-        infos.push(virtual_folder_info(
-            library,
-            state.scans.refresh_state(library.id),
-        )?);
+        let mut info = virtual_folder_info(library, state.scans.refresh_state(library.id))?;
+        if with_primary.contains(&library.id) {
+            // `GetVirtualFolderInfo`: the library's own id when its
+            // `CollectionFolder` has a Primary image.
+            info.primary_image_item_id = Some(library.id.to_string());
+        }
+        infos.push(info);
     }
     negotiation.json(&infos)
 }
 
-/// `VirtualFolderInfo` for a library: the options go through their JSON
-/// form (both types use Jellyfin's property names).
+/// `VirtualFolderInfo` for a library, without `PrimaryImageItemId`: the
+/// options go through their JSON form (both types use Jellyfin's
+/// property names).
 fn virtual_folder_info(
     library: &Library,
     refresh: RefreshState,
@@ -354,7 +377,7 @@ async fn update_options(
     body: Result<JsonBody<UpdateLibraryOptionsBody>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("request"))?;
-    let id = foxden_core::ItemId::from_uuid(body.id.unwrap_or(JfGuid::NIL).into_uuid());
+    let id = ItemId::from_uuid(body.id.unwrap_or(JfGuid::NIL).into_uuid());
     let own = server_folders(&state);
     let folders = folders(&state).with_server_folders(&own);
     let Some(options) = body.library_options else {

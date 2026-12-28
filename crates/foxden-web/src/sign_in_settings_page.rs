@@ -3,7 +3,9 @@
 //! to disabled ones. Linking asks for the current password and signs in
 //! there once (the provider comes back to the sign-in callback, which
 //! returns here); a link lets the user sign in with that provider as well
-//! as with their password. Plain forms, no script.
+//! as with their password. A user an OpenID Connect provider keeps the
+//! password of (made at a first sign-in there) has none to give, and gets
+//! no link forms. Plain forms, no script.
 
 use axum::Form;
 use axum::extract::Path;
@@ -138,6 +140,18 @@ pub async fn show(
         .as_deref()
         .and_then(Outcome::from_query)
         .map(|outcome| text.get(outcome.message_key()));
+    // A user an OpenID Connect provider keeps the password of has none to
+    // confirm a link with (the server refuses it): no link forms then.
+    let password = if own.iter().any(|identity| {
+        identity.keeps_password
+            && providers
+                .iter()
+                .any(|provider| identity.provider_id.eq_ignore_ascii_case(&provider.id))
+    }) {
+        Password::KeptByProvider
+    } else {
+        Password::Own
+    };
     let mut rows = Vec::new();
     for provider in providers {
         let position = own
@@ -145,7 +159,7 @@ pub async fn show(
             .position(|identity| identity.provider_id.eq_ignore_ascii_case(&provider.id));
         rows.push(match position {
             Some(position) => linked_row(own.swap_remove(position), text).into_any(),
-            None => unlinked_row(provider, text).into_any(),
+            None => unlinked_row(provider, password, text).into_any(),
         });
     }
     // Links to providers that are disabled now.
@@ -200,20 +214,46 @@ fn linked_row(identity: OwnIdentity, text: Translations) -> impl IntoView + use<
     }
 }
 
-/// A provider the user is not linked to: Link, with their password.
-fn unlinked_row(provider: ProviderButton, text: Translations) -> impl IntoView + use<> {
-    let action = format!("web/{PAGE}/{}/link", provider.id);
+/// Whether the user has a password of their own to confirm a link with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Password {
+    Own,
+    /// An OpenID Connect provider keeps it: only an administrator links
+    /// another provider.
+    KeptByProvider,
+}
+
+/// A provider the user is not linked to: Link, with their password (or,
+/// without one, who can link it).
+fn unlinked_row(
+    provider: ProviderButton,
+    password: Password,
+    text: Translations,
+) -> impl IntoView + use<> {
+    let link = match password {
+        Password::Own => {
+            let action = format!("web/{PAGE}/{}/link", provider.id);
+            view! {
+                // To the provider's page: a navigation of its own.
+                <form method="post" action=action data-reload="">
+                    <label class="settings-field">
+                        {text.get("LabelCurrentPassword")}
+                        <input class="text-field" type="password" name="password" autocomplete="current-password"/>
+                    </label>
+                    <button class="button secondary" type="submit">{text.get("FoxdenLink")}</button>
+                </form>
+            }
+            .into_any()
+        }
+        Password::KeptByProvider => view! {
+            <span class="settings-hint">{text.get("FoxdenOwnLinkNoPassword")}</span>
+        }
+        .into_any(),
+    };
     view! {
         <li>
             <span>{provider.name}</span>
-            // To the provider's page: a navigation of its own.
-            <form method="post" action=action data-reload="">
-                <label class="settings-field">
-                    {text.get("LabelCurrentPassword")}
-                    <input class="text-field" type="password" name="password" autocomplete="current-password"/>
-                </label>
-                <button class="button secondary" type="submit">{text.get("FoxdenLink")}</button>
-            </form>
+            {link}
         </li>
     }
 }

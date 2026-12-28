@@ -206,3 +206,38 @@ async fn a_user_links_their_account_from_their_settings(pool: PgPool) {
         "{shown}"
     );
 }
+
+/// A user an OpenID Connect provider keeps the password of (as one made
+/// at a first sign-in there) gets no link forms: they have no password to
+/// confirm a link with, and the server would refuse it.
+#[foxden_test_database::test]
+async fn a_user_without_a_password_gets_no_link_form(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let (_keeper_served, keeper) = provider(&f).await;
+    let (_other_served, other) = provider(&f).await;
+    let erin = sign_in_erin(&f).await;
+    let keeper_id = uuid::Uuid::parse_str(&keeper).expect("provider id");
+    sqlx::query("UPDATE users SET authentication_provider_id = $1 WHERE username = 'erin'")
+        .bind(keeper_id.to_string())
+        .execute(&pool)
+        .await
+        .expect("kept by the provider");
+    sqlx::query(
+        "INSERT INTO user_identities (provider_id, subject, user_id)
+         SELECT $1, 's-erin', id FROM users WHERE username = 'erin'",
+    )
+    .bind(keeper_id)
+    .execute(&pool)
+    .await
+    .expect("linked");
+    let shown = page_text(&f, &erin, "/web/settings/sign-in").await;
+    assert!(
+        !shown.contains(&format!(r#"action="web/settings/sign-in/{other}/link""#)),
+        "no link form: {shown}"
+    );
+    assert!(
+        shown.contains("have no password here to confirm a link with"),
+        "{shown}"
+    );
+    assert!(shown.contains("<code>s-erin</code>"), "{shown}");
+}

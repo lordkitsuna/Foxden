@@ -130,7 +130,7 @@ fn image_info_list(item: &Item, remote: &RemoteImageFetcher) -> Vec<ImageInfo> {
     for image in item
         .images
         .iter()
-        .filter(|image| !allows_multiple(image.kind))
+        .filter(|image| !image.kind.allows_multiple())
     {
         infos.push(image_info(item, image, None, remote));
     }
@@ -138,7 +138,7 @@ fn image_info_list(item: &Item, remote: &RemoteImageFetcher) -> Vec<ImageInfo> {
     for image in item
         .images
         .iter()
-        .filter(|image| allows_multiple(image.kind))
+        .filter(|image| image.kind.allows_multiple())
     {
         if !multiple_kinds.contains(&image.kind) {
             multiple_kinds.push(image.kind);
@@ -182,16 +182,6 @@ fn image_info(
         width: known.then_some(image.width),
         height: known.then_some(image.height),
     }
-}
-
-/// `BaseItem.AllowsMultipleImages`.
-const fn allows_multiple(kind: foxden_core::ImageType) -> bool {
-    matches!(
-        kind,
-        foxden_core::ImageType::Backdrop
-            | foxden_core::ImageType::Screenshot
-            | foxden_core::ImageType::Chapter
-    )
 }
 
 fn api_kind(kind: foxden_core::ImageType) -> ImageType {

@@ -262,8 +262,11 @@ signs them in afterwards.
   `Password` (signed in): as `Start`. The password must be the caller's
   current one, checked as a sign-in is (throttled, logged): 403
   otherwise, so a stolen session token cannot add a lasting way in. A
-  user whose password an OIDC provider keeps has none to give: an
-  administrator links them. The sign-in under way remembers the user,
+  user whose `AuthenticationProviderId` names an OIDC provider (enabled
+  or not; a user made at a first sign-in there) has none to give: 403
+  with a text saying so, before any password check, so it never counts
+  as a failed sign-in (counted, a few tries would lock the user out);
+  an administrator links them. The sign-in under way remembers the user,
   and asks the provider for `prompt=login`, so the person signs in
   there now rather than riding a provider session someone else left in
   the browser.
@@ -283,7 +286,9 @@ In the web client, Settings, Sign-in (`/web/settings/sign-in`) lists the
 enabled providers with Link (and a current-password field) or, when
 linked, the permanent id linked and Unlink (not offered when the
 provider keeps the password); links to disabled providers are listed
-too. Link goes to the provider as a sign-in does (a `foxden_oidc_link`
+too. A user whose password an enabled OIDC provider keeps (their link
+to it says `KeepsPassword`) gets no Link forms, only a note to ask an
+administrator. Link goes to the provider as a sign-in does (a `foxden_oidc_link`
 cookie marks it, so a failure returns to this page), and the callback
 returns to the page.
 

@@ -42,6 +42,7 @@ use crate::events::activity_log;
 use crate::events::server_event::ServerEvent;
 use crate::events::server_event::UserEvent;
 use crate::events::server_events;
+use crate::events::user_updated_notifier;
 use crate::users::user_admin_routes;
 use crate::users::user_checks;
 use crate::users::user_checks::FailedLogin;
@@ -327,6 +328,15 @@ fn user_updated(state: &AppState, user_id: Uuid, user_name: &str) {
     server_events::publish(state, ServerEvent::UserUpdated(user));
 }
 
+/// The `UserUpdated` message to the user's sessions, which Jellyfin sends
+/// from `RenameUser` alone (a configuration or policy change sends none).
+/// The change is saved by now, so a failure to send is only logged.
+async fn send_user_updated(state: &AppState, user_id: Uuid) {
+    if let Err(error) = user_updated_notifier::send(state, user_id).await {
+        tracing::warn!(?error, %user_id, "cannot send UserUpdated");
+    }
+}
+
 /// `UpdateConfigurationAsync`: `CastReceiverId` only when the server lists
 /// it (ordinal), else the stored one stays.
 async fn save_configuration(
@@ -439,11 +449,15 @@ async fn rename_and_configure(
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     };
     let name = dto.name.as_deref().unwrap_or_default();
-    if name != user.username {
+    let renamed = name != user.username;
+    if renamed {
         rename(state, user, name).await?;
     }
     save_configuration(state, user.id, config).await?;
     user_updated(state, user.id, name);
+    if renamed {
+        send_user_updated(state, user.id).await;
+    }
     Ok(no_content())
 }
 

@@ -666,6 +666,13 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   item in order, with `ItemId`, as `GET /UserItems/{id}/UserData` shows
   it. Marking a folder played queues every item it marked and their
   parents, not the folder.
+- `UserUpdated` (`UserUpdatedNotifier`): after a rename (`POST /Users`
+  and its obsolete form with a `Name` that differs, ordinal), every
+  session the user is in (primary or additional user) gets
+  `{"Data":UserDto,"MessageId":"<new>","MessageType":"UserUpdated"}`
+  with the stored user as `GET /Users/{id}` shows it. A configuration or
+  policy change sends none: in Jellyfin 10.11.11 only `RenameUser`
+  publishes `UserUpdatedEventArgs`.
 - `LibraryChanged` (`LibraryChangedNotifier`): items a scan adds,
   changes (row or probed media) or removes, and items edited through the
   API (metadata, images, identify, subtitles), are queued, leaving out
@@ -942,6 +949,10 @@ keeps that field.
   everything the user may see); not recursive → children of the parent
   (a non-folder parent lists the user root's children); `ids` without a
   sort keep the request's order.
+- `studios`, `artists` and `albums` (names) replace `studioIds`,
+  `artistIds` and `albumIds` when given: Jellyfin overwrites the id
+  list with the names' items, so both together do not AND (`/Artists`
+  treats `studios` the same way).
 - `QueryResult`: `StartIndex` = `startIndex` or 0; `TotalRecordCount` =
   the total, or the page's length with `enableTotalRecordCount=false`.
 - DTO (until P8.2): `Id`, `ServerId`, `Name`, `Type`, `IsFolder` (true
@@ -1426,7 +1437,9 @@ Ported in P8.6b (`foxden_api::display_preferences_routes`, foxden-core
   `client` is required (validation 400). Preferences are per user, id
   and client.
 - `GET`: the stored values or the entity defaults (no sidebar, backdrop,
-  horizontal, `SortName` ascending). `CustomPrefs` holds
+  horizontal, `SortName` ascending; `PrimaryImageHeight` and
+  `PrimaryImageWidth` always 250, from the DTO's constructor, never
+  stored). `CustomPrefs` holds
   `homesection<n>` (lowercase type), `chromecastVersion` (lowercase),
   `skipForwardLength`, `skipBackLength`, `enableNextVideoInfoOverlay`
   (`True`/`False`, `False` before any update), `tvhome` and
@@ -2117,7 +2130,8 @@ P9.1b (`foxden_api::image_tags`).
   sent it decides alone (RFC 9110 13.2.2). The tag follows the file's
   own time; `Last-Modified` of an original follows the item's date.
 - The list (`ImageInfo`): singular kinds first without an index, then
-  backdrops/screenshots/chapters with indexes; `Size` is the file length,
+  backdrops and chapters with indexes (`AllowsMultipleImages`: a
+  screenshot is singular, as in Jellyfin); `Size` is the file length,
   `Width`/`Height` null while unknown.
 - NFO images stored as URLs (`|` may join several) are downloaded on
   their first request into `<cache>/remote-images` (each URL in turn,
@@ -2168,8 +2182,8 @@ P9.1b (`foxden_api::image_tags`).
   upload deletes its file when it is below the item's metadata folder
   (else the file stays); deleting library artwork hides it from the
   item for good, never deleting the file.
-- `.../{imageIndex}/Index?newIndex=`: swaps two backdrops (or
-  screenshots) in the stored order; a singular kind is 400, a missing
+- `.../{imageIndex}/Index?newIndex=`: swaps two backdrops in
+  the stored order; a singular kind is 400, a missing
   `newIndex` 400, indexes out of range change nothing. Files are never
   renamed, so the next scan restores folder backdrops' own order.
 
@@ -3067,7 +3081,10 @@ caller or the caller must be an administrator (403).
   (`DirectPlay`, `DirectStream` or `Transcode`), Jellyfin's
   `TranscodeReasons` names, and our layers applied (`StereoDownmix`; the
   ADR 0019 layers as they land). Switch: `DecisionRecords` in
-  `extensions.toml`; off, nothing is stored and the route answers 404.
+  `extensions.toml`; off, the route answers 404, and decisions are
+  stored only for the safe retry, which learns from them: while
+  `SafeRetry` is on, the decisions of a request with a device (the same
+  rows, kept 30 days); with both off, nothing is stored.
 - `GET ?userId=&deviceId=&itemId=&playSessionId=&limit=`
   (administrators): `{"Items": [{"Id", "PlaySessionId", "UserId",
   "DeviceId", "ItemId", "MediaSourceId", "PlayMethod",
@@ -3151,8 +3168,11 @@ Later decisions on that device skip the layer for that characteristic
 ?deviceId=` lists `{"Items": [{"DeviceId", "Layer", "Characteristic",
 "PlaySessionId", "LearnedAt"}], "TotalRecordCount"}`; `DELETE
 ?deviceId=&layer=&characteristic=` forgets (all, a layer, or one
-characteristic; `deviceId` required), 204. Switched off: nothing is
-learned, learned limits are ignored, the routes answer 404. Which clients
+characteristic; `deviceId` required), 204. It learns from the stored
+decisions, so while it is on a device's decisions are stored even with
+`DecisionRecords` off (before P35 they were not, and nothing was ever
+learned then). Switched off: nothing is learned, learned limits are
+ignored, the routes answer 404. Which clients
 send which signal is checked per client at M3; a client that turns direct
 stream off on every request would teach its device too early.
 

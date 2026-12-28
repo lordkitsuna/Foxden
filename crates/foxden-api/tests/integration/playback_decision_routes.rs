@@ -221,7 +221,8 @@ async fn switched_off(pool: PgPool) {
     let dirs = tempfile::tempdir().expect("config");
     std::fs::write(
         dirs.path().join("extensions.toml"),
-        "DecisionRecords = false\n",
+        // SafeRetry stores the decisions it learns from (ADR 0019).
+        "DecisionRecords = false\nSafeRetry = false\n",
     )
     .expect("written");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));

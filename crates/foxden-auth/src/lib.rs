@@ -22,6 +22,7 @@ pub use authorization_info::AuthorizationInfo;
 pub use external_sign_in::check_connection;
 pub use external_sign_in::is_named_by;
 pub use external_sign_in::look_up_entry;
+pub use external_sign_in::signs_in_through_oidc;
 pub use first_user::DEFAULT_AUTHENTICATION_PROVIDER;
 pub use first_user::DEFAULT_PASSWORD_RESET_PROVIDER;
 pub use first_user::StartupUserError;

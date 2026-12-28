@@ -14,6 +14,7 @@ use foxden_model::generated::objects::BaseItemDtoQueryResult;
 use foxden_model::generated::objects::ItemCounts;
 use foxden_model::generated::objects::LibraryOptionsResultDto;
 use foxden_model::generated::objects::ThemeMediaResult;
+use foxden_model::generated::objects::VirtualFolderInfo;
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -344,4 +345,45 @@ async fn deleting_media_is_refused_and_leaves_the_files(pool: PgPool) {
     let uri = format!("/Items?ids={}&fields=CanDelete", f.heat.id);
     let list = common::list(&f, "admin-token", &uri).await;
     assert_eq!(list["Items"][0]["CanDelete"], false, "and says so");
+}
+
+/// `GetVirtualFolderInfo`: `PrimaryImageItemId` is the library's id when
+/// its `CollectionFolder` has a Primary image, absent otherwise.
+#[foxden_test_database::test]
+async fn virtual_folders_name_their_primary_image(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut movies = f.movies.clone();
+    movies.images.push(foxden_core::ItemImage::new(
+        foxden_core::ImageType::Primary,
+        "/data/metadata/library/movies/poster.jpg".to_owned(),
+        None,
+    ));
+    f.database
+        .items()
+        .save_images(&movies)
+        .await
+        .expect("saves");
+    let (status, body) = common::get(&f, "admin-token", "/Library/VirtualFolders").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    serde_json::from_str::<Vec<VirtualFolderInfo>>(&body).expect("the wire model");
+    let folders: Value = serde_json::from_str(&body).expect("JSON");
+    let folder = |name: &str| {
+        folders
+            .as_array()
+            .and_then(|list| list.iter().find(|folder| folder["Name"] == name))
+            .cloned()
+            .unwrap_or_else(|| panic!("{name} is listed: {folders}"))
+    };
+    let movies_folder = folder("Movies");
+    assert_eq!(
+        movies_folder["PrimaryImageItemId"],
+        f.movies.id.to_string(),
+        "{movies_folder}"
+    );
+    assert_eq!(movies_folder["ItemId"], movies_folder["PrimaryImageItemId"]);
+    let kids_folder = folder("Kids");
+    assert!(
+        kids_folder.get("PrimaryImageItemId").is_none(),
+        "no image: {kids_folder}"
+    );
 }

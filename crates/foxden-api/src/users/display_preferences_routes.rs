@@ -129,6 +129,10 @@ fn preferences_id(raw: &str) -> Uuid {
         .map_or_else(|_| foxden_core::md5_guid(raw), JfGuid::into_uuid)
 }
 
+/// `DisplayPreferencesDto`'s constructor sets both primary image sizes to
+/// 250, and `GetDisplayPreferences` never overwrites them.
+const DTO_PRIMARY_IMAGE_SIZE: i32 = 250;
+
 /// The DTO `GetDisplayPreferences` builds: the named values as custom
 /// preferences first, then the stored custom ones that do not clash.
 fn to_dto(preferences: &DisplayPreferences, item_id: Uuid, client: &str) -> DisplayPreferencesDto {
@@ -176,6 +180,8 @@ fn to_dto(preferences: &DisplayPreferences, item_id: Uuid, client: &str) -> Disp
             ScrollDirection::Horizontal => enums::ScrollDirection::Horizontal,
             ScrollDirection::Vertical => enums::ScrollDirection::Vertical,
         },
+        primary_image_height: DTO_PRIMARY_IMAGE_SIZE,
+        primary_image_width: DTO_PRIMARY_IMAGE_SIZE,
         show_backdrop: preferences.show_backdrop,
         show_sidebar: preferences.show_sidebar,
         sort_by: Some(preferences.sort_by.clone()),

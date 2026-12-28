@@ -15,14 +15,18 @@ pub struct ExtensionOptions {
     /// device (`/foxden/Playback/StereoDownmix`).
     pub stereo_downmix: bool,
     /// ADR 0019: playback decisions are stored for the dashboard
-    /// (`/foxden/Playback/Decisions`).
+    /// (`/foxden/Playback/Decisions`). Off, the route answers 404 and only
+    /// the decisions the safe retry learns from are stored (a device's,
+    /// while `safe_retry` is on).
     pub decision_records: bool,
     /// ADR 0019 layer 1: a same-language audio track that plays directly
     /// instead of transcoding the default one.
     pub compatible_audio_track: bool,
     /// ADR 0019: a device that fails with a bolder decision gets the
     /// faithful one for media like it from then on
-    /// (`/foxden/Playback/LearnedLimits`).
+    /// (`/foxden/Playback/LearnedLimits`). It learns from a device's stored
+    /// decisions, which are stored while it is on even when
+    /// `decision_records` is off.
     pub safe_retry: bool,
     /// ADR 0019 layer 3: a transcode only for the audio keeps the video
     /// for copying.

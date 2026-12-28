@@ -35,6 +35,7 @@ use foxden_auth::OidcPurpose;
 use foxden_auth::OidcSignInError;
 use foxden_core::SignInKind;
 use foxden_db::OwnUnlinking;
+use foxden_db::UserDetails;
 use foxden_model::JfDateTime;
 use foxden_model::JfGuid;
 use foxden_model::generated::objects::AuthenticationResult;
@@ -286,8 +287,10 @@ async fn start(
 /// `POST /foxden/SignIn/Oidc/{providerId}/Link` (signed in): as `Start`, for
 /// linking the caller's account to the person they sign in as there.
 /// `Password` must be the caller's current password (checked as a
-/// sign-in is, throttled and logged): 403 otherwise, also for a user
-/// with no password of their own to give (an administrator links those).
+/// sign-in is, throttled and logged): 403 otherwise. A user who signs in
+/// through an OpenID Connect provider has no password of their own to
+/// give: 403 with [`NO_PASSWORD_TO_GIVE`] before any password check, not
+/// counted as a failed sign-in (an administrator links those).
 async fn start_link(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -299,7 +302,13 @@ async fn start_link(
     let user_id =
         signed_in_user(&authorized.auth).ok_or(ApiError::Status(StatusCode::UNAUTHORIZED))?;
     let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
-    check_own_password(&state, &origin, user_id, &request.password).await?;
+    let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
+        return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
+    };
+    if foxden_auth::signs_in_through_oidc(&state.database, &user).await? {
+        return user_checks::status_text(&negotiation, StatusCode::FORBIDDEN, NO_PASSWORD_TO_GIVE);
+    }
+    check_own_password(&state, &origin, &user, &request.password).await?;
     let begin = Begin {
         provider_id: &provider_id,
         origin: &origin,
@@ -309,18 +318,19 @@ async fn start_link(
     negotiation.json(&begin_sign_in(&state, begin).await?)
 }
 
-/// Whether `password` is `user_id`'s current password, counted as a
+/// The link route's answer for a user who signs in through an OpenID
+/// Connect provider.
+const NO_PASSWORD_TO_GIVE: &str = "This user signs in through an OpenID Connect provider and has no password to confirm a link with. An administrator can link another provider.";
+
+/// Whether `password` is `user`'s current password, counted as a
 /// sign-in by the login throttle and logged when wrong.
 async fn check_own_password(
     state: &AppState,
     origin: &ClientOrigin,
-    user_id: Uuid,
+    user: &UserDetails,
     password: &str,
 ) -> Result<(), ApiError> {
     let address = origin.remote_ip.to_canonical();
-    let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
-        return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
-    };
     let attempt = user_checks::begin_login_attempt(state, address, Some(&user.username))?;
     let context = LoginContext {
         is_local: state.is_in_local_network(address),

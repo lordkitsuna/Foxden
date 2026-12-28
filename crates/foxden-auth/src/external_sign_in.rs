@@ -373,6 +373,27 @@ pub fn is_named_by(provider_id: Uuid, id: &str) -> bool {
     Uuid::try_parse(id).is_ok_and(|id| id == provider_id)
 }
 
+/// Whether `user`'s `AuthenticationProviderId` names an OpenID Connect
+/// provider (enabled or not): such a user (made at a first sign-in there)
+/// has no password of their own, so a check that asks for one can never
+/// succeed and must not count as a failed sign-in.
+///
+/// # Errors
+/// The query fails.
+pub async fn signs_in_through_oidc(
+    database: &Database,
+    user: &UserDetails,
+) -> Result<bool, foxden_db::Error> {
+    let Ok(id) = Uuid::try_parse(&user.authentication_provider_id) else {
+        return Ok(false);
+    };
+    let provider = database.sign_in_providers().get(id).await?;
+    Ok(
+        provider
+            .is_some_and(|provider| provider.kind.parse::<SignInKind>() == Ok(SignInKind::Oidc)),
+    )
+}
+
 /// A new user for `vouched`, when its provider makes accounts at a first
 /// sign-in: named as the provider names the person, signing in through
 /// it, linked to the person, an administrator when in the

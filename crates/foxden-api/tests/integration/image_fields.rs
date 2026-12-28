@@ -92,6 +92,26 @@ async fn own_images(pool: PgPool) {
     );
 }
 
+/// `AllowsMultipleImages` is backdrops and chapters only: a screenshot
+/// is a singular image, sent in `ImageTags` and listed without an index.
+#[foxden_test_database::test]
+async fn a_screenshot_is_a_singular_image(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let images = vec![image(ImageType::Screenshot, "/movies/screenshot.jpg", 1)];
+    let heat = with_images(&f, &f.heat, images).await;
+    let found = dto(&f, &heat, "").await;
+    assert_eq!(
+        found["ImageTags"],
+        json!({"Screenshot": tag(&heat, &heat.images[0])})
+    );
+    let (status, body) =
+        common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
+    let infos: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(infos[0]["ImageType"], "Screenshot", "{infos}");
+    assert_eq!(infos[0]["ImageIndex"], Value::Null, "no index: {infos}");
+}
+
 #[foxden_test_database::test]
 async fn episodes_inherit_from_season_and_series(pool: PgPool) {
     let f = common::fixture(pool).await;

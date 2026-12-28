@@ -14,5 +14,6 @@ pub mod server_events;
 pub mod server_notifications;
 pub mod sessions_listener;
 pub mod user_data_notifier;
+pub mod user_updated_notifier;
 pub mod webhook_delivery;
 pub mod webhook_routes;

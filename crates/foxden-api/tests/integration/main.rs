@@ -89,6 +89,7 @@ mod user_dto;
 mod user_identity_routes;
 mod user_image_routes;
 mod user_library_routes;
+mod user_updated_messages;
 mod user_views_routes;
 mod video_copy;
 mod video_version_routes;

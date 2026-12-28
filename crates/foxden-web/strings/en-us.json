@@ -364,6 +364,7 @@
  "FoxdenOidcUsernameClaim": "User name claim",
  "FoxdenOneEntryPerLine": "One entry per line.",
  "FoxdenOneItem": "1 item",
+ "FoxdenOwnLinkNoPassword": "You sign in through a sign-in provider and have no password here to confirm a link with; ask an administrator to link your account.",
  "FoxdenOwnLinkPassword": "Not linked: the password is wrong. Linking needs your current password; if a provider keeps it, ask an administrator to link your account.",
  "FoxdenOwnLinkTaken": "Not linked: that account at the provider belongs to another user here, or yours is linked to another account there.",
  "FoxdenOwnLinked": "Your account is linked.",

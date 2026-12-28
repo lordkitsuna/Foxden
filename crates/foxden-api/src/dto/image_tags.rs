@@ -96,16 +96,6 @@ fn of_kind(item: &Item, kind: foxden_core::ImageType) -> Vec<&ItemImage> {
         .collect()
 }
 
-/// `BaseItem.AllowsMultipleImages`.
-const fn allows_multiple(kind: foxden_core::ImageType) -> bool {
-    matches!(
-        kind,
-        foxden_core::ImageType::Backdrop
-            | foxden_core::ImageType::Screenshot
-            | foxden_core::ImageType::Chapter
-    )
-}
-
 fn limit(options: &DtoOptions, kind: foxden_core::ImageType) -> usize {
     let api_kind: ImageType = kind.as_str().parse().expect("image type names match");
     usize::try_from(options.image_limit(api_kind)).unwrap_or(0)
@@ -131,7 +121,7 @@ pub fn add_image_fields(
         for image in item
             .images
             .iter()
-            .filter(|image| !allows_multiple(image.kind))
+            .filter(|image| !image.kind.allows_multiple())
         {
             if limit(options, image.kind) > 0 {
                 tags.insert(image.kind.as_str().to_owned(), fields.tag(item, image));

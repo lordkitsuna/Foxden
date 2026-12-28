@@ -156,20 +156,35 @@ fn read_dates_and_names(params: &QueryParams, query: &mut ItemQuery) -> Result<(
     Ok(())
 }
 
+/// The value filters. As in Jellyfin's `GetItems` (and `GetArtists`),
+/// `studios`, `artists` and `albums` given by name replace `studioIds`,
+/// `artistIds` and `albumIds`: the ids are dropped, not ANDed.
 pub(crate) fn value_filters(params: &QueryParams) -> ValueFilters {
+    let names_or_ids = |names: &str, ids: &str| {
+        let names: Vec<String> = params.pipe_list(names);
+        let ids = if names.is_empty() {
+            guids(params, ids)
+        } else {
+            Vec::new()
+        };
+        (names, ids)
+    };
+    let (studios, studio_ids) = names_or_ids("studios", "studioIds");
+    let (artists, artist_ids) = names_or_ids("artists", "artistIds");
+    let (albums, album_ids) = names_or_ids("albums", "albumIds");
     ValueFilters {
         genres: params.pipe_list("genres"),
         genre_ids: guids(params, "genreIds"),
         tags: params.pipe_list("tags"),
-        studios: params.pipe_list("studios"),
-        studio_ids: guids(params, "studioIds"),
-        artists: params.pipe_list("artists"),
-        artist_ids: guids(params, "artistIds"),
+        studios,
+        studio_ids,
+        artists,
+        artist_ids,
         album_artist_ids: guids(params, "albumArtistIds"),
         contributing_artist_ids: guids(params, "contributingArtistIds"),
         exclude_artist_ids: guids(params, "excludeArtistIds"),
-        albums: params.pipe_list("albums"),
-        album_ids: guids(params, "albumIds"),
+        albums,
+        album_ids,
         person_ids: guids(params, "personIds")
             .into_iter()
             .map(|id| id.as_uuid())
@@ -478,5 +493,33 @@ mod tests {
         );
         let paged = request("startIndex=-5&limit=-1").query;
         assert_eq!((paged.start_index, paged.limit), (0, Some(0)));
+    }
+
+    #[test]
+    fn names_replace_id_lists() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let both = request(&format!(
+            "studios=A|B&studioIds={id}&artists=C&artistIds={id}&albums=D&albumIds={id}"
+        ))
+        .query
+        .values;
+        assert_eq!(both.studios, ["A", "B"]);
+        assert_eq!((both.artists.len(), both.albums.len()), (1, 1));
+        assert!(
+            both.studio_ids.is_empty() && both.artist_ids.is_empty() && both.album_ids.is_empty(),
+            "the names replace the ids: {both:?}"
+        );
+        let ids = request(&format!("studioIds={id}&artistIds={id}&albumIds={id}"))
+            .query
+            .values;
+        assert_eq!(
+            (
+                ids.studio_ids.len(),
+                ids.artist_ids.len(),
+                ids.album_ids.len()
+            ),
+            (1, 1, 1),
+            "without names the ids filter: {ids:?}"
+        );
     }
 }

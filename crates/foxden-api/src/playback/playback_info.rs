@@ -587,7 +587,9 @@ pub fn decide_each(
     Ok(outcomes)
 }
 
-/// Stores `outcomes` when decision records are on (ADR 0019).
+/// Stores `outcomes` when decision records are on (ADR 0019), and a
+/// device's while the safe retry is on even without them: it learns only
+/// from the device's stored decisions (its latest one for the item).
 ///
 /// # Errors
 /// The write fails.
@@ -596,7 +598,9 @@ pub async fn record_decisions(
     context: &DecisionContext<'_>,
     outcomes: Vec<DecisionOutcome>,
 ) -> Result<(), ApiError> {
-    if !state.config.extensions().decision_records {
+    let extensions = state.config.extensions();
+    let for_safe_retry = extensions.safe_retry && context.device_id.is_some();
+    if !extensions.decision_records && !for_safe_retry {
         return Ok(());
     }
     let mut decisions = Vec::with_capacity(outcomes.len());
