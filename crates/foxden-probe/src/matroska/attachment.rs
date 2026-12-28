@@ -35,9 +35,9 @@ const IMAGE_HEAD_LIMIT: u64 = 1024 * 1024;
 /// The most image bytes read from one file, all attachments together.
 const IMAGE_BUDGET: u64 = 128 * 1024 * 1024;
 
-/// What reading a file's `Attachments` elements has read so far: a file
-/// can name its attachments more than once (several `Attachments`
-/// elements over the same bytes), and each is read once.
+/// What reading a file's `Attachments` element has read so far: a file
+/// can name the same bytes more than once, and each is read once (the
+/// probe reads only the first `Attachments` element, as ffmpeg does).
 #[derive(Debug)]
 pub struct AttachmentReading {
     seen: HashSet<u64>,

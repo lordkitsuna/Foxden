@@ -21,6 +21,7 @@ mod matroska_stream;
 mod matroska_tag;
 mod matroska_track;
 mod matroska_video;
+mod packet_queue;
 mod segment_layout;
 
 pub use attachment::Attachment;

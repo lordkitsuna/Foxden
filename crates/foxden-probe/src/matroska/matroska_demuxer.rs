@@ -2,11 +2,11 @@
 //! (ffmpeg's `matroska_parse_cluster` and `matroska_parse_block`), with
 //! seeking to the cluster before a time.
 
-use std::collections::VecDeque;
 use std::io::Read;
 use std::io::Seek;
 
 use crate::ProbeError;
+use crate::audio::Ac3Frame;
 use crate::matroska::block_header;
 use crate::matroska::block_header::BlockHeader;
 use crate::matroska::cluster_sizes;
@@ -23,7 +23,11 @@ use crate::matroska::matroska_stream::MatroskaStream;
 use crate::matroska::matroska_stream::StreamSource;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::matroska_track::TYPE_SUBTITLE;
+use crate::matroska::packet_queue::FrameTime;
+use crate::matroska::packet_queue::Hold;
+use crate::matroska::packet_queue::PacketQueue;
 use crate::matroska::segment_layout::SegmentLayout;
+use crate::mpeg_audio_header::MpegAudioHeader;
 use crate::packet::DemuxStream;
 use crate::packet::Packet;
 
@@ -31,6 +35,9 @@ use crate::packet::Packet;
 const ELEMENT_LIMIT: u64 = 64 * 1024 * 1024;
 /// The largest block read.
 const BLOCK_LIMIT: u64 = 256 * 1024 * 1024;
+/// The most bytes queued while frames wait for their track's next block;
+/// past it they are timed without it.
+const HOLD_LIMIT: usize = 64 * 1024 * 1024;
 
 /// What a track's blocks need to become packets.
 #[derive(Debug, Clone)]
@@ -48,6 +55,52 @@ struct TrackState {
     codec_delay: i64,
     /// A subtitle track (every block a keyframe).
     subtitle: bool,
+    /// How long the codec's frames are.
+    frame_length: FrameLength,
+    /// The laced block without a duration that waits for the track's
+    /// next block.
+    held: Option<HeldBlock>,
+    /// The last block whose frames got times from a duration or a gap.
+    previous: Option<LaceSpan>,
+}
+
+/// How long a codec's frames are, for laced frames no later block times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FrameLength {
+    /// 1024 samples at the track's sampling frequency (AAC).
+    Aac {
+        sample_rate: u64,
+    },
+    /// From the frame's header (MPEG audio).
+    MpegAudio,
+    /// From the frame's sync frame header (AC-3, E-AC-3).
+    Ac3,
+    Unknown,
+}
+
+/// A frame's samples (per channel) at its sample rate.
+#[derive(Debug, Clone, Copy)]
+struct FrameSamples {
+    samples: u64,
+    sample_rate: u64,
+}
+
+/// A laced block that neither a `BlockDuration` nor a `DefaultDuration`
+/// times: its frames wait in the queue for the track's next block.
+#[derive(Debug, Clone, Copy)]
+struct HeldBlock {
+    /// The first frame's time.
+    start: i64,
+    frames: i128,
+    /// The frames' span from the codec's frame length, when known.
+    codec_span: Option<i128>,
+}
+
+/// A block's span (track timestamp units) over its frames.
+#[derive(Debug, Clone, Copy)]
+struct LaceSpan {
+    span: i128,
+    frames: i128,
 }
 
 /// A cluster a cue points into.
@@ -97,7 +150,7 @@ pub struct MatroskaDemuxer<R> {
     tracks: Vec<TrackState>,
     position: u64,
     cluster: Option<OpenCluster>,
-    queue: VecDeque<Packet>,
+    queue: PacketQueue,
     /// Whether `tracks` holds only the selected streams' tracks, so other
     /// blocks are skipped before their data is read.
     selective: bool,
@@ -165,7 +218,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             tracks,
             position,
             cluster: None,
-            queue: VecDeque::new(),
+            queue: PacketQueue::default(),
             selective: false,
             writing_app,
             cues: None,
@@ -177,8 +230,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
     /// other blocks are skipped after reading their track number.
     pub fn select_streams(&mut self, streams: &[usize]) {
         self.tracks.retain(|track| streams.contains(&track.stream));
-        self.queue
-            .retain(|packet| streams.contains(&packet.stream_index));
+        self.queue.retain_streams(streams);
         self.selective = true;
     }
 
@@ -204,6 +256,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
     /// Reading fails.
     pub fn seek(&mut self, stream: usize, time: u64) -> Result<(), ProbeError> {
         self.queue.clear();
+        self.forget_held();
         self.cluster = None;
         let first = self.layout.first_cluster.unwrap_or(self.layout.segment_end);
         let track = self
@@ -283,11 +336,12 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
                 blocks.push((cluster, relative));
             }
         }
+        self.forget_held();
         let mut ebml = EbmlReader::new(&mut self.reader, self.file_size);
         blocks.sort_unstable();
         blocks.dedup();
         let segment_end = self.layout.segment_end;
-        let mut queue = VecDeque::new();
+        let mut queue = PacketQueue::default();
         let mut open: Option<CuedCluster> = None;
         for (cluster, relative) in blocks {
             let current = match open {
@@ -321,9 +375,10 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
                 _ => return Ok(false),
             };
             if let Some(block) = block {
-                block.packets(&self.tracks, current.timestamp, &mut queue)?;
+                block.packets(&mut self.tracks, current.timestamp, &mut queue)?;
             }
         }
+        release_all(&mut self.tracks, &mut queue);
         self.queue = queue;
         self.cluster = None;
         self.position = segment_end;
@@ -331,18 +386,32 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
     }
 
     /// The next frame in file order; `None` at the end of the segment.
+    /// The frames of a laced block without a duration come once their
+    /// track's next block is read, spread evenly up to it (`release`).
     ///
     /// # Errors
     /// Reading fails, a block is invalid, or a track's encoding is
     /// unsupported.
     pub fn next_packet(&mut self) -> Result<Option<Packet>, ProbeError> {
         loop {
-            if let Some(packet) = self.queue.pop_front() {
+            if let Some(packet) = self.queue.pop() {
                 return Ok(Some(packet));
             }
-            if !self.step()? {
+            if self.step()? {
+                continue;
+            }
+            if !self.queue.is_holding() {
                 return Ok(None);
             }
+            // The end of the stream: no next block times the held ones.
+            release_all(&mut self.tracks, &mut self.queue);
+        }
+    }
+
+    /// Forgets the held blocks (their frames left the queue).
+    fn forget_held(&mut self) {
+        for track in &mut self.tracks {
+            track.held = None;
         }
     }
 
@@ -396,17 +465,20 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
                 if !self.selective || is_selected(&mut ebml, &self.tracks, &child)? {
                     let data = ebml.data(&child, BLOCK_LIMIT)?;
                     let block = Block::simple(data);
-                    block.packets(&self.tracks, cluster.timestamp, &mut self.queue)?;
+                    block.packets(&mut self.tracks, cluster.timestamp, &mut self.queue)?;
                 }
             }
             ids::BLOCK_GROUP => {
                 if (!self.selective || group_is_selected(&mut ebml, &self.tracks, &child)?)
                     && let Some(block) = Block::of_group(&mut ebml, &child)?
                 {
-                    block.packets(&self.tracks, cluster.timestamp, &mut self.queue)?;
+                    block.packets(&mut self.tracks, cluster.timestamp, &mut self.queue)?;
                 }
             }
             _ => {}
+        }
+        if self.queue.is_holding() && self.queue.bytes() > HOLD_LIMIT {
+            release_all(&mut self.tracks, &mut self.queue);
         }
         self.position = child.data_start.saturating_add(size);
         Ok(true)
@@ -432,7 +504,117 @@ fn track_state(track: &MatroskaTrack, stream: &MatroskaStream, time_scale: u64) 
         time_scale: track_scale,
         codec_delay,
         subtitle: track.kind == TYPE_SUBTITLE,
+        frame_length: FrameLength::of_codec(
+            stream.info.codec_name.as_deref(),
+            track.audio.sampling_frequency,
+        ),
+        held: None,
+        previous: None,
     }
+}
+
+impl FrameLength {
+    /// The frame length of the codec ffprobe names `codec`.
+    fn of_codec(codec: Option<&str>, sampling_frequency: f64) -> Self {
+        match codec {
+            Some("aac") if (1.0..=1e7).contains(&sampling_frequency) => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a rate in Hz, in range"
+                )]
+                let sample_rate = sampling_frequency.round() as u64;
+                Self::Aac { sample_rate }
+            }
+            Some("mp1" | "mp2" | "mp3") => Self::MpegAudio,
+            Some("ac3" | "eac3") => Self::Ac3,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// The span of `frames` frames like `frame` (as the codec sees it), in
+    /// segment timestamp units, as `DefaultDuration` is taken; `None` when
+    /// the codec's frames have no fixed length or `frame` has no valid
+    /// header.
+    fn span(self, frame: &[u8], frames: i128, segment_time_scale: u64) -> Option<i128> {
+        let samples = match self {
+            Self::Aac { sample_rate } => FrameSamples {
+                samples: 1024,
+                sample_rate,
+            },
+            Self::MpegAudio => {
+                let raw = u32::from_be_bytes(<[u8; 4]>::try_from(frame.get(..4)?).ok()?);
+                let header = MpegAudioHeader::decode(raw)?;
+                FrameSamples {
+                    samples: u64::from(header.samples_per_frame()),
+                    sample_rate: u64::from(header.sample_rate),
+                }
+            }
+            Self::Ac3 => {
+                let header = Ac3Frame::parse(frame)?;
+                FrameSamples {
+                    samples: u64::from(header.blocks) * 256,
+                    sample_rate: u64::from(header.sample_rate),
+                }
+            }
+            Self::Unknown => return None,
+        };
+        let per_second = i128::from(samples.sample_rate) * i128::from(segment_time_scale);
+        (per_second > 0).then(|| frames * i128::from(samples.samples) * 1_000_000_000 / per_second)
+    }
+}
+
+/// Times `held`'s frames and lets them (and the packets behind them) go:
+/// spread evenly up to `next`, the time of the track's next block. Without
+/// a later one (the end of the stream, a block without a time, or one not
+/// after it), over the codec's frame length, else at the previous block's
+/// per-frame duration; with none of these known only the first frame has
+/// a time.
+fn release(track: &mut TrackState, held: HeldBlock, next: Option<i64>, queue: &mut PacketQueue) {
+    let gap = next
+        .map(|next| i128::from(next) - i128::from(held.start))
+        .filter(|gap| *gap > 0);
+    let span = gap.or(held.codec_span).or_else(|| {
+        track
+            .previous
+            .map(|previous| previous.span * held.frames / previous.frames)
+    });
+    if let Some(gap) = gap {
+        track.previous = Some(LaceSpan {
+            span: gap,
+            frames: held.frames,
+        });
+    }
+    let mut times = Vec::new();
+    match span.filter(|span| *span > 0) {
+        Some(span) => {
+            for frame in 0..held.frames {
+                let offset = span * frame / held.frames;
+                let share = span * (frame + 1) / held.frames - offset;
+                times.push(FrameTime {
+                    pts: i64::try_from(i128::from(held.start) + offset).ok(),
+                    duration: i64::try_from(share).ok().filter(|duration| *duration > 0),
+                });
+            }
+        }
+        None => times.push(FrameTime {
+            pts: Some(held.start),
+            duration: None,
+        }),
+    }
+    queue.release(track.stream, &times);
+}
+
+/// Times every held block without a next one, and lets every held frame
+/// go.
+fn release_all(tracks: &mut [TrackState], queue: &mut PacketQueue) {
+    for track in tracks {
+        if let Some(held) = track.held.take() {
+            release(track, held, None, queue);
+        }
+    }
+    // No frame stays held without its block (which would end no read).
+    queue.release_rest();
 }
 
 /// Whether the block `block` (a `SimpleBlock` or `Block`) belongs to one
@@ -603,16 +785,19 @@ impl Block {
     }
 
     /// Queues the block's frames as packets of their stream; blocks of
-    /// tracks without a stream are dropped.
+    /// tracks without a stream are dropped. It times the track's held
+    /// block, and a laced block that no duration times is held in its
+    /// turn (ffmpeg leaves its frames after the first without a time, for
+    /// its parsers to fill).
     fn packets(
         self,
-        tracks: &[TrackState],
+        tracks: &mut [TrackState],
         cluster_time: Option<u64>,
-        queue: &mut VecDeque<Packet>,
+        queue: &mut PacketQueue,
     ) -> Result<(), ProbeError> {
         let invalid = || ProbeError::invalid(MATROSKA, "invalid block");
         let header = BlockHeader::parse(&self.data).ok_or_else(invalid)?;
-        let Some(track) = tracks.iter().find(|track| track.number == header.track) else {
+        let Some(track) = tracks.iter_mut().find(|track| track.number == header.track) else {
             return Ok(());
         };
         let header_length = usize::try_from(header.length).map_err(|_| invalid())?;
@@ -643,6 +828,29 @@ impl Block {
                 .saturating_add(relative)
                 .saturating_sub(track.codec_delay)
         });
+        // The held block ends where this one starts.
+        if let Some(held) = track.held.take() {
+            release(track, held, pts, queue);
+        }
+        let hold = match pts.filter(|_| block_duration == 0 && count > 1) {
+            Some(start) => {
+                track.held = Some(HeldBlock {
+                    start,
+                    frames: count,
+                    codec_span: None,
+                });
+                Hold::Held
+            }
+            None => {
+                if block_duration > 0 {
+                    track.previous = Some(LaceSpan {
+                        span: block_duration,
+                        frames: count,
+                    });
+                }
+                Hold::Ready
+            }
+        };
         let keyframe = self.group_keyframe.unwrap_or(header.keyframe);
         let mut start = header_length + laces.header_length;
         let mut inflate_budget = content_encoding::INFLATED_LIMIT;
@@ -652,14 +860,25 @@ impl Block {
             let end = start.checked_add(size).ok_or_else(invalid)?;
             let frame = self.data.get(start..end).ok_or_else(invalid)?.to_vec();
             start = end;
-            queue.push_back(Packet {
-                stream_index: track.stream,
-                pts,
-                dts: None,
-                duration: Some(lace_duration).filter(|duration| *duration > 0),
-                keyframe,
-                data: track.encoding.decode(frame, &mut inflate_budget)?,
-            });
+            let data = track.encoding.decode(frame, &mut inflate_budget)?;
+            if lace == 0
+                && let Some(held) = track.held.as_mut()
+            {
+                held.codec_span = track
+                    .frame_length
+                    .span(&data, count, track.segment_time_scale);
+            }
+            queue.push(
+                Packet {
+                    stream_index: track.stream,
+                    pts,
+                    dts: None,
+                    duration: Some(lace_duration).filter(|duration| *duration > 0),
+                    keyframe,
+                    data,
+                },
+                hold,
+            );
             pts = pts
                 .filter(|_| lace_duration > 0)
                 .map(|time| time.saturating_add(lace_duration));
@@ -835,19 +1054,176 @@ mod tests {
             time_scale: 1.0,
             codec_delay: 0,
             subtitle: false,
+            frame_length: FrameLength::Unknown,
+            held: None,
+            previous: None,
         }
     }
 
-    fn times(data: Vec<u8>, cluster: u64, track: &TrackState) -> Vec<(Option<i64>, Option<i64>)> {
-        let mut queue = VecDeque::new();
-        Block::simple(data)
-            .packets(std::slice::from_ref(track), Some(cluster), &mut queue)
-            .expect("packets");
+    /// The times of the frames of `blocks` (each in a cluster at its
+    /// time), read in turn, to the end of the stream.
+    fn block_times(
+        blocks: &[(Vec<u8>, u64)],
+        track: &TrackState,
+    ) -> Vec<(Option<i64>, Option<i64>)> {
+        let mut tracks = [track.clone()];
+        let mut queue = PacketQueue::default();
         let mut found = Vec::new();
-        for packet in queue {
+        for (data, cluster) in blocks {
+            Block::simple(data.clone())
+                .packets(&mut tracks, Some(*cluster), &mut queue)
+                .expect("packets");
+            while let Some(packet) = queue.pop() {
+                found.push((packet.pts, packet.duration));
+            }
+        }
+        release_all(&mut tracks, &mut queue);
+        while let Some(packet) = queue.pop() {
             found.push((packet.pts, packet.duration));
         }
         found
+    }
+
+    fn times(data: Vec<u8>, cluster: u64, track: &TrackState) -> Vec<(Option<i64>, Option<i64>)> {
+        block_times(&[(data, cluster)], track)
+    }
+
+    /// A fixed-laced block of track 1 at `time` in its cluster.
+    fn fixed_laced(time: i16, frames: &[&[u8]]) -> Vec<u8> {
+        let count = u8::try_from(frames.len() - 1).expect("few frames");
+        block_data(
+            1,
+            time,
+            0x84,
+            &[&[count], frames.concat().as_slice()].concat(),
+        )
+    }
+
+    fn timed(times: &[(i64, i64)]) -> Vec<(Option<i64>, Option<i64>)> {
+        let mut found = Vec::new();
+        for (pts, duration) in times {
+            found.push((Some(*pts), Some(*duration)));
+        }
+        found
+    }
+
+    #[test]
+    fn laces_without_a_duration_spread_to_the_next_block() {
+        let frames: [&[u8]; 3] = [b"ab", b"cd", b"ef"];
+        let blocks = [
+            (fixed_laced(0, &frames), 1000),
+            (fixed_laced(0, &frames[..2]), 1100),
+            (fixed_laced(0, &frames[..2]), 1140),
+        ];
+        assert_eq!(
+            block_times(&blocks, &track(0)),
+            timed(&[
+                (1000, 33),
+                (1033, 33),
+                (1066, 34),
+                (1100, 20),
+                (1120, 20),
+                // The last block: the previous block's 20 ms a frame.
+                (1140, 20),
+                (1160, 20),
+            ]),
+            "each block spread over the gap to the next"
+        );
+        // Nothing to go by: only the first frame has a time, as ffmpeg
+        // leaves it.
+        assert_eq!(
+            block_times(&[(fixed_laced(0, &frames[..2]), 1000)], &track(0)),
+            [(Some(1000), None), (None, None)],
+            "no next block, codec or previous block"
+        );
+    }
+
+    #[test]
+    fn the_last_laces_take_the_codec_frame_length() {
+        // MPEG-1 layer 3 at 44.1 kHz: 1152 samples, 26.122 ms a frame.
+        let mp3: &[u8] = &[0xFF, 0xFB, 0x90, 0x64];
+        let mut mp3_track = track(0);
+        mp3_track.frame_length = FrameLength::MpegAudio;
+        assert_eq!(
+            block_times(&[(fixed_laced(0, &[mp3, mp3, mp3]), 0)], &mp3_track),
+            timed(&[(0, 26), (26, 26), (52, 26)]),
+            "78 ms for three frames"
+        );
+        // AAC: 1024 samples at the track's 48 kHz, 21.333 ms a frame.
+        let mut aac_track = track(0);
+        aac_track.frame_length = FrameLength::of_codec(Some("aac"), 48_000.0);
+        assert_eq!(
+            block_times(&[(fixed_laced(0, &[b"a", b"b", b"c"]), 0)], &aac_track),
+            timed(&[(0, 21), (21, 21), (42, 22)]),
+            "64 ms for three frames"
+        );
+    }
+
+    /// A file of an MP3 track 1 (no `DefaultDuration`) and a subtitle
+    /// track 2: three laced MP3 frames at 0, a subtitle at 10, three more
+    /// MP3 frames at 100.
+    fn laced_mp3_file() -> Vec<u8> {
+        let ebml = element(
+            &[0x1A, 0x45, 0xDF, 0xA3],
+            &element(&[0x42, 0x82], b"matroska"),
+        );
+        let info = element(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &unsigned(&[0x2A, 0xD7, 0xB1], 1_000_000),
+        );
+        let entry = |number: u64, kind: u64, codec: &[u8]| {
+            element(
+                &[0xAE],
+                &[
+                    unsigned(&[0xD7], number),
+                    unsigned(&[0x73, 0xC5], number),
+                    unsigned(&[0x83], kind),
+                    element(&[0x86], codec),
+                ]
+                .concat(),
+            )
+        };
+        let tracks = element(
+            &[0x16, 0x54, 0xAE, 0x6B],
+            &[entry(1, 2, b"A_MPEG/L3"), entry(2, 0x11, b"S_TEXT/UTF8")].concat(),
+        );
+        let mp3: &[u8] = &[0xFF, 0xFB, 0x90, 0x64];
+        let cluster = element(
+            &[0x1F, 0x43, 0xB6, 0x75],
+            &[
+                unsigned(&[0xE7], 0),
+                element(&[0xA3], &fixed_laced(0, &[mp3, mp3, mp3])),
+                element(&[0xA3], &block_data(2, 10, 0x80, b"line")),
+                element(&[0xA3], &fixed_laced(100, &[mp3, mp3, mp3])),
+            ]
+            .concat(),
+        );
+        let segment = element(&[0x18, 0x53, 0x80, 0x67], &[info, tracks, cluster].concat());
+        [ebml, segment].concat()
+    }
+
+    #[test]
+    fn held_laces_keep_the_file_order() {
+        let bytes = laced_mp3_file();
+        let size = u64::try_from(bytes.len()).expect("small");
+        let mut demuxer = MatroskaDemuxer::open(Cursor::new(bytes), size).expect("opens");
+        let mut found = Vec::new();
+        for packet in packets(&mut demuxer) {
+            found.push((packet.stream_index, packet.pts, packet.duration));
+        }
+        assert_eq!(
+            found,
+            [
+                (0, Some(0), Some(33)),
+                (0, Some(33), Some(33)),
+                (0, Some(66), Some(34)),
+                (1, Some(10), None),
+                (0, Some(100), Some(26)),
+                (0, Some(126), Some(26)),
+                (0, Some(152), Some(26)),
+            ],
+            "the first MP3 block spread to the second, the second at the codec's frame length"
+        );
     }
 
     #[test]

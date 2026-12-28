@@ -13,7 +13,7 @@ use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
 
 /// Codecs whose bit rate is the source's (`LosslessAudioCodecs`).
-pub const LOSSLESS_AUDIO: [&str; 5] = ["alac", "ape", "flac", "mlp", "truehd"];
+pub const LOSSLESS_AUDIO: [&str; 6] = ["alac", "ape", "flac", "mlp", "truehd", "wavpack"];
 /// Encoders that cannot write more channels than these
 /// (`_audioTranscodeChannelLookup`); others stop at 8.
 const ENCODER_CHANNEL_LIMITS: [(&str, i32); 7] = [

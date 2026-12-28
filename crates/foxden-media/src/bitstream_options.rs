@@ -2,8 +2,9 @@
 //! (`SupportsBitStreamFilterWithOption`), which decide whether a copy can
 //! drop dynamic HDR metadata (`HdrMetadataRemoval`).
 
-use std::process::Command;
 use std::process::Stdio;
+
+use crate::ffmpeg_binary;
 
 /// `BitStreamFilterOptionType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,10 +99,10 @@ impl BitstreamOptions {
     }
 }
 
+/// `ffmpeg -h bsf=<filter>`, with a startup probe's environment.
 fn filter_help(ffmpeg: &str, filter: &str) -> String {
-    Command::new(ffmpeg)
+    ffmpeg_binary::probe_command(ffmpeg)
         .args(["-hide_banner", "-h", &format!("bsf={filter}")])
-        .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
         .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())

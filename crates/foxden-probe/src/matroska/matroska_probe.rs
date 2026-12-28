@@ -239,7 +239,8 @@ fn stream_timing(
 }
 
 /// The attached files of a Matroska file of `file_size` bytes, with where
-/// their data lies (images' data read as `probe` reads it).
+/// their data lies (images' data read as `probe` reads it): those of the
+/// first `Attachments` element, as `probe`'s.
 ///
 /// # Errors
 /// Reading fails or the elements are invalid.
@@ -249,12 +250,10 @@ pub fn attachments<R: Read + Seek>(
 ) -> Result<Vec<Attachment>, ProbeError> {
     let mut reader = EbmlReader::new(reader, file_size);
     let layout = SegmentLayout::read(&mut reader)?;
-    let mut found = Vec::new();
-    let mut reading = AttachmentReading::default();
-    for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
-        found.extend(Attachment::read_all(&mut reader, &header, &mut reading)?);
-    }
-    Ok(found)
+    let Some(header) = layout.first(ids::ATTACHMENTS).copied() else {
+        return Ok(Vec::new());
+    };
+    Attachment::read_all(&mut reader, &header, &mut AttachmentReading::default())
 }
 
 /// The header elements, and the streams made from tracks and attachments.
@@ -292,29 +291,30 @@ fn read_header<R: Read + Seek>(
             streams.push(stream);
         }
     }
+    // ffmpeg reads only the first `Attachments` and `Chapters` element
+    // (`matroska_find_level1_elem`: only seek heads and tags repeat).
     let mut pictures = Vec::new();
-    let mut reading = AttachmentReading::default();
-    for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
-        for attachment in Attachment::read_all(reader, &header, &mut reading)? {
-            if let Some(stream) = MatroskaStream::of_attachment(streams.len(), &attachment) {
-                let is_picture = stream.info.disposition.attached_pic == 1;
-                // Moved, not copied: the bytes are read once.
-                if is_picture && let Some(data) = attachment.into_complete_image() {
-                    pictures.push(EmbeddedPicture {
-                        stream_index: streams.len(),
-                        data,
-                    });
-                }
-                streams.push(stream);
+    let attachments = match layout.first(ids::ATTACHMENTS).copied() {
+        Some(header) => Attachment::read_all(reader, &header, &mut AttachmentReading::default())?,
+        None => Vec::new(),
+    };
+    for attachment in attachments {
+        if let Some(stream) = MatroskaStream::of_attachment(streams.len(), &attachment) {
+            let is_picture = stream.info.disposition.attached_pic == 1;
+            // Moved, not copied: the bytes are read once.
+            if is_picture && let Some(data) = attachment.into_complete_image() {
+                pictures.push(EmbeddedPicture {
+                    stream_index: streams.len(),
+                    data,
+                });
             }
+            streams.push(stream);
         }
     }
-    let mut chapters = Vec::new();
-    for header in layout.all(ids::CHAPTERS).copied().collect::<Vec<_>>() {
-        chapters.extend(MatroskaChapter::parse_all(
-            &reader.data(&header, ELEMENT_LIMIT)?,
-        )?);
-    }
+    let chapters = match layout.first(ids::CHAPTERS).copied() {
+        Some(header) => MatroskaChapter::parse_all(&reader.data(&header, ELEMENT_LIMIT)?)?,
+        None => Vec::new(),
+    };
     let mut tags = Vec::new();
     for header in layout.all(ids::TAGS).copied().collect::<Vec<_>>() {
         tags.extend(MatroskaTag::parse_all(
@@ -605,7 +605,75 @@ fn apply_tags(
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
+
+    /// An element with an 8-byte size.
+    fn element(id: &[u8], payload: &[u8]) -> Vec<u8> {
+        let mut bytes = id.to_vec();
+        let size = u64::try_from(payload.len()).expect("small") | (1 << 56);
+        bytes.extend(size.to_be_bytes());
+        bytes.extend(payload);
+        bytes
+    }
+
+    /// A file with two `Chapters` elements (one chapter each, UIDs 1 and
+    /// 2) and two `Attachments` elements (`a.ttf`, then `b.ttf`).
+    fn twice_named() -> Vec<u8> {
+        let ebml = element(
+            &[0x1A, 0x45, 0xDF, 0xA3],
+            &element(&[0x42, 0x82], b"matroska"),
+        );
+        let info = element(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &element(&[0x2A, 0xD7, 0xB1], &1_000_000_u64.to_be_bytes()),
+        );
+        let chapters = |uid: u8| {
+            let atom = [element(&[0x73, 0xC4], &[uid]), element(&[0x91], &[0])].concat();
+            element(
+                &[0x10, 0x43, 0xA7, 0x70],
+                &element(&[0x45, 0xB9], &element(&[0xB6], &atom)),
+            )
+        };
+        let attachments = |name: &[u8], data: &[u8]| {
+            let file = [
+                element(&[0x46, 0x6E], name),
+                element(&[0x46, 0x60], b"font/ttf"),
+                element(&[0x46, 0x5C], data),
+            ]
+            .concat();
+            element(&[0x19, 0x41, 0xA4, 0x69], &element(&[0x61, 0xA7], &file))
+        };
+        let segment = [
+            info,
+            chapters(1),
+            chapters(2),
+            attachments(b"a.ttf", b"abcd"),
+            attachments(b"b.ttf", b"efgh"),
+        ]
+        .concat();
+        [ebml, element(&[0x18, 0x53, 0x80, 0x67], &segment)].concat()
+    }
+
+    #[test]
+    fn only_the_first_chapters_and_attachments_count() {
+        let bytes = twice_named();
+        let size = u64::try_from(bytes.len()).expect("small");
+        let mut cursor = Cursor::new(bytes);
+        let mut reader = EbmlReader::new(&mut cursor, size);
+        let layout = SegmentLayout::read(&mut reader).expect("a layout");
+        let header = read_header(&mut reader, &layout).expect("a header");
+        let uids: Vec<u64> = header.chapters.iter().map(|chapter| chapter.uid).collect();
+        assert_eq!(uids, [1], "ffmpeg reads the first Chapters element");
+        assert_eq!(header.streams.len(), 1, "one attachment stream");
+        let found = attachments(&mut cursor, size).expect("attachments");
+        let names: Vec<Option<&str>> = found
+            .iter()
+            .map(|attachment| attachment.file_name.as_deref())
+            .collect();
+        assert_eq!(names, [Some("a.ttf")], "the first Attachments element");
+    }
 
     #[test]
     fn first_frames_are_unlaced_and_decoded() {

@@ -20,6 +20,12 @@ use crate::bitstream_options::BitstreamOptions;
 /// `EncoderValidator.MinVersion`.
 const MIN_VERSION: [u32; 2] = [4, 4];
 
+/// The server's environment variables a startup probe keeps: what finds
+/// ffmpeg and its libraries. The probes read no media and start no
+/// hardware, so they need nothing more, and the server's own
+/// (`DATABASE_URL` holds the database password) never reach them.
+const PROBE_VARIABLES: [&str; 2] = ["PATH", "LD_LIBRARY_PATH"];
+
 /// `_ffmpegMinimumLibraryVersions`: checked when the first line names no
 /// version.
 const MIN_LIBRARIES: [(&str, [u32; 2]); 8] = [
@@ -105,9 +111,8 @@ impl FfmpegBinary {
             origin,
             reason,
         };
-        let output = Command::new(path)
+        let output = probe_command(path)
             .arg("-version")
-            .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
             .map_err(|error| missing(error.to_string()))?;
@@ -148,9 +153,8 @@ impl FfmpegBinary {
 /// Whether `ffmpeg -filters` lists `filter` (`GetFFmpegFilters`;
 /// blocking).
 fn has_filter(path: &str, filter: &str) -> bool {
-    let Ok(output) = Command::new(path)
+    let Ok(output) = probe_command(path)
         .args(["-hide_banner", "-filters"])
-        .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
     else {
@@ -177,7 +181,7 @@ fn runtime_key_supported(path: &str, version: &[u32], description: &str) -> bool
         1000
     };
     let input = format!("nullsrc=s=1x1:d={duration}");
-    let child = Command::new(path)
+    let child = probe_command(path)
         .args([
             "-hide_banner",
             "-f",
@@ -205,6 +209,20 @@ fn runtime_key_supported(path: &str, version: &[u32], description: &str) -> bool
     }
     let _ = child.wait();
     String::from_utf8_lossy(&output).contains(description)
+}
+
+/// A startup probe of `program` (blocking, not through
+/// `foxden_os::Confinement`: it parses no media): no input and only the
+/// [`PROBE_VARIABLES`] of the server's environment.
+pub(crate) fn probe_command(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command.env_clear().stdin(Stdio::null());
+    for name in PROBE_VARIABLES {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    command
 }
 
 /// `ValidateVersionInternal`: the version, or why it is not accepted.
@@ -343,6 +361,32 @@ mod tests {
             None,
             "after 6.1 only p pauses"
         );
+    }
+
+    /// The probes see only `PATH` and `LD_LIBRARY_PATH` (`env` prints
+    /// what a probe would get; the tests' environment has more).
+    #[cfg(unix)]
+    #[test]
+    fn probes_get_only_the_paths() {
+        let Ok(output) = super::probe_command("env").output() else {
+            return;
+        };
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut names = Vec::new();
+        for line in text.lines() {
+            if let Some((name, _)) = line.split_once('=') {
+                names.push(name.to_owned());
+            }
+        }
+        for name in &names {
+            assert!(
+                super::PROBE_VARIABLES.contains(&name.as_str()),
+                "{name} reached the probe: {names:?}"
+            );
+        }
+        if std::env::var_os("PATH").is_some() {
+            assert!(names.iter().any(|name| name == "PATH"), "{names:?}");
+        }
     }
 
     #[test]

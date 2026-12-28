@@ -675,9 +675,18 @@ SQL were never affected.
   the stream's time base. Laced frames share the block's duration
   (`BlockDuration`, else `DefaultDuration` times the frame count, divided
   by `TimestampScale` only then), the remainder spread as ffmpeg spreads
-  it (`d * (n + 1) / laces - d * n / laces`), and step by it; without one
-  only the first frame has a time. A block that would start before 0 has
-  none.
+  it (`d * (n + 1) / laces - d * n / laces`), and step by it. A block
+  that would start before 0 has none.
+- A laced block with neither duration (older mkvmerge files with laced
+  MP3, AC-3 or AAC): ffmpeg gives only the first frame a time and leaves
+  the rest to its parsers. Ours (P35) holds the block, and every packet
+  after it, until the track's next block, then spreads the frames evenly
+  over the gap, so the queue keeps file order. With no later block (the
+  end of the stream, or 64 MiB queued behind it) the span is the codec's
+  frame length (AAC 1024 samples, MPEG audio and AC-3 from the frame
+  header), else the previous block's per-frame duration; with neither,
+  only the first frame has a time. A frame without a time used to end
+  the track's packets in every HLS segment (`segment_window::place`).
 - A duration the container leaves out stays `None`: ffprobe fills it from
   the codec (AAC, Opus, FLAC frame sizes), which the muxer must do too.
   ffprobe also reports an AC-3 track's last frame at its full 32 ms where
@@ -696,6 +705,12 @@ SQL were never affected.
 - `SegmentLayout` must follow the SeekHead to `Cues`: ffmpeg and mkvmerge
   write them after the clusters. Until P11.2a it did not, and keyframes
   came from the block walk for every file.
+- Of the top-level elements only seek heads and `Tags` repeat: the probe
+  reads the first `Chapters` and the first `Attachments` element (the
+  first by position; ffmpeg's `matroska_find_level1_elem` takes the
+  first it meets, the same unless two lie after the clusters out of
+  seek-head order) and ignores later ones, such as the second set of
+  chapters a file appended to can carry (P35).
 - `BufReader::seek` with `SeekFrom::Start` (or `Current`) always empties
   the buffer, even when the target is inside it; only `seek_relative`
   keeps it. `EbmlReader::read_at` once seeked absolutely for every
@@ -859,6 +874,13 @@ recurse without limit (a stack overflow aborts the whole server).
 - The requested codec lists are reordered as Jellyfin does before the
   first is taken: DTS and TrueHD last for six channels or more, AC-3 and
   E-AC-3 last below; HEVC and AV1 last unless their encoding is allowed.
+- For video requests, audio that is not copied but would be encoded to
+  its own codec goes to the first requested codec that is neither
+  lossless nor unencodable (`AssumedEncoders`), as `GetStreamingState`'s
+  last step (P35): 6-channel FLAC asked for as `flac,aac` with 2 channels
+  becomes AAC. Channels and bit rate are worked out again for that
+  codec (Jellyfin keeps the lossless source rate), and with no such
+  codec the first stays (Jellyfin's would be null).
 
 ## HLS master playlist (foxden-media `MasterPlaylist`, foxden-api `dynamic_hls_routes`)
 
@@ -2985,6 +3007,10 @@ library that reads another `/etc` file fails as above; add that file.
 The child's environment is cleaned the same way (`kept_variable`: the
 C library's, fontconfig's, TLS's, proxies' and the GPU drivers'
 variables); a driver setting with another prefix must be added there.
+The startup probes of the ffmpeg found (`-version`, `-filters`, the
+runtime key check, `-h bsf=`) are not confined, as they read no media,
+but start through `ffmpeg_binary::probe_command` with only `PATH` and
+`LD_LIBRARY_PATH` (P35): a new probe of the binary goes through it too.
 Write folders get only what regular files and folders need
 (`confinement::folder_writes`), never `MakeSym`, `MakeFifo`,
 `MakeSock`, the device rights or `Refer`: the server sends files from

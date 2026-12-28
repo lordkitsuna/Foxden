@@ -109,3 +109,9 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
   on jellyfin-ffmpeg 7.1's. Fast (three reference frames) and medium
   (rd 3, adaptive B-frames, intra blocks in B-frames) differ. The
   playback steps stay x264-only and keep the whole ladder.
+- 2026-12-27 (P35): those x265 options come only with a preset set, the
+  administrator's or the plan's, below ultrafast: Jellyfin's
+  `EncoderPreset < ultrafast` is false for none. An adaptive choice
+  sets one, so the ladder above is unchanged; an encode with no preset
+  at all (adaptive presets off or a stream source, nothing configured)
+  now gets x265's own veryfast options, as in Jellyfin.

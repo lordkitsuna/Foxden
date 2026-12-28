@@ -112,10 +112,13 @@ impl VideoArguments<'_> {
             }
             "libx265" => {
                 let mut options = X265_OPTIONS.to_owned();
+                // Only with a preset set (configured, or the adaptive
+                // plan's): Jellyfin's `EncoderPreset < ultrafast` is false
+                // for none.
                 if self
                     .settings
                     .encoder_preset
-                    .is_none_or(|preset| preset < EncoderPreset::Ultrafast)
+                    .is_some_and(|preset| preset < EncoderPreset::Ultrafast)
                 {
                     options.push_str(X265_FAST_OPTIONS);
                 }
@@ -457,9 +460,16 @@ impl VideoArguments<'_> {
     }
 
     /// `GetSwScaleFilter` (without 3D formats): expressions on ffmpeg's
-    /// input size, so a rotated source needs nothing more.
+    /// input size, so a rotated source needs nothing more. For the mjpeg
+    /// encoder the aspect ratio takes in the sample aspect ratio
+    /// (`(a*sar)`), as Jellyfin's does.
     fn scale_filter(&self) -> Option<String> {
         let request = &self.job.request;
+        let ratio = if self.encoder().contains("mjpeg") {
+            "(a*sar)"
+        } else {
+            "a"
+        };
         let filter = match (
             request.width,
             request.height,
@@ -470,15 +480,15 @@ impl VideoArguments<'_> {
                 format!("scale=trunc({width}/2)*2:trunc({height}/2)*2")
             }
             (_, _, Some(max_width), Some(max_height)) => format!(
-                "scale=trunc(min(max(iw\\,ih*a)\\,min({max_width}\\,{max_height}*a))/2)*2:trunc(min(max(iw/a\\,ih)\\,min({max_width}/a\\,{max_height}))/2)*2"
+                "scale=trunc(min(max(iw\\,ih*{ratio})\\,min({max_width}\\,{max_height}*{ratio}))/2)*2:trunc(min(max(iw/{ratio}\\,ih)\\,min({max_width}/{ratio}\\,{max_height}))/2)*2"
             ),
-            (Some(width), None, _, _) => format!("scale={width}:trunc(ow/a/2)*2"),
-            (None, Some(height), _, _) => format!("scale=trunc(oh*a/2)*2:{height}"),
-            (None, None, Some(max_width), None) => {
-                format!("scale=trunc(min(max(iw\\,ih*a)\\,{max_width})/2)*2:trunc(ow/a/2)*2")
-            }
+            (Some(width), None, _, _) => format!("scale={width}:trunc(ow/{ratio}/2)*2"),
+            (None, Some(height), _, _) => format!("scale=trunc(oh*{ratio}/2)*2:{height}"),
+            (None, None, Some(max_width), None) => format!(
+                "scale=trunc(min(max(iw\\,ih*{ratio})\\,{max_width})/2)*2:trunc(ow/{ratio}/2)*2"
+            ),
             (None, None, None, Some(max_height)) => {
-                format!("scale=trunc(oh*a/2)*2:min(max(iw/a\\,ih)\\,{max_height})")
+                format!("scale=trunc(oh*{ratio}/2)*2:min(max(iw/{ratio}\\,ih)\\,{max_height})")
             }
             (None, None, None, None) => return None,
         };

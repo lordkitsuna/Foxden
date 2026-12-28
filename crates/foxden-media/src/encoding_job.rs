@@ -13,6 +13,7 @@ use foxden_os::Confinement;
 use foxden_os::Priority;
 use uuid::Uuid;
 
+use crate::assumed_encoders::AssumedEncoders;
 use crate::audio_arguments;
 use crate::bitstream_options::BitstreamOptions;
 use crate::device_profile::SubtitleDeliveryMethod;
@@ -31,8 +32,6 @@ use crate::video_range;
 
 /// The codec name that means "copy the stream".
 pub const COPY: &str = "copy";
-/// Audio codecs whose bit rate is the source's (`LosslessAudioCodecs`).
-const LOSSLESS_AUDIO: [&str; 5] = ["alac", "ape", "flac", "mlp", "truehd"];
 /// Audio codecs moved last when the source has six channels or more.
 const MULTICHANNEL_SHIFTED: [&str; 2] = ["dts", "truehd"];
 /// Audio codecs moved last for fewer channels.
@@ -193,21 +192,7 @@ impl EncodingJob {
 
     /// Output codecs, copies and bit rates (`GetStreamingState`).
     fn decide(&mut self, permissions: TranscodePermissions) {
-        self.output_audio_codec = self.request.audio_codec.clone();
-        let audio_codec = self.output_audio_codec.clone().unwrap_or_default();
-        self.output_audio_channels = self.audio_channels(&audio_codec);
-        self.output_audio_bitrate = Some(match &self.audio_stream {
-            Some(stream) if LOSSLESS_AUDIO.contains(&audio_codec.as_str()) => {
-                stream.bit_rate.unwrap_or(0)
-            }
-            Some(stream) => encoding_bitrates::audio_bitrate(
-                self.request.audio_bit_rate,
-                &audio_codec,
-                stream,
-                self.output_audio_channels,
-            ),
-            None => 0,
-        });
+        self.set_output_audio(self.request.audio_codec.clone());
         if !self.is_video_request {
             // Jellyfin copies only for video requests (`TryStreamCopy`
             // runs for them alone), so audio HLS re-encodes even a
@@ -241,6 +226,60 @@ impl EncodingJob {
             self.limit_resolution(bitrate);
         }
         self.decide_audio_copy(permissions);
+        self.avoid_encoding_to_source_codec();
+    }
+
+    /// The output audio codec with its channels and bit rate (the
+    /// source's for a lossless codec).
+    fn set_output_audio(&mut self, codec: Option<String>) {
+        let name = codec.as_deref().unwrap_or_default();
+        self.output_audio_channels = self.audio_channels(name);
+        self.output_audio_bitrate = Some(match &self.audio_stream {
+            Some(stream) if audio_arguments::LOSSLESS_AUDIO.contains(&name) => {
+                stream.bit_rate.unwrap_or(0)
+            }
+            Some(stream) => encoding_bitrates::audio_bitrate(
+                self.request.audio_bit_rate,
+                name,
+                stream,
+                self.output_audio_channels,
+            ),
+            None => 0,
+        });
+        self.output_audio_codec = codec;
+    }
+
+    /// `GetStreamingState`'s last step for video requests: audio encoded
+    /// to its own codec (not copied, as its channels or bit rate do not
+    /// fit) goes to the first requested codec that is not lossless and
+    /// can be encoded, so 6-channel FLAC asked for as `flac,aac` with at
+    /// most 2 channels becomes 2-channel AAC. Unlike Jellyfin, channels
+    /// and bit rate follow the new codec (Jellyfin keeps the source's bit
+    /// rate the lossless rule set), and without such a codec the job
+    /// keeps its own (Jellyfin's becomes none).
+    fn avoid_encoding_to_source_codec(&mut self) {
+        use crate::stream_builder::TranscoderSupport;
+
+        if self.copies_audio() {
+            return;
+        }
+        let (Some(stream), Some(output)) = (&self.audio_stream, &self.output_audio_codec) else {
+            return;
+        };
+        if !stream
+            .codec
+            .as_deref()
+            .is_some_and(|codec| codec.eq_ignore_ascii_case(output))
+        {
+            return;
+        }
+        let replacement = self.supported_audio_codecs.iter().find(|codec| {
+            !audio_arguments::LOSSLESS_AUDIO.contains(&codec.as_str())
+                && AssumedEncoders.can_encode_to_audio_codec(codec)
+        });
+        if let Some(codec) = replacement.filter(|codec| *codec != output).cloned() {
+            self.set_output_audio(Some(codec));
+        }
     }
 
     /// `GetStreamingState` for a video encode: a request naming no size
@@ -832,6 +871,43 @@ mod tests {
             EncoderOptions::default(),
         );
         assert!(job.copies_audio(), "the user may not transcode audio");
+    }
+
+    #[test]
+    fn lossless_audio_that_cannot_be_copied_goes_to_a_lossy_codec() {
+        let mut source = source();
+        let mut flac = MediaStream::new(3, MediaStreamType::Audio);
+        flac.codec = Some("flac".to_owned());
+        flac.audio.channels = Some(6);
+        flac.bit_rate = Some(2_000_000);
+        source.streams.push(flac);
+        let job_for = |max_channels: Option<i32>| {
+            let mut request = request("hevc", "flac,aac");
+            request.audio_stream_index = Some(3);
+            request.transcoding_max_audio_channels = max_channels;
+            EncodingJob::new(
+                request,
+                source.clone(),
+                true,
+                TranscodingJobKind::Hls,
+                ".m3u8",
+                ALLOWED,
+                EncoderOptions::default(),
+            )
+        };
+        let job = job_for(Some(2));
+        assert_eq!(
+            job.output_audio_codec.as_deref(),
+            Some("aac"),
+            "six channels do not fit two: not FLAC again"
+        );
+        assert_eq!(job.output_audio_channels, Some(2));
+        assert_eq!(
+            job.output_audio_bitrate,
+            Some(256_000),
+            "AAC's rate for two channels, not the FLAC source's"
+        );
+        assert!(job_for(None).copies_audio(), "FLAC fits: copied");
     }
 
     #[test]

@@ -8,8 +8,10 @@ use crate::rational::Rational;
 pub struct Packet {
     /// The ffprobe stream index.
     pub stream_index: usize,
-    /// Presentation time; `None` when the file leaves it unknown (laced
-    /// frames without a duration).
+    /// Presentation time; `None` when the file leaves it unknown (a
+    /// Matroska block before 0; laced frames without a duration that
+    /// neither a next block, the codec's frame length nor an earlier
+    /// block times).
     pub pts: Option<i64>,
     /// Decode time, when the container stores one (MP4; Matroska stores
     /// presentation times only).

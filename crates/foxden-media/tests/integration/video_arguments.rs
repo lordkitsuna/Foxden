@@ -228,6 +228,54 @@ fn scaling() {
 }
 
 #[test]
+fn mjpeg_scales_by_the_display_aspect_ratio() {
+    let mut request = request();
+    request.video_codec = Some("mjpeg".to_owned());
+    request.video_bit_rate = Some(20_000_000);
+    request.max_width = Some(640);
+    let job = job_of(vec![hevc_1080p()], request, TranscodingJobKind::Hls);
+    assert_eq!(arguments(&job).encoder(), "mjpeg");
+    let chain = arguments(&job).filters()[1].clone();
+    assert!(
+        chain.contains("ih*(a*sar)") && chain.contains("ow/(a*sar)/2"),
+        "Jellyfin's (a*sar) for mjpeg: {chain}"
+    );
+    assert!(!chain.contains("ih*a\\"), "no plain aspect ratio: {chain}");
+}
+
+#[test]
+fn x265_fast_options_need_a_preset() {
+    let job = job_of(vec![hevc_1080p()], high_41(), TranscodingJobKind::Hls);
+    let x265_params = |preset: Option<EncoderPreset>| {
+        let video = VideoArguments {
+            settings: VideoEncodingSettings {
+                encoder_preset: preset,
+                ..VideoEncodingSettings::default()
+            },
+            ..arguments(&job)
+        };
+        let words = video.quality("libx265", EncoderPreset::Veryfast);
+        let position = words
+            .iter()
+            .position(|word| word == "-x265-params:0")
+            .expect("x265 options");
+        words[position + 1].clone()
+    };
+    assert!(
+        !x265_params(None).contains("subme=3"),
+        "no preset set: Jellyfin's comparison is false"
+    );
+    assert!(
+        x265_params(Some(EncoderPreset::Veryfast)).contains(":subme=3:merange=25"),
+        "a preset below ultrafast"
+    );
+    assert!(
+        !x265_params(Some(EncoderPreset::Ultrafast)).contains("subme=3"),
+        "ultrafast"
+    );
+}
+
+#[test]
 fn no_bit_rate_requested() {
     // Jellyfin's 0 normalises to the smallest width (clients always ask
     // for a bit rate).
