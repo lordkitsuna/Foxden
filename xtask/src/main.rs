@@ -7,6 +7,7 @@ mod codec_status;
 mod foxden_openapi;
 mod gen_model;
 mod layers;
+mod named_test;
 mod spec_report;
 mod web_build;
 mod web_check;

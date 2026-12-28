@@ -102,6 +102,7 @@ pub use image_source::ImageSource;
 pub use image_type::ImageType;
 pub use ip_network::IpNetwork;
 pub use item::AudioData;
+pub use item::BoxSetData;
 pub use item::EpisodeData;
 pub use item::FileData;
 pub use item::Item;

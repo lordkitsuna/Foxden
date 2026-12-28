@@ -100,6 +100,44 @@ async fn playlist_items_in_order(pool: PgPool) {
     );
 }
 
+/// The metadata editor's display order is kept and orders the items.
+#[foxden_test_database::test]
+async fn collections_by_their_display_order(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    // Premiere, name and added order all differ.
+    for (movie, year) in [(&f.heat, 1970), (&f.bluey, 1975), (&f.alien, 1979)] {
+        let mut dated = movie.clone();
+        dated.dates.premiere_date = Utc.with_ymd_and_hms(year, 1, 1, 0, 0, 0).single();
+        f.database.items().save(&dated).await.expect("saves");
+    }
+    let set = collection(&f, &[&f.bluey, &f.alien, &f.heat]).await;
+    let admin = f.users[0].simple();
+    let list = format!("/Items?userId={admin}&parentId={set}");
+    let item_uri = format!("/Items/{set}");
+    let mut dto = json_ok(&f, "admin-token", &item_uri).await;
+    assert_eq!(dto["DisplayOrder"], "PremiereDate", "Jellyfin's default");
+    let items = common::list(&f, "admin-token", &list).await;
+    assert_eq!(common::names(&items), ["Heat", "Bluey", "Alien"]);
+    for (order, names) in [
+        ("SortName", ["Alien", "Bluey", "Heat"]),
+        ("Default", ["Bluey", "Alien", "Heat"]),
+    ] {
+        dto["DisplayOrder"] = json!(order);
+        let (status, text) = common::post(&f, "admin-token", &item_uri, &dto).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+        let shown = json_ok(&f, "admin-token", &item_uri).await;
+        assert_eq!(shown["DisplayOrder"], order, "kept");
+        let items = common::list(&f, "admin-token", &list).await;
+        assert_eq!(common::names(&items), names, "{order}");
+    }
+    let sorted = common::list(&f, "admin-token", &format!("{list}&sortBy=SortName")).await;
+    assert_eq!(
+        common::names(&sorted),
+        ["Alien", "Bluey", "Heat"],
+        "a requested sort wins"
+    );
+}
+
 #[foxden_test_database::test]
 async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
     let f = common::fixture(pool).await;

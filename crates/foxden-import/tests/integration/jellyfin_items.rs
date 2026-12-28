@@ -32,6 +32,7 @@ const BIG_BUCK_BUNNY: Uuid = uuid!("4216013F-9573-0304-F9D9-979A8C67A36F");
 const SERIES: Uuid = uuid!("6F3B840F-1351-6D47-A058-1815D69A855A");
 const SEASON_1: Uuid = uuid!("C9A59F98-6867-C58E-AE2F-0DBA8FFB712F");
 const EPISODE_1: Uuid = uuid!("10831EE4-3B88-4ED1-0308-EB2417A278F1");
+const COLLECTION: Uuid = uuid!("8B361508-0685-5DE0-2C3E-CD6269FD275B");
 
 fn source() -> JellyfinSource {
     source_at(common::program_data())
@@ -338,6 +339,61 @@ fn books_and_photos_are_left_out() {
         bunny.links.parent_id,
         Some(common::ours(&import, MOVIES)),
         "the album's place goes to its parent's library"
+    );
+}
+
+/// Fields Jellyfin keeps only in an item's `Data` JSON: a collection's
+/// `DisplayOrder` and a video's `AspectRatio`.
+#[test]
+fn display_order_and_aspect_ratio_come_from_data() {
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    for (id, field, value) in [
+        (HEAT, "AspectRatio", "2.39:1"),
+        (COLLECTION, "DisplayOrder", "SortName"),
+    ] {
+        let id = id.to_string().to_uppercase();
+        let data: String = connection
+            .query_row("SELECT Data FROM BaseItems WHERE Id = ?1", [&id], |row| {
+                row.get(0)
+            })
+            .expect("the item has Data");
+        let mut data: serde_json::Value = serde_json::from_str(&data).expect("JSON");
+        data[field] = serde_json::Value::from(value);
+        connection
+            .execute(
+                "UPDATE BaseItems SET Data = ?1 WHERE Id = ?2",
+                (data.to_string(), &id),
+            )
+            .expect("updates Data");
+    }
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let config_dir = folder.path().join("config");
+    let target = ImportTarget {
+        data_dir: folder.path(),
+        config_dir: &config_dir,
+        trickplay_dir: &foxden_core::TrickplayStore::default_root(
+            &foxden_core::ServerPaths::internal_data_dir_of(folder.path()),
+        ),
+    };
+    let import = JellyfinImport::read(&source_at(program_data), &target).expect("reads");
+    let imported = |id: Uuid| {
+        let ours = common::ours(&import, id);
+        import
+            .items()
+            .iter()
+            .find(|item| item.id == ours)
+            .expect("imported")
+    };
+    assert_eq!(imported(HEAT).aspect_ratio.as_deref(), Some("2.39:1"));
+    assert_eq!(
+        imported(COLLECTION)
+            .box_set
+            .as_ref()
+            .and_then(|box_set| box_set.display_order.as_deref()),
+        Some("SortName")
     );
 }
 

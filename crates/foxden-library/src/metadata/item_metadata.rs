@@ -63,7 +63,10 @@ pub struct ItemLists {
 pub struct KindFields {
     pub album: Option<String>,
     pub collection_name: Option<String>,
+    /// A series' or a collection's.
     pub display_order: Option<String>,
+    /// A video's (`<aspectratio>`).
+    pub aspect_ratio: Option<String>,
     pub video_3d_format: Option<Video3DFormat>,
     pub series_status: Option<SeriesStatus>,
     pub air_days: Vec<String>,
@@ -103,6 +106,7 @@ impl ItemMetadata {
             provider_ids: nfo.provider_ids.clone(),
             kind_fields: KindFields {
                 display_order: nfo.display_order.clone(),
+                aspect_ratio: nfo.aspect_ratio.clone(),
                 ..KindFields::default()
             },
             settings: ItemSettings {

@@ -306,6 +306,21 @@ pub(crate) fn sort_specs(params: &QueryParams) -> Vec<SortSpec> {
     specs
 }
 
+/// `BoxSet.Sort`: the sort a collection's `DisplayOrder` gives its items
+/// (`Enum.TryParse`, so exact case; a missing or unknown name is
+/// `PremiereDate`), or `None` for `Default`: the order they were added in.
+pub(crate) fn display_order_sort(display_order: Option<&str>) -> Option<ItemSortField> {
+    let key = ItemSortBy::ALL
+        .iter()
+        .copied()
+        .find(|key| Some(key.as_str()) == display_order)
+        .unwrap_or(ItemSortBy::PremiereDate);
+    if key == ItemSortBy::Default {
+        return None;
+    }
+    Some(sort_field(key))
+}
+
 /// Jellyfin's `OrderMapper`: keys it has no column for sort by sort name.
 fn sort_field(key: ItemSortBy) -> ItemSortField {
     match key {
@@ -413,6 +428,22 @@ mod tests {
             "a negative limit takes none"
         );
         assert_eq!((page_start(Some(-1)), page_limit(Some(-1))), (0, Some(0)));
+    }
+
+    #[test]
+    fn display_orders_sort_as_jellyfin_parses_them() {
+        assert_eq!(
+            display_order_sort(Some("SortName")),
+            Some(ItemSortField::SortName)
+        );
+        assert_eq!(display_order_sort(Some("Default")), None, "added order");
+        for unknown in [None, Some("sortname"), Some("Nonsense")] {
+            assert_eq!(
+                display_order_sort(unknown),
+                Some(ItemSortField::PremiereDate),
+                "{unknown:?}: Enum.TryParse fails"
+            );
+        }
     }
 
     fn request(query: &str) -> ItemsRequest {

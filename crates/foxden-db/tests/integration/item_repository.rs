@@ -4,6 +4,7 @@ use chrono::DateTime;
 use chrono::TimeZone;
 use chrono::Utc;
 use foxden_core::AudioData;
+use foxden_core::BoxSetData;
 use foxden_core::EpisodeData;
 use foxden_core::ExtraType;
 use foxden_core::FileData;
@@ -75,6 +76,7 @@ async fn every_field_round_trips(pool: PgPool) {
     episode.user_data_key = "tvdb-1234".to_owned();
     episode.overview = Some("Overview".to_owned());
     episode.tagline = Some("Tagline".to_owned());
+    episode.aspect_ratio = Some("2.39:1".to_owned());
     episode.ratings.official_rating = Some("TV-14".to_owned());
     episode.ratings.community_rating = Some(8.5);
     episode.ratings.critic_rating = Some(91.0);
@@ -121,6 +123,18 @@ async fn every_field_round_trips(pool: PgPool) {
     });
     items.save(&series).await.unwrap();
     assert_eq!(items.get(series.id).await.unwrap(), Some(series));
+
+    let mut collection = item(
+        ItemKind::BoxSet,
+        "/data/collections/Heists [boxset]",
+        "Heists",
+    );
+    collection.is_folder = true;
+    collection.box_set = Some(BoxSetData {
+        display_order: Some("SortName".to_owned()),
+    });
+    items.save(&collection).await.unwrap();
+    assert_eq!(items.get(collection.id).await.unwrap(), Some(collection));
 
     let mut track = item(ItemKind::Audio, "/music/a/01.flac", "Track");
     track.audio = Some(AudioData {

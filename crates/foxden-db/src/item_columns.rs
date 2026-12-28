@@ -64,6 +64,7 @@ struct ItemColumns<'a> {
     date_last_saved: Vec<Time>,
     date_last_media_added: Vec<Time>,
     data: Vec<Option<&'a Value>>,
+    aspect_ratio: Vec<Option<&'a str>>,
 }
 
 impl<'a> ItemColumns<'a> {
@@ -155,6 +156,7 @@ impl<'a> ItemColumns<'a> {
         self.date_last_saved.push(dates.date_last_saved);
         self.date_last_media_added.push(dates.date_last_media_added);
         self.data.push(item.data.as_ref());
+        self.aspect_ratio.push(item.aspect_ratio.as_deref());
     }
 }
 
@@ -214,6 +216,7 @@ pub(crate) async fn save_item_rows(
         &columns.date_last_saved as &[Time],
         &columns.date_last_media_added as &[Time],
         &columns.data as &[Option<&Value>],
+        &columns.aspect_ratio as &[Option<&str>],
     )
     .execute(&mut **transaction)
     .await?;

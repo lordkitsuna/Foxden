@@ -4,6 +4,7 @@
 use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::AudioData;
+use foxden_core::BoxSetData;
 use foxden_core::EpisodeData;
 use foxden_core::ExtraType;
 use foxden_core::FileData;
@@ -315,8 +316,8 @@ impl SourceItem {
         values.album_artists = list(self.album_artists.as_deref());
     }
 
-    /// The fields a scan keeps per kind: episodes, series, tracks and
-    /// files.
+    /// The fields kept per kind: episodes, series, collections, tracks,
+    /// videos' aspect ratio and files.
     fn set_kind_data(&self, item: &mut Item, data: Option<&Value>, target: &PathMap) {
         let number = |name: &str| {
             data.and_then(|data| data.get(name))
@@ -347,6 +348,11 @@ impl SourceItem {
                     display_order: text("DisplayOrder"),
                 });
             }
+            ItemKind::BoxSet => {
+                item.box_set = Some(BoxSetData {
+                    display_order: text("DisplayOrder"),
+                });
+            }
             ItemKind::Audio => {
                 item.audio = Some(AudioData {
                     album: self.album.clone(),
@@ -356,6 +362,9 @@ impl SourceItem {
                 });
             }
             _ => {}
+        }
+        if item.kind.is_video() {
+            item.aspect_ratio = text("AspectRatio").filter(|ratio| !ratio.is_empty());
         }
         if has_file(item) {
             let has_subtitles = data

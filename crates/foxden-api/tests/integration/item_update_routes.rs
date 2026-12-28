@@ -55,6 +55,7 @@ async fn the_editor_round_trip_saves_the_fields(pool: PgPool) {
     dto["OfficialRating"] = json!("R");
     dto["CommunityRating"] = json!(8.3);
     dto["PremiereDate"] = json!("1995-12-15T00:00:00.0000000Z");
+    dto["AspectRatio"] = json!("2.39:1");
     dto["LockData"] = json!(true);
     dto["LockedFields"] = json!(["Overview"]);
     dto["People"] = json!([
@@ -97,6 +98,16 @@ async fn the_editor_round_trip_saves_the_fields(pool: PgPool) {
     assert_eq!(shown["Name"], "Heat (Director's Cut)");
     assert_eq!(shown["People"][0]["Role"], "Vincent Hanna");
     assert_eq!(shown["PremiereDate"], "1995-12-15T00:00:00.0000000Z");
+    assert_eq!(heat.aspect_ratio.as_deref(), Some("2.39:1"));
+    assert_eq!(shown["AspectRatio"], "2.39:1");
+    let mut dto = shown;
+    dto["AspectRatio"] = json!("");
+    update(&f, "admin-token", &f.heat, &dto).await;
+    assert_eq!(
+        stored(&f, &f.heat).await.aspect_ratio,
+        None,
+        "the editor's empty box clears it"
+    );
 }
 
 #[foxden_test_database::test]

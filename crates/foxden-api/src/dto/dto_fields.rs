@@ -202,6 +202,12 @@ fn add_kind_fields(dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
         dto.status = series.status.map(|status| status.as_str().to_owned());
         dto.display_order = series.display_order;
     }
+    if item.kind == ItemKind::BoxSet {
+        dto.display_order = item
+            .box_set
+            .as_ref()
+            .and_then(|box_set| box_set.display_order.clone());
+    }
     if has_artists(item.kind) {
         dto.artists = Some(item.values.artists.clone());
     }
@@ -209,6 +215,7 @@ fn add_kind_fields(dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
         dto.album_artist = item.values.album_artists.first().cloned();
     }
     if item.kind.is_video() {
+        dto.aspect_ratio.clone_from(&item.aspect_ratio);
         dto.video_type = Some(VideoType::VideoFile);
         if item.file.as_ref().is_some_and(|file| file.has_subtitles) {
             dto.has_subtitles = Some(true);
@@ -492,6 +499,20 @@ mod tests {
                 .get("RemoteTrailers")
                 .is_none(),
             "only when asked for"
+        );
+    }
+
+    #[test]
+    fn aspect_ratios_and_collection_display_orders() {
+        let mut movie = item(ItemKind::Movie, "/media/movies/Heat.mkv", "Heat");
+        assert!(fields_json(&movie, "", &[]).get("AspectRatio").is_none());
+        movie.aspect_ratio = Some("2.39:1".to_owned());
+        assert_eq!(fields_json(&movie, "", &[])["AspectRatio"], "2.39:1");
+        let collection = item(ItemKind::BoxSet, "/data/collections/Heists", "Heists");
+        assert_eq!(
+            fields_json(&collection, "", &[])["DisplayOrder"],
+            "PremiereDate",
+            "Jellyfin's default"
         );
     }
 

@@ -210,6 +210,37 @@ async fn an_nfo_trailer_is_kept_as_a_remote_trailer() {
     assert_eq!(urls, ["https://www.youtube.com/watch?v=abc123"]);
 }
 
+/// `<aspectratio>` is stored (Jellyfin reads it, then its merge drops
+/// it), and kept when a newer NFO has none.
+#[tokio::test]
+async fn an_nfo_aspect_ratio_is_kept() {
+    let nfo = "<movie><title>Paper Moons</title><aspectratio>2.39:1</aspectratio></movie>";
+    let scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Paper Moons (2021)/Paper Moons (2021).mkv", "x"),
+            ("Paper Moons (2021)/movie.nfo", nfo),
+        ],
+    );
+    scan.touch("Paper Moons (2021)/movie.nfo", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let movie = find(&first, ItemKind::Movie);
+    assert_eq!(movie.aspect_ratio.as_deref(), Some("2.39:1"), "read");
+    fs::write(
+        scan.root.join("Paper Moons (2021)/movie.nfo"),
+        "<movie><title>Paper Moons</title></movie>",
+    )
+    .expect("rewrite");
+    scan.touch("Paper Moons (2021)/movie.nfo", 150);
+    let second = scan.run(&stored(&first), 200).await;
+    let movie = find(&second, ItemKind::Movie);
+    assert_eq!(
+        movie.aspect_ratio.as_deref(),
+        Some("2.39:1"),
+        "an NFO without one keeps the stored one"
+    );
+}
+
 #[tokio::test]
 async fn an_unchanged_nfo_is_not_read_again() {
     let scan = Scan::new(

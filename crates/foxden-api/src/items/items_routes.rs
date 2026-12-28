@@ -290,8 +290,9 @@ async fn parent_item(
 
 /// A playlist's or collection's items (`Playlist.GetChildren`: only
 /// playable ones, in playlist order unless sorted; `BoxSet.GetChildren`:
-/// by premiere date unless sorted). Jellyfin re-sorts a collection by its
-/// `DisplayOrder` even when the request sorts; we keep the request's.
+/// by its `DisplayOrder` unless sorted, `Default` in the order they were
+/// added). Jellyfin re-sorts a collection by its `DisplayOrder` even when
+/// the request sorts; we keep the request's.
 async fn linked_items(
     state: &AppState,
     parent: &Item,
@@ -306,18 +307,24 @@ async fn linked_items(
     let repository = state.database.items();
     if parent.kind == ItemKind::BoxSet {
         if query.sort.is_empty() {
-            query.sort = vec![SortSpec {
-                field: ItemSortField::PremiereDate,
-                direction: SortDirection::Ascending,
-            }];
+            let display_order = parent
+                .box_set
+                .as_ref()
+                .and_then(|box_set| box_set.display_order.as_deref());
+            if let Some(field) = items_request::display_order_sort(display_order) {
+                query.sort = vec![SortSpec {
+                    field,
+                    direction: SortDirection::Ascending,
+                }];
+            }
         }
-        return Ok(repository.query(query).await?);
+    } else {
+        query.is_folder = Some(false);
     }
-    query.is_folder = Some(false);
     if !query.sort.is_empty() {
         return Ok(repository.query(query).await?);
     }
-    // Playlist order: page after ordering.
+    // The order of the list: page after ordering.
     let start = std::mem::take(&mut query.start_index);
     let limit = query.limit.take();
     let mut page = repository.query(query).await?;

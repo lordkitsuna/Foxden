@@ -37,3 +37,13 @@ strings and `Data`.
   the series/season rows, so renames never leave stale copies.
 - User permissions are typed columns with Jellyfin's defaults instead of
   key/value rows.
+
+## Revision (P35, migration 0050)
+
+- `box_sets` joins the family side tables: a collection's
+  `DisplayOrder` (an `ItemSortBy` name, default `PremiereDate`), as
+  `series` keeps a series' display order.
+- A video's `AspectRatio` (NFO or edit, free text) is an `items` column
+  although nothing filters on it: there is no video side table, and
+  `item_files` holds what probing finds, which a scan rewrites. A new
+  table for one text field would cost a join on every item read.

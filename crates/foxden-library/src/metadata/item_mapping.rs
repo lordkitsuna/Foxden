@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use foxden_core::AudioData;
+use foxden_core::BoxSetData;
 use foxden_core::EpisodeData;
 use foxden_core::Item;
 use foxden_core::ItemKind;
@@ -77,7 +78,12 @@ pub fn item_metadata(item: &Item) -> ItemMetadata {
         kind_fields: KindFields {
             album: item.audio.as_ref().and_then(|audio| audio.album.clone()),
             collection_name: item.collection_name().map(str::to_owned),
-            display_order: series.display_order,
+            display_order: series.display_order.or_else(|| {
+                item.box_set
+                    .as_ref()
+                    .and_then(|box_set| box_set.display_order.clone())
+            }),
+            aspect_ratio: item.aspect_ratio.clone(),
             video_3d_format: None,
             series_status: series.status,
             air_days: series.air_days,
@@ -113,7 +119,8 @@ pub struct PersonIds<'a> {
 }
 
 /// Writes `metadata` into the item's fields. Episode fields go only to
-/// episodes, series fields to series, the album to tracks and music
+/// episodes, series fields to series, the display order to series and
+/// collections, the album to tracks and music videos, the aspect ratio to
 /// videos.
 pub fn set_item_metadata(item: &mut Item, metadata: &ItemMetadata, ids: &PersonIds<'_>) {
     if let Some(name) = &metadata.names.name {
@@ -206,6 +213,11 @@ fn set_kind_fields(item: &mut Item, metadata: &ItemMetadata) {
                 display_order: fields.display_order.clone(),
             });
         }
+        ItemKind::BoxSet => {
+            item.box_set = Some(BoxSetData {
+                display_order: fields.display_order.clone(),
+            });
+        }
         ItemKind::Movie => item.set_collection_name(fields.collection_name.as_deref()),
         // A music video's album (NFO `<album>`, its tags) is kept where a
         // track's is; without this it was read and dropped.
@@ -216,6 +228,9 @@ fn set_kind_fields(item: &mut Item, metadata: &ItemMetadata) {
     }
     if let Some(audio) = &mut item.audio {
         audio.album.clone_from(&fields.album);
+    }
+    if item.kind.is_video() {
+        item.aspect_ratio.clone_from(&fields.aspect_ratio);
     }
 }
 
@@ -252,5 +267,41 @@ mod tests {
         let mut movie = Item::new(id, ItemKind::Movie, "Heat");
         super::set_item_metadata(&mut movie, &metadata, &ids);
         assert_eq!(movie.audio, None, "movies have no album");
+    }
+
+    #[test]
+    fn aspect_ratios_go_to_videos_and_display_orders_to_collections() {
+        let ids = PersonIds {
+            data_dir: Path::new("/data"),
+            path_case: PathCase::Sensitive,
+        };
+        let id = ItemId::from_uuid(uuid::Uuid::from_u128(1));
+        let mut movie = Item::new(id, ItemKind::Movie, "Heat");
+        let mut metadata = super::item_metadata(&movie);
+        metadata.kind_fields.aspect_ratio = Some("2.39:1".to_owned());
+        super::set_item_metadata(&mut movie, &metadata, &ids);
+        assert_eq!(movie.aspect_ratio.as_deref(), Some("2.39:1"), "a video's");
+        let mut folder = Item::new(id, ItemKind::Folder, "Heat");
+        super::set_item_metadata(&mut folder, &metadata, &ids);
+        assert_eq!(folder.aspect_ratio, None, "only videos have one");
+
+        let mut collection = Item::new(id, ItemKind::BoxSet, "Heists");
+        let mut metadata = super::item_metadata(&collection);
+        assert_eq!(
+            metadata.kind_fields.display_order.as_deref(),
+            Some("PremiereDate"),
+            "a new collection's default"
+        );
+        metadata.kind_fields.display_order = Some("SortName".to_owned());
+        super::set_item_metadata(&mut collection, &metadata, &ids);
+        assert_eq!(
+            collection
+                .box_set
+                .as_ref()
+                .and_then(|box_set| box_set.display_order.as_deref()),
+            Some("SortName"),
+            "kept with the collection"
+        );
+        assert_eq!(collection.series, None, "not a series");
     }
 }

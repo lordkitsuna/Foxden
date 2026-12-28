@@ -6,7 +6,7 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        i.is_folder, i.is_virtual, i.is_locked, i.media_type,
        i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,
        i.presentation_unique_key, i.series_presentation_unique_key,
-       i.user_data_key, i.overview, i.tagline,
+       i.user_data_key, i.overview, i.tagline, i.aspect_ratio,
        i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,
        i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,
        i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,
@@ -25,6 +25,8 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        s.air_days AS "air_days?",
        s.air_time AS "air_time?",
        s.display_order AS "display_order?",
+       b.item_id IS NOT NULL AS "has_box_set!",
+       b.display_order AS "box_set_display_order?",
        a.item_id IS NOT NULL AS "has_audio!",
        a.album AS "album?",
        l.lufs AS "lufs?",
@@ -49,6 +51,7 @@ FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted (id, position)
 JOIN items i ON i.id = wanted.id
 LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id
+LEFT JOIN box_sets b ON b.item_id = i.id
 LEFT JOIN audio_items a ON a.item_id = i.id
 LEFT JOIN item_loudness l ON l.item_id = i.id
 LEFT JOIN item_files f ON f.item_id = i.id

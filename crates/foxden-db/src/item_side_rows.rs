@@ -1,5 +1,5 @@
 //! Batch saves of the per-kind side tables (`episodes`, `series`,
-//! `audio_items`, `item_files`): one statement per table for the items
+//! `box_sets`, `audio_items`, `item_files`): one statement per table for the items
 //! that have the data and one for those that lost it. Rows equal to the
 //! stored ones are not rewritten.
 
@@ -21,6 +21,7 @@ pub(crate) async fn save_side_rows(
 ) -> Result<u64, Error> {
     let mut written = save_episodes(transaction, items).await?;
     written += save_series(transaction, items).await?;
+    written += save_box_sets(transaction, items).await?;
     written += save_audio(transaction, items).await?;
     written += save_files(transaction, items).await?;
     Ok(written)
@@ -110,6 +111,37 @@ async fn save_series(
         &status as &[Option<&str>],
         &air_days,
         &air_time as &[Option<&str>],
+        &display_order as &[Option<&str>],
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(deleted.rows_affected() + saved.rows_affected())
+}
+
+async fn save_box_sets(
+    transaction: &mut Transaction<'_, Postgres>,
+    items: &[Item],
+) -> Result<u64, Error> {
+    let mut without = Vec::new();
+    let mut ids = Vec::new();
+    let mut display_order = Vec::new();
+    for item in items {
+        let Some(box_set) = &item.box_set else {
+            without.push(item.id.as_uuid());
+            continue;
+        };
+        ids.push(item.id.as_uuid());
+        display_order.push(box_set.display_order.as_deref());
+    }
+    let deleted = sqlx::query!("DELETE FROM box_sets WHERE item_id = ANY($1)", &without)
+        .execute(&mut **transaction)
+        .await?;
+    let saved = sqlx::query!(
+        "INSERT INTO box_sets (item_id, display_order)
+         SELECT * FROM unnest($1::uuid[], $2::text[])
+         ON CONFLICT (item_id) DO UPDATE SET display_order = EXCLUDED.display_order
+         WHERE ROW(box_sets.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
+        &ids,
         &display_order as &[Option<&str>],
     )
     .execute(&mut **transaction)

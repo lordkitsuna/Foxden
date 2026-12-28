@@ -8,8 +8,9 @@
 //! locations, locked fields, artists, air days, people) stay when absent.
 //! Values Jellyfin cannot take absent (a null `Name`, `Tags` or
 //! `ProviderIds` makes it fail or store a nameless item) keep the stored
-//! ones. `AspectRatio` and `Video3DFormat` are not stored (and never
-//! sent), so they are ignored.
+//! ones. `Video3DFormat` is not stored (and never sent), so it is
+//! ignored. A blank `AspectRatio` (the editor sends its empty text box)
+//! is stored as none, where Jellyfin keeps the empty text.
 
 use std::path::Path;
 
@@ -177,6 +178,12 @@ fn apply_kind_fields(item: &mut Item, dto: &BaseItemDto, status: Option<SeriesSt
                 .album
                 .clone_from(&dto.album);
         }
+        ItemKind::BoxSet => {
+            item.box_set
+                .get_or_insert_default()
+                .display_order
+                .clone_from(&dto.display_order);
+        }
         ItemKind::Series => {
             item.run_time_ticks = dto.run_time_ticks;
             let series = item.series.get_or_insert_default();
@@ -188,6 +195,10 @@ fn apply_kind_fields(item: &mut Item, dto: &BaseItemDto, status: Option<SeriesSt
             }
         }
         _ => {}
+    }
+    // `IHasAspectRatio`: free text, blank as none.
+    if item.kind.is_video() {
+        item.aspect_ratio = non_blank(dto.aspect_ratio.as_deref());
     }
 }
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO box_sets (item_id, display_order)\n         SELECT * FROM unnest($1::uuid[], $2::text[])\n         ON CONFLICT (item_id) DO UPDATE SET display_order = EXCLUDED.display_order\n         WHERE ROW(box_sets.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0aafdcf9fa9d3d7de833a2844b80c67580d812325403a81ad921e5e412832c1d"
+}

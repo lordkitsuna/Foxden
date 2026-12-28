@@ -974,7 +974,9 @@ keeps that field.
   entry. `DisplayPreferencesId`: the id for folders and libraries, else
   MD5 of the .NET type name. Width/Height only when > 0, `IsHD` only
   `true` (height >= 720). Videos always have `VideoType` `VideoFile`
-  (DVD/Blu-ray folders not detected yet).
+  (DVD/Blu-ray folders not detected yet), and `AspectRatio` when one is
+  stored (P35: the NFO's `<aspectratio>` or an edit; free text, not the
+  video stream's).
 - From related items (P8.2a2, `foxden_api::RelatedItems`, at most three
   queries per page): `SeriesName` for episodes and seasons and
   `SeasonName` for episodes (the season item's name, else "Season N"
@@ -1997,9 +1999,16 @@ P8.7e1 (`foxden_db::ContentRestrictions`, `foxden_api::items_routes`).
   among the user's libraries, as any library item.
 - `/Items?parentId=<playlist>` lists the playable items the user may
   see in playlist order (a requested sort wins; paging applies after
-  ordering); `parentId=<collection>` lists its items by premiere date
-  unless the request sorts. Jellyfin re-sorts a collection by its
-  `DisplayOrder` even when the request sorts; we keep the request's.
+  ordering); `parentId=<collection>` lists its items by the
+  collection's `DisplayOrder` unless the request sorts (P35:
+  `BoxSet.Sort`; an `ItemSortBy` name in exact case, a missing or
+  unknown one is `PremiereDate`, `Default` the order they were added
+  in). Jellyfin re-sorts a collection by its `DisplayOrder` even when
+  the request sorts; we keep the request's.
+- A collection's DTO carries its `DisplayOrder` (a new one's is
+  `PremiereDate`, Jellyfin's `BoxSet` default; migration 0050 gave
+  existing ones that); `POST /Items/{id}` stores the one sent, absent as
+  none, as for a series.
 - P8.7e2: the playlists folder is among a user's views (`/UserViews`,
   as the user root's virtual child) when the user may see a playlist in
   it; it is sent as `ManualPlaylistsFolder` with collection type

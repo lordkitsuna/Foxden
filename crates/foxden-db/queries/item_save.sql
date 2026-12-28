@@ -13,7 +13,7 @@ INSERT INTO items (
     start_date, end_date, index_number, parent_index_number, run_time_ticks,
     preferred_metadata_language, preferred_metadata_country_code, production_locations,
     locked_fields, date_created, date_modified, date_last_refreshed, date_last_saved,
-    date_last_media_added, data
+    date_last_media_added, data, aspect_ratio
 )
 SELECT
     batch.id, batch.kind, batch.parent_id, batch.top_parent_id, batch.owner_id, batch.extra_type,
@@ -29,7 +29,7 @@ SELECT
     ARRAY(SELECT jsonb_array_elements_text(batch.production_locations)),
     ARRAY(SELECT jsonb_array_elements_text(batch.locked_fields)), batch.date_created,
     batch.date_modified, batch.date_last_refreshed, batch.date_last_saved,
-    batch.date_last_media_added, batch.data
+    batch.date_last_media_added, batch.data, batch.aspect_ratio
 FROM unnest(
     $1::uuid[], $2::text[], $3::uuid[], $4::uuid[], $5::uuid[], $6::text[], $7::uuid[],
     $8::uuid[], $9::text[], $10::bool[], $11::bool[], $12::bool[], $13::text[],
@@ -39,7 +39,7 @@ FROM unnest(
     $32::int4[], $33::timestamptz[], $34::timestamptz[], $35::int4[], $36::int4[],
     $37::int8[], $38::text[], $39::text[], $40::jsonb[], $41::jsonb[],
     $42::timestamptz[], $43::timestamptz[], $44::timestamptz[], $45::timestamptz[],
-    $46::timestamptz[], $47::jsonb[]
+    $46::timestamptz[], $47::jsonb[], $48::text[]
 ) AS batch (
     id, kind, parent_id, top_parent_id, owner_id, extra_type, series_id, season_id,
     clean_name, is_folder, is_virtual, is_locked, media_type, name, original_title,
@@ -50,7 +50,7 @@ FROM unnest(
     start_date, end_date, index_number, parent_index_number, run_time_ticks,
     preferred_metadata_language, preferred_metadata_country_code, production_locations,
     locked_fields, date_created, date_modified, date_last_refreshed, date_last_saved,
-    date_last_media_added, data
+    date_last_media_added, data, aspect_ratio
 )
 ON CONFLICT (id) DO UPDATE SET
     kind = EXCLUDED.kind, parent_id = EXCLUDED.parent_id,
@@ -82,5 +82,6 @@ ON CONFLICT (id) DO UPDATE SET
     date_modified = EXCLUDED.date_modified,
     date_last_refreshed = EXCLUDED.date_last_refreshed,
     date_last_saved = EXCLUDED.date_last_saved,
-    date_last_media_added = EXCLUDED.date_last_media_added, data = EXCLUDED.data
+    date_last_media_added = EXCLUDED.date_last_media_added, data = EXCLUDED.data,
+    aspect_ratio = EXCLUDED.aspect_ratio
 WHERE ROW(items.*) IS DISTINCT FROM ROW(EXCLUDED.*)

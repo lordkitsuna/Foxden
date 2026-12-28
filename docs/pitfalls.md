@@ -125,6 +125,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - NFO readers: a failed `Enum.TryParse` (e.g. `<actor><type>`) leaves
   the default value, so an unknown person type is `Unknown`, not Actor.
   Empty elements (`<tagline />`) still set the field to "".
+- NFO `<aspectratio>`: Jellyfin's parser sets `AspectRatio`, but its
+  metadata merge (`MergeBaseItemData`) leaves the field out, so the
+  NFO's value never reaches the stored item; only an edit does. We merge
+  it as the other text fields (P35, ADR 0012). `<fileinfo>`'s
+  `<aspect>` stays ignored with the rest of `<fileinfo>`.
 - NFO provider-id elements (`<tvdbid>`, `<imdb_id>`...): Jellyfin accepts
   those of the providers registered for the item kind; we accept every
   built-in provider for every kind (values only, ADR 0012).
@@ -342,9 +347,16 @@ that takes 1 s alone). `#[foxden_test_database::test]` on
 `foxden_test_template_<migrations hash>` (under an advisory lock), copies it
 per test (`CREATE DATABASE ... TEMPLATE`), gives each test its own pool
 of 5, and drops the database afterwards, also after a panic. A new
-migration makes a new template; older ones, and databases of test
-processes that died on this machine, are dropped the next time a
-template is made. foxden-server's tests went from about 90 s to 23 s.
+migration makes a new template. A test process marks its template used
+(a `COMMENT ON DATABASE` with the server's time: `pg_database` keeps no
+times), at most once an hour: the comment waits for the copies being
+made, and new copies queue behind it. A template of other migrations is
+dropped only after a day without use, since a run on another branch or
+worktree against the same server may still be copying it, and a run
+whose template went anyway makes it again (`CREATE DATABASE` gives
+3D000). Databases of test
+processes that died on this machine are dropped the next time a process
+starts. foxden-server's tests went from about 90 s to 23 s.
 
 ## Backup tests need 5 GB free in the temporary folder
 

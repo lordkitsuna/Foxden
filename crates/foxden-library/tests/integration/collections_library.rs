@@ -86,9 +86,18 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         "its folder is not read"
     );
     assert_eq!(report.removed, 0);
-    assert!(
-        database.items().get(id).await.expect("reads").is_some(),
-        "kept"
+    let kept = database
+        .items()
+        .get(id)
+        .await
+        .expect("reads")
+        .expect("kept");
+    assert_eq!(
+        kept.box_set
+            .and_then(|box_set| box_set.display_order)
+            .as_deref(),
+        Some("PremiereDate"),
+        "Jellyfin's default display order, stored"
     );
 }
 

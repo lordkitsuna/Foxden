@@ -3,6 +3,7 @@
 use chrono::DateTime;
 use chrono::Utc;
 use foxden_core::AudioData;
+use foxden_core::BoxSetData;
 use foxden_core::EpisodeData;
 use foxden_core::FileData;
 use foxden_core::Item;
@@ -51,6 +52,7 @@ pub(crate) struct ItemRow {
     pub user_data_key: String,
     pub overview: Option<String>,
     pub tagline: Option<String>,
+    pub aspect_ratio: Option<String>,
     pub official_rating: Option<String>,
     pub custom_rating: Option<String>,
     pub community_rating: Option<f32>,
@@ -85,6 +87,8 @@ pub(crate) struct ItemRow {
     pub air_days: Option<Vec<String>>,
     pub air_time: Option<String>,
     pub display_order: Option<String>,
+    pub has_box_set: bool,
+    pub box_set_display_order: Option<String>,
     pub has_audio: bool,
     pub album: Option<String>,
     pub lufs: Option<f32>,
@@ -143,6 +147,7 @@ impl TryFrom<ItemRow> for Item {
             user_data_key: row.user_data_key,
             overview: row.overview,
             tagline: row.tagline,
+            aspect_ratio: row.aspect_ratio,
             ratings: ItemRatings {
                 official_rating: row.official_rating,
                 custom_rating: row.custom_rating,
@@ -189,6 +194,9 @@ impl TryFrom<ItemRow> for Item {
             } else {
                 None
             },
+            box_set: row.has_box_set.then_some(BoxSetData {
+                display_order: row.box_set_display_order,
+            }),
             audio: row.has_audio.then_some(AudioData {
                 album: row.album,
                 normalization_gain: row.normalization_gain,

@@ -102,7 +102,7 @@ fn discriminated<'spec>(
         .with_context(|| format!("{name}: discriminator without mapping"))?;
     let mut tag_enum: Option<&'spec str> = None;
     let mut variants = Vec::new();
-    for (key, reference) in mapping {
+    for (key, reference) in schemas::sorted_entries(mapping) {
         let reference = reference
             .as_str()
             .with_context(|| format!("{name}.{key}: mapping is not a $ref"))?;

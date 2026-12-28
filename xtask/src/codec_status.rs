@@ -7,13 +7,12 @@
 //! refuses to run then instead of passing (or writing) nothing.
 
 use std::path::PathBuf;
-use std::process::Command;
 
-use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 
 use crate::gen_model::Mode;
+use crate::named_test::NamedTest;
 
 /// Runs the status test, writing the file in `Mode::Write`. Returns the
 /// process exit code.
@@ -29,20 +28,10 @@ pub fn run(mode: Mode) -> Result<i32> {
             "codec-status needs jellyfin-ffmpeg: set JELLYFIN_FFMPEG_DIR to the folder holding its ffmpeg"
         );
     }
-    let mut command = Command::new(env!("CARGO"));
-    command.args([
-        "test",
-        "--quiet",
-        "-p",
-        "foxden-media",
-        "--test",
-        "integration",
-        "--",
-        "codec_status::codec_status_document_is_current",
-    ]);
-    if mode == Mode::Write {
-        command.env("UPDATE_CODEC_STATUS", "1");
+    NamedTest {
+        package: "foxden-media",
+        name: "codec_status::codec_status_document_is_current",
+        update_variable: "UPDATE_CODEC_STATUS",
     }
-    let status = command.status().context("running cargo test")?;
-    Ok(status.code().unwrap_or(1))
+    .run(mode)
 }

@@ -266,8 +266,8 @@ pub fn merge(source: &ItemMetadata, target: &mut ItemMetadata, options: &MergeOp
     }
 }
 
-/// Album artists, artists, album, 3D format, display order, collection,
-/// series and episode fields.
+/// Album artists, artists, album, 3D format, display order, aspect ratio,
+/// collection, series and episode fields.
 fn merge_kind_fields(source: &ItemMetadata, target: &mut ItemMetadata, replace: bool) {
     if replace || target.lists.album_artists.is_empty() {
         target
@@ -296,6 +296,9 @@ fn merge_kind_fields(source: &ItemMetadata, target: &mut ItemMetadata, replace: 
     }
     for (into, from) in [
         (&mut into.album, &from.album),
+        // Jellyfin's merge leaves `AspectRatio` out, so it never keeps
+        // the NFO's; kept here (ADR 0012).
+        (&mut into.aspect_ratio, &from.aspect_ratio),
         (&mut into.collection_name, &from.collection_name),
         (&mut into.air_time, &from.air_time),
     ] {

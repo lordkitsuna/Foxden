@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use anyhow::Context;
 use anyhow::Result;
+use serde_json::Map;
 use serde_json::Value;
 
 /// Schemas by name.
@@ -54,18 +55,26 @@ pub fn direct_ref(property: &Value) -> Option<&str> {
     }
 }
 
-/// The `properties` of a schema in name order, not the spec's: xtask's
-/// `serde_json` has no `preserve_order`, so its maps sort their keys
-/// (empty if absent).
+/// The `properties` of a schema in name order, not the spec's (empty if
+/// absent).
 pub fn properties(schema: &Value) -> Vec<(&str, &Value)> {
     let Some(map) = schema.get("properties").and_then(Value::as_object) else {
         return Vec::new();
     };
-    let mut properties = Vec::with_capacity(map.len());
-    for (name, property) in map {
-        properties.push((name.as_str(), property));
+    sorted_entries(map)
+}
+
+/// The entries of a JSON object sorted by key in byte order, the order of
+/// `String`'s `Ord`. serde_json's maps keep that order only while no crate
+/// in the build enables its `preserve_order` feature (then they keep the
+/// spec's); sorting here keeps the generated code the same either way.
+pub fn sorted_entries(map: &Map<String, Value>) -> Vec<(&str, &Value)> {
+    let mut entries = Vec::with_capacity(map.len());
+    for (key, value) in map {
+        entries.push((key.as_str(), value));
     }
-    properties
+    entries.sort_unstable_by_key(|entry| entry.0);
+    entries
 }
 
 /// The values of a string enum schema (`None` if `schema` is not one).
@@ -84,4 +93,27 @@ pub fn is_one_of(schema: &Value) -> bool {
 
 pub fn is_nullable(schema: &Value) -> bool {
     schema.get("nullable").and_then(Value::as_bool) == Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::properties;
+
+    #[test]
+    fn properties_are_in_byte_order_whatever_the_map_keeps() {
+        let schema = json!({"type": "object", "properties": {
+            "b": {}, "Id": {}, "a": {}, "IsFolder": {}, "B": {}
+        }});
+        let mut names = Vec::new();
+        for (name, _) in properties(&schema) {
+            names.push(name);
+        }
+        assert_eq!(
+            names,
+            ["B", "Id", "IsFolder", "a", "b"],
+            "properties sort by key bytes"
+        );
+    }
 }

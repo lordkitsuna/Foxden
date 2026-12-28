@@ -113,6 +113,19 @@ pub struct SeriesData {
     pub display_order: Option<String>,
 }
 
+/// Collection data (`box_sets` table).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BoxSetData {
+    /// How the collection's items are listed: an `ItemSortBy` name, or
+    /// `Default` for the order they were added in.
+    pub display_order: Option<String>,
+}
+
+impl BoxSetData {
+    /// Jellyfin's `BoxSet` default: by premiere date.
+    pub const DEFAULT_DISPLAY_ORDER: &str = "PremiereDate";
+}
+
 /// Audio track and album data (`audio_items` table).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AudioData {
@@ -181,6 +194,9 @@ pub struct Item {
     pub user_data_key: String,
     pub overview: Option<String>,
     pub tagline: Option<String>,
+    /// Videos: the aspect ratio the NFO or an edit gives (free text such
+    /// as `2.35:1`), not the streams' own.
+    pub aspect_ratio: Option<String>,
     pub ratings: ItemRatings,
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
@@ -192,6 +208,7 @@ pub struct Item {
     pub data: Option<Value>,
     pub episode: Option<EpisodeData>,
     pub series: Option<SeriesData>,
+    pub box_set: Option<BoxSetData>,
     pub audio: Option<AudioData>,
     /// The measured integrated loudness of a track or album, in LUFS
     /// (`item_loudness`): read with the item, but written only by the
@@ -348,7 +365,7 @@ impl Item {
 
     /// A new item with the given id, kind and name, created now, and every
     /// other field empty. The sort name starts as the name; the user data
-    /// key as the id.
+    /// key as the id; a collection's display order as Jellyfin's default.
     #[must_use]
     pub fn new(id: ItemId, kind: ItemKind, name: &str) -> Self {
         let now = Utc::now();
@@ -372,6 +389,7 @@ impl Item {
             user_data_key: id.to_string(),
             overview: None,
             tagline: None,
+            aspect_ratio: None,
             ratings: ItemRatings::default(),
             index_number: None,
             parent_index_number: None,
@@ -392,6 +410,9 @@ impl Item {
             data: None,
             episode: None,
             series: None,
+            box_set: (kind == ItemKind::BoxSet).then(|| BoxSetData {
+                display_order: Some(BoxSetData::DEFAULT_DISPLAY_ORDER.to_owned()),
+            }),
             audio: None,
             lufs: None,
             file: None,
