@@ -80,6 +80,9 @@ struct Fake {
     /// How many DASH streams, from the first, end after a segment
     /// (rustpiped's 502); with none, the first is dropped (404) instead.
     dash_stalls: Arc<AtomicUsize>,
+    /// The DASH stream's only audio is Opus in WebM (formats YouTube
+    /// started sending).
+    dash_opus: Arc<AtomicBool>,
 }
 
 fn video(fake: &Fake, channel: &str, id: &str, uploaded: i64, extra: &Value) -> Value {
@@ -375,18 +378,23 @@ async fn dash_manifest(State(fake): State<Fake>, headers: axum::http::HeaderMap)
         text.push_str("</SegmentList>");
         text
     };
+    let (audio, audio_file, audio_mime, audio_codec) = if fake.dash_opus.load(Ordering::Relaxed) {
+        ("251", "2", "audio/webm", "opus")
+    } else {
+        ("140", "1", "audio/mp4", "mp4a.40.2")
+    };
     let manifest = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
          <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\" \
           type=\"static\" minBufferTime=\"PT1.5S\" mediaPresentationDuration=\"PT6S\"><Period>\
-         <AdaptationSet contentType=\"audio\" mimeType=\"audio/mp4\">\
-         <Representation id=\"140\" codecs=\"mp4a.40.2\" bandwidth=\"130000\">\
+         <AdaptationSet contentType=\"audio\" mimeType=\"{audio_mime}\">\
+         <Representation id=\"{audio}\" codecs=\"{audio_codec}\" bandwidth=\"130000\">\
          <AudioChannelConfiguration schemeIdUri=\"urn:mpeg:dash:23003:3:audio_channel_configuration:2011\" value=\"1\"/>\
          {}</Representation></AdaptationSet>\
          <AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">\
          <Representation id=\"136\" codecs=\"avc1.64001e\" bandwidth=\"1000000\" width=\"640\" height=\"360\" frameRate=\"25\">\
          {}</Representation></AdaptationSet></Period></MPD>",
-        list("1", "140"),
+        list(audio_file, audio),
         list("0", "136"),
     );
     ([(header::CONTENT_TYPE, "application/dash+xml")], manifest).into_response()
@@ -424,11 +432,15 @@ async fn dash_segment(
     let Some(folder) = fake.dash.lock().expect("dash").clone() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let file = if representation == "136" { "0" } else { "1" };
+    let (file, extension) = match representation.as_str() {
+        "136" => ("0", "m4s"),
+        "251" => ("2", "webm"),
+        _ => ("1", "m4s"),
+    };
     let name = if part == "init" {
-        format!("init-{file}.m4s")
+        format!("init-{file}.{extension}")
     } else {
-        format!("chunk-{file}-{part}.m4s")
+        format!("chunk-{file}-{part}.{extension}")
     };
     match std::fs::read(folder.join(name)) {
         Ok(bytes) => ([(header::CONTENT_TYPE, "video/mp4")], bytes).into_response(),
@@ -460,6 +472,7 @@ async fn fake_rustpiped() -> Fake {
         dash: Arc::new(Mutex::new(None)),
         dash_log: Arc::new(Mutex::new(Vec::new())),
         dash_stalls: Arc::new(AtomicUsize::new(0)),
+        dash_opus: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
@@ -966,6 +979,19 @@ fn make_dash_segments(folder: &std::path::Path) {
         .status()
         .expect("ffmpeg runs");
     assert!(status.success(), "the segments are made");
+    // The audio again as Opus in WebM, as YouTube may send it alone.
+    let status = std::process::Command::new(tools.join("ffmpeg"))
+        .current_dir(folder)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=6"])
+        .args(["-c:a", "libopus", "-b:a", "64k", "-f", "dash"])
+        .args(["-dash_segment_type", "webm", "-seg_duration", "2"])
+        .args(["-init_seg_name", "init-2.webm"])
+        .args(["-media_seg_name", "chunk-2-$Number$.webm"])
+        .arg("opus.mpd")
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "the Opus segments are made");
 }
 
 /// The non-comment lines of the playlist at `uri`.
@@ -986,6 +1012,32 @@ async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
 #[foxden_test_database::test]
 async fn a_stalled_dash_stream_is_opened_again(pool: PgPool) {
     play_through_dash(pool, true).await;
+}
+
+#[foxden_test_database::test]
+async fn a_video_whose_only_audio_is_opus_plays_with_it(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let fake = fake_rustpiped().await;
+    fake.dash_opus.store(true, Ordering::Relaxed);
+    let (folder, parts, _segments) = open_dash_playback(&f, &fake).await;
+    for part in &parts[..3] {
+        let uri = format!("{folder}{part}");
+        assert_eq!(
+            status_with(&f, &uri, Some("erin-token")).await,
+            StatusCode::OK,
+            "{uri}"
+        );
+    }
+    let log = fake.dash_log.lock().expect("log").clone();
+    assert!(
+        log.iter().any(|line| line.ends_with(" 251 init"))
+            && log
+                .iter()
+                .any(|line| line.starts_with('S') && line.ends_with(" 251 3")),
+        "the Opus audio is read: {log:?}"
+    );
 }
 
 #[foxden_test_database::test]
@@ -1060,6 +1112,12 @@ async fn open_dash_playback(
     let transcoding = transcoding.replace("/videos/", "/Videos/");
 
     let folder = format!("/Videos/{a}/");
+    let (status, master) = common::get(f, "erin-token", &transcoding).await;
+    assert_eq!(status, StatusCode::OK, "{master}");
+    assert!(
+        master.contains("CODECS=\"avc1.64001E,"),
+        "the copied video named by its profile and level, or players drop it: {master}"
+    );
     let variants = playlist_lines(f, &transcoding).await;
     let main = format!("{folder}{}", variants[0]);
     let parts = playlist_lines(f, &main).await;

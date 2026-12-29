@@ -19,6 +19,7 @@ use quick_xml::escape;
 use quick_xml::events::BytesStart;
 use quick_xml::events::Event;
 
+use crate::CodecDetails;
 use crate::RustpipedOrigin;
 use crate::hls_master;
 
@@ -69,6 +70,8 @@ pub struct DashRepresentation {
     pub frame_rate: Option<f32>,
     pub channels: Option<u32>,
     pub language: Option<String>,
+    /// Profile, level and bit depth from the codec string.
+    pub details: CodecDetails,
 }
 
 impl DashManifest {
@@ -132,8 +135,7 @@ impl DashManifest {
     /// How representation `id` is read, its addresses named by their
     /// numbers in `addresses`: a `SegmentList`'s initialization and
     /// segments with their lengths, or a `BaseURL` as one segment as long
-    /// as the presentation. None when it is missing, neither, or WebM:
-    /// the relay serves it as HLS, which carries fMP4, not WebM.
+    /// as the presentation. None when it is missing or neither.
     #[must_use]
     pub fn media(&self, id: &str) -> Option<DashMedia> {
         let (set, representation) = self.representation(id)?;
@@ -146,9 +148,6 @@ impl DashManifest {
             .attribute("mimeType")
             .or_else(|| set.attribute("mimeType"))
             .is_some_and(|mime| mime.ends_with("/webm"));
-        if is_webm {
-            return None;
-        }
         let list = representation
             .elements("SegmentList")
             .next()
@@ -173,6 +172,7 @@ impl DashManifest {
             return Some(DashMedia {
                 initialization,
                 segments,
+                is_webm,
             });
         }
         let base = representation.elements("BaseURL").next()?;
@@ -186,6 +186,7 @@ impl DashManifest {
                 number: number_of(base.text().trim())?,
                 seconds,
             }],
+            is_webm,
         })
     }
 
@@ -210,6 +211,8 @@ impl DashManifest {
 pub struct DashMedia {
     pub initialization: Option<usize>,
     pub segments: Vec<DashSegment>,
+    /// WebM (YouTube's VP9 and Opus), else MP4.
+    pub is_webm: bool,
 }
 
 /// An ISO 8601 duration as DASH writes it (`PT1H2M3.5S`, `P1DT2H`), in
@@ -475,6 +478,9 @@ fn describe(set: &Element, representation: &Element) -> Option<DashRepresentatio
         frame_rate: either("frameRate").and_then(frame_rate),
         channels,
         language: either("lang").map(str::to_owned),
+        details: either("codecs")
+            .map(CodecDetails::from_codecs)
+            .unwrap_or_default(),
     })
 }
 
@@ -623,12 +629,16 @@ mod tests {
                         seconds: 10.0
                     }
                 ],
+                is_webm: false,
             }),
             "a run of two from the timeline"
         );
         let video = manifest.media("136").expect("the video's list");
         assert_eq!(video.segments.len(), 1, "{video:?}");
-        assert_eq!(manifest.media("248"), None, "WebM: not for HLS");
+        assert!(
+            manifest.media("248").is_some_and(|media| media.is_webm),
+            "WebM read too"
+        );
         assert_eq!(manifest.media("999"), None, "no such representation");
     }
 
@@ -683,6 +693,7 @@ mod tests {
                     number: 0,
                     seconds: 62.5
                 }],
+                is_webm: false,
             }),
             "one segment, as long as the presentation"
         );

@@ -188,8 +188,11 @@ and VODs in 3–4. Facts that shape our side:
     rendition, each a media playlist of its `SegmentList`'s
     initialization (`EXT-X-MAP`) and segments, their lengths from the
     `SegmentTimeline`; a `BaseURL` is one segment as long as the
-    presentation. WebM representations are never chosen (HLS carries
-    fMP4, not WebM). It names each address by representation and
+    presentation. WebM goes in too, named `.mkv` (ffmpeg's HLS reader
+    takes it so): rustpiped lists only the formats YouTube started
+    sending, which may be Opus alone for the audio. MP4 is still chosen
+    first; a stream with no audio to play is refused, not played
+    silent. It names each address by representation and
     number, not rustpiped's signed address. rustpiped drops a stream idle for 120 s (a paused
     playback) and its addresses expire after 12 h: a segment answered
     404 or 403 makes the relay fetch the manifest again and send the

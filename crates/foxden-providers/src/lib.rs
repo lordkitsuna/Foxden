@@ -1,6 +1,7 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
 mod body_limit;
+mod codec_details;
 mod dash_manifest;
 mod denkeeper_client;
 mod denkeeper_command;
@@ -38,6 +39,7 @@ mod wire_values;
 
 pub use body_limit::BodyError;
 pub use body_limit::BodyLimit;
+pub use codec_details::CodecDetails;
 pub use dash_manifest::DashAddresses;
 pub use dash_manifest::DashManifest;
 pub use dash_manifest::DashMedia;

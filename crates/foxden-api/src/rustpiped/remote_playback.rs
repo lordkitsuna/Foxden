@@ -690,6 +690,11 @@ fn describe_dash(source: &mut MediaSource, chosen: &[&DashRepresentation]) {
         video.video.height = found.height.and_then(|height| i32::try_from(height).ok());
         video.video.average_frame_rate = found.frame_rate;
         video.video.real_frame_rate = found.frame_rate;
+        // Probing would find these; a copy's playlist names its codec by
+        // them (no level: no video codec, and players drop the video).
+        video.profile.clone_from(&found.details.profile);
+        video.level = found.details.level;
+        video.bit_depth = found.details.bit_depth;
         // Without it no request's bit rate limit lets the video be copied.
         video.bit_rate = found
             .bandwidth
@@ -889,6 +894,7 @@ mod tests {
             frame_rate: None,
             channels: None,
             language: None,
+            details: foxden_providers::CodecDetails::default(),
         }
     }
 

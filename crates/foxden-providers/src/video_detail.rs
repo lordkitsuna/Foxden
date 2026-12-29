@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::CodecDetails;
 use crate::DashRepresentation;
 use crate::DashTrack;
 use crate::hls_master;
@@ -89,6 +90,11 @@ impl RemoteFormat {
             frame_rate: known(self.fps).map(|fps| fps as f32),
             channels: None,
             language: self.audio_track_locale.clone(),
+            details: self
+                .codec
+                .as_deref()
+                .map(CodecDetails::from_codecs)
+                .unwrap_or_default(),
         })
     }
 }
