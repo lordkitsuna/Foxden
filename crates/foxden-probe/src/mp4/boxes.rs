@@ -11,6 +11,13 @@ use crate::ProbeError;
 /// Container name for errors.
 pub const MP4: &str = "MP4";
 
+/// The most top-level boxes [`file_boxes`] lists. A progressive file has a
+/// handful before its `moov`; a fragmented one has a `moof` and an `mdat`
+/// per fragment, but its `moov` comes first, and nothing reads the boxes
+/// after it. An empty box costs a file 8 bytes and the walk a seek and a
+/// read, so a crafted file would otherwise list hundreds of millions.
+pub const MAX_FILE_BOXES: usize = 65_536;
+
 /// A four-character box type.
 pub type FourCc = [u8; 4];
 
@@ -24,8 +31,9 @@ pub struct FileBox {
     pub end: u64,
 }
 
-/// The top-level boxes, by seeking over their payloads. A last box that runs
-/// past the end of the file is cut there (as ffmpeg reads truncated files).
+/// The first [`MAX_FILE_BOXES`] top-level boxes, by seeking over their
+/// payloads. A last box that runs past the end of the file is cut there (as
+/// ffmpeg reads truncated files).
 ///
 /// # Errors
 /// Reading fails or a header is invalid.
@@ -35,7 +43,7 @@ pub fn file_boxes<R: Read + Seek>(
 ) -> Result<Vec<FileBox>, ProbeError> {
     let mut boxes = Vec::new();
     let mut position = 0;
-    while file_size.saturating_sub(position) >= 8 {
+    while boxes.len() < MAX_FILE_BOXES && file_size.saturating_sub(position) >= 8 {
         reader.seek(SeekFrom::Start(position))?;
         let mut header = [0_u8; 16];
         let available = usize::try_from((file_size - position).min(16)).unwrap_or(16);
@@ -180,6 +188,8 @@ pub fn fourcc_text(kind: FourCc) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
 
     #[test]
@@ -205,5 +215,19 @@ mod tests {
         assert!(children(&[0, 0, 0, 4, b'b', b'a', b'd', b'!']).is_err());
         let cut = children(&[0, 0, 0, 99, b'm', b'd', b'a', b't', 7]).unwrap();
         assert_eq!(cut[0].payload, &[7]);
+    }
+
+    #[test]
+    fn file_boxes_are_listed_to_the_limit() {
+        // A million empty `free` boxes, 8 bytes each.
+        let count = 1_000_000_usize;
+        let mut bytes = Vec::with_capacity(count * 8);
+        for _ in 0..count {
+            bytes.extend_from_slice(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']);
+        }
+        let size = bytes.len() as u64;
+        let found = file_boxes(&mut Cursor::new(bytes), size).unwrap();
+        assert_eq!(found.len(), MAX_FILE_BOXES);
+        assert_eq!(found[1].payload_start, 16);
     }
 }

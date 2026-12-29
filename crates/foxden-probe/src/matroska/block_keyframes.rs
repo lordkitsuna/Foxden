@@ -88,7 +88,7 @@ impl Walk {
                     self.add(timestamp, header.filter(|header| header.keyframe));
                 }
                 ids::BLOCK_GROUP => {
-                    let header = group_keyframe(reader, &child)?;
+                    let header = group_keyframe(reader, &child, end)?;
                     self.add(timestamp, header);
                 }
                 _ => {}
@@ -113,12 +113,13 @@ impl Walk {
 }
 
 /// The group's block header when the group holds a keyframe (no
-/// `ReferenceBlock`).
+/// `ReferenceBlock`); `cluster_end` is where its cluster ends.
 fn group_keyframe<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     group: &ElementHeader,
+    cluster_end: u64,
 ) -> Result<Option<BlockHeader>, ProbeError> {
-    let Ok(children) = reader.children(group) else {
+    let Ok(children) = reader.children(group, cluster_end) else {
         return Ok(None);
     };
     if children

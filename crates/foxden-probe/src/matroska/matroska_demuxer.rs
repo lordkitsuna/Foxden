@@ -371,7 +371,7 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             };
             let block = match child.id {
                 ids::SIMPLE_BLOCK => Some(Block::simple(ebml.data(&child, BLOCK_LIMIT)?)),
-                ids::BLOCK_GROUP => Block::of_group(&mut ebml, &child)?,
+                ids::BLOCK_GROUP => Block::of_group(&mut ebml, &child, current.end)?,
                 _ => return Ok(false),
             };
             if let Some(block) = block {
@@ -469,8 +469,9 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
                 }
             }
             ids::BLOCK_GROUP => {
-                if (!self.selective || group_is_selected(&mut ebml, &self.tracks, &child)?)
-                    && let Some(block) = Block::of_group(&mut ebml, &child)?
+                if (!self.selective
+                    || group_is_selected(&mut ebml, &self.tracks, &child, cluster.end)?)
+                    && let Some(block) = Block::of_group(&mut ebml, &child, cluster.end)?
                 {
                     block.packets(&mut self.tracks, cluster.timestamp, &mut self.queue)?;
                 }
@@ -633,14 +634,15 @@ fn is_selected<R: Read + Seek>(
     })
 }
 
-/// Whether the `Block` of the block group `group` is selected (a group
-/// without one is skipped).
+/// Whether the `Block` of the block group `group` (in a cluster ending at
+/// `cluster_end`) is selected (a group without one is skipped).
 fn group_is_selected<R: Read + Seek>(
     ebml: &mut EbmlReader<'_, R>,
     tracks: &[TrackState],
     group: &ElementHeader,
+    cluster_end: u64,
 ) -> Result<bool, ProbeError> {
-    for child in ebml.children(group)? {
+    for child in ebml.children(group, cluster_end)? {
         if child.id == ids::BLOCK {
             return is_selected(ebml, tracks, &child);
         }
@@ -759,15 +761,17 @@ impl Block {
         }
     }
 
-    /// The `Block` of a `BlockGroup` with its references and duration.
+    /// The `Block` of a `BlockGroup` (in a cluster ending at
+    /// `cluster_end`) with its references and duration.
     fn of_group<R: Read + Seek>(
         ebml: &mut EbmlReader<'_, R>,
         group: &ElementHeader,
+        cluster_end: u64,
     ) -> Result<Option<Self>, ProbeError> {
         let mut block = None;
         let mut referenced = false;
         let mut duration = None;
-        for child in ebml.children(group)? {
+        for child in ebml.children(group, cluster_end)? {
             match child.id {
                 ids::BLOCK => block = Some(ebml.data(&child, BLOCK_LIMIT)?),
                 ids::REFERENCE_BLOCK => referenced = true,

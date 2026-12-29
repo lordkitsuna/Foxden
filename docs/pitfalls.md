@@ -767,8 +767,12 @@ recurse without limit (a stack overflow aborts the whole server).
   (`presentation_span`), or stop at `MAX_SAMPLES`; listed samples also
   stop at the end of the file, and the demuxer's lists share one budget
   (no more samples than bytes).
-- Lists of children stop at `MAX_CHILDREN`; bytes a block grows by
-  (zlib, stripped headers) share `INFLATED_LIMIT`.
+- Lists of children stop at `MAX_CHILDREN` (Matroska, read from the
+  file or from memory) or `MAX_FILE_BOXES` (MP4's top level); bytes a
+  block grows by (zlib, stripped headers) share `INFLATED_LIMIT`.
+- A Matroska child is cut at its parent's end, and a block group's
+  children stop at its cluster's: a group claiming more than its cluster
+  would otherwise list the clusters after it, once per such group.
 - Values that size buffers are clamped: sample rates
   (`Resampler::MAX_RATE`), aspect ratios (16 either way), picture sides
   (`MAX_PICTURE_SIDE`; trickplay thumbnails at most 4:1 tall).

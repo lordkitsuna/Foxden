@@ -108,7 +108,7 @@ impl FirstBlocks {
                 }
                 ids::SIMPLE_BLOCK => Some(child),
                 ids::BLOCK_GROUP => reader
-                    .children(&child)
+                    .children(&child, end)
                     .ok()
                     .and_then(|children| children.into_iter().find(|inner| inner.id == ids::BLOCK)),
                 _ => None,

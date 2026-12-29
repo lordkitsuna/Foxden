@@ -79,12 +79,13 @@ impl Attachment {
         reading: &mut AttachmentReading,
     ) -> Result<Vec<Self>, ProbeError> {
         let mut found = Vec::new();
-        for file in reader.children(attachments)? {
+        // A top-level element: only its own size bounds it.
+        for file in reader.children(attachments, u64::MAX)? {
             if file.id != ids::ATTACHED_FILE {
                 continue;
             }
             let mut attachment = Self::default();
-            for child in reader.children(&file)? {
+            for child in reader.children(&file, u64::MAX)? {
                 match child.id {
                     ids::FILE_DATA => {
                         attachment.data_size = child.size.unwrap_or(0);

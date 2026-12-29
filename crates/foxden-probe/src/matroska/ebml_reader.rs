@@ -134,23 +134,37 @@ impl<'reader, R: Read + Seek> EbmlReader<'reader, R> {
     }
 
     /// The headers of the children of `parent`, without their data: the
-    /// first [`MAX_CHILDREN`]. A child of unknown size is the last one
-    /// listed.
+    /// first [`MAX_CHILDREN`]. `parent` ends at `limit` at the latest (its
+    /// own parent's end: a block group claiming more than its cluster
+    /// would list the clusters after it, and do so again for each such
+    /// cluster). A child claiming more than the parent is cut at the
+    /// parent's end, so reading its data stays inside the parent; one cut
+    /// only by the end of the file keeps its size (an attachment's data
+    /// then reads as incomplete). A cut child is the last one listed, as
+    /// is a child of unknown size.
     ///
     /// # Errors
     /// Reading fails or a header is invalid.
-    pub fn children(&mut self, parent: &ElementHeader) -> Result<Vec<ElementHeader>, ProbeError> {
-        let end = parent.end(self.file_size);
+    pub fn children(
+        &mut self,
+        parent: &ElementHeader,
+        limit: u64,
+    ) -> Result<Vec<ElementHeader>, ProbeError> {
+        let parent_end = parent.end(limit);
+        let end = parent_end.min(self.file_size);
         let mut position = parent.data_start;
         let mut found = Vec::new();
         while found.len() < MAX_CHILDREN
-            && let Some(header) = self.header_at(position, end)?
+            && let Some(mut header) = self.header_at(position, end)?
         {
+            let Some(size) = header.size else {
+                found.push(header);
+                break;
+            };
+            let size = size.min(parent_end.saturating_sub(header.data_start));
+            header.size = Some(size);
             found.push(header);
-            match header.size {
-                Some(size) => position = header.data_start.saturating_add(size),
-                None => break,
-            }
+            position = header.data_start.saturating_add(size);
         }
         Ok(found)
     }
@@ -227,8 +241,34 @@ mod tests {
         let mut ebml = EbmlReader::new(&mut cursor, size);
         let group = ebml.header_at(0, size).expect("header").expect("a group");
         assert_eq!(
-            ebml.children(&group).expect("children").len(),
+            ebml.children(&group, size).expect("children").len(),
             super::MAX_CHILDREN
         );
+    }
+
+    #[test]
+    fn children_stay_inside_the_parent_and_its_limit() {
+        // A Cluster (0x1F43B675) of 8 data bytes holding a BlockGroup
+        // (0xA0) that claims 100, then a thousand empty clusters.
+        let mut bytes = vec![0x1F, 0x43, 0xB6, 0x75, 0x88];
+        // The group: a Block (0xA1) claiming 50 bytes, 4 of them here.
+        bytes.extend_from_slice(&[0xA0, 0xE4, 0xA1, 0xB2, 1, 2, 3, 4]);
+        for _ in 0..1000 {
+            bytes.extend_from_slice(&[0x1F, 0x43, 0xB6, 0x75, 0x80]);
+        }
+        let size = bytes.len() as u64;
+        let mut cursor = Cursor::new(bytes);
+        let mut ebml = EbmlReader::new(&mut cursor, size);
+        let cluster = ebml.header_at(0, size).expect("header").expect("a cluster");
+        let cluster_end = cluster.end(size);
+        let group = ebml
+            .header_at(cluster.data_start, cluster_end)
+            .expect("header")
+            .expect("a group");
+        let children = ebml.children(&group, cluster_end).expect("children");
+        assert_eq!(children.len(), 1, "only the block: {children:?}");
+        assert_eq!(children[0].id, 0xA1);
+        assert_eq!(children[0].size, Some(4), "cut at the cluster's end");
+        assert_eq!(ebml.data(&children[0], 64).expect("data"), [1, 2, 3, 4]);
     }
 }

@@ -3,6 +3,12 @@
 use crate::ProbeError;
 use crate::matroska::ebml_reader::MATROSKA;
 
+/// The most children [`elements`] lists. Its largest real list is the
+/// cue points (one per video keyframe: a million is twelve days at one a
+/// second); an empty child is two bytes of data but a 24-byte entry, so a
+/// 64 MiB element of them would otherwise take 768 MiB.
+pub const MAX_CHILDREN: usize = 1 << 20;
+
 /// An element inside a master element read into memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Element<'data> {
@@ -10,15 +16,16 @@ pub struct Element<'data> {
     pub data: &'data [u8],
 }
 
-/// The children of a master element's data. A child of unknown size runs
-/// to the end; one that claims more than is left is cut there.
+/// The children of a master element's data: the first [`MAX_CHILDREN`]. A
+/// child of unknown size runs to the end; one that claims more than is
+/// left is cut there.
 ///
 /// # Errors
 /// An id or size is not a valid EBML number.
 pub fn elements(data: &[u8]) -> Result<Vec<Element<'_>>, ProbeError> {
     let mut found = Vec::new();
     let mut rest = data;
-    while !rest.is_empty() {
+    while found.len() < MAX_CHILDREN && !rest.is_empty() {
         let Some((id, id_length)) = element_id(rest) else {
             return Err(ProbeError::invalid(MATROSKA, "bad element id"));
         };
@@ -165,5 +172,12 @@ mod tests {
         );
         assert_eq!(found[1].data, &[1]);
         assert!(elements(&[0x00, 0x81]).is_err());
+    }
+
+    #[test]
+    fn children_are_listed_to_the_limit() {
+        // Two million empty Void elements (id 0xEC).
+        let data = [0xEC, 0x80].repeat(2_000_000);
+        assert_eq!(elements(&data).expect("elements").len(), MAX_CHILDREN);
     }
 }
