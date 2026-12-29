@@ -734,3 +734,46 @@ async fn book_and_photo_queries_answer_empty_lists(pool: PgPool) {
         assert_eq!(result["TotalRecordCount"], 0, "{uri}");
     }
 }
+
+/// Over every library (the home screen), a user's own libraries (their
+/// rustpiped subscriptions) give at most two videos, the most recently
+/// played; a library's own list keeps them all, and others' lists are
+/// not touched.
+#[foxden_test_database::test]
+async fn own_libraries_give_the_home_resume_list_two_videos(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let admin = f.users[0];
+    for (movie, played) in [
+        (&f.heat, "2024-01-01T00:00:00Z"),
+        (&f.alien, "2024-02-01T00:00:00Z"),
+        (&f.bluey, "2024-03-01T00:00:00Z"),
+    ] {
+        let uri = format!("/UserItems/{}/UserData", movie.id);
+        let update = json!({"PlaybackPositionTicks": 10, "LastPlayedDate": played});
+        common::user_data(&f, "admin-token", &uri, Some(&update)).await;
+    }
+    sqlx::query("UPDATE libraries SET owner_id = $1 WHERE id = ANY($2)")
+        .bind(admin)
+        .bind(vec![f.movies.id.as_uuid(), f.kids.id.as_uuid()])
+        .execute(f.database.pool())
+        .await
+        .expect("owned");
+    let resume = common::list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(
+        common::names(&resume),
+        ["Bluey", "Alien"],
+        "the two played last"
+    );
+    assert_eq!(resume["TotalRecordCount"], 2);
+    let in_movies = common::list(
+        &f,
+        "admin-token",
+        &format!("/UserItems/Resume?parentId={}", f.movies.id),
+    )
+    .await;
+    assert_eq!(
+        common::names(&in_movies),
+        ["Alien", "Heat"],
+        "the library's own list keeps them all"
+    );
+}

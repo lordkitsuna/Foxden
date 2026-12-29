@@ -110,6 +110,10 @@ async fn resume_items(
     if params.optional_bool("excludeActiveSessions")? == Some(true) {
         query.exclude_ids = playing_items(state, user.id);
     }
+    if query.parent.is_none() {
+        let crowding = crowding_subscriptions(state, &user, &query).await?;
+        query.exclude_ids.extend(crowding);
+    }
     let page = state.database.items().query(&query).await?;
     let total = page.total_record_count;
     let items = item_list::item_dtos(state, &page.items, &options, Some(&user)).await?;
@@ -184,6 +188,35 @@ async fn included_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<
         ..ItemQuery::default()
     };
     Ok(state.database.items().query_ids(&libraries).await?)
+}
+
+/// The most videos of the user's own libraries (their rustpiped
+/// subscriptions) in a resume list over every library, as on the home
+/// screen: a feed leaves many videos half watched, which would push out
+/// everything else. A library's own list (`parentId`) keeps them all.
+const SUBSCRIPTION_RESUME_LIMIT: usize = 2;
+
+/// The resumable videos of the user's own libraries past the
+/// `SUBSCRIPTION_RESUME_LIMIT` most recently played: those `query` (a
+/// list over every library) leaves out.
+async fn crowding_subscriptions(
+    state: &AppState,
+    user: &UserDetails,
+    query: &ItemQuery,
+) -> Result<Vec<ItemId>, ApiError> {
+    let owned = state.database.libraries().owned_by(user.id).await?;
+    if owned.is_empty() {
+        return Ok(Vec::new());
+    }
+    let subscriptions = ItemQuery {
+        ancestor_ids: owned.iter().map(|library| library.id).collect(),
+        start_index: 0,
+        limit: None,
+        total_count: TotalCount::Skip,
+        ..query.clone()
+    };
+    let mut ids = state.database.items().query_ids(&subscriptions).await?;
+    Ok(ids.split_off(ids.len().min(SUBSCRIPTION_RESUME_LIMIT)))
 }
 
 /// What the user's sessions are playing (`excludeActiveSessions`).

@@ -3068,6 +3068,12 @@ caller or the caller must be an administrator (403).
   `GET /Shows/NextUp` leaves out marked series unless `seriesId` names
   one. A playback start of an item clears the marks on it and its series
   for every user of the session (whether the extension is on or not).
+- `GET /UserItems/Resume` without `parentId` (the home screen's row)
+  takes at most two videos from the caller's own libraries (rustpiped
+  subscriptions), the two played last; the rest are left out in the
+  query, so totals match. A feed leaves many videos half watched, which
+  pushed out everything else (user decision 2026-12-29). With
+  `parentId` (a library's own row) they all stay.
 
 ### Unmatched items (`/foxden/Library/Unmatched`, P13.4)
 
