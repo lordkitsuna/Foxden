@@ -17,9 +17,9 @@
 //!   its audio rendition, each a media playlist
 //!   (`/{token}/{representation}.m3u8`) of its initialization and
 //!   segments (a `BaseURL` is one segment). Each address is named by its
-//!   representation and number (`/{token}/{representation}/{number}.mp4`,
-//!   `.mkv` for WebM, which ffmpeg's HLS reader takes by that name),
-//!   never rustpiped's signed address itself.
+//!   representation and number (`/{token}/{representation}/{number}.mp4`),
+//!   never rustpiped's signed address itself. WebM representations are
+//!   never chosen: HLS carries fMP4, not WebM.
 //! - rustpiped drops a stream left idle for two minutes (a paused
 //!   playback) and its addresses expire: when a segment is refused (404
 //!   or 403), the manifest is fetched again and the request goes, once,
@@ -147,7 +147,8 @@ impl RemoteRelay {
         }
         let address = self.address().await?;
         let manifest = client.dash_manifest(manifest_address).await?;
-        let representations = manifest.representations();
+        let mut representations = manifest.representations();
+        representations.retain(|representation| manifest.media(&representation.id).is_some());
         let token = Uuid::new_v4().simple().to_string();
         let base = format!("http://{address}/{token}");
         let mut kept = Vec::new();
@@ -359,7 +360,6 @@ fn master_playlist(kept: &[DashRepresentation]) -> Option<String> {
 /// map, each segment with its length, addresses on the relay at `base`.
 fn media_playlist(base: &str, representation: &str, media: &DashMedia) -> String {
     let id = path_segment(representation);
-    let extension = if media.is_webm { "mkv" } else { "mp4" };
     let longest = media
         .segments
         .iter()
@@ -371,13 +371,11 @@ fn media_playlist(base: &str, representation: &str, media: &DashMedia) -> String
         longest.ceil()
     );
     if let Some(number) = media.initialization {
-        text.push_str(&format!(
-            "#EXT-X-MAP:URI=\"{base}/{id}/{number}.{extension}\"\n"
-        ));
+        text.push_str(&format!("#EXT-X-MAP:URI=\"{base}/{id}/{number}.mp4\"\n"));
     }
     for segment in &media.segments {
         text.push_str(&format!(
-            "#EXTINF:{:.3},\n{base}/{id}/{}.{extension}\n",
+            "#EXTINF:{:.3},\n{base}/{id}/{}.mp4\n",
             segment.seconds, segment.number
         ));
     }
@@ -542,7 +540,6 @@ mod tests {
                     seconds: 2.5,
                 },
             ],
-            is_webm: false,
         };
         assert_eq!(
             super::media_playlist("http://127.0.0.1:1/T", "136", &media),
@@ -558,12 +555,11 @@ mod tests {
                 number: 0,
                 seconds: 62.5,
             }],
-            is_webm: true,
         };
-        let text = super::media_playlist("http://127.0.0.1:1/T", "248", &file);
+        let text = super::media_playlist("http://127.0.0.1:1/T", "18", &file);
         assert!(
-            text.contains("#EXTINF:62.500,\nhttp://127.0.0.1:1/T/248/0.mkv\n"),
-            "WebM by a name ffmpeg's HLS reader takes: {text}"
+            text.contains("#EXTINF:62.500,\nhttp://127.0.0.1:1/T/18/0.mp4\n"),
+            "one segment for the whole file: {text}"
         );
         assert!(!text.contains("EXT-X-MAP"), "{text}");
     }

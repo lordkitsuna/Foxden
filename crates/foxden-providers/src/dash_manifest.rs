@@ -132,7 +132,8 @@ impl DashManifest {
     /// How representation `id` is read, its addresses named by their
     /// numbers in `addresses`: a `SegmentList`'s initialization and
     /// segments with their lengths, or a `BaseURL` as one segment as long
-    /// as the presentation. None when it is missing or neither.
+    /// as the presentation. None when it is missing, neither, or WebM:
+    /// the relay serves it as HLS, which carries fMP4, not WebM.
     #[must_use]
     pub fn media(&self, id: &str) -> Option<DashMedia> {
         let (set, representation) = self.representation(id)?;
@@ -145,6 +146,9 @@ impl DashManifest {
             .attribute("mimeType")
             .or_else(|| set.attribute("mimeType"))
             .is_some_and(|mime| mime.ends_with("/webm"));
+        if is_webm {
+            return None;
+        }
         let list = representation
             .elements("SegmentList")
             .next()
@@ -169,7 +173,6 @@ impl DashManifest {
             return Some(DashMedia {
                 initialization,
                 segments,
-                is_webm,
             });
         }
         let base = representation.elements("BaseURL").next()?;
@@ -183,7 +186,6 @@ impl DashManifest {
                 number: number_of(base.text().trim())?,
                 seconds,
             }],
-            is_webm,
         })
     }
 
@@ -208,8 +210,6 @@ impl DashManifest {
 pub struct DashMedia {
     pub initialization: Option<usize>,
     pub segments: Vec<DashSegment>,
-    /// WebM, else MP4.
-    pub is_webm: bool,
 }
 
 /// An ISO 8601 duration as DASH writes it (`PT1H2M3.5S`, `P1DT2H`), in
@@ -555,7 +555,13 @@ mod tests {
 </Representation>
 </AdaptationSet>
 <AdaptationSet contentType="video" mimeType="video/webm">
-<Representation id="248" codecs="vp9" bandwidth="3000000" width="1920" height="1080"/>
+<Representation id="248" codecs="vp9" bandwidth="3000000" width="1920" height="1080">
+  <SegmentList timescale="1000">
+    <Initialization sourceURL="https://tube.example/proxy/sabr/S/248/init"/>
+    <SegmentTimeline><S t="0" d="5000"/></SegmentTimeline>
+    <SegmentURL media="https://tube.example/proxy/sabr/S/248/1"/>
+  </SegmentList>
+</Representation>
 </AdaptationSet>
 </Period>
 </MPD>"#;
@@ -617,13 +623,12 @@ mod tests {
                         seconds: 10.0
                     }
                 ],
-                is_webm: false,
             }),
             "a run of two from the timeline"
         );
         let video = manifest.media("136").expect("the video's list");
         assert_eq!(video.segments.len(), 1, "{video:?}");
-        assert_eq!(manifest.media("248"), None, "no list and no file");
+        assert_eq!(manifest.media("248"), None, "WebM: not for HLS");
         assert_eq!(manifest.media("999"), None, "no such representation");
     }
 
@@ -660,7 +665,7 @@ mod tests {
 
     #[test]
     fn a_base_url_is_one_file() {
-        let plain = r#"<MPD type="static" mediaPresentationDuration="PT1M2.5S"><Period><AdaptationSet mimeType="video/webm">
+        let plain = r#"<MPD type="static" mediaPresentationDuration="PT1M2.5S"><Period><AdaptationSet mimeType="video/mp4">
 <Representation id="18" codecs="avc1.42001E, mp4a.40.2" bandwidth="500000">
 <BaseURL>https://tube.example/proxy/videoplayback?itag=18&amp;host=h</BaseURL>
 <SegmentBase indexRange="0-100"><Initialization range="0-50"/></SegmentBase>
@@ -678,7 +683,6 @@ mod tests {
                     number: 0,
                     seconds: 62.5
                 }],
-                is_webm: true,
             }),
             "one segment, as long as the presentation"
         );
