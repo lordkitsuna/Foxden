@@ -14,6 +14,7 @@ use foxden_media::command_line::TranscodeSettings;
 use foxden_media::cpu_cores;
 use foxden_media::ffmpeg_binary::FfmpegBinary;
 use foxden_media::ffmpeg_command::FfmpegCommand;
+use foxden_media::media_source::MediaProtocol;
 use foxden_media::segment_workers::Chunk;
 use foxden_media::segment_workers::ParallelPlan;
 use foxden_os::Confinement;
@@ -89,11 +90,14 @@ pub(crate) struct Group {
 }
 
 impl Group {
-    /// The group for a job starting `at`: HLS VOD video encodes with more
-    /// than one chunk to go, when the host has room for several workers.
+    /// The group for a job starting `at`: HLS VOD video encodes of local
+    /// files with more than one chunk to go, when the host has room for
+    /// several workers. A remote source is read by one ffmpeg: workers
+    /// reading it at points far apart make a rustpiped (SABR) stream seek
+    /// back and forth until it stalls (ADR 0010).
     pub(crate) fn of(state: &AppState, job: &EncodingJob, at: &StartAt) -> Option<Self> {
         let encodes = job.is_video_request && job.video_stream.is_some() && !job.copies_video();
-        if at.event_playlist || !encodes {
+        if at.event_playlist || !encodes || job.media_source.protocol != MediaProtocol::File {
             return None;
         }
         let options = state.config.transcoding();

@@ -77,6 +77,9 @@ struct Fake {
     /// <part>`, `gone ...` for a dropped stream's, `refused` without the
     /// key.
     dash_log: Arc<Mutex<Vec<String>>>,
+    /// How many DASH streams, from the first, end after a segment
+    /// (rustpiped's 502); with none, the first is dropped (404) instead.
+    dash_stalls: Arc<AtomicUsize>,
 }
 
 fn video(fake: &Fake, channel: &str, id: &str, uploaded: i64, extra: &Value) -> Value {
@@ -402,8 +405,19 @@ async fn dash_segment(
         log.push("refused".to_owned());
         return StatusCode::FORBIDDEN.into_response();
     }
-    if session == "S1" && part != "init" && part != "1" {
+    let number: usize = session.trim_start_matches('S').parse().unwrap_or(0);
+    let stalled = number <= fake.dash_stalls.load(Ordering::Relaxed);
+    if (session == "S1" || stalled) && part != "init" && part != "1" {
         log.push(format!("gone {session} {representation} {part}"));
+        if stalled {
+            let text = "the stream ended (session:stalled)";
+            return (
+                StatusCode::BAD_GATEWAY,
+                [(header::CONTENT_TYPE, "text/plain")],
+                text,
+            )
+                .into_response();
+        }
         return StatusCode::NOT_FOUND.into_response();
     }
     log.push(format!("{session} {representation} {part}"));
@@ -445,6 +459,7 @@ async fn fake_rustpiped() -> Fake {
         youtube_live: Arc::new(AtomicBool::new(false)),
         dash: Arc::new(Mutex::new(None)),
         dash_log: Arc::new(Mutex::new(Vec::new())),
+        dash_stalls: Arc::new(AtomicUsize::new(0)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
@@ -965,16 +980,51 @@ async fn playlist_lines(f: &Fixture, uri: &str) -> Vec<String> {
 
 #[foxden_test_database::test]
 async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
+    play_through_dash(pool, false).await;
+}
+
+#[foxden_test_database::test]
+async fn a_stalled_dash_stream_is_opened_again(pool: PgPool) {
+    play_through_dash(pool, true).await;
+}
+
+#[foxden_test_database::test]
+async fn dash_streams_ending_again_and_again_are_given_up(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
     };
-    let [_, erin] = f.users;
     let fake = fake_rustpiped().await;
+    fake.dash_stalls.store(usize::MAX, Ordering::Relaxed);
+    let (folder, parts, _segments) = open_dash_playback(&f, &fake).await;
+    for part in &parts[..3] {
+        let _ = status_with(&f, &format!("{folder}{part}"), Some("erin-token")).await;
+    }
+    let log = fake.dash_log.lock().expect("log").clone();
+    let manifests: Vec<&String> = log.iter().filter(|line| line.starts_with("mpd")).collect();
+    assert!(
+        (2..=4).contains(&manifests.len()),
+        "three streams opened again at most: {log:?}"
+    );
+    let gone = log.iter().filter(|line| line.starts_with("gone")).count();
+    assert!(
+        gone <= 2 * manifests.len(),
+        "a segment of each track per stream, no more: {log:?}"
+    );
+}
+
+/// Syncs `fake`'s videos, plays video a with rustpiped's DASH segments
+/// (6 s), and gives the server's HLS folder and its segments, and the
+/// folder of rustpiped's segments (kept while it lives).
+async fn open_dash_playback(
+    f: &common::Fixture,
+    fake: &Fake,
+) -> (String, Vec<String>, tempfile::TempDir) {
+    let [_, erin] = f.users;
     let segments = tempfile::tempdir().expect("a folder");
     make_dash_segments(segments.path());
     *fake.dash.lock().expect("dash") = Some(segments.path().to_owned());
-    let library = link_and_sync(&f, &fake).await;
-    let episodes = items(&f, &library, "Episode").await;
+    let library = link_and_sync(f, fake).await;
+    let episodes = items(f, &library, "Episode").await;
     let a = episodes
         .iter()
         .find(|episode| episode["Name"] == "Video a")
@@ -984,7 +1034,7 @@ async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
 
     let uri = format!("/Items/{a}/PlaybackInfo?UserId={erin}");
     let body = json!({"DeviceProfile": hls_profile(), "MaxStreamingBitrate": 3_000_000});
-    let (status, answer) = common::post(&f, "erin-token", &uri, &body).await;
+    let (status, answer) = common::post(f, "erin-token", &uri, &body).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let source = &json_body(&answer)["MediaSources"][0];
     assert_eq!(
@@ -996,7 +1046,7 @@ async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
         source["MediaStreams"][0]["Height"], 360,
         "the format within 3 Mbit/s"
     );
-    assert_eq!(source["MediaStreams"][1]["Codec"], "aac");
+    assert_eq!(source["MediaStreams"][1]["Codec"], "aac", "{source}");
     assert!(
         !answer.contains("Key key") && !answer.contains("/x/dash/a.mpd?"),
         "the key stays on the server"
@@ -1010,10 +1060,23 @@ async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
     let transcoding = transcoding.replace("/videos/", "/Videos/");
 
     let folder = format!("/Videos/{a}/");
-    let variants = playlist_lines(&f, &transcoding).await;
+    let variants = playlist_lines(f, &transcoding).await;
     let main = format!("{folder}{}", variants[0]);
-    let parts = playlist_lines(&f, &main).await;
+    let parts = playlist_lines(f, &main).await;
     assert!(parts.len() >= 3, "6 s of video: {parts:?}");
+    (folder, parts, segments)
+}
+
+/// Plays a video through rustpiped's DASH; its first stream is dropped
+/// (404) or, with `stalls`, ends (rustpiped's 502) after a segment.
+async fn play_through_dash(pool: PgPool, stalls: bool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let fake = fake_rustpiped().await;
+    fake.dash_stalls
+        .store(usize::from(stalls), Ordering::Relaxed);
+    let (folder, parts, _segments) = open_dash_playback(&f, &fake).await;
     for part in &parts[..3] {
         let uri = format!("{folder}{part}");
         assert_eq!(

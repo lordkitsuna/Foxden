@@ -690,6 +690,10 @@ fn describe_dash(source: &mut MediaSource, chosen: &[&DashRepresentation]) {
         video.video.height = found.height.and_then(|height| i32::try_from(height).ok());
         video.video.average_frame_rate = found.frame_rate;
         video.video.real_frame_rate = found.frame_rate;
+        // Without it no request's bit rate limit lets the video be copied.
+        video.bit_rate = found
+            .bandwidth
+            .and_then(|bandwidth| i32::try_from(bandwidth).ok());
         video.flags.is_default = true;
         streams.push(video);
     }
@@ -704,6 +708,9 @@ fn describe_dash(source: &mut MediaSource, chosen: &[&DashRepresentation]) {
             .and_then(|channels| i32::try_from(channels).ok())
             .or(audio.audio.channels);
         audio.language.clone_from(&found.language);
+        audio.bit_rate = found
+            .bandwidth
+            .and_then(|bandwidth| i32::try_from(bandwidth).ok());
     }
     streams.push(audio);
     source.streams = streams;
@@ -960,5 +967,28 @@ mod tests {
         );
         assert_eq!(source.streams[1].codec.as_deref(), Some("aac"));
         assert_eq!(source.default_audio_stream_index, Some(1));
+        assert_eq!(
+            (video.bit_rate, source.streams[1].bit_rate),
+            (Some(4_000_000), Some(130_000)),
+            "the formats' bit rates"
+        );
+
+        // Clients always send a bit rate limit; a video within it is
+        // copied, not encoded again.
+        let mut request = foxden_media::encoding_request::EncodingRequest::new(
+            foxden_core::ItemId::from_uuid(uuid::Uuid::from_u128(1)),
+        );
+        request.video_bit_rate = Some(8_000_000);
+        let codecs = vec!["h264".to_owned()];
+        let context = foxden_media::stream_copy::VideoCopyContext {
+            supported_codecs: &codecs,
+            subtitle_method: foxden_media::device_profile::SubtitleDeliveryMethod::External,
+            input_container: source.container.as_deref(),
+            bitstream_options: foxden_media::bitstream_options::BitstreamOptions::default(),
+        };
+        assert!(
+            foxden_media::stream_copy::can_copy_video(&request, video, context),
+            "copied within the client's bit rate"
+        );
     }
 }

@@ -200,8 +200,25 @@ and VODs in 3–4. Facts that shape our side:
     representation not described by the new stream, or the plain shape
     where a list was) the relay is given up rather than another
     representation put in (ffmpeg holds the first one's
-    initialization); the next ffmpeg started opens a new one. Both of
-    rustpiped's shapes pass through: a `SegmentList` of signed
+    initialization); the next ffmpeg started opens a new one.
+  - A SABR stream is pushed from one position at a time: rustpiped
+    seeks it for a request more than 60 s ahead of or behind that
+    position, and a stream made to jump back and forth can end: a 502
+    whose text ends in `(session:transport)` (its connection to YouTube
+    failed) or `(session:stalled)`. So a remote source
+    is read by one ffmpeg (no segment-parallel encode), and the
+    stream's own 502 opens a new stream like a 404. Refetches in a
+    row wait 1, 2 and 4 s; after three, or when a new stream lacks the
+    segment, the relay is given up: it answers ffmpeg itself (nothing
+    more reaches rustpiped) and its playback is refused for a minute,
+    so a client stepping on from segment to segment does not open a
+    stream for each (2026-12-29: about 130 requests a second for a
+    minute before this). rustpiped allows 4 streams per user.
+  - The streams are described with the formats' bit rates: without
+    one, no client's bit rate limit lets the video be copied, and every
+    video was encoded again (1080p60 to HEVC on the CPU, below real
+    time).
+  - Both of rustpiped's shapes pass through: a `SegmentList` of signed
     addresses, or a `BaseURL` read in byte ranges (`Range` passed on).
   - Every absolute address in the manifest must be on rustpiped's
     origin (`DashManifest::parse`), as with the HLS playlists.

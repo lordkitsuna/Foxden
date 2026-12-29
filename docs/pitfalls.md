@@ -899,6 +899,10 @@ recurse without limit (a stack overflow aborts the whole server).
   `audiochannels`, ...) are looked up ignoring case, the codec-qualified
   name first. Request values win over options except for audio channels,
   where the codec option comes first (`GetRequestedAudioChannels`).
+- `CanStreamCopyVideo` refuses a copy when the request has a video bit
+  rate (clients always send one) and the stream's `bit_rate` is unknown.
+  A source described by hand (remote channels) must set the streams'
+  bit rates, or every playback is encoded again.
 - `CanStreamCopyVideo` cases that need dynamic HDR metadata removed
   (Dolby Vision with an enhancement layer for HDR10 clients, HDR10+ for
   Dolby Vision clients, broken Dolby Vision configurations) are refused:

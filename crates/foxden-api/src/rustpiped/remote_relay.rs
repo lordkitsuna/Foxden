@@ -21,16 +21,21 @@
 //!   never rustpiped's signed address itself. WebM representations are
 //!   never chosen: HLS carries fMP4, not WebM.
 //! - rustpiped drops a stream left idle for two minutes (a paused
-//!   playback) and its addresses expire: when a segment is refused (404
-//!   or 403), the manifest is fetched again and the request goes, once,
-//!   to the address of the same representation that ends in the same
+//!   playback), its addresses expire, and a stream that cannot go on
+//!   ends (its 502, whose text says why): when a segment is refused
+//!   (404, 403, or rustpiped's own 502), the manifest is fetched again
+//!   (a new stream; waits of 1, 2 and 4 s before refetches in a row, and
+//!   after three the relay is given up) and the request goes, once, to
+//!   the address of the same representation that ends in the same
 //!   path segment (a segment's SABR sequence number, `init`, or the
 //!   plain shape's `videoplayback`): positions in the list may differ
 //!   between streams. When there is none (the representation not
 //!   described yet, or the plain shape where a list was) the relay is
 //!   given up: ffmpeg already read that representation's
-//!   initialization, so no other can stand in, and the next ffmpeg
-//!   started (the client's retry, a seek) opens a new one.
+//!   initialization, so no other can stand in. A relay given up answers
+//!   ffmpeg itself, and its playback is refused for `COOL_DOWN` (an
+//!   error, not one more stream for each of the client's retries); after
+//!   that the next ffmpeg started opens a new one.
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
@@ -67,6 +72,17 @@ use uuid::Uuid;
 /// How long a relay nobody reads from is kept.
 const IDLE: Duration = Duration::from_secs(60 * 60);
 
+/// The streams opened again in a row before the relay is given up; the
+/// n-th waits `REFETCH_WAIT * 2^n` first (rustpiped's advice: 1, 2, 4 s).
+const REFETCHES: u32 = 3;
+const REFETCH_WAIT: Duration = Duration::from_secs(1);
+/// A stream that served segments this long after it was opened is
+/// sound: the refetches in a row start again from none.
+const SOUND: Duration = Duration::from_secs(30);
+/// How long a playback whose relay was given up is refused, rather than
+/// opening new streams on rustpiped for each of its client's retries.
+const COOL_DOWN: Duration = Duration::from_secs(60);
+
 /// The headers of rustpiped's answers passed on to ffmpeg.
 const PASSED_HEADERS: [header::HeaderName; 4] = [
     header::CONTENT_TYPE,
@@ -102,8 +118,10 @@ struct Relay {
     state: Mutex<RelayState>,
     /// Held while the manifest is fetched again.
     refreshing: tokio::sync::Mutex<()>,
-    /// Given up: a segment ffmpeg needs is in no stream rustpiped gives.
+    /// Given up: a segment ffmpeg needs is in no stream rustpiped gives,
+    /// or the streams kept failing.
     given_up: AtomicBool,
+    given_up_at: Mutex<Option<Instant>>,
 }
 
 #[derive(Debug)]
@@ -113,6 +131,10 @@ struct RelayState {
     /// Bumped with every fetch of the manifest.
     generation: u64,
     used: Instant,
+    /// Streams opened again since one was sound.
+    refetches: u32,
+    /// When the last was.
+    refetched_at: Option<Instant>,
 }
 
 /// A relay opened for a playback.
@@ -142,7 +164,7 @@ impl RemoteRelay {
         manifest_address: &str,
         choose: &(dyn Fn(&[DashRepresentation]) -> Vec<String> + Sync),
     ) -> Result<RelayedManifest, RustpipedError> {
-        if let Some(open) = self.reused(reuse) {
+        if let Some(open) = self.reused(reuse)? {
             return Ok(open);
         }
         let address = self.address().await?;
@@ -182,9 +204,12 @@ impl RemoteRelay {
                 addresses: manifest.addresses(),
                 generation: 0,
                 used: Instant::now(),
+                refetches: 0,
+                refetched_at: None,
             }),
             refreshing: tokio::sync::Mutex::new(()),
             given_up: AtomicBool::new(false),
+            given_up_at: Mutex::new(None),
         };
         let opened = RelayedManifest {
             address: format!("{base}/master.m3u8"),
@@ -200,13 +225,26 @@ impl RemoteRelay {
     }
 
     /// The relay opened for `reuse`, when it is still kept.
-    fn reused(&self, reuse: &str) -> Option<RelayedManifest> {
+    ///
+    /// # Errors
+    /// It was given up less than `COOL_DOWN` ago.
+    fn reused(&self, reuse: &str) -> Result<Option<RelayedManifest>, RustpipedError> {
         let reusable = self.opened.lock().expect("the relays are not poisoned");
-        let (token, opened) = reusable.get(reuse)?;
+        let Some((token, opened)) = reusable.get(reuse) else {
+            return Ok(None);
+        };
         let relays = self.relays.lock().expect("the relays are not poisoned");
-        let relay = relays.get(token)?;
-        let usable = relay.used().elapsed() < IDLE && !relay.given_up.load(Ordering::Relaxed);
-        usable.then(|| opened.clone())
+        let Some(relay) = relays.get(token) else {
+            return Ok(None);
+        };
+        if let Some(at) = *relay.given_up_at.lock().expect("the relay is not poisoned") {
+            if at.elapsed() < COOL_DOWN {
+                let message = "the stream failed again and again; try later".to_owned();
+                return Err(RustpipedError::UpstreamFailed { message });
+            }
+            return Ok(None);
+        }
+        Ok((relay.used().elapsed() < IDLE).then(|| opened.clone()))
     }
 
     /// The loopback address, the listener started the first time.
@@ -265,24 +303,54 @@ impl Relay {
         Some((address, state.generation))
     }
 
-    /// Fetches the manifest again, unless that happened since
-    /// `generation`.
+    /// Fetches the manifest again (a new stream on rustpiped), unless
+    /// that happened since `generation`: after a wait growing with each
+    /// refetch in a row, and not after `REFETCHES` of them, when the
+    /// relay is given up.
     async fn refresh(&self, generation: u64) -> Result<(), RustpipedError> {
         let _turn = self.refreshing.lock().await;
-        if self
-            .state
-            .lock()
-            .expect("the relay is not poisoned")
-            .generation
-            != generation
-        {
-            return Ok(());
+        let refetches = {
+            let state = self.state.lock().expect("the relay is not poisoned");
+            if state.generation != generation {
+                return Ok(());
+            }
+            state.refetches
+        };
+        if refetches >= REFETCHES || self.given_up.load(Ordering::Relaxed) {
+            self.give_up();
+            let message = format!("{refetches} streams opened in a row failed");
+            return Err(RustpipedError::UpstreamFailed { message });
         }
+        tokio::time::sleep(REFETCH_WAIT * 2_u32.pow(refetches)).await;
         let manifest: DashManifest = self.client.dash_manifest(&self.manifest_address).await?;
         let mut state = self.state.lock().expect("the relay is not poisoned");
         state.addresses = manifest.addresses();
         state.generation += 1;
+        state.refetches += 1;
+        state.refetched_at = Some(Instant::now());
         Ok(())
+    }
+
+    /// Gives the relay up: ffmpeg's requests are answered here, and the
+    /// playback is refused for `COOL_DOWN`.
+    fn give_up(&self) {
+        if !self.given_up.swap(true, Ordering::Relaxed) {
+            tracing::warn!("a rustpiped stream is given up");
+            *self.given_up_at.lock().expect("the relay is not poisoned") = Some(Instant::now());
+        }
+    }
+
+    /// A segment was served: a stream serving for `SOUND` after it was
+    /// opened clears the refetches in a row.
+    fn served(&self) {
+        let mut state = self.state.lock().expect("the relay is not poisoned");
+        if state
+            .refetched_at
+            .is_some_and(|opened| opened.elapsed() >= SOUND)
+        {
+            state.refetches = 0;
+            state.refetched_at = None;
+        }
     }
 }
 
@@ -401,6 +469,11 @@ async fn segment(
     let range = headers.get(header::RANGE);
     let mut refreshed = false;
     loop {
+        if relay.given_up.load(Ordering::Relaxed) {
+            // Answered here: ffmpeg skips on through the playlist, and
+            // none of that reaches rustpiped.
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
         let Some((address, generation)) = relay.address(&representation, number) else {
             if refreshed {
                 tracing::warn!(
@@ -408,7 +481,7 @@ async fn segment(
                     number,
                     "a rustpiped stream opened again lacks a segment; given up"
                 );
-                relay.given_up.store(true, Ordering::Relaxed);
+                relay.give_up();
             }
             return StatusCode::NOT_FOUND.into_response();
         };
@@ -420,18 +493,52 @@ async fn segment(
             }
         };
         let status = answer.status();
+        let ended = status == StatusCode::BAD_GATEWAY && !is_html(&answer);
+        if ended {
+            // rustpiped's own 502 (nginx's is HTML): the stream ended; its
+            // text names why, last, in brackets ("(session:stalled)").
+            let reason = answer.text().await.unwrap_or_default();
+            tracing::warn!(
+                representation,
+                number,
+                reason = reason.trim(),
+                "a rustpiped stream ended"
+            );
+            if refreshed {
+                return (StatusCode::BAD_GATEWAY, reason).into_response();
+            }
+            refreshed = true;
+            if let Err(error) = relay.refresh(generation).await {
+                tracing::warn!(%error, "a rustpiped stream cannot be opened again");
+                relay.give_up();
+                return StatusCode::BAD_GATEWAY.into_response();
+            }
+            continue;
+        }
         let gone = matches!(status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN);
         if gone && !refreshed {
             refreshed = true;
             if let Err(error) = relay.refresh(generation).await {
                 tracing::warn!(%error, "a rustpiped stream cannot be opened again");
-                relay.given_up.store(true, Ordering::Relaxed);
+                relay.give_up();
                 return status.into_response();
             }
             continue;
         }
+        if status.is_success() {
+            relay.served();
+        }
         return passed_on(answer, head);
     }
+}
+
+/// Whether `answer` is an HTML page (a proxy's error, not rustpiped's).
+fn is_html(answer: &RelayedResponse) -> bool {
+    answer
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"))
 }
 
 /// rustpiped's answer as ffmpeg gets it: its status, the headers a

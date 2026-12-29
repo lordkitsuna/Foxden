@@ -20,6 +20,7 @@ use crate::job_streams::JobStreams;
 use crate::media_segment::Fmp4Sample;
 use crate::media_segment::MediaSegment;
 use crate::media_segment::TrackFragment;
+use crate::media_source::MediaProtocol;
 use crate::remux_error::RemuxError;
 use crate::remux_track;
 use crate::remux_track::RemuxTrack;
@@ -96,14 +97,17 @@ impl RemuxSource {
         Self::check_packaging(job)
     }
 
-    /// The part of `check` a transcode of the video shares: the container
-    /// is demuxed natively, the video codec goes into the segments (as
-    /// sent: copied or encoded), and the audio is copied in a codec they
-    /// carry.
+    /// The part of `check` a transcode of the video shares: the source is
+    /// a local file, its container is demuxed natively, the video codec
+    /// goes into the segments (as sent: copied or encoded), and the audio
+    /// is copied in a codec they carry.
     ///
     /// # Errors
     /// Why the job's streams cannot be packaged.
     pub fn check_packaging(job: &EncodingJob) -> Result<(), String> {
+        if job.media_source.protocol != MediaProtocol::File {
+            return Err("a remote source is read by ffmpeg".to_owned());
+        }
         let fmp4 = job
             .request
             .segment_container
