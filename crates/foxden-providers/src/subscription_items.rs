@@ -145,9 +145,15 @@ impl SubscriptionItems {
             // Added when released, not when rustpiped first saw it: a
             // channel's backfill finds years-old videos, which "Recently
             // added" would put first. Every episode, every sync (stored
-            // ones the feed does not send again too), never in the future.
-            if let Some(released) = episode.dates.premiere_date {
-                episode.dates.date_created = released.min(context.now);
+            // ones the feed does not send again too). A premiere to come
+            // keeps its date until then: the sync's clock would change it
+            // at every sync.
+            if let Some(released) = episode
+                .dates
+                .premiere_date
+                .filter(|released| *released <= context.now)
+            {
+                episode.dates.date_created = released;
             }
             // A premiere or stream whose time has come plays now.
             if episode.is_virtual

@@ -590,16 +590,14 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     let (status, _) = common::get(&f, "admin-token", &format!("/Items/{first}")).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "erin's alone");
 
-    let (status, body) = common::get(
-        &f,
-        "erin-token",
-        &format!("/Items?ParentId={first}&Recursive=true&IncludeItemTypes=Episode&IsMissing=true"),
-    )
-    .await;
+    let unaired = format!(
+        "/Items?ParentId={first}&Recursive=true&IncludeItemTypes=Episode&IsMissing=true&Fields=DateCreated"
+    );
+    let (status, body) = common::get(&f, "erin-token", &unaired).await;
     assert_eq!(status, StatusCode::OK);
+    let soon = json_body(&body)["Items"][0].clone();
     assert_eq!(
-        names(json_body(&body)["Items"].as_array().expect("items")),
-        ["Video soon"],
+        soon["Name"], "Video soon",
         "a premiere to come: an unaired episode"
     );
     let b_id = b["Id"].as_str().expect("id").to_owned();
@@ -632,6 +630,12 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     assert_eq!(
         renumbered["DateCreated"], "2026-04-01T00:00:00.0000000Z",
         "a stored episode the feed does not resend is dated by its release too"
+    );
+    let (_, body) = common::get(&f, "erin-token", &unaired).await;
+    assert_eq!(
+        json_body(&body)["Items"][0]["DateCreated"],
+        soon["DateCreated"],
+        "a premiere to come keeps its date: a sync that changes nothing saves nothing"
     );
     assert_eq!(
         renumbered["IndexNumber"], 3,
