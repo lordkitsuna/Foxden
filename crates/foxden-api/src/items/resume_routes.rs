@@ -191,13 +191,14 @@ async fn included_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<
 }
 
 /// The most videos of the user's own libraries (their rustpiped
-/// subscriptions) in a resume list over every library, as on the home
-/// screen: a feed leaves many videos half watched, which would push out
+/// subscriptions) in a resume or next up list over every library, as on
+/// the home screen: a feed leaves many videos half watched, and each of
+/// its channels is a series with a next video, which would push out
 /// everything else. A library's own list (`parentId`) keeps them all.
-const SUBSCRIPTION_RESUME_LIMIT: usize = 2;
+pub(crate) const SUBSCRIPTION_HOME_LIMIT: usize = 2;
 
 /// The resumable videos of the user's own libraries past the
-/// `SUBSCRIPTION_RESUME_LIMIT` most recently played: those `query` (a
+/// `SUBSCRIPTION_HOME_LIMIT` most recently played: those `query` (a
 /// list over every library) leaves out.
 async fn crowding_subscriptions(
     state: &AppState,
@@ -216,7 +217,7 @@ async fn crowding_subscriptions(
         ..query.clone()
     };
     let mut ids = state.database.items().query_ids(&subscriptions).await?;
-    Ok(ids.split_off(ids.len().min(SUBSCRIPTION_RESUME_LIMIT)))
+    Ok(ids.split_off(ids.len().min(SUBSCRIPTION_HOME_LIMIT)))
 }
 
 /// What the user's sessions are playing (`excludeActiveSessions`).

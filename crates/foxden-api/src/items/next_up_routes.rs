@@ -8,8 +8,10 @@ use axum::response::Response;
 use axum::routing;
 use chrono::Duration;
 use chrono::Utc;
+use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
+use foxden_core::Library;
 use foxden_db::ContentRestrictions;
 use foxden_db::ItemQuery;
 use foxden_db::ItemSortField;
@@ -34,6 +36,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::items::item_list;
 use crate::items::items_request;
+use crate::items::resume_routes;
 use crate::users::user_checks;
 
 /// The next up and upcoming routes.
@@ -72,15 +75,29 @@ async fn get_next_up(
     let counted = params.optional_bool("enableTotalRecordCount")? != Some(false);
     let start_index = params.optional::<i32>("startIndex")?;
     let limit = params.optional::<i32>("limit")?;
-    // Without a total, only as many as the page reaches.
-    let wanted = limit.filter(|_| !counted).map(|limit| {
+    // Over every library (the home screen's row), the user's own
+    // libraries' videos are capped; their library's own row keeps all.
+    let owned = if items_request::optional_guid(&params, "seriesId")?.is_none()
+        && items_request::optional_guid(&params, "parentId")?.is_none()
+    {
+        state.database.libraries().owned_by(user.id).await?
+    } else {
+        Vec::new()
+    };
+    // Without a total, only as many as the page reaches (all, when some
+    // are left out after).
+    let wanted = limit.filter(|_| !counted && owned.is_empty()).map(|limit| {
         let skip = start_index.map_or(0, |index| usize::try_from(index).unwrap_or(0));
         skip.saturating_add(usize::try_from(limit).unwrap_or(0))
     });
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let lists = options.item_lists();
-    let episodes =
+    let mut episodes =
         next_up::next_up_episodes(&state.database, &user, &series, settings, wanted, lists).await?;
+    if !owned.is_empty() {
+        let crowding = crowding_subscriptions(&state, &owned, &episodes).await?;
+        episodes.retain(|episode| !crowding.contains(&episode.id));
+    }
     let total = if counted { episodes.len() } else { 0 };
     let page = items_request::page(episodes, start_index, limit);
     let items = item_list::item_dtos(&state, &page, &options, Some(&user)).await?;
@@ -129,6 +146,28 @@ async fn next_up_series(
         series.retain(|id| !hidden.iter().any(|item| item.item_id == *id));
     }
     Ok(series)
+}
+
+/// The episodes of `owned` libraries in `episodes` (most recently played
+/// series first) past the `SUBSCRIPTION_HOME_LIMIT` first.
+async fn crowding_subscriptions(
+    state: &AppState,
+    owned: &[Library],
+    episodes: &[Item],
+) -> Result<Vec<ItemId>, ApiError> {
+    let query = ItemQuery {
+        ids: episodes.iter().map(|episode| episode.id).collect(),
+        ancestor_ids: owned.iter().map(|library| library.id).collect(),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let theirs = state.database.items().query_ids(&query).await?;
+    let mut crowding: Vec<ItemId> = episodes
+        .iter()
+        .map(|episode| episode.id)
+        .filter(|id| theirs.contains(id))
+        .collect();
+    Ok(crowding.split_off(crowding.len().min(resume_routes::SUBSCRIPTION_HOME_LIMIT)))
 }
 
 /// `id` when it names a series: one id-only statement.

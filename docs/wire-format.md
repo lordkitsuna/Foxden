@@ -3074,6 +3074,12 @@ caller or the caller must be an administrator (403).
   query, so totals match. A feed leaves many videos half watched, which
   pushed out everything else (user decision 2026-12-29). With
   `parentId` (a library's own row) they all stay.
+- `GET /Shows/NextUp` without `parentId` or `seriesId` likewise keeps
+  at most two next episodes from the caller's own libraries, of the
+  series played last: each subscribed channel is a series with a next
+  video (user decision 2026-12-29). They are left out after the next
+  episodes are found (a series with none takes no place), before the
+  page and the total.
 
 ### Unmatched items (`/foxden/Library/Unmatched`, P13.4)
 

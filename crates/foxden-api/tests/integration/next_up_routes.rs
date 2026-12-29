@@ -487,3 +487,65 @@ async fn hidden_items_switched_off(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+/// Over every library (the home screen), a user's own libraries (their
+/// rustpiped subscriptions, a series per channel) give at most two next
+/// episodes, of the series played last; their library's own row keeps
+/// them all.
+#[foxden_test_database::test]
+async fn own_libraries_give_the_home_next_up_two_episodes(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
+    let feed = common::add_library(&f, "Feed", LibraryType::TvShows).await;
+    let andor = add_series(
+        &f,
+        &shows,
+        "Andor",
+        &[episode(1, 1, "A1"), episode(1, 2, "A2")],
+    )
+    .await;
+    play(&f, &andor[0], "2024-01-01T00:00:00Z").await;
+    for (channel, played) in [
+        ("X", "2024-02-01T00:00:00Z"),
+        ("Y", "2024-03-01T00:00:00Z"),
+        ("Z", "2024-04-01T00:00:00Z"),
+    ] {
+        let first = format!("{channel}1");
+        let second = format!("{channel}2");
+        let videos = [episode(1, 1, first.leak()), episode(1, 2, second.leak())];
+        let saved = add_series(&f, &feed, channel, &videos).await;
+        play(&f, &saved[0], played).await;
+    }
+    sqlx::query("UPDATE libraries SET owner_id = $1 WHERE id = $2")
+        .bind(f.users[0])
+        .bind(feed.id.as_uuid())
+        .execute(f.database.pool())
+        .await
+        .expect("owned");
+
+    let home = common::list(&f, "admin-token", "/Shows/NextUp").await;
+    assert_eq!(
+        common::names(&home),
+        ["Z2", "Y2", "A2"],
+        "the two series played last, and the rest of the libraries"
+    );
+    assert_eq!(home["TotalRecordCount"], 3, "{home}");
+    let paged = common::list(
+        &f,
+        "admin-token",
+        "/Shows/NextUp?limit=2&enableTotalRecordCount=false",
+    )
+    .await;
+    assert_eq!(common::names(&paged), ["Z2", "Y2"], "paged after the cap");
+    let own = common::list(
+        &f,
+        "admin-token",
+        &format!("/Shows/NextUp?parentId={}", feed.id),
+    )
+    .await;
+    assert_eq!(
+        common::names(&own),
+        ["Z2", "Y2", "X2"],
+        "the library's own row keeps them all"
+    );
+}
