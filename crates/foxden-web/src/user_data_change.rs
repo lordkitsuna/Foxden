@@ -38,6 +38,8 @@ enum Mark {
     Favorite,
     /// Left out of Continue Watching and Next Up (ADR 0026).
     Hidden,
+    /// ADR 0083: the item's channel in the home Next Up.
+    Tracked,
 }
 
 impl Mark {
@@ -48,6 +50,7 @@ impl Mark {
             Self::Played => format!("/UserPlayedItems/{id}"),
             Self::Favorite => format!("/UserFavoriteItems/{id}"),
             Self::Hidden => format!("/foxden/Users/{user}/Items/{id}/Hidden"),
+            Self::Tracked => format!("/foxden/Users/{user}/Items/{id}/Tracked"),
         }
     }
 }
@@ -70,6 +73,16 @@ pub async fn set_hidden(
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
     apply(&state, &caller, &id, Mark::Hidden, change).await
+}
+
+/// `POST /web/item/{id}/tracked`.
+pub async fn set_tracked(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    Form(change): Form<UserDataChange>,
+) -> Result<Response, PageError> {
+    apply(&state, &caller, &id, Mark::Tracked, change).await
 }
 
 /// `POST /web/item/{id}/favorite`.
@@ -141,7 +154,7 @@ async fn apply(
     if !is_item_id(id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
-    let user = if mark == Mark::Hidden {
+    let user = if matches!(mark, Mark::Hidden | Mark::Tracked) {
         let user: UserDto = state.api.get(caller, "/Users/Me").await?;
         user.id.to_string()
     } else {
@@ -178,6 +191,11 @@ mod tests {
             Mark::Hidden.api_path("ab", "u1"),
             "/foxden/Users/u1/Items/ab/Hidden",
             "ours (ADR 0026)"
+        );
+        assert_eq!(
+            Mark::Tracked.api_path("ab", "u1"),
+            "/foxden/Users/u1/Items/ab/Tracked",
+            "ours (ADR 0083)"
         );
     }
 

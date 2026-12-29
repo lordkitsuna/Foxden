@@ -119,6 +119,38 @@ impl<'pool> RustpipedAccountRepository<'pool> {
         Ok(())
     }
 
+    /// The most next videos the user's tracked channels give the home
+    /// screen's Next Up (ADR 0083); `None` when not linked.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn home_next_up_limit(&self, user_id: Uuid) -> Result<Option<u32>, Error> {
+        let limit = sqlx::query_scalar!(
+            "SELECT home_next_up_limit FROM rustpiped_accounts WHERE user_id = $1",
+            user_id,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(limit.map(|limit| u32::try_from(limit).unwrap_or(0)))
+    }
+
+    /// Sets the user's [`Self::home_next_up_limit`] (at most 100);
+    /// whether they are linked.
+    ///
+    /// # Errors
+    /// The query fails (a limit past 100).
+    pub async fn set_home_next_up_limit(&self, user_id: Uuid, limit: u32) -> Result<bool, Error> {
+        let limit = i32::try_from(limit).unwrap_or(i32::MAX);
+        let updated = sqlx::query!(
+            "UPDATE rustpiped_accounts SET home_next_up_limit = $2 WHERE user_id = $1",
+            user_id,
+            limit,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(updated.rows_affected() > 0)
+    }
+
     /// Removes the user's link; the link removed, or `None`.
     ///
     /// # Errors

@@ -44,7 +44,7 @@ pub(crate) struct Fixture {
     pub(crate) database: Database,
     /// The server's SyncPlay groups, for tests to look into.
     pub(crate) sync_play: Arc<SyncPlayHub>,
-    movies: ItemId,
+    pub(crate) movies: ItemId,
     pub(crate) heat: ItemId,
     _dirs: TempDir,
 }

@@ -707,6 +707,13 @@
             "description": "An administrator has named a rustpiped instance.",
             "type": "boolean"
           },
+          "HomeNextUpLimit": {
+            "description": "The most next videos the tracked channels give the home screen's\nNext Up (ADR 0083); `None` when not linked.",
+            "format": "uint32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
           "LastSync": {
             "format": "date-time",
             "nullable": true,
@@ -732,7 +739,8 @@
           "Linked",
           "LibraryId",
           "LinkedAt",
-          "LastSync"
+          "LastSync",
+          "HomeNextUpLimit"
         ],
         "type": "object"
       },
@@ -788,6 +796,21 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "OptionsBody": {
+        "description": "The user's options for their subscriptions.",
+        "properties": {
+          "HomeNextUpLimit": {
+            "description": "0 to 100.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "HomeNextUpLimit"
+        ],
         "type": "object"
       },
       "OverridePage": {
@@ -1402,6 +1425,23 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TrackingDto": {
+        "description": "An item's tracking on the wire.",
+        "properties": {
+          "Trackable": {
+            "description": "The item is, or is in, a series of the user's own libraries.",
+            "type": "boolean"
+          },
+          "Tracked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Trackable",
+          "Tracked"
+        ],
         "type": "object"
       },
       "UnlinkBody": {
@@ -4138,6 +4178,150 @@
         "summary": "Hides an item from the user's Continue Watching."
       }
     },
+    "/foxden/Users/{userId}/Items/{itemId}/Tracked": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Not tracked."
+          },
+          "400": {
+            "description": "Not a series of the user's own libraries, or in one."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or item."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Stops tracking the item's channel (tracked or not)."
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingDto"
+                }
+              }
+            },
+            "description": "The tracking."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or item."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Whether the item's channel can be tracked for the home Next Up, and is."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tracked."
+          },
+          "400": {
+            "description": "Not a series of the user's own libraries, or in one."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or item."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Tracks the item's channel: its next video may appear in the home Next Up."
+      }
+    },
     "/foxden/Users/{userId}/LibraryTrackDefaults": {
       "get": {
         "parameters": [
@@ -4378,6 +4562,61 @@
           }
         ],
         "summary": "Links a user's rustpiped account (checking the key), creating their Subscriptions library."
+      }
+    },
+    "/foxden/Users/{userId}/Rustpiped/Options": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatusDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A limit past 100."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or not linked."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets how many next videos the user's tracked channels give the home Next Up."
       }
     },
     "/foxden/Webhooks": {

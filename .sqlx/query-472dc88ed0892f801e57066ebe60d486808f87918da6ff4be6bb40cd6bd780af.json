@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rustpiped_accounts SET home_next_up_limit = $2 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "472dc88ed0892f801e57066ebe60d486808f87918da6ff4be6bb40cd6bd780af"
+}

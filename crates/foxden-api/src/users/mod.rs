@@ -13,6 +13,7 @@ pub mod quick_connect;
 pub mod quick_connect_routes;
 pub mod reset_warnings;
 pub mod sign_in_provider_routes;
+pub mod tracked_series_routes;
 pub mod user_admin_routes;
 pub mod user_checks;
 pub mod user_identity_routes;

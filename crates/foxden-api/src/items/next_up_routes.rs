@@ -36,7 +36,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::items::item_list;
 use crate::items::items_request;
-use crate::items::resume_routes;
+use crate::users::tracked_series_routes;
 use crate::users::user_checks;
 
 /// The next up and upcoming routes.
@@ -71,12 +71,13 @@ async fn get_next_up(
         include_rewatching: params.optional_bool("enableRewatching")?.unwrap_or(false),
         specials_in_seasons: state.config.server().display_specials_within_seasons,
     };
-    let series = next_up_series(&state, &user, &params).await?;
+    let mut series = next_up_series(&state, &user, &params).await?;
     let counted = params.optional_bool("enableTotalRecordCount")? != Some(false);
     let start_index = params.optional::<i32>("startIndex")?;
     let limit = params.optional::<i32>("limit")?;
     // Over every library (the home screen's row), the user's own
-    // libraries' videos are capped; their library's own row keeps all.
+    // libraries give only the channels they track, at most their limit
+    // (ADR 0083); their library's own row keeps all.
     let owned = if items_request::optional_guid(&params, "seriesId")?.is_none()
         && items_request::optional_guid(&params, "parentId")?.is_none()
     {
@@ -84,6 +85,10 @@ async fn get_next_up(
     } else {
         Vec::new()
     };
+    if !owned.is_empty() {
+        let untracked = untracked_subscriptions(&state, &user, &owned, &series).await?;
+        series.retain(|id| !untracked.contains(id));
+    }
     // Without a total, only as many as the page reaches (all, when some
     // are left out after).
     let wanted = limit.filter(|_| !counted && owned.is_empty()).map(|limit| {
@@ -95,7 +100,13 @@ async fn get_next_up(
     let mut episodes =
         next_up::next_up_episodes(&state.database, &user, &series, settings, wanted, lists).await?;
     if !owned.is_empty() {
-        let crowding = crowding_subscriptions(&state, &owned, &episodes).await?;
+        let limit = state
+            .database
+            .rustpiped_accounts()
+            .home_next_up_limit(user.id)
+            .await?
+            .unwrap_or(DEFAULT_HOME_LIMIT);
+        let crowding = crowding_subscriptions(&state, &owned, &episodes, limit).await?;
         episodes.retain(|episode| !crowding.contains(&episode.id));
     }
     let total = if counted { episodes.len() } else { 0 };
@@ -148,26 +159,40 @@ async fn next_up_series(
     Ok(series)
 }
 
+/// The home Next Up's limit for a user without a rustpiped link (whose
+/// own libraries are left from one): as the link's default.
+const DEFAULT_HOME_LIMIT: u32 = 2;
+
+/// Those of `series` in the `owned` libraries that `user` does not track.
+async fn untracked_subscriptions(
+    state: &AppState,
+    user: &UserDetails,
+    owned: &[Library],
+    series: &[ItemId],
+) -> Result<Vec<ItemId>, ApiError> {
+    let mut theirs = tracked_series_routes::in_libraries(state, owned, series).await?;
+    let tracked = state
+        .database
+        .tracked_series()
+        .tracked_of(user.id, &theirs)
+        .await?;
+    theirs.retain(|id| !tracked.contains(id));
+    Ok(theirs)
+}
+
 /// The episodes of `owned` libraries in `episodes` (most recently played
-/// series first) past the `SUBSCRIPTION_HOME_LIMIT` first.
+/// series first) past the `limit` first.
 async fn crowding_subscriptions(
     state: &AppState,
     owned: &[Library],
     episodes: &[Item],
+    limit: u32,
 ) -> Result<Vec<ItemId>, ApiError> {
-    let query = ItemQuery {
-        ids: episodes.iter().map(|episode| episode.id).collect(),
-        ancestor_ids: owned.iter().map(|library| library.id).collect(),
-        total_count: TotalCount::Skip,
-        ..ItemQuery::default()
-    };
-    let theirs = state.database.items().query_ids(&query).await?;
-    let mut crowding: Vec<ItemId> = episodes
-        .iter()
-        .map(|episode| episode.id)
-        .filter(|id| theirs.contains(id))
-        .collect();
-    Ok(crowding.split_off(crowding.len().min(resume_routes::SUBSCRIPTION_HOME_LIMIT)))
+    let ids: Vec<ItemId> = episodes.iter().map(|episode| episode.id).collect();
+    let theirs = tracked_series_routes::in_libraries(state, owned, &ids).await?;
+    let mut crowding: Vec<ItemId> = ids.into_iter().filter(|id| theirs.contains(id)).collect();
+    let kept = usize::try_from(limit).unwrap_or(usize::MAX);
+    Ok(crowding.split_off(crowding.len().min(kept)))
 }
 
 /// `id` when it names a series: one id-only statement.

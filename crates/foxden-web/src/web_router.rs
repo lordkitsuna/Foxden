@@ -271,6 +271,10 @@ fn personal_routes() -> Router<WebState> {
             routing::post(subscriptions_settings_page::unlink),
         )
         .route(
+            &format!("{ROOT}/settings/subscriptions/options"),
+            routing::post(subscriptions_settings_page::save_options),
+        )
+        .route(
             &format!("{ROOT}/settings/profile"),
             routing::get(profile_settings_page::show),
         )
@@ -631,6 +635,10 @@ fn user_data_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/item/{{id}}/hidden"),
             routing::post(user_data_change::set_hidden),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/tracked"),
+            routing::post(user_data_change::set_tracked),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/images"),

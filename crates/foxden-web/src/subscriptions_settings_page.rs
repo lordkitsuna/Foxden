@@ -1,7 +1,8 @@
 //! Linking the user's rustpiped account (`/web/settings/subscriptions`,
 //! ADR 0010): an API key made in rustpiped gives the user a
-//! Subscriptions library of the channels they follow. Plain forms, no
-//! script.
+//! Subscriptions library of the channels they follow; once linked, how
+//! many next videos their tracked channels give the home screen's Next
+//! Up (ADR 0083). Plain forms, no script.
 
 use axum::Form;
 use axum::extract::Query;
@@ -40,7 +41,19 @@ const MAX_KEY: usize = 512;
 struct LinkStatus {
     available: bool,
     linked: bool,
+    #[serde(default)]
+    home_next_up_limit: Option<u32>,
 }
+
+/// The options to save, as the API takes them.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct OptionsRequest {
+    home_next_up_limit: u32,
+}
+
+/// The most `HomeNextUpLimit` may be (the API's limit).
+const MAX_HOME_NEXT_UP_LIMIT: u32 = 100;
 
 /// The caller, as `/Users/Me` gives them.
 #[derive(Deserialize)]
@@ -68,6 +81,8 @@ pub struct SubscriptionsQuery {
 enum Outcome {
     Linked,
     Unlinked,
+    /// The options were saved.
+    Saved,
     /// rustpiped refused the key, or there was none.
     Refused,
     /// rustpiped could not be asked.
@@ -75,9 +90,10 @@ enum Outcome {
 }
 
 impl Outcome {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Linked,
         Self::Unlinked,
+        Self::Saved,
         Self::Refused,
         Self::Unreachable,
     ];
@@ -86,6 +102,7 @@ impl Outcome {
         match self {
             Self::Linked => "linked",
             Self::Unlinked => "unlinked",
+            Self::Saved => "saved",
             Self::Refused => "refused",
             Self::Unreachable => "unreachable",
         }
@@ -101,6 +118,7 @@ impl Outcome {
         match self {
             Self::Linked => "FoxdenRustpipedLinked",
             Self::Unlinked => "FoxdenRustpipedUnlinked",
+            Self::Saved => "SettingsSaved",
             Self::Refused => "FoxdenRustpipedRefused",
             Self::Unreachable => "FoxdenRustpipedUnreachable",
         }
@@ -168,6 +186,19 @@ fn forms(status: &LinkStatus, text: Translations) -> impl IntoView {
             <p class="settings-hint">{text.get("FoxdenRustpipedLinked")}</p>
         }
     });
+    let options_action = format!("web/{PAGE}/options");
+    let options = status.home_next_up_limit.map(|limit| {
+        view! {
+            <form class="settings-form" method="post" action=options_action>
+                <label class="settings-field">
+                    {text.get("FoxdenHomeNextUpLimit")}
+                    <input class="text-field" type="number" name="limit" min="0" max=MAX_HOME_NEXT_UP_LIMIT.to_string() value=limit.to_string() required=""/>
+                </label>
+                <p class="settings-hint">{text.get("FoxdenHomeNextUpLimitHint")}</p>
+                <button class="button" type="submit">{text.get("Save")}</button>
+            </form>
+        }
+    });
     let unlink = status.linked.then(|| {
         view! {
             <form class="settings-form" method="post" action=unlink_action>
@@ -185,6 +216,7 @@ fn forms(status: &LinkStatus, text: Translations) -> impl IntoView {
             </label>
             <button class="button" type="submit">{text.get(submit)}</button>
         </form>
+        {options}
         {unlink}
     }
 }
@@ -222,6 +254,34 @@ pub async fn link(
         Err(failure) => return PageError(failure).into_response(),
     };
     done(&caller, outcome)
+}
+
+/// The options form as posted.
+#[derive(Deserialize)]
+pub struct OptionsForm {
+    limit: u32,
+}
+
+/// `POST /web/settings/subscriptions/options`.
+pub async fn save_options(
+    State(state): State<WebState>,
+    caller: Caller,
+    Form(form): Form<OptionsForm>,
+) -> Response {
+    if form.limit > MAX_HOME_NEXT_UP_LIMIT {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let path = match link_path(&state, &caller).await {
+        Ok(path) => format!("{path}/Options"),
+        Err(failure) => return PageError(failure).into_response(),
+    };
+    let request = OptionsRequest {
+        home_next_up_limit: form.limit,
+    };
+    match state.api.post::<_, Value>(&caller, &path, &request).await {
+        Ok(_) => done(&caller, Outcome::Saved),
+        Err(failure) => PageError(failure).into_response(),
+    }
 }
 
 /// `POST /web/settings/subscriptions/unlink`.

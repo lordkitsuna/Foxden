@@ -35,6 +35,7 @@ use crate::SignInProviderRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
 use crate::TableImport;
+use crate::TrackedSeriesRepository;
 use crate::TrickplayRepository;
 use crate::UserDataRepository;
 use crate::UserRepository;
@@ -347,6 +348,12 @@ impl Database {
     #[must_use]
     pub const fn hidden_resume_items(&self) -> HiddenResumeRepository<'_> {
         HiddenResumeRepository::new(&self.pool)
+    }
+
+    /// The channels users chose for the home Next Up (ADR 0083).
+    #[must_use]
+    pub const fn tracked_series(&self) -> TrackedSeriesRepository<'_> {
+        TrackedSeriesRepository::new(&self.pool)
     }
 
     /// The bolder decisions devices failed with (ADR 0019).

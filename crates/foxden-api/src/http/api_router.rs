@@ -152,6 +152,8 @@ use crate::users::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::users::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::users::sign_in_provider_routes::SIGN_IN_PROVIDER_DOCS;
 use crate::users::sign_in_provider_routes::SIGN_IN_PROVIDER_ROUTES;
+use crate::users::tracked_series_routes::TRACKED_SERIES_DOCS;
+use crate::users::tracked_series_routes::TRACKED_SERIES_ROUTES;
 use crate::users::user_admin_routes::USER_ADMIN_ROUTES;
 use crate::users::user_identity_routes::USER_IDENTITY_DOCS;
 use crate::users::user_identity_routes::USER_IDENTITY_ROUTES;
@@ -274,6 +276,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     STEREO_DOWNMIX_ROUTES,
     UNMATCHED_REPORT_ROUTES,
     HIDDEN_ITEM_ROUTES,
+    TRACKED_SERIES_ROUTES,
     LIBRARY_TRACK_DEFAULTS_ROUTES,
     EQUALIZER_ROUTES,
     ABOUT_ROUTES,
@@ -303,6 +306,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     STEREO_DOWNMIX_DOCS,
     UNMATCHED_REPORT_DOCS,
     HIDDEN_ITEM_DOCS,
+    TRACKED_SERIES_DOCS,
     LIBRARY_TRACK_DEFAULTS_DOCS,
     EQUALIZER_DOCS,
     ABOUT_DOCS,

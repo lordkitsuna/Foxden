@@ -86,6 +86,17 @@ async fn a_user_links_rustpiped_from_their_settings(pool: PgPool) {
     assert_eq!(location(&linked), "/web/settings/subscriptions?done=linked");
     let shown = page_text(&f, &erin, "/web/settings/subscriptions?done=linked").await;
     assert!(shown.contains("account is linked"), "{shown}");
+    assert!(
+        shown.contains(r#"name="limit" min="0" max="100" value="2""#),
+        "the home Next Up's limit, 2 at first: {shown}"
+    );
+    let options = "/web/settings/subscriptions/options";
+    let saved = send(&f, "POST", options, Some(&erin), Some("limit=5")).await;
+    assert_eq!(location(&saved), "/web/settings/subscriptions?done=saved");
+    let shown = page_text(&f, &erin, page).await;
+    assert!(shown.contains(r#"value="5""#), "{shown}");
+    let too_many = send(&f, "POST", options, Some(&erin), Some("limit=101")).await;
+    assert_eq!(too_many.status(), StatusCode::BAD_REQUEST);
     assert!(!shown.contains("good-key"), "the key is not shown: {shown}");
     let home = page_text(&f, &erin, "/web/").await;
     assert!(home.contains("Subscriptions"), "the library: {home}");
@@ -104,4 +115,40 @@ async fn a_user_links_rustpiped_from_their_settings(pool: PgPool) {
     );
     let shown = page_text(&f, &erin, page).await;
     assert!(shown.contains("Link</button>"), "{shown}");
+}
+
+/// ADR 0083: a channel of the user's own libraries (or one of its
+/// videos) offers to start tracking it for the home Next Up, then to
+/// stop; a series of a shared library offers neither.
+#[foxden_test_database::test]
+async fn a_channel_is_tracked_from_its_menu(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let [series, _season, episode, _] = crate::web_pages::save_show(&f).await;
+    let erin = sign_in_erin(&f).await;
+    let page = |id: foxden_core::ItemId| format!("/web/item/{}", id.as_uuid().simple());
+    let shown = page_text(&f, &erin, &page(series)).await;
+    assert!(!shown.contains("tracking this channel"), "shared: {shown}");
+
+    sqlx::query(
+        "UPDATE libraries SET owner_id = (SELECT id FROM users WHERE username = 'erin')
+         WHERE id = $1",
+    )
+    .bind(f.movies.as_uuid())
+    .execute(&pool)
+    .await
+    .expect("owned");
+    let shown = page_text(&f, &erin, &page(episode)).await;
+    assert!(shown.contains("Start tracking this channel"), "{shown}");
+    let action = format!("/web/item/{}/tracked", episode.as_uuid().simple());
+    let tracked = send(&f, "POST", &action, Some(&erin), Some("value=true")).await;
+    assert_eq!(location(&tracked), page(episode));
+    let shown = page_text(&f, &erin, &page(series)).await;
+    assert!(
+        shown.contains("Stop tracking this channel"),
+        "the video tracked its channel: {shown}"
+    );
+    let untracked = send(&f, "POST", &action, Some(&erin), Some("value=false")).await;
+    assert_eq!(location(&untracked), page(episode));
+    let shown = page_text(&f, &erin, &page(series)).await;
+    assert!(shown.contains("Start tracking this channel"), "{shown}");
 }

@@ -125,6 +125,20 @@ pub const RUSTPIPED_DOCS: &[FoxdenDoc] = &[
             AnswerDoc::status(404, "No such user."),
         ],
     },
+    FoxdenDoc {
+        method: Method::POST,
+        path: "/foxden/Users/{userId}/Rustpiped/Options",
+        summary: "Sets how many next videos the user's tracked channels give the home Next Up.",
+        access: Access::User,
+        query: &[],
+        body: Some(BodyDoc::Json(foxden_openapi::schema::<OptionsBody>)),
+        answers: &[
+            AnswerDoc::json(200, "The link.", foxden_openapi::schema::<LinkStatusDto>),
+            AnswerDoc::status(400, "A limit past 100."),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(404, "No such user, or not linked."),
+        ],
+    },
 ];
 
 /// The rustpiped routes.
@@ -154,6 +168,11 @@ pub const RUSTPIPED_ROUTES: &[ApiRoute] = &[
         path: "/foxden/Users/{userId}/Rustpiped",
         endpoint: |filter| routing::on(filter, unlink),
     },
+    ApiRoute {
+        method: Method::POST,
+        path: "/foxden/Users/{userId}/Rustpiped/Options",
+        endpoint: |filter| routing::on(filter, save_options),
+    },
 ];
 
 /// The server's rustpiped settings (`rustpiped.toml`).
@@ -176,7 +195,21 @@ struct LinkStatusDto {
     library_id: Option<JfGuid>,
     linked_at: Option<JfDateTime>,
     last_sync: Option<JfDateTime>,
+    /// The most next videos the tracked channels give the home screen's
+    /// Next Up (ADR 0083); `None` when not linked.
+    home_next_up_limit: Option<u32>,
 }
+
+/// The user's options for their subscriptions.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+struct OptionsBody {
+    /// 0 to 100.
+    home_next_up_limit: u32,
+}
+
+/// The most `HomeNextUpLimit` may be.
+const MAX_HOME_NEXT_UP_LIMIT: u32 = 100;
 
 /// A link to make (no `Debug`: it holds the key).
 #[derive(Deserialize, JsonSchema)]
@@ -267,8 +300,36 @@ async fn link_status(
 ) -> Result<Response, ApiError> {
     let user = user_checks::self_or_admin(&state, &authorized.auth.info, &user_id).await?;
     let available = !rustpiped_settings(&state)?.address.is_empty();
-    let account = state.database.rustpiped_accounts().get(user.id).await?;
-    Ok(Json(status_dto(available, account.as_ref())).into_response())
+    let accounts = state.database.rustpiped_accounts();
+    let account = accounts.get(user.id).await?;
+    let limit = accounts.home_next_up_limit(user.id).await?;
+    Ok(Json(status_dto(available, account.as_ref(), limit)).into_response())
+}
+
+/// `POST /foxden/Users/{userId}/Rustpiped/Options`, body
+/// `{HomeNextUpLimit}`: the link with it saved; 404 when not linked.
+async fn save_options(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+    body: Result<JsonBody<OptionsBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let user = user_checks::self_or_admin(&state, &authorized.auth.info, &user_id).await?;
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("options"))?;
+    if body.home_next_up_limit > MAX_HOME_NEXT_UP_LIMIT {
+        return Err(refused("HomeNextUpLimit", "The limit is at most 100."));
+    }
+    let accounts = state.database.rustpiped_accounts();
+    if !accounts
+        .set_home_next_up_limit(user.id, body.home_next_up_limit)
+        .await?
+    {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    let available = !rustpiped_settings(&state)?.address.is_empty();
+    let account = accounts.get(user.id).await?;
+    let limit = accounts.home_next_up_limit(user.id).await?;
+    Ok(Json(status_dto(available, account.as_ref(), limit)).into_response())
 }
 
 /// `POST /foxden/Users/{userId}/Rustpiped`, body `{ApiKey}`: checks the key
@@ -329,7 +390,8 @@ async fn link(
         });
     }
     let account = accounts.get(user.id).await?;
-    Ok(Json(status_dto(true, account.as_ref())).into_response())
+    let limit = accounts.home_next_up_limit(user.id).await?;
+    Ok(Json(status_dto(true, account.as_ref(), limit)).into_response())
 }
 
 /// `DELETE /foxden/Users/{userId}/Rustpiped` (204): unlinks and deletes the
@@ -413,7 +475,11 @@ async fn library_for(state: &AppState, user: &UserDetails) -> Result<ItemId, Api
     Ok(library.id)
 }
 
-fn status_dto(available: bool, account: Option<&RustpipedAccount>) -> LinkStatusDto {
+fn status_dto(
+    available: bool,
+    account: Option<&RustpipedAccount>,
+    home_next_up_limit: Option<u32>,
+) -> LinkStatusDto {
     LinkStatusDto {
         available,
         linked: account.is_some(),
@@ -424,6 +490,7 @@ fn status_dto(available: bool, account: Option<&RustpipedAccount>) -> LinkStatus
         last_sync: account
             .and_then(|account| account.synced_at)
             .map(JfDateTime::from),
+        home_next_up_limit,
     }
 }
 

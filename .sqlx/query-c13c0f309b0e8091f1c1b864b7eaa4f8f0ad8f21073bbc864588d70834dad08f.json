@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tracked_series (user_id, item_id) VALUES ($1, $2)\n             ON CONFLICT (user_id, item_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c13c0f309b0e8091f1c1b864b7eaa4f8f0ad8f21073bbc864588d70834dad08f"
+}

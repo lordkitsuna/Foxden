@@ -103,12 +103,13 @@ pub async fn show(
             Ok(None)
         }
     };
-    let (sections, list, target, theme, songs) = futures_util::join!(
+    let (sections, list, target, theme, songs, tracking) = futures_util::join!(
         ItemSections::load(&state.api, &caller, &item),
         ListEntries::load(&state.api, &caller, &item, &shell),
         video_target(&state.api, &caller, &item, &shell, query.version.as_deref()),
         theme,
         songs,
+        channel_tracking(&state.api, &caller, &item, &shell),
     );
     let (sections, list, target, theme) = (sections?, list?, target?, theme?);
     let music_queue = music_queue(&item, &sections.music.tracks, songs?.as_deref());
@@ -126,7 +127,10 @@ pub async fn show(
     if shell.is_administrator {
         actions = actions.with_editor();
     }
-    let more = MoreMenu::for_item(&item, &shell, caller.base(), caller.token());
+    let mut more = MoreMenu::for_item(&item, &shell, caller.base(), caller.token());
+    if let Some(tracked) = tracking {
+        more = more.with_tracking(tracked);
+    }
     actions = actions.with_more(more);
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let scenes = item.clone();
@@ -171,6 +175,35 @@ pub async fn show(
         display,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// An item's channel tracking, as the API answers it (ADR 0083).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Tracking {
+    trackable: bool,
+    tracked: bool,
+}
+
+/// Whether `item`'s channel (a series of the user's own libraries, which
+/// the item is or is in) is tracked for the home Next Up; `None` when
+/// it is no such channel, or the answer did not come (the menu then
+/// leaves the entry out).
+async fn channel_tracking(
+    api: &ApiClient,
+    caller: &Caller,
+    item: &BaseItemDto,
+    shell: &ShellData,
+) -> Option<bool> {
+    if !matches!(
+        item.r#type,
+        BaseItemKind::Series | BaseItemKind::Season | BaseItemKind::Episode
+    ) {
+        return None;
+    }
+    let path = format!("/foxden/Users/{}/Items/{}/Tracked", shell.user_id, item.id);
+    let tracking = api.get::<Tracking>(caller, &path).await.ok()?;
+    tracking.trackable.then_some(tracking.tracked)
 }
 
 /// The video player's target for `item`, if it is a video, playing

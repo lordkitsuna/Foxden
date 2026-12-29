@@ -489,11 +489,11 @@ async fn hidden_items_switched_off(pool: PgPool) {
 }
 
 /// Over every library (the home screen), a user's own libraries (their
-/// rustpiped subscriptions, a series per channel) give at most two next
-/// episodes, of the series played last; their library's own row keeps
-/// them all.
+/// rustpiped subscriptions, a series per channel) give only the channels
+/// the user tracks (ADR 0083), at most their limit (2 by default) of the
+/// series played last; their library's own row keeps them all.
 #[foxden_test_database::test]
-async fn own_libraries_give_the_home_next_up_two_episodes(pool: PgPool) {
+async fn the_home_next_up_takes_only_tracked_channels(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
     let feed = common::add_library(&f, "Feed", LibraryType::TvShows).await;
@@ -505,7 +505,9 @@ async fn own_libraries_give_the_home_next_up_two_episodes(pool: PgPool) {
     )
     .await;
     play(&f, &andor[0], "2024-01-01T00:00:00Z").await;
+    let mut channels = Vec::new();
     for (channel, played) in [
+        ("W", "2024-05-01T00:00:00Z"),
         ("X", "2024-02-01T00:00:00Z"),
         ("Y", "2024-03-01T00:00:00Z"),
         ("Z", "2024-04-01T00:00:00Z"),
@@ -515,21 +517,48 @@ async fn own_libraries_give_the_home_next_up_two_episodes(pool: PgPool) {
         let videos = [episode(1, 1, first.leak()), episode(1, 2, second.leak())];
         let saved = add_series(&f, &feed, channel, &videos).await;
         play(&f, &saved[0], played).await;
+        channels.push(saved);
     }
+    let admin = f.users[0];
     sqlx::query("UPDATE libraries SET owner_id = $1 WHERE id = $2")
-        .bind(f.users[0])
+        .bind(admin)
         .bind(feed.id.as_uuid())
         .execute(f.database.pool())
         .await
         .expect("owned");
+    sqlx::query(
+        "INSERT INTO rustpiped_accounts (user_id, api_key, library_id) VALUES ($1, 'k', $2)",
+    )
+    .bind(admin)
+    .bind(feed.id.as_uuid())
+    .execute(f.database.pool())
+    .await
+    .expect("linked");
+    let home = || async {
+        common::names(&common::list(&f, "admin-token", "/Shows/NextUp").await)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>()
+    };
+    assert_eq!(home().await, ["A2"], "no channel is tracked at first");
 
-    let home = common::list(&f, "admin-token", "/Shows/NextUp").await;
+    // X, Y and Z tracked (Y by one of its videos); W is not.
+    for item in [
+        &channels[1][0].id,
+        &channels[2][1].links.series_id.expect("series"),
+        &channels[3][0].id,
+    ] {
+        let uri = format!("/foxden/Users/{admin}/Items/{item}/Tracked");
+        let (status, body) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
     assert_eq!(
-        common::names(&home),
+        home().await,
         ["Z2", "Y2", "A2"],
-        "the two series played last, and the rest of the libraries"
+        "the two tracked channels played last, and the rest of the libraries"
     );
-    assert_eq!(home["TotalRecordCount"], 3, "{home}");
+    let full = common::list(&f, "admin-token", "/Shows/NextUp").await;
+    assert_eq!(full["TotalRecordCount"], 3, "{full}");
     let paged = common::list(
         &f,
         "admin-token",
@@ -545,7 +574,95 @@ async fn own_libraries_give_the_home_next_up_two_episodes(pool: PgPool) {
     .await;
     assert_eq!(
         common::names(&own),
-        ["Z2", "Y2", "X2"],
-        "the library's own row keeps them all"
+        ["W2", "Z2", "Y2", "X2"],
+        "the library's own row keeps every channel"
+    );
+
+    let options = format!("/foxden/Users/{admin}/Rustpiped/Options");
+    let (status, body) =
+        common::post(&f, "admin-token", &options, &json!({"HomeNextUpLimit": 3})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("\"HomeNextUpLimit\":3"), "{body}");
+    assert_eq!(
+        home().await,
+        ["Z2", "Y2", "X2", "A2"],
+        "the limit is the user's"
+    );
+    let (status, _) =
+        common::post(&f, "admin-token", &options, &json!({"HomeNextUpLimit": 0})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(home().await, ["A2"], "none at 0");
+    let (status, _) = common::post(
+        &f,
+        "admin-token",
+        &options,
+        &json!({"HomeNextUpLimit": 101}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let untrack = format!("/foxden/Users/{admin}/Items/{}/Tracked", channels[3][1].id);
+    let (status, _) = common::send(&f, Method::DELETE, "admin-token", &untrack, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) =
+        common::post(&f, "admin-token", &options, &json!({"HomeNextUpLimit": 2})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        home().await,
+        ["Y2", "X2", "A2"],
+        "Z untracked by one of its videos"
+    );
+}
+
+/// Only a series of the user's own libraries (or one of its seasons or
+/// episodes) can be tracked; others answer whether they are trackable.
+#[foxden_test_database::test]
+async fn only_channels_of_own_libraries_are_tracked(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
+    let feed = common::add_library(&f, "Feed", LibraryType::TvShows).await;
+    let andor = add_series(&f, &shows, "Andor", &[episode(1, 1, "A1")]).await;
+    let channel = add_series(&f, &feed, "C", &[episode(1, 1, "C1")]).await;
+    let admin = f.users[0];
+    sqlx::query("UPDATE libraries SET owner_id = $1 WHERE id = $2")
+        .bind(admin)
+        .bind(feed.id.as_uuid())
+        .execute(f.database.pool())
+        .await
+        .expect("owned");
+    let tracking = |id: String| {
+        let uri = format!("/foxden/Users/{admin}/Items/{id}/Tracked");
+        let f = &f;
+        async move {
+            let (status, body) = common::get(f, "admin-token", &uri).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            serde_json::from_str::<serde_json::Value>(&body).expect("JSON")
+        }
+    };
+    let local = tracking(andor[0].id.to_string()).await;
+    assert_eq!(local, json!({"Trackable": false, "Tracked": false}));
+    let uri = format!("/foxden/Users/{admin}/Items/{}/Tracked", andor[0].id);
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a local series");
+    let video = channel[0].id.to_string();
+    assert_eq!(
+        tracking(video.clone()).await,
+        json!({"Trackable": true, "Tracked": false})
+    );
+    let uri = format!("/foxden/Users/{admin}/Items/{video}/Tracked");
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let series = channel[0].links.series_id.expect("series").to_string();
+    assert_eq!(
+        tracking(series).await,
+        json!({"Trackable": true, "Tracked": true}),
+        "the video tracked its channel"
+    );
+    let other = format!("/foxden/Users/{}/Items/{video}/Tracked", f.users[1]);
+    let (status, _) = common::send(&f, Method::POST, "erin-token", &other, None).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another user does not see the library"
     );
 }

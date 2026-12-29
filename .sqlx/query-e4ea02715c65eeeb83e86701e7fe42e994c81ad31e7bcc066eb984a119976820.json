@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT home_next_up_limit FROM rustpiped_accounts WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "home_next_up_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "home_next_up_limit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e4ea02715c65eeeb83e86701e7fe42e994c81ad31e7bcc066eb984a119976820"
+}

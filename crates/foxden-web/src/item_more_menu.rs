@@ -2,10 +2,12 @@
 //! jellyfin-web's `itemContextMenu` offers them there and with its
 //! conditions: add to a collection or playlist, download and copy the
 //! stream address (`CanDownload`), delete (`CanDelete`), the image,
-//! subtitle and lyrics editors, media info, and refresh metadata. The entries are
-//! links to pages of their own (`/web/add/...`, `/web/delete`,
-//! `/web/refresh`), so the menu works without script; only copying
-//! needs it.
+//! subtitle and lyrics editors, media info, and refresh metadata; and
+//! for a channel of the user's own libraries (or one of its videos),
+//! starting or stopping its tracking for the home Next Up (ADR 0083). The
+//! entries are links to pages of their own (`/web/add/...`,
+//! `/web/delete`, `/web/refresh`) or plain forms, so the menu works
+//! without script; only copying needs it.
 
 use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::enums::LocationType;
@@ -36,6 +38,9 @@ enum MoreEntry {
     EditLyrics,
     MediaInfo,
     Refresh,
+    /// Start (`false`: not tracked yet) or stop (`true`) tracking the
+    /// item's channel.
+    Tracking(bool),
 }
 
 /// The menu's entries for one item.
@@ -103,6 +108,14 @@ impl MoreMenu {
             id: item.id.to_string(),
             entries: Vec::new(),
         }
+    }
+
+    /// The menu with the tracking entry for an item whose channel can be
+    /// tracked, `tracked` saying whether it is.
+    #[must_use]
+    pub fn with_tracking(mut self, tracked: bool) -> Self {
+        self.entries.insert(0, MoreEntry::Tracking(tracked));
+        self
     }
 
     /// Whether the menu has nothing to offer.
@@ -230,5 +243,19 @@ fn entry_view(entry: MoreEntry, id: &str, text: Translations) -> AnyView {
         MoreEntry::EditLyrics => link(format!("web/item/{id}/lyrics"), text.get("EditLyrics")),
         MoreEntry::MediaInfo => link(format!("web/item/{id}/mediainfo"), text.get("MoreMediaInfo")),
         MoreEntry::Refresh => link(format!("web/refresh?id={id}"), text.get("RefreshMetadata")),
+        MoreEntry::Tracking(tracked) => {
+            let label = if tracked {
+                "FoxdenStopTrackingChannel"
+            } else {
+                "FoxdenStartTrackingChannel"
+            };
+            view! {
+                <form method="post" action=format!("web/item/{id}/tracked")>
+                    <input type="hidden" name="value" value=(!tracked).to_string()/>
+                    <button class="menu-item" type="submit">{text.get(label)}</button>
+                </form>
+            }
+            .into_any()
+        }
     }
 }
