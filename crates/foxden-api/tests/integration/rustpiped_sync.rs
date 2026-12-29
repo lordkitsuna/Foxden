@@ -469,7 +469,10 @@ async fn fake_rustpiped() -> Fake {
             })
             .post(|State(fake): State<Fake>, Json(body): Json<Value>| async move {
                 let video = body["videoId"].as_str().expect("videoId").to_owned();
-                let position = body["position"].as_f64().expect("position");
+                // rustpiped takes whole seconds only.
+                let Some(position) = body["position"].as_u64() else {
+                    return (StatusCode::BAD_REQUEST, Json(json!({"error": "bad position"})));
+                };
                 fake.history_log
                     .lock()
                     .expect("log")
@@ -479,7 +482,7 @@ async fn fake_rustpiped() -> Fake {
                 history.push(json!({
                     "service": "youtube", "id": video, "position": position, "watchedAt": now_ms()
                 }));
-                Json(json!({"ok": true}))
+                (StatusCode::OK, Json(json!({"ok": true})))
             }),
         )
         .route(
@@ -1343,7 +1346,7 @@ async fn positions_follow_the_user_through_rustpiped(pool: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     // 20 s of a 61.5 s video: played, as Jellyfin keeps no resume
     // point in items under 5 minutes; rustpiped hears the end.
-    history_received(&fake, "POST a 61.5").await;
+    history_received(&fake, "POST a 61").await;
 
     let (status, _) = common::post(
         &f,
@@ -1353,7 +1356,7 @@ async fn positions_follow_the_user_through_rustpiped(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    history_received(&fake, "POST c 61.5").await;
+    history_received(&fake, "POST c 61").await;
     let (status, _) = common::send(
         &f,
         Method::DELETE,

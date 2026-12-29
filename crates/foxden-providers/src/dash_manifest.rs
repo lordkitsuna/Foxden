@@ -1,17 +1,17 @@
 //! `DashManifest`: rustpiped's `/x/dash/{id}.mpd` answer (ADR 0010),
-//! read to describe a video's tracks, cut down to the one video and one
-//! audio representation a playback uses, and written again with its
-//! addresses moved onto Foxden's relay (`remote_relay` in foxden-api).
+//! read to describe a video's tracks and to list, for the one video and
+//! one audio representation a playback uses, what Foxden's relay
+//! (`remote_relay` in foxden-api) gives ffmpeg: a `SegmentList`'s
+//! initialization and segments with their lengths (which the relay
+//! turns into an HLS playlist), or a `BaseURL` read in byte ranges.
+//! ffmpeg gets no DASH manifest: jellyfin-ffmpeg builds without
+//! libxml2 have no DASH demuxer.
 //!
-//! The manifest is kept as a plain element tree, so parts this module
-//! does not know (Renard's two shapes: a `SegmentList` of signed
-//! addresses, or a `BaseURL` read in byte ranges) pass through as they
-//! came. Every absolute address in it must be on rustpiped's origin:
-//! ffmpeg fetches them through the relay, which reaches that origin
-//! only.
+//! The manifest is kept as a plain element tree. Every absolute address
+//! in it must be on rustpiped's origin: ffmpeg fetches them through the
+//! relay, which reaches that origin only.
 
 use std::borrow::Cow;
-use std::fmt::Write as _;
 
 use quick_xml::Reader;
 use quick_xml::XmlVersion;
@@ -109,48 +109,10 @@ impl DashManifest {
         found
     }
 
-    /// Keeps only the representations named in `ids`; adaptation sets
-    /// left empty go, and those with video come first in their period
-    /// (so ffmpeg numbers the video stream 0 and the audio 1).
-    pub fn keep(&mut self, ids: &[&str]) {
-        for period in self.root.elements_mut("Period") {
-            let mut video = Vec::new();
-            let mut others = Vec::new();
-            for node in period.children.drain(..) {
-                let Node::Element(mut set) = node else {
-                    others.push(node);
-                    continue;
-                };
-                if local_name(&set.name) != "AdaptationSet" {
-                    others.push(Node::Element(set));
-                    continue;
-                }
-                set.children.retain(|child| match child {
-                    Node::Element(element) if local_name(&element.name) == "Representation" => {
-                        element.attribute("id").is_some_and(|id| ids.contains(&id))
-                    }
-                    _ => true,
-                });
-                let kept: Vec<&Element> = set.elements("Representation").collect();
-                let Some(first) = kept.first() else {
-                    continue;
-                };
-                let is_video = track_of(&set, first) == Some(DashTrack::Video);
-                if is_video {
-                    video.push(Node::Element(set));
-                } else {
-                    others.push(Node::Element(set));
-                }
-            }
-            period.children = video;
-            period.children.append(&mut others);
-        }
-    }
-
-    /// Each representation's absolute addresses, in document order
-    /// (the order `to_xml` numbers them in): its initialization, then
-    /// its segments, or its one `BaseURL`. Addresses outside a
-    /// representation are listed under the id "".
+    /// Each representation's absolute addresses, in document order (the
+    /// numbers `media` gives): its initialization, then its segments, or
+    /// its one `BaseURL`. Addresses outside a representation are listed
+    /// under the id "".
     #[must_use]
     pub fn addresses(&self) -> Vec<DashAddresses> {
         let mut found: Vec<DashAddresses> = Vec::new();
@@ -167,16 +129,169 @@ impl DashManifest {
         found
     }
 
-    /// The manifest as XML, each absolute address replaced by what
-    /// `relay` makes of its representation's id and its number there
-    /// (as `addresses` lists them); relative ones are kept.
+    /// How representation `id` is read, its addresses named by their
+    /// numbers in `addresses`: a `SegmentList`'s initialization and
+    /// segments with their lengths, or a `BaseURL` as one segment as long
+    /// as the presentation. None when it is missing or neither.
     #[must_use]
-    pub fn to_xml(&self, relay: &dyn Fn(&str, usize) -> String) -> String {
-        let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        let mut counts = Vec::new();
-        write_element(&mut text, &self.root, "", &mut counts, relay);
-        text
+    pub fn media(&self, id: &str) -> Option<DashMedia> {
+        let (set, representation) = self.representation(id)?;
+        let mut addresses = Vec::new();
+        visit_addresses(representation, id, &mut |_, address| {
+            addresses.push(address.to_owned());
+        });
+        let number_of = |address: &str| addresses.iter().position(|known| known == address);
+        let is_webm = representation
+            .attribute("mimeType")
+            .or_else(|| set.attribute("mimeType"))
+            .is_some_and(|mime| mime.ends_with("/webm"));
+        let list = representation
+            .elements("SegmentList")
+            .next()
+            .or_else(|| set.elements("SegmentList").next());
+        if let Some(list) = list {
+            let initialization = list
+                .elements("Initialization")
+                .next()
+                .and_then(|initialization| initialization.attribute("sourceURL"))
+                .and_then(number_of);
+            let numbers: Vec<usize> = list
+                .elements("SegmentURL")
+                .filter_map(|segment| segment.attribute("media"))
+                .filter_map(number_of)
+                .collect();
+            let lengths = segment_lengths(list, numbers.len())?;
+            let segments = numbers
+                .into_iter()
+                .zip(lengths)
+                .map(|(number, seconds)| DashSegment { number, seconds })
+                .collect();
+            return Some(DashMedia {
+                initialization,
+                segments,
+                is_webm,
+            });
+        }
+        let base = representation.elements("BaseURL").next()?;
+        let seconds = self
+            .root
+            .attribute("mediaPresentationDuration")
+            .and_then(duration_seconds)?;
+        Some(DashMedia {
+            initialization: None,
+            segments: vec![DashSegment {
+                number: number_of(base.text().trim())?,
+                seconds,
+            }],
+            is_webm,
+        })
     }
+
+    /// Representation `id` and its adaptation set.
+    fn representation(&self, id: &str) -> Option<(&Element, &Element)> {
+        for period in self.root.elements("Period") {
+            for set in period.elements("AdaptationSet") {
+                for representation in set.elements("Representation") {
+                    if representation.attribute("id") == Some(id) {
+                        return Some((set, representation));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// How a representation is read: its initialization, then its
+/// segments, each a whole file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DashMedia {
+    pub initialization: Option<usize>,
+    pub segments: Vec<DashSegment>,
+    /// WebM, else MP4.
+    pub is_webm: bool,
+}
+
+/// An ISO 8601 duration as DASH writes it (`PT1H2M3.5S`, `P1DT2H`), in
+/// seconds; None when it is not one or is not positive.
+fn duration_seconds(text: &str) -> Option<f64> {
+    let rest = text.trim().strip_prefix('P')?;
+    let mut seconds = 0.0;
+    let mut number = String::new();
+    let mut in_time = false;
+    for character in rest.chars() {
+        let unit = match character {
+            'T' if !in_time && number.is_empty() => {
+                in_time = true;
+                continue;
+            }
+            '0'..='9' | '.' => {
+                number.push(character);
+                continue;
+            }
+            'D' if !in_time => 86_400.0,
+            'H' if in_time => 3_600.0,
+            'M' if in_time => 60.0,
+            'S' if in_time => 1.0,
+            _ => return None,
+        };
+        seconds += number.parse::<f64>().ok()? * unit;
+        number.clear();
+    }
+    (number.is_empty() && seconds > 0.0).then_some(seconds)
+}
+
+/// One segment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DashSegment {
+    /// Its address's number (`DashManifest::addresses`).
+    pub number: usize,
+    pub seconds: f64,
+}
+
+/// The lengths of a `SegmentList`'s `count` segments, in seconds: from
+/// its `SegmentTimeline` (`S` runs; `r` repeats, -1 to the end), else its
+/// `duration`; a timeline shorter than the list goes on with its last
+/// length. None without either.
+fn segment_lengths(list: &Element, count: usize) -> Option<Vec<f64>> {
+    let number = |element: &Element, name: &str| {
+        element
+            .attribute(name)
+            .and_then(|value| value.trim().parse::<f64>().ok())
+    };
+    let timescale = number(list, "timescale")
+        .filter(|timescale| *timescale > 0.0)
+        .unwrap_or(1.0);
+    let mut lengths = Vec::with_capacity(count);
+    if let Some(timeline) = list.elements("SegmentTimeline").next() {
+        for run in timeline.elements("S") {
+            let length = number(run, "d").filter(|length| *length > 0.0)? / timescale;
+            let repeats = number(run, "r").unwrap_or(0.0);
+            let times = if repeats < 0.0 {
+                count.saturating_sub(lengths.len())
+            } else {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "not negative; capped by the list"
+                )]
+                let repeats = repeats.min(count as f64) as usize;
+                repeats + 1
+            };
+            for _ in 0..times {
+                if lengths.len() == count {
+                    break;
+                }
+                lengths.push(length);
+            }
+        }
+    } else {
+        let length = number(list, "duration").filter(|length| *length > 0.0)? / timescale;
+        lengths.resize(count, length);
+    }
+    let last = *lengths.last()?;
+    lengths.resize(count, last);
+    Some(lengths)
 }
 
 /// One representation's absolute addresses.
@@ -212,17 +327,6 @@ fn visit_addresses(element: &Element, representation: &str, found: &mut dyn FnMu
     }
 }
 
-/// The next number of `representation`'s addresses.
-fn next_number(counts: &mut Vec<(String, usize)>, representation: &str) -> usize {
-    if let Some((_, count)) = counts.iter_mut().find(|(id, _)| id == representation) {
-        let number = *count;
-        *count += 1;
-        return number;
-    }
-    counts.push((representation.to_owned(), 1));
-    0
-}
-
 impl Element {
     fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
@@ -236,15 +340,6 @@ impl Element {
             Node::Element(element) if local_name(&element.name) == name => Some(element),
             _ => None,
         })
-    }
-
-    fn elements_mut<'a>(&'a mut self, name: &'a str) -> impl Iterator<Item = &'a mut Self> {
-        self.children
-            .iter_mut()
-            .filter_map(move |child| match child {
-                Node::Element(element) if local_name(&element.name) == name => Some(element),
-                _ => None,
-            })
     }
 
     /// The text directly inside.
@@ -420,50 +515,11 @@ fn local_name(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, local)| local)
 }
 
-fn write_element(
-    text: &mut String,
-    element: &Element,
-    representation: &str,
-    counts: &mut Vec<(String, usize)>,
-    relay: &dyn Fn(&str, usize) -> String,
-) {
-    let representation = if local_name(&element.name) == "Representation" {
-        element.attribute("id").unwrap_or_default()
-    } else {
-        representation
-    };
-    text.push('<');
-    text.push_str(&element.name);
-    for (key, value) in &element.attributes {
-        let value = if ADDRESS_ATTRIBUTES.contains(&local_name(key)) && is_absolute(value) {
-            Cow::Owned(relay(representation, next_number(counts, representation)))
-        } else {
-            Cow::Borrowed(value.as_str())
-        };
-        let _ = write!(text, " {key}=\"{}\"", escape::escape(value.as_ref()));
-    }
-    if element.children.is_empty() {
-        text.push_str("/>");
-        return;
-    }
-    text.push('>');
-    let is_address = local_name(&element.name) == "BaseURL";
-    for child in &element.children {
-        match child {
-            Node::Element(child) => write_element(text, child, representation, counts, relay),
-            Node::Text(part) if is_address && is_absolute(part.trim()) => {
-                let address = relay(representation, next_number(counts, representation));
-                text.push_str(&escape::escape(address));
-            }
-            Node::Text(part) => text.push_str(&escape::escape(part.as_str())),
-        }
-    }
-    let _ = write!(text, "</{}>", element.name);
-}
-
 #[cfg(test)]
 mod tests {
     use super::DashManifest;
+    use super::DashMedia;
+    use super::DashSegment;
     use super::DashTrack;
     use crate::RustpipedOrigin;
 
@@ -487,6 +543,7 @@ mod tests {
 <Representation id="136" codecs="avc1.4d401f" bandwidth="1500000" width="1280" height="720" frameRate="30000/1001">
   <SegmentList timescale="1000">
     <Initialization sourceURL="https://tube.example/proxy/sabr/S/136/init?expire=1&amp;qhash=H"/>
+    <SegmentTimeline><S t="0" d="5000"/></SegmentTimeline>
     <SegmentURL media="https://tube.example/proxy/sabr/S/136/1?expire=1&amp;qhash=H"/>
   </SegmentList>
 </Representation>
@@ -530,58 +587,80 @@ mod tests {
     }
 
     #[test]
-    fn kept_representations_come_video_first_on_the_relay() {
-        let mut manifest = DashManifest::parse(SEGMENT_LIST, &origin()).expect("parses");
-        manifest.keep(&["137", "140"]);
-        let ids: Vec<String> = manifest
-            .representations()
-            .into_iter()
-            .map(|found| found.id)
-            .collect();
-        assert_eq!(ids, ["137", "140"], "video first, the rest gone");
+    fn a_segment_list_gives_its_initialization_and_lengths() {
+        let manifest = DashManifest::parse(SEGMENT_LIST, &origin()).expect("parses");
         let addresses = manifest.addresses();
-        assert_eq!(addresses.len(), 2, "{addresses:?}");
-        assert_eq!(addresses[0].representation, "137");
+        let audio = addresses
+            .iter()
+            .find(|listed| listed.representation == "140")
+            .expect("audio");
         assert_eq!(
-            addresses[0].addresses,
+            audio.addresses,
             [
-                "https://tube.example/proxy/sabr/S/137/init?expire=1&qhash=H",
-                "https://tube.example/proxy/sabr/S/137/1?expire=1&qhash=H"
+                "https://tube.example/proxy/sabr/S/140/init?expire=1&qhash=H",
+                "https://tube.example/proxy/sabr/S/140/1?expire=1&qhash=H",
+                "https://tube.example/proxy/sabr/S/140/2?expire=1&qhash=H"
             ],
             "unescaped, in order"
         );
-        assert_eq!(addresses[1].addresses.len(), 3, "audio: init and two");
-        let relay = |representation: &str, number: usize| {
-            format!("http://relay/T/{representation}/{number}?a&b")
-        };
-        let text = manifest.to_xml(&relay);
-        assert!(
-            !text.contains("tube.example"),
-            "every address moved: {text}"
+        assert_eq!(
+            manifest.media("140"),
+            Some(DashMedia {
+                initialization: Some(0),
+                segments: vec![
+                    DashSegment {
+                        number: 1,
+                        seconds: 10.0
+                    },
+                    DashSegment {
+                        number: 2,
+                        seconds: 10.0
+                    }
+                ],
+                is_webm: false,
+            }),
+            "a run of two from the timeline"
         );
-        assert!(
-            text.contains(r#"<SegmentURL media="http://relay/T/137/1?a&amp;b"/>"#),
-            "numbered and escaped: {text}"
-        );
-        assert!(
-            text.contains(r#"<SegmentURL media="http://relay/T/140/2?a&amp;b"/>"#),
-            "{text}"
-        );
-        assert!(
-            text.contains(r#"<S t="0" d="10000" r="1"/>"#),
-            "the rest kept: {text}"
-        );
-        let again = DashManifest::parse(
-            &text,
-            &RustpipedOrigin::from_address("http://relay/").expect("origin"),
-        )
-        .expect("reads back");
-        assert_eq!(again.representations().len(), 2);
+        let video = manifest.media("136").expect("the video's list");
+        assert_eq!(video.segments.len(), 1, "{video:?}");
+        assert_eq!(manifest.media("248"), None, "no list and no file");
+        assert_eq!(manifest.media("999"), None, "no such representation");
     }
 
     #[test]
-    fn base_urls_move_too() {
-        let plain = r#"<MPD type="static"><Period><AdaptationSet mimeType="video/mp4">
+    fn timelines_repeat_to_the_end_and_lists_without_one_take_their_duration() {
+        let list = |inner: &str| {
+            format!(
+                r#"<MPD><Period><AdaptationSet contentType="video"><Representation id="1">
+<SegmentList timescale="1000"{inner}<SegmentURL media="https://tube.example/a/1"/>
+<SegmentURL media="https://tube.example/a/2"/><SegmentURL media="https://tube.example/a/3"/>
+</SegmentList></Representation></AdaptationSet></Period></MPD>"#
+            )
+        };
+        let lengths = |text: &str| {
+            let manifest = DashManifest::parse(text, &origin()).expect("parses");
+            let media = manifest.media("1").expect("a list");
+            media
+                .segments
+                .iter()
+                .map(|segment| segment.seconds)
+                .collect()
+        };
+        let repeated: Vec<f64> = lengths(&list(
+            r#"><SegmentTimeline><S t="0" d="5005" r="-1"/></SegmentTimeline>"#,
+        ));
+        assert_eq!(repeated, [5.005, 5.005, 5.005]);
+        let short: Vec<f64> = lengths(&list(
+            r#"><SegmentTimeline><S d="4000"/><S d="2000"/></SegmentTimeline>"#,
+        ));
+        assert_eq!(short, [4.0, 2.0, 2.0], "the last length goes on");
+        let fixed: Vec<f64> = lengths(&list(r#" duration="2500">"#));
+        assert_eq!(fixed, [2.5, 2.5, 2.5]);
+    }
+
+    #[test]
+    fn a_base_url_is_one_file() {
+        let plain = r#"<MPD type="static" mediaPresentationDuration="PT1M2.5S"><Period><AdaptationSet mimeType="video/webm">
 <Representation id="18" codecs="avc1.42001E, mp4a.40.2" bandwidth="500000">
 <BaseURL>https://tube.example/proxy/videoplayback?itag=18&amp;host=h</BaseURL>
 <SegmentBase indexRange="0-100"><Initialization range="0-50"/></SegmentBase>
@@ -591,13 +670,33 @@ mod tests {
             manifest.addresses()[0].addresses,
             ["https://tube.example/proxy/videoplayback?itag=18&host=h"]
         );
-        let text = manifest.to_xml(&|representation: &str, number: usize| {
-            format!("http://relay/T/{representation}/{number}")
-        });
-        assert!(
-            text.contains("<BaseURL>http://relay/T/18/0</BaseURL>"),
-            "{text}"
+        assert_eq!(
+            manifest.media("18"),
+            Some(DashMedia {
+                initialization: None,
+                segments: vec![DashSegment {
+                    number: 0,
+                    seconds: 62.5
+                }],
+                is_webm: true,
+            }),
+            "one segment, as long as the presentation"
         );
+    }
+
+    #[test]
+    fn durations_are_read_in_seconds() {
+        assert_eq!(super::duration_seconds("PT10S"), Some(10.0));
+        assert_eq!(super::duration_seconds("PT1H2M3.5S"), Some(3723.5));
+        assert_eq!(super::duration_seconds("P1DT1S"), Some(86_401.0));
+        assert_eq!(super::duration_seconds("PT0S"), None, "not positive");
+        assert_eq!(super::duration_seconds("PT1M2"), None, "no unit");
+        assert_eq!(
+            super::duration_seconds("P1M"),
+            None,
+            "months are not a length"
+        );
+        assert_eq!(super::duration_seconds("10S"), None);
     }
 
     #[test]

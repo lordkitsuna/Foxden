@@ -324,10 +324,11 @@ impl RustpipedClient {
     ) -> Result<(), RustpipedError> {
         let mut body = serde_json::json!({
             "videoId": video.as_str(),
-            "position": position.as_secs_f64(),
+            // Whole seconds: rustpiped refuses fractions (400).
+            "position": position.as_secs(),
         });
         if let Some(duration) = duration {
-            body["duration"] = serde_json::json!(duration.as_secs_f64());
+            body["duration"] = serde_json::json!(duration.as_secs());
         }
         self.send(Method::POST, "x/history", &[], Some(&body))
             .await?;

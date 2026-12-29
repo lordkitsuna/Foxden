@@ -199,6 +199,15 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   option such as `-headers` from a file (`-/headers` is refused); give
   ffmpeg a loopback relay that adds the secret instead, as
   `remote_relay` does for rustpiped's DASH streams (ADR 0010).
+- Not every jellyfin-ffmpeg build has a DASH demuxer: it needs
+  libxml2, which the Arch package's 8.1 build leaves out. Such a build
+  answers any `.mpd` with "Invalid data found when processing input"
+  and fetches nothing. Give ffmpeg HLS (fMP4 segments with
+  `EXT-X-MAP` play), as `remote_relay` does. A test on a machine whose
+  ffmpeg has the demuxer does not see the difference: to check, put
+  `-format_whitelist` without `dash` in front of ffmpeg's arguments
+  (a wrapper script, with `FOXDEN_SANDBOX=off` so the sandbox lets it
+  run).
 - The test app's router matches paths by case; `TranscodingUrl` says
   `/videos/`, so tests that follow it ask for `/Videos/` (the server's
   router takes either).

@@ -179,10 +179,17 @@ and VODs in 3–4. Facts that shape our side:
     and shared by that playback's requests (each new manifest is a new
     stream on rustpiped, which can take seconds to open: YouTube's
     ad-break wait); one unused for an hour is forgotten.
-  - The relay's manifest keeps only the chosen video and audio
-    representation (video first, so ffmpeg numbers it 0) and names
-    each address by representation and number, not rustpiped's signed
-    address. rustpiped drops a stream idle for 120 s (a paused
+  - ffmpeg gets HLS from the relay, not DASH: jellyfin-ffmpeg builds
+    without libxml2 (the Arch package's, 8.1) have no DASH demuxer and
+    refuse any manifest with "Invalid data found when processing
+    input". The relay reads the manifest itself and serves a master
+    playlist: the chosen video representation as its variant (first,
+    so ffmpeg numbers it 0), the chosen audio one as its audio
+    rendition, each a media playlist of its `SegmentList`'s
+    initialization (`EXT-X-MAP`) and segments, their lengths from the
+    `SegmentTimeline`; a `BaseURL` is one segment as long as the
+    presentation. It names each address by representation and number,
+    not rustpiped's signed address. rustpiped drops a stream idle for 120 s (a paused
     playback) and its addresses expire after 12 h: a segment answered
     404 or 403 makes the relay fetch the manifest again and send the
     request, once, to the address of the same representation ending in
