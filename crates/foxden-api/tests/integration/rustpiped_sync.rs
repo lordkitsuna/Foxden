@@ -612,11 +612,27 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK);
 
+    // Stored before release dates counted (rustpiped's discovery time);
+    // the next feed page does not send b again.
+    sqlx::query("UPDATE items SET date_created = now() WHERE id = $1")
+        .bind(uuid::Uuid::parse_str(&b_id).expect("an id"))
+        .execute(f.database.pool())
+        .await
+        .expect("dated by discovery");
     fake.second_channel.store(false, Ordering::SeqCst);
     fake.late_video.store(true, Ordering::SeqCst);
     run_task(&f, &task).await;
-    let (_, body) = common::get(&f, "erin-token", &format!("/Items/{b_id}")).await;
+    let (_, body) = common::get(
+        &f,
+        "erin-token",
+        &format!("/Items/{b_id}?Fields=DateCreated"),
+    )
+    .await;
     let renumbered = json_body(&body);
+    assert_eq!(
+        renumbered["DateCreated"], "2026-04-01T00:00:00.0000000Z",
+        "a stored episode the feed does not resend is dated by its release too"
+    );
     assert_eq!(
         renumbered["IndexNumber"], 3,
         "a late, older video moved it on"

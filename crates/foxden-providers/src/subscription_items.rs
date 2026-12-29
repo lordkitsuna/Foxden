@@ -142,6 +142,13 @@ impl SubscriptionItems {
             &mut leftovers,
         );
         for episode in episodes.values_mut() {
+            // Added when released, not when rustpiped first saw it: a
+            // channel's backfill finds years-old videos, which "Recently
+            // added" would put first. Every episode, every sync (stored
+            // ones the feed does not send again too), never in the future.
+            if let Some(released) = episode.dates.premiere_date {
+                episode.dates.date_created = released.min(context.now);
+            }
             // A premiere or stream whose time has come plays now.
             if episode.is_virtual
                 && episode
