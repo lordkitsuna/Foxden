@@ -330,6 +330,20 @@ fn a_tile_size_past_the_tile_group_is_an_error() {
 }
 
 #[test]
+fn a_tile_group_ending_before_it_starts_is_an_error() {
+    let mut frame = first_tiled_frame();
+    // tile_start_and_end_present_flag set, tg_start 3, tg_end 0.
+    let group_header = frame.size_field - 1;
+    assert_eq!(frame.data[group_header], 0, "a flag of 0, then alignment");
+    frame.data[group_header] = 0b1110_0000;
+    let error = Av1Stream::new().push(0, &frame.data).err();
+    assert!(
+        matches!(error, Some(DecodeError::InvalidStream(_))),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_frame_obu_shorter_than_the_frame_header_it_copies_is_an_error() {
     let mut frame = first_tiled_frame();
     // The tile group's header, a byte before the first tile size:

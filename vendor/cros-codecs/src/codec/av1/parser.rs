@@ -3801,6 +3801,15 @@ impl Parser {
             tg.tg_start = r.0.read_bits::<u32>(tile_bits)?;
             tg.tg_end = r.0.read_bits::<u32>(tile_bits)?;
         }
+        // 5.11.1: tg_start <= tg_end < NumTiles. The fields take as many
+        // bits as a power of two of tiles, so a tiling of another count
+        // could name a tile past its rows and columns.
+        if tg.tg_start > tg.tg_end || tg.tg_end >= num_tiles {
+            return Err(format!(
+                "Tile group of tiles {} to {} in a frame of {}",
+                tg.tg_start, tg.tg_end, num_tiles
+            ));
+        }
 
         r.byte_alignment()?;
 
@@ -3835,8 +3844,8 @@ impl Parser {
                 tile_col,
                 mi_row_start: self.mi_row_starts[tile_row as usize],
                 mi_row_end: self.mi_row_starts[tile_row as usize + 1],
-                mi_col_start: self.mi_row_starts[tile_col as usize],
-                mi_col_end: self.mi_row_starts[tile_col as usize + 1],
+                mi_col_start: self.mi_col_starts[tile_col as usize],
+                mi_col_end: self.mi_col_starts[tile_col as usize + 1],
             };
 
             tg.tiles.push(tile);

@@ -50,6 +50,13 @@ Changed:
   of an overflow; `parse_frame_obu`: a frame header longer than the
   frame OBU (a header copied from an earlier OBU while
   `SeenFrameHeader` is set) is an error instead of a slice out of range.
+- `src/codec/av1/parser.rs`, `parse_tile_group_obu`: `tg_start` and
+  `tg_end` must keep `tg_start <= tg_end < NumTiles` (5.11.1); their
+  fields take as many bits as a power of two of tiles, so with another
+  count a tile past the rows and columns indexed the starts out of
+  range. Each tile's `mi_col_start`/`mi_col_end` come from
+  `MiColStarts`, not `MiRowStarts` (foxden-gpu reads the frame header's
+  arrays, not these fields).
 - `src/codec/av1/parser.rs`, `setup_shear`, and `src/codec/av1/helpers.rs`,
   `round2signed64`: the `gamma0` and `delta0` products are computed in
   64 bits, as 7.11.3.6 needs (the `w * divFactor` product overflowed
