@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::rustpiped::remote_detail::RemoteDetails;
 use crate::rustpiped::remote_playback::RemotePlaylists;
+use crate::rustpiped::remote_relay::RemoteRelay;
 use crate::rustpiped::rustpiped_history::HistoryPushes;
 use crate::rustpiped::rustpiped_sync::LinkSyncs;
 use crate::rustpiped::rustpiped_sync::LiveSeen;
@@ -23,6 +24,8 @@ pub struct RustpipedState {
     pub playlists: Arc<RemotePlaylists>,
     /// Video details read lately (P20.9e).
     pub details: Arc<RemoteDetails>,
+    /// The relays ffmpeg reads DASH streams through, adding the key.
+    pub relay: Arc<RemoteRelay>,
     /// Each user's live broadcasts at their last sync (P20.9f).
     pub live_seen: Arc<LiveSeen>,
     /// When each user's videos were last pushed (P20.9g).
@@ -39,6 +42,7 @@ impl RustpipedState {
             link_syncs: Arc::new(LinkSyncs::default()),
             playlists: Arc::new(RemotePlaylists::default()),
             details: Arc::new(RemoteDetails::default()),
+            relay: Arc::new(RemoteRelay::default()),
             live_seen: Arc::new(LiveSeen::default()),
             history_pushes: Arc::new(HistoryPushes::default()),
         }

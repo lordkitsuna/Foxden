@@ -191,6 +191,18 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   future write time (clock skew) is re-read on every scan.
 
 
+## Secrets and ffmpeg's command line
+
+- ffmpeg command lines are logged (`ffmpeg_command`, the transcode
+  logs) and are visible in the process list: never put a key, token or
+  password on one. jellyfin-ffmpeg 7.1 has no way to read an input
+  option such as `-headers` from a file (`-/headers` is refused); give
+  ffmpeg a loopback relay that adds the secret instead, as
+  `remote_relay` does for rustpiped's DASH streams (ADR 0010).
+- The test app's router matches paths by case; `TranscodingUrl` says
+  `/videos/`, so tests that follow it ask for `/Videos/` (the server's
+  router takes either).
+
 ## Browse queries (foxden-db `ItemQuery`)
 - `restrictions: None` sees everything, users' own libraries (P20.9)
   included: it is for the server's own work. A route building a query

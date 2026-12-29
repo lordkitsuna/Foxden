@@ -1,6 +1,7 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
 mod body_limit;
+mod dash_manifest;
 mod denkeeper_client;
 mod denkeeper_command;
 mod denkeeper_episode;
@@ -37,6 +38,10 @@ mod wire_values;
 
 pub use body_limit::BodyError;
 pub use body_limit::BodyLimit;
+pub use dash_manifest::DashAddresses;
+pub use dash_manifest::DashManifest;
+pub use dash_manifest::DashRepresentation;
+pub use dash_manifest::DashTrack;
 pub use denkeeper_client::DenkeeperClient;
 pub use denkeeper_client::DenkeeperKey;
 pub use denkeeper_client::DenkeeperStatus;
@@ -78,6 +83,7 @@ pub use remote_item::RemoteItemKind;
 pub use remote_item::RemoteThumbnail;
 pub use remote_item::best_thumbnail;
 pub use remote_service::RemoteService;
+pub use rustpiped_client::RelayedAnswer;
 pub use rustpiped_client::RustpipedClient;
 pub use rustpiped_client::RustpipedConfig;
 pub use rustpiped_client::RustpipedKey;
@@ -90,6 +96,7 @@ pub use twitch_login::TwitchLogin;
 pub use twitch_vod::TwitchVod;
 pub use twitch_vod::TwitchVodPage;
 pub use video_detail::RemoteChapter;
+pub use video_detail::RemoteFormat;
 pub use video_detail::RemoteSubtitle;
 pub use video_detail::VideoDetail;
 pub use video_id::VideoId;

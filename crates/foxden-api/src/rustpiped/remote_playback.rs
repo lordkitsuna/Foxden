@@ -1,8 +1,18 @@
 //! Playing rustpiped's videos (ADR 0010, P20.9d): an episode whose
 //! path is `rustpiped://<owner>/youtube/video/<id>` plays rustpiped's
-//! HLS playlist (`/x/hls/<id>.m3u8`), read when playback starts.
+//! DASH manifest, or its HLS playlist (`/x/hls/<id>.m3u8`), read when
+//! playback starts.
 //!
-//! - Clients get the master playlist as a remote HTTP source (container
+//! - A recorded YouTube video whose detail (fetched with its owner's
+//!   key) names a DASH manifest plays that: rustpiped fetches it as the
+//!   owner, past YouTube's check on guests, and serves it and its
+//!   segments to that key alone. Clients cannot send the key, so they
+//!   never play it themselves: the server remuxes or transcodes it,
+//!   ffmpeg reading through `remote_relay`, which adds the key. The
+//!   video and audio are the representations within the client's
+//!   limits, H.264 and AAC first (copied to most clients).
+//! - Otherwise (live streams, Twitch, a rustpiped without the manifest)
+//!   clients get the master playlist as a remote HTTP source (container
 //!   `hls`), capped with `maxHeight` to the tallest variant within their
 //!   bitrate limit; those that take HLS play it directly, and the static
 //!   stream route redirects to it.
@@ -24,6 +34,8 @@ use foxden_media::EncodingRequest;
 use foxden_media::MediaProtocol;
 use foxden_media::MediaSource;
 use foxden_model::generated::enums::PlaybackErrorCode;
+use foxden_providers::DashRepresentation;
+use foxden_providers::DashTrack;
 use foxden_providers::HlsMaster;
 use foxden_providers::HlsVariant;
 use foxden_providers::RemoteService;
@@ -31,6 +43,7 @@ use foxden_providers::RemoteSubtitle;
 use foxden_providers::RustpipedClient;
 use foxden_providers::RustpipedError;
 use foxden_providers::RustpipedKey;
+use foxden_providers::RustpipedOrigin;
 use foxden_providers::TwitchLogin;
 use foxden_providers::VideoId;
 use reqwest::Url;
@@ -123,18 +136,39 @@ struct Kept {
     playlist: Arc<Playlist>,
 }
 
-/// A video's master playlist and its address (without `maxHeight`),
-/// and its subtitles (from its detail).
+/// What a video plays from, and its subtitles (from its detail).
 #[derive(Debug)]
 pub struct Playlist {
-    address: Url,
-    master: HlsMaster,
+    form: PlaylistForm,
     subtitles: Vec<RemoteSubtitle>,
     /// A live broadcast: endless.
     is_live: bool,
-    /// Whether the address takes `maxHeight` (YouTube's playlists do;
-    /// Twitch's do not).
-    takes_max_height: bool,
+}
+
+#[derive(Debug)]
+enum PlaylistForm {
+    /// The master playlist and its address (without `maxHeight`).
+    Hls {
+        address: Url,
+        master: HlsMaster,
+        /// Whether the address takes `maxHeight` (YouTube's playlists
+        /// do; Twitch's do not).
+        takes_max_height: bool,
+    },
+    Dash(DashSource),
+}
+
+/// A DASH manifest only its owner's key may read.
+#[derive(Debug)]
+struct DashSource {
+    /// rustpiped's address of the manifest.
+    address: String,
+    /// Acting as the item's owner.
+    client: RustpipedClient,
+    owner: Uuid,
+    /// The formats the detail lists (the manifest may hold fewer); what
+    /// clients are told before the manifest is read.
+    representations: Vec<DashRepresentation>,
 }
 
 impl RemotePlaylists {
@@ -255,6 +289,13 @@ pub async fn playlist(
         return Err(RemotePlaybackError::NoAddress);
     }
     let client = RustpipedClient::without_key(&state.rustpiped.http, &address)?;
+    if let Some(video) = video.as_ref().filter(|_| !is_live)
+        && let Some(playlist) = dash_playlist(state, &address, item, video).await
+    {
+        let playlist = Arc::new(playlist);
+        state.rustpiped.playlists.put(&key, Arc::clone(&playlist));
+        return Ok(Some(playlist));
+    }
     let url = match (&video, twitch_channel, twitch_vod) {
         (Some(video), _, _) => client.video_playlist(video, None)?,
         (None, Some(channel), _) => twitch_live_playlist(state, &address, item, &channel).await?,
@@ -272,11 +313,7 @@ pub async fn playlist(
     let origin = client.origin();
     let subtitles = match remote_detail::detail(state, item).await {
         Ok(detail) => detail
-            .map(|detail| {
-                let mut own = detail.subtitles.clone();
-                own.retain(|subtitle| origin.holds(&subtitle.url));
-                own
-            })
+            .map(|detail| own_subtitles(&detail.subtitles, &origin))
             .unwrap_or_default(),
         Err(error) => {
             tracing::warn!(%error, "no subtitles for a rustpiped video");
@@ -284,14 +321,69 @@ pub async fn playlist(
         }
     };
     let playlist = Arc::new(Playlist {
-        address: url,
-        master,
+        form: PlaylistForm::Hls {
+            address: url,
+            master,
+            takes_max_height: video.is_some(),
+        },
         subtitles,
         is_live,
-        takes_max_height: video.is_some(),
     });
     state.rustpiped.playlists.put(&key, Arc::clone(&playlist));
     Ok(Some(playlist))
+}
+
+/// The DASH source of a recorded YouTube video, when its detail (with
+/// its owner's key) names a manifest on rustpiped's origin; None
+/// otherwise, the HLS playlist then played (a failed detail is logged).
+async fn dash_playlist(
+    state: &AppState,
+    address: &str,
+    item: &Item,
+    video: &VideoId,
+) -> Option<Playlist> {
+    let detail = match remote_detail::detail(state, item).await {
+        Ok(detail) => detail?,
+        Err(error) => {
+            tracing::warn!(%error, video = video.as_str(), "no detail for a rustpiped video");
+            return None;
+        }
+    };
+    let manifest = detail.dash.as_deref()?;
+    let owner = owner_of(item)?;
+    let account = match state.database.rustpiped_accounts().get(owner).await {
+        Ok(account) => account?,
+        Err(error) => {
+            tracing::warn!(%error, "the owner of a rustpiped video cannot be read");
+            return None;
+        }
+    };
+    let key = RustpipedKey::new(account.api_key);
+    let client = RustpipedClient::try_new(&state.rustpiped.http, address, &key).ok()?;
+    let origin = client.origin();
+    if !origin.holds(manifest) {
+        tracing::warn!("a rustpiped manifest is not on rustpiped's address");
+        return None;
+    }
+    let representations = detail.representations();
+    Some(Playlist {
+        form: PlaylistForm::Dash(DashSource {
+            address: manifest.to_owned(),
+            client,
+            owner,
+            representations,
+        }),
+        subtitles: own_subtitles(&detail.subtitles, &origin),
+        is_live: false,
+    })
+}
+
+/// The subtitles on rustpiped's own address: the subtitle routes fetch
+/// them, and would read a path as a file.
+fn own_subtitles(subtitles: &[RemoteSubtitle], origin: &RustpipedOrigin) -> Vec<RemoteSubtitle> {
+    let mut own = subtitles.to_vec();
+    own.retain(|subtitle| origin.holds(&subtitle.url));
+    own
 }
 
 /// The Twitch channel whose live broadcast `item` is
@@ -347,20 +439,44 @@ async fn twitch_live_playlist(
 }
 
 impl Playlist {
-    /// Makes `source` the master playlist for a client: a remote HTTP
-    /// source capped to the tallest variant within `limits`, with that
-    /// variant's video and the audio as its streams.
+    /// Makes `source` what a client is offered: for HLS, the master
+    /// playlist as a remote HTTP source capped to the tallest variant
+    /// within `limits`, with that variant's video and the audio as its
+    /// streams; for DASH, the representations within `limits`, for the
+    /// server to remux or transcode (the client could not read it).
     pub fn play_directly(&self, source: &mut MediaSource, limits: VariantLimits) {
-        let variant = self.variant(limits);
-        let mut address = self.address.clone();
-        if let Some(height) = variant.height.filter(|_| self.takes_max_height) {
-            address
-                .query_pairs_mut()
-                .append_pair("maxHeight", &height.to_string());
+        match &self.form {
+            PlaylistForm::Hls {
+                address,
+                master,
+                takes_max_height,
+            } => {
+                let variant = variant(master, limits);
+                let mut address = address.clone();
+                if let Some(height) = variant.height.filter(|_| *takes_max_height) {
+                    address
+                        .query_pairs_mut()
+                        .append_pair("maxHeight", &height.to_string());
+                }
+                source.path = Some(address.to_string());
+                source.container = Some("hls".to_owned());
+                self.describe(source, master, variant, false);
+                // Clients send the playlist to their own player; it
+                // changes variant as it goes.
+                source.supports_direct_stream = false;
+            }
+            PlaylistForm::Dash(dash) => {
+                let chosen = choose_representations(&dash.representations, limits);
+                let chosen: Vec<&DashRepresentation> = dash
+                    .representations
+                    .iter()
+                    .filter(|found| chosen.contains(&found.id))
+                    .collect();
+                source.path = Some(dash.address.clone());
+                describe_dash(source, &chosen);
+                source.supports_direct_play = false;
+            }
         }
-        source.path = Some(address.to_string());
-        source.container = Some("hls".to_owned());
-        self.describe(source, variant, false);
         // External WebVTT tracks, which the subtitle routes fetch; the
         // transcoder gets none (it cannot burn in an address).
         for (index, subtitle) in (2..).zip(&self.subtitles) {
@@ -378,49 +494,60 @@ impl Playlist {
             });
             source.streams.push(stream);
         }
-        // Clients send the playlist to their own player; it changes
-        // variant as it goes.
-        source.supports_direct_stream = false;
     }
 
-    /// Makes `source` what the transcoder reads: the variant within
-    /// `limits`, with the audio rendition as a second input.
-    pub fn transcode(&self, source: &mut MediaSource, limits: VariantLimits) {
-        let variant = self.variant(limits);
-        source.path = Some(variant.playlist.to_string());
-        source.container = Some("hls".to_owned());
-        self.describe(source, variant, true);
+    /// Makes `source` what the transcoder reads: for HLS, the variant
+    /// within `limits`, with the audio rendition as a second input; for
+    /// DASH, the manifest cut to the representations within `limits`,
+    /// read through a relay opened for it.
+    ///
+    /// # Errors
+    /// rustpiped fails to give the manifest.
+    pub async fn transcode(
+        &self,
+        state: &AppState,
+        source: &mut MediaSource,
+        limits: VariantLimits,
+    ) -> Result<(), RemotePlaybackError> {
+        match &self.form {
+            PlaylistForm::Hls { .. } => self.transcode_hls(source, limits),
+            PlaylistForm::Dash(dash) => {
+                let choose = |found: &[DashRepresentation]| choose_representations(found, limits);
+                let reuse = format!("{} {} {limits:?}", dash.owner, dash.address);
+                let relayed = state
+                    .rustpiped
+                    .relay
+                    .open(&reuse, dash.client.clone(), &dash.address, &choose)
+                    .await?;
+                source.path = Some(relayed.address);
+                let chosen: Vec<&DashRepresentation> = relayed.representations.iter().collect();
+                describe_dash(source, &chosen);
+            }
+        }
+        Ok(())
     }
 
-    /// The tallest video variant within `limits`, else the smallest one
-    /// (a source that plays beats none); variants without pictures only
-    /// when there is nothing else.
-    fn variant(&self, limits: VariantLimits) -> &HlsVariant {
-        let size = |variant: &&HlsVariant| (variant.height, variant.bandwidth);
-        let videos: Vec<&HlsVariant> = self
-            .master
-            .variants
-            .iter()
-            .filter(|variant| variant.has_video())
-            .collect();
-        let candidates = if videos.is_empty() {
-            self.master.variants.iter().collect()
-        } else {
-            videos
-        };
-        candidates
-            .iter()
-            .copied()
-            .filter(|variant| limits.allows(variant))
-            .max_by_key(size)
-            .or_else(|| candidates.iter().copied().min_by_key(size))
-            .expect("a fetched playlist has a variant")
+    /// `transcode` for an HLS playlist: one variant, the audio a second
+    /// input (nothing for DASH).
+    fn transcode_hls(&self, source: &mut MediaSource, limits: VariantLimits) {
+        if let PlaylistForm::Hls { master, .. } = &self.form {
+            let variant = variant(master, limits);
+            source.path = Some(variant.playlist.to_string());
+            source.container = Some("hls".to_owned());
+            self.describe(source, master, variant, true);
+        }
     }
 
     /// The source's fields and streams for `variant`: its video at 0,
     /// its audio at 1 (the group's rendition, a second input to the
     /// transcoder when `separate_audio`).
-    fn describe(&self, source: &mut MediaSource, variant: &HlsVariant, separate_audio: bool) {
+    fn describe(
+        &self,
+        source: &mut MediaSource,
+        master: &HlsMaster,
+        variant: &HlsVariant,
+        separate_audio: bool,
+    ) {
         source.protocol = MediaProtocol::Http;
         source.is_remote = true;
         if self.is_live {
@@ -447,7 +574,7 @@ impl Playlist {
         match variant
             .audio_group
             .as_deref()
-            .and_then(|group| self.master.audio_of(group))
+            .and_then(|group| master.audio_of(group))
         {
             Some(rendition) => {
                 audio.codec = variant.audio_codec().map(str::to_owned);
@@ -470,6 +597,120 @@ impl Playlist {
     }
 }
 
+/// The tallest video variant within `limits`, else the smallest one (a
+/// source that plays beats none); variants without pictures only when
+/// there is nothing else.
+fn variant(master: &HlsMaster, limits: VariantLimits) -> &HlsVariant {
+    let size = |variant: &&HlsVariant| (variant.height, variant.bandwidth);
+    let videos: Vec<&HlsVariant> = master
+        .variants
+        .iter()
+        .filter(|variant| variant.has_video())
+        .collect();
+    let candidates = if videos.is_empty() {
+        master.variants.iter().collect()
+    } else {
+        videos
+    };
+    candidates
+        .iter()
+        .copied()
+        .filter(|variant| limits.allows(variant))
+        .max_by_key(size)
+        .or_else(|| candidates.iter().copied().min_by_key(size))
+        .expect("a fetched playlist has a variant")
+}
+
+/// The ids of the representations a playback within `limits` uses: the
+/// audio with the most bits (AAC first), and the tallest video that fits
+/// beside it (H.264 first, which most clients take as it is), else the
+/// smallest one.
+fn choose_representations(found: &[DashRepresentation], limits: VariantLimits) -> Vec<String> {
+    let is = |found: &DashRepresentation, codec: &str| found.codec.as_deref() == Some(codec);
+    let audio = found
+        .iter()
+        .filter(|found| found.track == DashTrack::Audio && found.codec.is_some())
+        .max_by_key(|found| (is(found, "aac"), found.bandwidth));
+    let audio_bitrate = audio.and_then(|audio| audio.bandwidth).unwrap_or(0);
+    let videos: Vec<&DashRepresentation> = found
+        .iter()
+        .filter(|found| found.track == DashTrack::Video && found.codec.is_some())
+        .collect();
+    let fits = |video: &&&DashRepresentation| {
+        let within = |value: Option<u32>, limit: Option<u32>| match (value, limit) {
+            (Some(value), Some(limit)) => value <= limit,
+            _ => true,
+        };
+        let bitrate_within = match (video.bandwidth, limits.max_bitrate) {
+            (Some(bandwidth), Some(limit)) => {
+                i64::try_from(bandwidth + audio_bitrate).is_ok_and(|bitrate| bitrate <= limit)
+            }
+            _ => true,
+        };
+        bitrate_within
+            && within(video.width, limits.max_width)
+            && within(video.height, limits.max_height)
+    };
+    let video = videos
+        .iter()
+        .filter(fits)
+        .max_by_key(|video| (is(video, "h264"), video.height, video.bandwidth))
+        .or_else(|| {
+            videos
+                .iter()
+                .min_by_key(|video| (!is(video, "h264"), video.height, video.bandwidth))
+        });
+    video
+        .into_iter()
+        .copied()
+        .chain(audio)
+        .map(|found| found.id.clone())
+        .collect()
+}
+
+/// The source's fields and streams for DASH representations: the
+/// video at 0, the audio at 1 (as the relay's manifest orders them).
+fn describe_dash(source: &mut MediaSource, chosen: &[&DashRepresentation]) {
+    source.protocol = MediaProtocol::Http;
+    source.is_remote = true;
+    source.container = Some("mp4".to_owned());
+    source.size = None;
+    source.etag = None;
+    source.timestamp = None;
+    source.peak_bitrate = None;
+    let bitrate: u64 = chosen.iter().filter_map(|found| found.bandwidth).sum();
+    source.bitrate = i32::try_from(bitrate).ok().filter(|bitrate| *bitrate > 0);
+    let video_of = chosen.iter().find(|found| found.track == DashTrack::Video);
+    let audio_of = chosen.iter().find(|found| found.track == DashTrack::Audio);
+    let mut streams = Vec::new();
+    if let Some(found) = video_of {
+        let mut video = MediaStream::new(0, MediaStreamType::Video);
+        video.codec.clone_from(&found.codec);
+        video.video.width = found.width.and_then(|width| i32::try_from(width).ok());
+        video.video.height = found.height.and_then(|height| i32::try_from(height).ok());
+        video.video.average_frame_rate = found.frame_rate;
+        video.video.real_frame_rate = found.frame_rate;
+        video.flags.is_default = true;
+        streams.push(video);
+    }
+    let index = i32::try_from(streams.len()).unwrap_or(1);
+    let mut audio = MediaStream::new(index, MediaStreamType::Audio);
+    audio.flags.is_default = true;
+    audio.audio.channels = Some(2);
+    if let Some(found) = audio_of {
+        audio.codec.clone_from(&found.codec);
+        audio.audio.channels = found
+            .channels
+            .and_then(|channels| i32::try_from(channels).ok())
+            .or(audio.audio.channels);
+        audio.language.clone_from(&found.language);
+    }
+    streams.push(audio);
+    source.streams = streams;
+    source.default_audio_stream_index = Some(index);
+    source.default_subtitle_stream_index = None;
+}
+
 #[cfg(test)]
 mod tests {
     use foxden_core::Item;
@@ -482,6 +723,7 @@ mod tests {
     use reqwest::Url;
 
     use super::Playlist;
+    use super::PlaylistForm;
     use super::RemotePlaybackError;
     use super::VariantLimits;
 
@@ -522,11 +764,13 @@ mod tests {
         let origin = RustpipedOrigin::from_address("https://tube.example").expect("an address");
         let master = HlsMaster::parse(text, &address, &origin).expect("parses");
         Playlist {
-            address,
-            master,
+            form: PlaylistForm::Hls {
+                address,
+                master,
+                takes_max_height: true,
+            },
             subtitles: Vec::new(),
             is_live: false,
-            takes_max_height: true,
         }
     }
 
@@ -595,7 +839,7 @@ mod tests {
             max_height: Some(400),
             ..VariantLimits::default()
         };
-        playlist().transcode(&mut source, limits);
+        playlist().transcode_hls(&mut source, limits);
         assert_eq!(
             source.path.as_deref(),
             Some("https://tube.example/x/hls/360.m3u8"),
@@ -613,11 +857,108 @@ mod tests {
             max_height: Some(100),
             ..VariantLimits::default()
         };
-        playlist().transcode(&mut smallest, tiny);
+        playlist().transcode_hls(&mut smallest, tiny);
         assert_eq!(
             smallest.path.as_deref(),
             Some("https://tube.example/x/hls/360.m3u8"),
             "none fits: the smallest"
         );
+    }
+
+    fn representation(
+        id: &str,
+        track: foxden_providers::DashTrack,
+        codec: &str,
+        bandwidth: u64,
+        height: Option<u32>,
+    ) -> foxden_providers::DashRepresentation {
+        foxden_providers::DashRepresentation {
+            id: id.to_owned(),
+            track,
+            codec: Some(codec.to_owned()),
+            bandwidth: Some(bandwidth),
+            width: height.map(|height| height * 16 / 9),
+            height,
+            frame_rate: None,
+            channels: None,
+            language: None,
+        }
+    }
+
+    #[test]
+    fn dash_plays_h264_and_aac_within_the_limits() {
+        use foxden_providers::DashTrack::Audio;
+        use foxden_providers::DashTrack::Video;
+
+        let found = [
+            representation("251", Audio, "opus", 160_000, None),
+            representation("140", Audio, "aac", 130_000, None),
+            representation("136", Video, "h264", 1_500_000, Some(720)),
+            representation("137", Video, "h264", 4_000_000, Some(1080)),
+            representation("271", Video, "vp9", 9_000_000, Some(1440)),
+        ];
+        let choose = |limits| super::choose_representations(&found, limits);
+        assert_eq!(
+            choose(VariantLimits::default()),
+            ["137", "140"],
+            "H.264 before a taller VP9, AAC before Opus"
+        );
+        let three_megabits = VariantLimits {
+            max_bitrate: Some(3_000_000),
+            ..VariantLimits::default()
+        };
+        assert_eq!(choose(three_megabits), ["136", "140"], "within the bitrate");
+        let tiny = VariantLimits {
+            max_height: Some(100),
+            ..VariantLimits::default()
+        };
+        assert_eq!(
+            choose(tiny),
+            ["136", "140"],
+            "none fits: the smallest H.264"
+        );
+        let vp9_only = [representation("271", Video, "vp9", 9_000_000, Some(1440))];
+        assert_eq!(
+            super::choose_representations(&vp9_only, VariantLimits::default()),
+            ["271"],
+            "what there is"
+        );
+    }
+
+    #[test]
+    fn dash_is_offered_for_the_server_to_play() {
+        use foxden_providers::DashTrack::Audio;
+        use foxden_providers::DashTrack::Video;
+
+        let http = foxden_providers::RustpipedClient::http_client("test").expect("http");
+        let client = foxden_providers::RustpipedClient::without_key(&http, "https://tube.example")
+            .expect("a client");
+        let playlist = Playlist {
+            form: PlaylistForm::Dash(super::DashSource {
+                address: "https://tube.example/x/dash/abc.mpd".to_owned(),
+                client,
+                owner: uuid::Uuid::nil(),
+                representations: vec![
+                    representation("140", Audio, "aac", 130_000, None),
+                    representation("137", Video, "h264", 4_000_000, Some(1080)),
+                ],
+            }),
+            subtitles: Vec::new(),
+            is_live: false,
+        };
+        let mut source = MediaSource::new("id".to_owned());
+        playlist.play_directly(&mut source, VariantLimits::default());
+        assert!(!source.supports_direct_play, "the client cannot read it");
+        assert!(source.supports_direct_stream, "remuxed by the server");
+        assert_eq!(source.protocol, MediaProtocol::Http);
+        assert_eq!(source.bitrate, Some(4_130_000), "video and audio");
+        let video = source.video_stream().expect("video");
+        assert_eq!(video.index, 0);
+        assert_eq!(
+            (video.codec.as_deref(), video.video.height),
+            (Some("h264"), Some(1080))
+        );
+        assert_eq!(source.streams[1].codec.as_deref(), Some("aac"));
+        assert_eq!(source.default_audio_stream_index, Some(1));
     }
 }

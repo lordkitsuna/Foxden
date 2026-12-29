@@ -2,6 +2,7 @@
 
 pub mod remote_detail;
 pub mod remote_playback;
+pub mod remote_relay;
 pub mod rustpiped_history;
 pub mod rustpiped_routes;
 pub mod rustpiped_sync;

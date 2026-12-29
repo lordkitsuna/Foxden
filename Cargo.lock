@@ -1864,6 +1864,7 @@ dependencies = [
  "foxden-images",
  "foxden-library",
  "image",
+ "quick-xml",
  "reqwest",
  "rustls",
  "serde",

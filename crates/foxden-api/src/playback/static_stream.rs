@@ -132,7 +132,9 @@ pub async fn for_transcoder(
     request: &EncodingRequest,
 ) -> Result<(), ApiError> {
     if let Some(playlist) = remote_playback::playlist(state, item).await? {
-        playlist.transcode(source, VariantLimits::of_request(request));
+        playlist
+            .transcode(state, source, VariantLimits::of_request(request))
+            .await?;
     }
     Ok(())
 }

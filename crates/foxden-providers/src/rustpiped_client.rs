@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 
 use crate::BodyError;
 use crate::BodyLimit;
+use crate::DashManifest;
 use crate::FeedPage;
 use crate::FeedStart;
 use crate::HistoryPage;
@@ -44,6 +45,10 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The wait when a 429 carries no usable `Retry-After`.
 const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// How long a relayed answer may take in all: a segment read in one
+/// range can be long; a stalled one ends on ffmpeg's read timeout.
+const RELAY_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// The largest answer read; a feed page of 200 items is far below.
 const MAX_ANSWER_BYTES: usize = 16 * 1024 * 1024;
@@ -380,6 +385,55 @@ impl RustpipedClient {
         HlsMaster::parse(&text, &address, &self.origin()).map_err(RustpipedError::InvalidAnswer)
     }
 
+    /// Fetches the DASH manifest at `address` (a detail's `dash`) as the
+    /// key's user; the addresses it names must be on rustpiped's origin
+    /// (`DashManifest::parse`).
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `InvalidAddress` when `address` is not on
+    /// rustpiped's origin, `InvalidAnswer` when it is not a manifest.
+    pub async fn dash_manifest(&self, address: &str) -> Result<DashManifest, RustpipedError> {
+        let mut response = self
+            .relay(address, None, false)
+            .await?
+            .error_for_rustpiped()
+            .await?;
+        let body = read_body(&mut response).await?;
+        let text = String::from_utf8_lossy(&body);
+        DashManifest::parse(&text, &self.origin()).map_err(RustpipedError::InvalidAnswer)
+    }
+
+    /// Sends `GET` (or `HEAD`) for `address`, on rustpiped's origin, as
+    /// the key's user, with the byte `range` asked for; the answer as it
+    /// came, whatever its status, for a relay to pass on.
+    ///
+    /// # Errors
+    /// `InvalidAddress` when `address` is elsewhere; `Network`.
+    pub async fn relay(
+        &self,
+        address: &str,
+        range: Option<&HeaderValue>,
+        head: bool,
+    ) -> Result<RelayedAnswer, RustpipedError> {
+        let Some(url) = self.origin().own_url(address) else {
+            return Err(RustpipedError::InvalidAddress(
+                "not on rustpiped's address".to_owned(),
+            ));
+        };
+        let method = if head { Method::HEAD } else { Method::GET };
+        let mut request = self.client.request(method, url).timeout(RELAY_TIMEOUT);
+        if let Some(authorization) = &self.authorization {
+            request = request.header(header::AUTHORIZATION, authorization.clone());
+        }
+        if let Some(range) = range {
+            request = request.header(header::RANGE, range.clone());
+        }
+        let response = request.send().await.map_err(|error| {
+            RustpipedError::Network(error_chain::error_chain(&error.without_url()))
+        })?;
+        Ok(RelayedAnswer { response })
+    }
+
     /// The HLS playlist of a Twitch channel's live broadcast.
     ///
     /// # Errors
@@ -451,6 +505,31 @@ impl RustpipedClient {
         if status.is_success() {
             return Ok(body);
         }
+        Err(error_for(status, &body, retry_after))
+    }
+}
+
+/// An answer from rustpiped for a relay: its status and headers, and
+/// its body to stream on.
+#[derive(Debug)]
+pub struct RelayedAnswer {
+    pub response: Response,
+}
+
+impl RelayedAnswer {
+    /// The response when its status is a success, else rustpiped's
+    /// error.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn error_for_rustpiped(self) -> Result<Response, RustpipedError> {
+        let mut response = self.response;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        let retry_after = retry_after(response.headers());
+        let body = read_body(&mut response).await?;
         Err(error_for(status, &body, retry_after))
     }
 }

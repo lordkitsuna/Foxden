@@ -186,7 +186,7 @@ fn variant(playlist: Url, attributes: &[(String, String)]) -> HlsVariant {
 }
 
 /// An RFC 6381 codec (`avc1.64001f`) as Jellyfin names it, when known.
-fn codec_name(codec: &str) -> Option<String> {
+pub(crate) fn codec_name(codec: &str) -> Option<String> {
     let codec = codec.trim();
     let family = codec
         .split('.')

@@ -160,3 +160,35 @@ and VODs in 3–4. Facts that shape our side:
   It has no run time while live, which playback reads as endless; the
   recheck through the batch lookup turns it into the recording (a run
   time, a playlist cached apart from the stream's). P20.9h is done.
+- 2026-12-29: YouTube's check on guests now refuses rustpiped's plain
+  stream links for this server, and `/x/hls` stays a guest's. So a
+  recorded YouTube video whose detail (`/x/streams/youtube/{id}`,
+  fetched with the owner's key) names `dash` plays rustpiped's
+  signed-in DASH manifest (`/x/dash/{id}.mpd`) instead. rustpiped
+  serves that manifest and every segment in it only to the key that
+  opened it, so:
+  - Clients never get it: `PlaybackInfo` offers no direct play, and
+    the server remuxes (H.264 and AAC are chosen first, so most clients
+    get a copy) or transcodes it. The representations are the tallest
+    within the client's limits, the audio's bits counted.
+  - ffmpeg reads it through `remote_relay`, a listener on a loopback
+    port of its own: the key would otherwise go on ffmpeg's command
+    line (jellyfin-ffmpeg 7.1 cannot read `-headers` from a file),
+    which is logged and seen in the process list. A relay is opened
+    per playback (owner, manifest, limits), named by a random token,
+    and shared by that playback's requests (each new manifest is a new
+    stream on rustpiped, which can take seconds to open: YouTube's
+    ad-break wait); one unused for an hour is forgotten.
+  - The relay's manifest keeps only the chosen video and audio
+    representation (video first, so ffmpeg numbers it 0) and names
+    each address by representation and number, not rustpiped's signed
+    address. rustpiped drops a stream idle for 120 s (a paused
+    playback) and its addresses expire after 12 h: a segment answered
+    404 or 403 makes the relay fetch the manifest again and send the
+    request to the new address of the same number, once. Both of
+    rustpiped's shapes pass through: a `SegmentList` of signed
+    addresses, or a `BaseURL` read in byte ranges (`Range` passed on).
+  - Every absolute address in the manifest must be on rustpiped's
+    origin (`DashManifest::parse`), as with the HLS playlists.
+  - Without `dash` (live streams, which `/x/dash` refuses; a rustpiped
+    before the route) playback stays on `/x/hls`, as before.

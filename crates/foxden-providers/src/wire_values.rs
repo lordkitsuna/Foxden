@@ -40,6 +40,23 @@ where
     Ok(count.and_then(|count| u64::try_from(count).ok()))
 }
 
+/// A whole number, possibly sent as a float; negative (-1: unknown) or
+/// not finite means none.
+pub fn whole_unless_negative<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let number = Option::<f64>::deserialize(deserializer)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked finite and not negative; rounded"
+    )]
+    Ok(number
+        .filter(|number| number.is_finite() && *number >= 0.0)
+        .map(|number| number.round() as u64))
+}
+
 /// Unix milliseconds, where 0 or less (-1: unknown) means none.
 pub fn time_unless_unset<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
 where
