@@ -4,6 +4,7 @@
 //! reads only each cue point's first `CueTrackPositions`; every one is
 //! read here, so a cue point shared by several tracks counts for each.
 
+use std::collections::HashSet;
 use std::io::Read;
 use std::io::Seek;
 
@@ -66,7 +67,9 @@ impl CuePoints {
                 continue;
             };
             let time = element::unsigned(time);
-            let first_of_point = positions.len();
+            // A track's first position in a point counts; a set, as a
+            // crafted point may list a million tracks.
+            let mut seen = HashSet::new();
             for track_positions in &children {
                 if track_positions.id != ids::CUE_TRACK_POSITIONS {
                     continue;
@@ -76,10 +79,7 @@ impl CuePoints {
                 else {
                     continue;
                 };
-                if positions[first_of_point..]
-                    .iter()
-                    .any(|known| known.track == track)
-                {
+                if !seen.insert(track) {
                     continue;
                 }
                 positions.push(CuePosition {
