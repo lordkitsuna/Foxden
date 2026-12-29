@@ -2901,19 +2901,20 @@ impl Parser {
 
         let (div_shift, div_factor) = helpers::resolve_divisor(warp_params[2])?;
 
-        let v = i64::from(warp_params[4] << WARPEDMODEL_PREC_BITS);
-        let v = (v * i64::from(div_factor)) as i32;
-        let gamma0 = helpers::clip3(-32678, 32767, helpers::round2signed(v, div_shift)?);
+        // 7.11.3.6: the products need 64 bits (read_global_param keeps
+        // the parameters under 2^17, and divFactor is at most 2^14).
+        let overflow = || String::from("Global motion parameters out of range");
+        let v = i64::from(warp_params[4]) << WARPEDMODEL_PREC_BITS;
+        let v = v.checked_mul(i64::from(div_factor)).ok_or_else(overflow)?;
+        let gamma0 = helpers::round2signed64(v, div_shift).clamp(-32768, 32767) as i32;
 
-        let w = warp_params[3] * warp_params[4];
+        let w = i64::from(warp_params[3]) * i64::from(warp_params[4]);
+        let w = w.checked_mul(i64::from(div_factor)).ok_or_else(overflow)?;
 
-        let delta0 = helpers::clip3(
-            -32768,
-            32767,
-            warp_params[5]
-                - helpers::round2signed(w * div_factor, div_shift)?
-                - (1 << WARPEDMODEL_PREC_BITS),
-        );
+        let delta0 = (i64::from(warp_params[5])
+            - helpers::round2signed64(w, div_shift)
+            - (1 << WARPEDMODEL_PREC_BITS))
+            .clamp(-32768, 32767) as i32;
 
         let alpha =
             helpers::round2signed(alpha0, WARP_PARAM_REDUCE_BITS)? << WARP_PARAM_REDUCE_BITS;
@@ -3805,7 +3806,7 @@ impl Parser {
 
         let end_bit_pos = r.0.position();
         let header_bytes = (end_bit_pos - start_bit_pos) / 8;
-        sz -= header_bytes;
+        sz = sz.checked_sub(header_bytes).ok_or("Tile group header past the OBU's end")?;
 
         let mut tile_num = tg.tg_start;
         while tile_num <= tg.tg_end {
@@ -3815,10 +3816,16 @@ impl Parser {
             let tile_size;
 
             if last_tile {
-                tile_size = u32::try_from(sz).unwrap();
+                tile_size = u32::try_from(sz).map_err(|_| format!("Tile size {} too large", sz))?;
             } else {
-                tile_size = r.0.read_le::<u32>(self.tile_size_bytes.try_into().unwrap())? + 1;
-                sz -= u64::from(tile_size + self.tile_size_bytes);
+                // tile_size_minus_1 is up to 32 bits: count in 64.
+                let size_minus_1: u32 = r.0.read_le(self.tile_size_bytes.try_into().unwrap())?;
+                let size = u64::from(size_minus_1) + 1;
+                sz = sz
+                    .checked_sub(size + u64::from(self.tile_size_bytes))
+                    .ok_or_else(|| format!("Tile size {} past the tile group's end", size))?;
+                tile_size =
+                    u32::try_from(size).map_err(|_| format!("Tile size {} too large", size))?;
             }
 
             let tile = Tile {
@@ -3862,6 +3869,14 @@ impl Parser {
         }
 
         let frame_header_obu = self.parse_frame_header_obu(&obu)?;
+        // A copied frame header (5.9.1) counts the bytes of the OBU it came from.
+        if frame_header_obu.header_bytes > obu.data.len() {
+            return Err(format!(
+                "Frame header of {} bytes in a frame OBU of {}",
+                frame_header_obu.header_bytes,
+                obu.data.len()
+            ));
+        }
         let obu = Obu {
             header: obu.header,
             data: match obu.data {

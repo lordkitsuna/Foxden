@@ -15,6 +15,8 @@ use crate::common;
 
 /// `OBU_SEQUENCE_HEADER`.
 const SEQUENCE_HEADER: u8 = 1;
+/// `OBU_FRAME`.
+const FRAME: u8 = 6;
 /// `KEY_FRAME`, `INTRA_ONLY_FRAME` as `frame_type` numbers them.
 const KEY_FRAME: u32 = 0;
 const INTRA_ONLY_FRAME: u32 = 2;
@@ -277,6 +279,70 @@ fn decoding_from_a_later_key_frame() {
 fn a_tile_group_without_a_frame_header_is_an_error() {
     let mut stream = Av1Stream::new();
     let error = stream.push(0, &[0x22, 0x01, 0x00]).err();
+    assert!(
+        matches!(error, Some(DecodeError::InvalidStream(_))),
+        "{error:?}"
+    );
+}
+
+/// av1_tiles up to the end of its first frame OBU (a key frame of four
+/// tiles), and where in it the first tile's `tile_size_minus_1` is.
+struct TiledFrame {
+    data: Vec<u8>,
+    size_field: usize,
+    size_bytes: usize,
+}
+
+fn first_tiled_frame() -> TiledFrame {
+    let stream_data = std::fs::read(common::fixture("av1_tiles", "obu")).expect("fixture stream");
+    let frame = common::obus(&stream_data)
+        .into_iter()
+        .find(|obu| obu.kind == FRAME)
+        .expect("a frame OBU");
+    let data = stream_data[..frame.end].to_vec();
+    let mut stream = Av1Stream::new();
+    stream.push(0, &data).expect("the first frame parses");
+    let Some(StreamEvent::Decode(picture)) = stream.next_event() else {
+        panic!("the first frame is decoded");
+    };
+    assert_eq!(picture.tiles.len(), 4, "four tiles");
+    let size_bytes = usize::try_from(picture.header().tile_info.tile_size_bytes).expect("a size");
+    // The picture's bitstream is the frame OBU.
+    let first_tile = usize::try_from(picture.tiles[0].offset).expect("an offset");
+    TiledFrame {
+        size_field: frame.start + first_tile - size_bytes,
+        size_bytes,
+        data,
+    }
+}
+
+#[test]
+fn a_tile_size_past_the_tile_group_is_an_error() {
+    let mut frame = first_tiled_frame();
+    for byte in &mut frame.data[frame.size_field..frame.size_field + frame.size_bytes] {
+        *byte = 0xFF;
+    }
+    let error = Av1Stream::new().push(0, &frame.data).err();
+    assert!(
+        matches!(error, Some(DecodeError::InvalidStream(_))),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_frame_obu_shorter_than_the_frame_header_it_copies_is_an_error() {
+    let mut frame = first_tiled_frame();
+    // The tile group's header, a byte before the first tile size:
+    // tile_start_and_end_present_flag set, tg_start and tg_end 0 (two
+    // bits each for four tiles). The frame header stays current.
+    let group_header = frame.size_field - 1;
+    assert_eq!(frame.data[group_header], 0, "a flag of 0, then alignment");
+    frame.data[group_header] = 0x80;
+    let mut stream = Av1Stream::new();
+    stream.push(0, &frame.data).expect("the first tile parses");
+    // A frame OBU of one byte: the parser copies the current frame
+    // header for it, which is longer.
+    let error = stream.push(0, &[0x32, 0x01, 0x00]).err();
     assert!(
         matches!(error, Some(DecodeError::InvalidStream(_))),
         "{error:?}"

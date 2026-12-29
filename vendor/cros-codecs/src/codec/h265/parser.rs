@@ -2218,7 +2218,8 @@ impl Parser {
         let header = &nalu.header;
         let hdr_len = header.len();
         // Skip the header
-        let mut r = BitReader::new(&data[hdr_len..], true);
+        let mut r =
+            BitReader::new(data.get(hdr_len..).ok_or("NAL unit shorter than its header")?, true);
 
         let mut vps = Vps {
             video_parameter_set_id: r.read_bits(4)?,
@@ -2229,6 +2230,11 @@ impl Parser {
             temporal_id_nesting_flag: r.read_bit()?,
             ..Default::default()
         };
+
+        // 7.4.3.1: 0..=6, the sub-layer arrays' size.
+        if vps.max_sub_layers_minus1 > 6 {
+            return Err(format!("Invalid vps_max_sub_layers_minus1 {}", vps.max_sub_layers_minus1));
+        }
 
         r.skip_bits(16)?; // vps_reserved_0xffff_16bits
 
@@ -2596,12 +2602,15 @@ impl Parser {
                 // in Table 7-5 and Table 7-6 for i = 0..Min( 63, ( 1 << ( 4 + (
                 // sizeId << 1 ) ) ) − 1 ).
                 if !scaling_list_pred_mode_flag {
-                    let scaling_list_pred_matrix_id_delta: u32 = r.read_ue()?;
+                    // 7.4.5: 0..=matrixId / (sizeId == 3 ? 3 : 1), so that
+                    // refMatrixId (7-42) is a matrix already coded.
+                    let factor = if size_id == 3 { 3 } else { 1 };
+                    let scaling_list_pred_matrix_id_delta: u32 =
+                        r.read_ue_max(matrix_id as u32 / factor)?;
                     if scaling_list_pred_matrix_id_delta == 0 {
                         Self::fill_default_scaling_list(sl, size_id, matrix_id);
                     } else {
                         // Equation 7-42
-                        let factor = if size_id == 3 { 3 } else { 1 };
                         let ref_matrix_id =
                             matrix_id as u32 - scaling_list_pred_matrix_id_delta * factor;
                         if size_id == 0 {
@@ -3076,7 +3085,8 @@ impl Parser {
         let header = &nalu.header;
         let hdr_len = header.len();
         // Skip the header
-        let mut r = BitReader::new(&data[hdr_len..], true);
+        let mut r =
+            BitReader::new(data.get(hdr_len..).ok_or("NAL unit shorter than its header")?, true);
 
         let video_parameter_set_id = r.read_bits(4)?;
 
@@ -3090,6 +3100,11 @@ impl Parser {
             vps,
             ..Default::default()
         };
+
+        // 7.4.3.2.1: 0..=6, the sub-layer arrays' size.
+        if sps.max_sub_layers_minus1 > 6 {
+            return Err(format!("Invalid sps_max_sub_layers_minus1 {}", sps.max_sub_layers_minus1));
+        }
 
         Self::parse_profile_tier_level(
             &mut sps.profile_tier_level,
@@ -3224,22 +3239,25 @@ impl Parser {
 
         sps.extension_present_flag = r.read_bit()?;
         if sps.extension_present_flag {
+            // 7.3.2.2.1: the flags all come before the extensions.
             sps.range_extension_flag = r.read_bit()?;
+            let multilayer_extension_flag = r.read_bit()?;
+            let three_d_extension_flag = r.read_bit()?;
+            sps.scc_extension_flag = r.read_bit()?;
+            r.skip_bits(4)?; // sps_extension_4bits
+
             if sps.range_extension_flag {
                 Self::parse_sps_range_extension(&mut sps, &mut r)?;
             }
 
-            let multilayer_extension_flag = r.read_bit()?;
             if multilayer_extension_flag {
                 return Err("Multilayer extension not supported.".into());
             }
 
-            let three_d_extension_flag = r.read_bit()?;
             if three_d_extension_flag {
                 return Err("3D extension not supported.".into());
             }
 
-            sps.scc_extension_flag = r.read_bit()?;
             if sps.scc_extension_flag {
                 Self::parse_sps_scc_extension(&mut sps, &mut r)?;
             }
@@ -3348,11 +3366,14 @@ impl Parser {
             }
         }
 
+        // 7.4.3.3.2: 0..=Max(0, BitDepthY - 10), and BitDepthC for chroma.
         let bit_depth_y = sps.bit_depth_luma_minus8 + 8;
-        let max = u32::from(std::cmp::max(0, bit_depth_y - 10));
+        let bit_depth_c = sps.bit_depth_chroma_minus8 + 8;
 
-        rext.log2_sao_offset_scale_luma = r.read_ue_max(max)?;
-        rext.log2_sao_offset_scale_chroma = r.read_ue_max(max)?;
+        rext.log2_sao_offset_scale_luma =
+            r.read_ue_max(u32::from(bit_depth_y.saturating_sub(10)))?;
+        rext.log2_sao_offset_scale_chroma =
+            r.read_ue_max(u32::from(bit_depth_c.saturating_sub(10)))?;
 
         Ok(())
     }
@@ -3371,7 +3392,8 @@ impl Parser {
         let header = &nalu.header;
         let hdr_len = header.len();
         // Skip the header
-        let mut r = BitReader::new(&data[hdr_len..], true);
+        let mut r =
+            BitReader::new(data.get(hdr_len..).ok_or("NAL unit shorter than its header")?, true);
 
         let pic_parameter_set_id = r.read_ue_max(MAX_PPS_COUNT as u32 - 1)?;
         let seq_parameter_set_id = r.read_ue_max(MAX_SPS_COUNT as u32 - 1)?;
@@ -3546,28 +3568,28 @@ impl Parser {
 
         pps.extension_present_flag = r.read_bit()?;
         if pps.extension_present_flag {
+            // 7.3.2.3.1: the flags all come before the extensions.
             pps.range_extension_flag = r.read_bit()?;
+            let multilayer_extension_flag = r.read_bit()?;
+            let three_d_extension_flag = r.read_bit()?;
+            pps.scc_extension_flag = r.read_bit()?;
+            r.skip_bits(4)?; // pps_extension_4bits
 
             if pps.range_extension_flag {
                 Self::parse_pps_range_extension(&mut pps, sps, &mut r)?;
             }
 
-            let multilayer_extension_flag = r.read_bit()?;
             if multilayer_extension_flag {
                 return Err("Multilayer extension is not supported".into());
             }
 
-            let three_d_extension_flag = r.read_bit()?;
             if three_d_extension_flag {
                 return Err("3D extension is not supported".into());
             }
 
-            pps.scc_extension_flag = r.read_bit()?;
             if pps.scc_extension_flag {
                 Self::parse_pps_scc_extension(&mut pps, sps, &mut r)?;
             }
-
-            r.skip_bits(4)?; // pps_extension_4bits
         }
 
         log::debug!("Parsed PPS({}), NAL size was {}", pps.pic_parameter_set_id, nalu.size);
@@ -3747,7 +3769,8 @@ impl Parser {
         let nalu_header = &nalu.header;
         let hdr_len = nalu_header.len();
         // Skip the header
-        let mut r = BitReader::new(&data[hdr_len..], true);
+        let mut r =
+            BitReader::new(data.get(hdr_len..).ok_or("NAL unit shorter than its header")?, true);
 
         let mut hdr =
             SliceHeader { first_slice_segment_in_pic_flag: r.read_bit()?, ..Default::default() };

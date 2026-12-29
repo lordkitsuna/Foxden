@@ -3,6 +3,9 @@
 //! output once, in presentation order, from a slot nothing overwrote,
 //! with every reference it uses still in its slot.
 
+use cros_codecs::codec::h265::parser::Nalu;
+use cros_codecs::codec::h265::parser::NaluType;
+use cros_codecs::codec::h265::parser::Parser;
 use foxden_gpu::DecodeError;
 use foxden_gpu::hevc::DpbSlot;
 use foxden_gpu::hevc::HevcPicture;
@@ -10,6 +13,7 @@ use foxden_gpu::hevc::HevcStream;
 use foxden_gpu::hevc::PictureId;
 use foxden_gpu::hevc::StreamEvent;
 use std::collections::HashMap;
+use std::io::Cursor;
 
 use crate::common;
 
@@ -233,4 +237,119 @@ fn decoding_from_a_later_cra_skips_its_leading_pictures() {
         "all but the leading pictures"
     );
     assert_eq!(output, decoded);
+}
+
+#[test]
+fn nal_units_shorter_than_their_header_are_errors() {
+    // A second header byte of zero counts as a trailing zero: the NAL
+    // unit is one byte long.
+    for (kind, header) in [("VPS", 0x40), ("SPS", 0x42), ("TRAIL_R", 0x02)] {
+        let error = HevcStream::new().push(0, &[0, 0, 1, header, 0]).err();
+        assert!(
+            matches!(error, Some(DecodeError::InvalidStream(_))),
+            "{kind}: {error:?}"
+        );
+    }
+    // A PPS that does not parse waits for its SPS.
+    HevcStream::new()
+        .push(0, &[0, 0, 1, 0x44, 0])
+        .expect("the PPS waits");
+}
+
+#[test]
+fn more_than_seven_sub_layers_are_errors() {
+    // profile_tier_level(): 88 bits of general profile, level 3.1, then
+    // the sub-layer flags.
+    let mut profile = vec![0xFF; 11];
+    profile.extend_from_slice(&[93, 0xFF, 0xFF, 0xFF]);
+    // vps_max_sub_layers_minus1 7 (the last three bits of 0x0F), then
+    // vps_reserved_0xffff_16bits.
+    let mut vps = vec![0, 0, 1, 0x40, 0x01, 0x0C, 0x0F, 0xFF, 0xFF];
+    vps.extend_from_slice(&profile);
+    // sps_max_sub_layers_minus1 7.
+    let mut sps = vec![0, 0, 1, 0x42, 0x01, 0x0F];
+    sps.extend_from_slice(&profile);
+    for (kind, unit) in [("VPS", vps), ("SPS", sps)] {
+        let error = HevcStream::new().push(0, &unit).err();
+        assert!(
+            matches!(error, Some(DecodeError::InvalidStream(_))),
+            "{kind}: {error:?}"
+        );
+    }
+}
+
+/// A parser that has read hevc_main_bframes' VPS and SPS (8 bit, SPS 0).
+fn parser_with_an_sps() -> Parser {
+    let data = std::fs::read(common::fixture("hevc_main_bframes", "hevc")).expect("fixture stream");
+    let mut parser = Parser::default();
+    let mut cursor = Cursor::new(data.as_slice());
+    while let Ok(nalu) = Nalu::next(&mut cursor) {
+        match nalu.header.type_ {
+            NaluType::VpsNut => {
+                parser.parse_vps(&nalu).expect("the VPS parses");
+            }
+            NaluType::SpsNut => {
+                parser.parse_sps(&nalu).expect("the SPS parses");
+                break;
+            }
+            _ => {}
+        }
+    }
+    let sps = parser.get_sps(0).expect("SPS 0");
+    assert_eq!(sps.bit_depth_luma_minus8, 0, "8 bit luma");
+    assert_eq!(sps.bit_depth_chroma_minus8, 0, "8 bit chroma");
+    parser
+}
+
+/// A PPS NAL unit with the fields in `bits` (spaces ignored), then
+/// rbsp_trailing_bits().
+fn pps_unit(bits: &str) -> Vec<u8> {
+    let mut bits = bits.replace(' ', "");
+    bits.push('1');
+    while !bits.len().is_multiple_of(8) {
+        bits.push('0');
+    }
+    let mut unit = vec![0, 0, 1, 0x44, 0x01];
+    for chunk in bits.as_bytes().chunks(8) {
+        let text = std::str::from_utf8(chunk).expect("ASCII digits");
+        unit.push(u8::from_str_radix(text, 2).expect("binary digits"));
+    }
+    unit
+}
+
+/// The PPS fields up to `pps_scaling_list_data_present_flag`: PPS 0 of
+/// SPS 0, every flag off and every value 0.
+const PPS_START: &str = "1 1 0 0 000 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 0 0";
+
+#[test]
+fn an_8_bit_pps_range_extension_parses() {
+    let mut parser = parser_with_an_sps();
+    // No scaling lists or list modification, log2_parallel_merge_level 2;
+    // pps_extension_present_flag, then the range extension's flag and
+    // the other three and pps_extension_4bits; then the range extension:
+    // no cross-component prediction or chroma QP offset lists, both
+    // log2_sao_offset_scale 0 (at most Max(0, 8 - 10)).
+    let unit = pps_unit(&format!("{PPS_START} 0 0 1 0 1 1000 0000 0 0 1 1"));
+    let mut cursor = Cursor::new(unit.as_slice());
+    let nalu = Nalu::next(&mut cursor).expect("a NAL unit");
+    let pps = parser.parse_pps(&nalu).expect("the PPS parses");
+    assert!(pps.range_extension_flag, "a range extension");
+    assert_eq!(pps.range_extension.log2_sao_offset_scale_luma, 0, "luma");
+    assert_eq!(
+        pps.range_extension.log2_sao_offset_scale_chroma, 0,
+        "chroma"
+    );
+}
+
+#[test]
+fn a_scaling_list_predicted_from_before_the_first_is_an_error() {
+    let mut parser = parser_with_an_sps();
+    // pps_scaling_list_data_present_flag; the first 4x4 list predicted
+    // (scaling_list_pred_mode_flag 0) from one before it
+    // (scaling_list_pred_matrix_id_delta 1, where only 0 is allowed).
+    let unit = pps_unit(&format!("{PPS_START} 1 0 010"));
+    let mut cursor = Cursor::new(unit.as_slice());
+    let nalu = Nalu::next(&mut cursor).expect("a NAL unit");
+    let error = parser.parse_pps(&nalu).err();
+    assert!(error.is_some(), "the delta is out of range");
 }

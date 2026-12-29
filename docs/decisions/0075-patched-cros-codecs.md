@@ -38,6 +38,11 @@ Foxden's own VP9 parser (ADR 0053) shows the cost of replacing a parser.
   stream reaches it, so no fixture covers it.
 - Since the 2026-12-22 audit the crop arithmetic saturates too: crop
   offsets come from the stream unchecked.
+- Since a 2026-12-29 report on damaged HEVC and AV1 streams, short NAL
+  units, out of range sub-layer counts and scaling list deltas, tile
+  sizes past their tile group and short frame OBUs are parse errors
+  rather than panics, and the HEVC parameter set extensions are read in
+  the specification's order (FOXDEN.md has the list).
 - `vendor/cros-codecs/FOXDEN.md` lists the changes.
 - `hevc_wavefronts` (scripts/gen-video-fixtures.sh: 16-pixel CTUs, 36
   rows, 35 entry points) is parsed and decoded bit exact in foxden-gpu's
