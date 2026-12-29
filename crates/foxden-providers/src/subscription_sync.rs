@@ -473,6 +473,8 @@ async fn download(
     let mut done = Vec::new();
     let mut running = JoinSet::new();
     let mut waiting = urls.into_iter();
+    let mut failed = 0_usize;
+    let mut first_error: Option<String> = None;
     loop {
         while running.len() < PICTURE_FETCHES
             && let Some(url) = waiting.next()
@@ -512,11 +514,18 @@ async fn download(
         match running.join_next().await {
             Some(Ok(Ok(picture))) => done.push(picture),
             Some(Ok(Err(error))) => {
-                tracing::debug!(%error, "a rustpiped picture could not be kept")
+                tracing::debug!(%error, "a rustpiped picture could not be kept");
+                failed += 1;
+                first_error.get_or_insert(error);
             }
             Some(Err(error)) => tracing::warn!(%error, "a picture download task failed"),
             None => break,
         }
+    }
+    // One line per sync, not one per picture: rustpiped being down would
+    // otherwise write a thousand.
+    if let Some(error) = first_error {
+        tracing::warn!(failed, %error, "rustpiped pictures could not be kept; the next sync tries again");
     }
     done
 }

@@ -2071,6 +2071,13 @@ P9.1b (`foxden_api::image_tags`).
   ratio; ADR 0012).
 
 ## Item images (`/Items/{itemId}/Images...`)
+- `GET`/`HEAD` of one image need no token, as in Jellyfin (`<img>`
+  requests send none), and without one any stored item's images are
+  served, the items of a library a user owns (rustpiped subscriptions)
+  included: every other lookup without a user hides those, and the
+  pictures went missing in every client (user decision 2026-12-28).
+  With a token the item must be visible to that user; the image list
+  needs a token.
 - Generated images (P23.4d, Jellyfin's dynamic image providers), for
   items without a primary image of their own: a locked collection
   shows its first member's picture (source `Child`; unlocked ones get

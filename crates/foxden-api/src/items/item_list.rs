@@ -386,6 +386,12 @@ async fn visible_item_or_view_with(
 /// path and owner and saves nothing but its images
 /// (`ItemRepository::save_images`).
 ///
+/// Without a user, any stored item, as Jellyfin's
+/// `GetItemById(itemId, Guid.Empty)`: `<img>` requests carry no token,
+/// so the pictures of a library a user owns (their subscriptions) are
+/// served to them too. Only the images: listing, details and playback
+/// stay the owner's.
+///
 /// # Errors
 /// A query fails.
 pub async fn visible_to_request_or_view(
@@ -393,11 +399,9 @@ pub async fn visible_to_request_or_view(
     auth: &RequestAuth,
     id: ItemId,
 ) -> Result<Option<Item>, ApiError> {
-    let lists = ItemLists::BASIC;
     match viewer(state, auth).await? {
-        Viewer::User(user) => visible_item_or_view_with(state, &user, id, lists).await,
-        Viewer::ApiKey => basic_item(state, id).await,
-        Viewer::Anonymous => public_item(state, id, lists).await,
+        Viewer::User(user) => visible_item_or_view_with(state, &user, id, ItemLists::BASIC).await,
+        Viewer::ApiKey | Viewer::Anonymous => basic_item(state, id).await,
     }
 }
 

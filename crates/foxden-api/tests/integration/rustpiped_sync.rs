@@ -430,7 +430,7 @@ fn json_body(body: &str) -> Value {
 /// Erin's items of `kinds` below `parent`, by name.
 async fn items(f: &Fixture, parent: &str, kinds: &str) -> Vec<Value> {
     let uri = format!(
-        "/Items?ParentId={parent}&Recursive=true&IncludeItemTypes={kinds}&SortBy=SortName&Fields=Overview,Path&IsMissing=false"
+        "/Items?ParentId={parent}&Recursive=true&IncludeItemTypes={kinds}&SortBy=SortName&Fields=Overview,Path,DateCreated&IsMissing=false"
     );
     let (status, body) = common::get(f, "erin-token", &uri).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -446,11 +446,19 @@ fn names(items: &[Value]) -> Vec<&str> {
 
 /// The status of erin's GET of `uri` (a body that is not text).
 async fn status_of(f: &Fixture, uri: &str) -> StatusCode {
-    let request = Request::builder()
-        .uri(uri)
-        .header(header::AUTHORIZATION, r#"MediaBrowser Token="erin-token""#)
-        .body(Body::empty())
-        .expect("request");
+    status_with(f, uri, Some("erin-token")).await
+}
+
+/// The status of `GET uri` with `token`, or without one.
+async fn status_with(f: &Fixture, uri: &str, token: Option<&str>) -> StatusCode {
+    let mut request = Request::builder().uri(uri);
+    if let Some(token) = token {
+        request = request.header(
+            header::AUTHORIZATION,
+            format!(r#"MediaBrowser Token="{token}""#),
+        );
+    }
+    let request = request.body(Body::empty()).expect("request");
     f.app
         .clone()
         .oneshot(request)
@@ -550,6 +558,10 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     assert_eq!(b["Overview"], "About b");
     assert_eq!(b["SeriesName"], "First Channel");
     assert_eq!(b["PremiereDate"], "2026-04-01T00:00:00.0000000Z");
+    assert_eq!(
+        b["DateCreated"], "2026-04-01T00:00:00.0000000Z",
+        "added when released, not when rustpiped saw it: Recently Added follows the feed"
+    );
     assert!(
         b["Path"]
             .as_str()
@@ -564,6 +576,16 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
         status_of(&f, &picture).await,
         StatusCode::OK,
         "the thumbnail, fetched at sync, outlives rustpiped's address"
+    );
+    assert_eq!(
+        status_with(&f, &picture, None).await,
+        StatusCode::OK,
+        "<img> requests carry no token: the owner's pictures are served without one"
+    );
+    assert_eq!(
+        status_with(&f, &picture, Some("admin-token")).await,
+        StatusCode::NOT_FOUND,
+        "another user's token still finds nothing of erin's"
     );
     let (status, _) = common::get(&f, "admin-token", &format!("/Items/{first}")).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "erin's alone");

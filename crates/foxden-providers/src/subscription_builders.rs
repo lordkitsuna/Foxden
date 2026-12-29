@@ -140,6 +140,10 @@ pub(crate) fn episode_item(
         remote.uploaded.or(remote.started)
     }
     .unwrap_or(remote.discovered_at);
+    // Added when released, not when rustpiped first saw it: a channel's
+    // backfill finds years-old videos, which "Recently added" would put
+    // first. Set on every sync, never in the future (a premiere to come).
+    item.dates.date_created = released.min(context.now);
     item.dates.end_date = remote.expires_at;
     item.media_type = Some(MediaType::Video);
     item.links.series_id = Some(series.id);
