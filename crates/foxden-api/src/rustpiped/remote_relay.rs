@@ -16,14 +16,23 @@
 //!   signed address itself.
 //! - rustpiped drops a stream left idle for two minutes (a paused
 //!   playback) and its addresses expire: when a segment is refused (404
-//!   or 403), the manifest is fetched again and the request goes to the
-//!   new address of the same number, once.
+//!   or 403), the manifest is fetched again and the request goes, once,
+//!   to the address of the same representation that ends in the same
+//!   path segment (a segment's SABR sequence number, `init`, or the
+//!   plain shape's `videoplayback`): positions in the list may differ
+//!   between streams. When there is none (the representation not
+//!   described yet, or the plain shape where a list was) the relay is
+//!   given up: ffmpeg already read that representation's
+//!   initialization, so no other can stand in, and the next ffmpeg
+//!   started (the client's retry, a seek) opens a new one.
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -43,6 +52,7 @@ use foxden_providers::DashRepresentation;
 use foxden_providers::RustpipedClient;
 use foxden_providers::RustpipedError;
 use reqwest::Response as RelayedResponse;
+use reqwest::Url;
 use uuid::Uuid;
 
 /// How long a relay nobody reads from is kept.
@@ -77,13 +87,18 @@ struct Relay {
     kept: Vec<String>,
     /// The manifest ffmpeg reads.
     manifest: String,
+    /// The addresses of that manifest, as ffmpeg numbers them.
+    numbered: Vec<DashAddresses>,
     state: Mutex<RelayState>,
     /// Held while the manifest is fetched again.
     refreshing: tokio::sync::Mutex<()>,
+    /// Given up: a segment ffmpeg needs is in no stream rustpiped gives.
+    given_up: AtomicBool,
 }
 
 #[derive(Debug)]
 struct RelayState {
+    /// The addresses of the manifest fetched last.
     addresses: Vec<DashAddresses>,
     /// Bumped with every fetch of the manifest.
     generation: u64,
@@ -139,12 +154,14 @@ impl RemoteRelay {
             manifest_address: manifest_address.to_owned(),
             kept,
             manifest: text,
+            numbered: manifest.addresses(),
             state: Mutex::new(RelayState {
                 addresses: manifest.addresses(),
                 generation: 0,
                 used: Instant::now(),
             }),
             refreshing: tokio::sync::Mutex::new(()),
+            given_up: AtomicBool::new(false),
         };
         let opened = RelayedManifest {
             address: format!("{base}/manifest.mpd"),
@@ -165,7 +182,8 @@ impl RemoteRelay {
         let (token, opened) = reusable.get(reuse)?;
         let relays = self.relays.lock().expect("the relays are not poisoned");
         let relay = relays.get(token)?;
-        (relay.used().elapsed() < IDLE).then(|| opened.clone())
+        let usable = relay.used().elapsed() < IDLE && !relay.given_up.load(Ordering::Relaxed);
+        usable.then(|| opened.clone())
     }
 
     /// The loopback address, the listener started the first time.
@@ -200,9 +218,17 @@ impl Relay {
         self.state.lock().expect("the relay is not poisoned").used
     }
 
-    /// The address numbered `number` of `representation`, and the
-    /// manifest's generation it is from.
+    /// The address in the manifest fetched last of what ffmpeg's
+    /// manifest numbers `number` of `representation` (the one ending in
+    /// the same path segment), and that manifest's generation.
     fn address(&self, representation: &str, number: usize) -> Option<(String, u64)> {
+        let numbered = self
+            .numbered
+            .iter()
+            .find(|listed| listed.representation == representation)?
+            .addresses
+            .get(number)?;
+        let name = last_segment(numbered)?;
         let mut state = self.state.lock().expect("the relay is not poisoned");
         state.used = Instant::now();
         let address = state
@@ -210,7 +236,8 @@ impl Relay {
             .iter()
             .find(|listed| listed.representation == representation)?
             .addresses
-            .get(number)?
+            .iter()
+            .find(|address| last_segment(address).as_deref() == Some(name.as_str()))?
             .clone();
         Some((address, state.generation))
     }
@@ -273,6 +300,14 @@ async fn segment(
     let mut refreshed = false;
     loop {
         let Some((address, generation)) = relay.address(&representation, number) else {
+            if refreshed {
+                tracing::warn!(
+                    representation,
+                    number,
+                    "a rustpiped stream opened again lacks a segment; given up"
+                );
+                relay.given_up.store(true, Ordering::Relaxed);
+            }
             return StatusCode::NOT_FOUND.into_response();
         };
         let answer = match relay.client.relay(&address, range, head).await {
@@ -288,6 +323,7 @@ async fn segment(
             refreshed = true;
             if let Err(error) = relay.refresh(generation).await {
                 tracing::warn!(%error, "a rustpiped stream cannot be opened again");
+                relay.given_up.store(true, Ordering::Relaxed);
                 return status.into_response();
             }
             continue;
@@ -320,6 +356,13 @@ fn passed_on(answer: RelayedResponse, head: bool) -> Response {
     response
         .body(body)
         .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+}
+
+/// The last segment of `address`'s path: a SABR segment's sequence
+/// number, `init`, or `videoplayback`.
+fn last_segment(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    url.path_segments()?.next_back().map(str::to_owned)
 }
 
 /// `value` as one path segment (representation ids are short, mostly

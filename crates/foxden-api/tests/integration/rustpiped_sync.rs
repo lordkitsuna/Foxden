@@ -361,7 +361,10 @@ async fn dash_manifest(State(fake): State<Fake>, headers: axum::http::HeaderMap)
             "<SegmentList timescale=\"1000\" duration=\"2000\">\
              <Initialization sourceURL=\"{base}/init?expire=1&amp;qhash=H\"/>"
         );
-        for part in 1..=count {
+        // A later stream lists from the segments it has measured: the
+        // positions differ, the sequence numbers do not.
+        let first = if session == 1 { 1 } else { 2 };
+        for part in first..=count {
             text.push_str(&format!(
                 "<SegmentURL media=\"{base}/{part}?expire=1&amp;qhash=H\"/>"
             ));
@@ -387,7 +390,8 @@ async fn dash_manifest(State(fake): State<Fake>, headers: axum::http::HeaderMap)
 }
 
 /// A segment of video a's stream; the first stream is dropped after its
-/// first segment (a playback paused past rustpiped's idle limit).
+/// first segment (a playback paused past rustpiped's idle limit), and
+/// the next one lists from its second.
 async fn dash_segment(
     State(fake): State<Fake>,
     Path((session, representation, part)): Path<(String, String, String)>,
@@ -1027,6 +1031,20 @@ async fn videos_play_through_rustpipeds_dash_with_the_key(pool: PgPool) {
     assert!(
         log.contains(&"S2 136 2".to_owned()) && log.contains(&"S2 140 2".to_owned()),
         "read on from a stream opened again: {log:?}"
+    );
+    let gone = log
+        .iter()
+        .find_map(|line| line.strip_prefix("gone S1 "))
+        .expect("a refused segment");
+    let (representation, _) = gone.split_once(' ').expect("representation and part");
+    let retried = log
+        .iter()
+        .find(|line| line.starts_with(&format!("S2 {representation} ")))
+        .expect("retried");
+    assert_eq!(
+        retried,
+        &format!("S2 {gone}"),
+        "the same segment from the new stream, by its sequence: {log:?}"
     );
     let manifests = log.iter().filter(|line| line.starts_with("mpd")).count();
     assert_eq!(

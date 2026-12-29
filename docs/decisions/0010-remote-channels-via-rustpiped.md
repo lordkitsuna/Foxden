@@ -185,7 +185,14 @@ and VODs in 3–4. Facts that shape our side:
     address. rustpiped drops a stream idle for 120 s (a paused
     playback) and its addresses expire after 12 h: a segment answered
     404 or 403 makes the relay fetch the manifest again and send the
-    request to the new address of the same number, once. Both of
+    request, once, to the address of the same representation ending in
+    the same path segment (the SABR sequence number, `init`, or the
+    plain shape's `videoplayback`), not the same position: a new stream
+    lists from the segments it has measured. With no such address (the
+    representation not described by the new stream, or the plain shape
+    where a list was) the relay is given up rather than another
+    representation put in (ffmpeg holds the first one's
+    initialization); the next ffmpeg started opens a new one. Both of
     rustpiped's shapes pass through: a `SegmentList` of signed
     addresses, or a `BaseURL` read in byte ranges (`Range` passed on).
   - Every absolute address in the manifest must be on rustpiped's
