@@ -5,7 +5,9 @@ use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::RawQuery;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
+use axum::http::header;
 use axum::response::Response;
 use foxden_model::generated::enums::BaseItemKind;
 use foxden_model::generated::objects::BaseItemDto;
@@ -40,6 +42,7 @@ use crate::page_shell::Page;
 use crate::pager::Pager;
 use crate::poster_card::PosterCard;
 use crate::poster_grid::PosterGrid;
+use crate::saved_sort::SavedSort;
 use crate::selection_bar::SelectionBar;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
@@ -60,6 +63,7 @@ pub async fn show(
     Path(id): Path<String>,
     Query(params): Query<LibraryParams>,
     RawQuery(raw): RawQuery,
+    headers: HeaderMap,
     caller: Caller,
 ) -> Result<Response, PageError> {
     if !id
@@ -78,8 +82,19 @@ pub async fn show(
     let shell = shell?.in_section(Section::Library(id.clone()));
     let folder = folder?;
     let tabs = library_view::tabs(folder.collection_type);
+    // A sort chosen here is kept for the tab; an address without one
+    // takes the kept one.
+    let chose_sort = params.sort.is_some();
+    let tab_id = tabs
+        .iter()
+        .find(|tab| params.tab.as_deref() == Some(tab.id))
+        .or_else(|| tabs.first())
+        .map_or("", |tab| tab.id);
+    let params = SavedSort::fill(params, &headers, tab_id);
     let query = LibraryQuery::from_params(&id, &params, raw.as_deref().unwrap_or(""), tabs)
         .with_page_size(shell.display.page_size);
+    let saved_sort = (chose_sort && query.tab.kind != TabKind::Suggestions)
+        .then(|| SavedSort::header(&caller, &id, &query));
     let listed = async {
         if query.tab.kind == TabKind::Suggestions {
             let suggestions =
@@ -144,7 +159,11 @@ pub async fn show(
         spoilers,
         display,
     };
-    Ok(page_shell::render(page, body))
+    let mut response = page_shell::render(page, body);
+    if let Some(cookie) = saved_sort {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
+    }
+    Ok(response)
 }
 
 /// `GET /web/library/{id}/filters` with the library page's query: the

@@ -280,6 +280,8 @@ mod quick_connect_settings_page;
 #[cfg(feature = "ssr")]
 mod rich_text;
 #[cfg(feature = "ssr")]
+mod saved_sort;
+#[cfg(feature = "ssr")]
 mod scene_row;
 #[cfg(feature = "ssr")]
 mod search_page;

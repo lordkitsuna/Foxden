@@ -255,7 +255,7 @@ pub fn is_group_id(id: &str) -> bool {
 }
 
 /// The value of cookie `name`, if sent.
-fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     for header_value in headers.get_all(header::COOKIE) {
         let Ok(text) = header_value.to_str() else {
             continue;

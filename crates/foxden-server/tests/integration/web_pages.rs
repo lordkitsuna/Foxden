@@ -3265,3 +3265,47 @@ async fn pages_carry_a_content_security_policy(pool: PgPool) {
         "same nonce"
     );
 }
+
+/// A library tab keeps the sort last chosen on it (a cookie of that
+/// library's page): an address without a sort lists by it, one with a
+/// sort wins and is kept instead.
+#[foxden_test_database::test]
+async fn a_library_tab_keeps_its_sort(pool: PgPool) {
+    let f = fixture(pool).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let library = f.movies.as_uuid().simple().to_string();
+    let page = format!("/web/library/{library}");
+    let chosen = send(
+        &f,
+        "GET",
+        &format!("{page}?tab=movies&sort=DateCreated&order=Descending"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(chosen.status(), StatusCode::OK);
+    let kept = cookies(&chosen, &page);
+    assert_eq!(kept, ["fd-sort-movies=DateCreated.Descending"]);
+    let with_kept = format!("{cookie}; {}", kept[0]);
+    let plain = page_text(&f, &with_kept, &page).await;
+    let by_date = "?tab=movies&amp;sort=DateCreated&amp;order=Descending&amp;start=0";
+    assert!(plain.contains(by_date), "the kept sort: {plain}");
+    let other = send(&f, "GET", &page, Some(&with_kept), None).await;
+    assert!(
+        other.headers().get(header::SET_COOKIE).is_none(),
+        "a visit without a sort stores nothing"
+    );
+    let named = page_text(&f, &with_kept, &format!("{page}?sort=SortName")).await;
+    assert!(
+        named.contains("?tab=movies&amp;sort=SortName&amp;order=Ascending&amp;start=0"),
+        "the address wins: {named}"
+    );
+}
