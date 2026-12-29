@@ -501,12 +501,36 @@ async fn lookups_and_saved_broadcasts() {
     assert_eq!(vod.kind, RemoteItemKind::Vod);
     assert_eq!(vod.vod_id.as_deref(), Some("2001"));
     assert_eq!(vod.key(), keys[0]);
-    assert_eq!(vod.picture(1280), Some("https://tube.test/proxy/v1280.jpg"));
-    assert_eq!(vod.picture(700), Some("https://tube.test/proxy/v640.jpg"));
     assert_eq!(
-        vod.picture(100),
+        vod.picture(1280).as_deref(),
+        Some("https://tube.test/proxy/v1280.jpg")
+    );
+    assert_eq!(
+        vod.picture(700).as_deref(),
+        Some("https://tube.test/proxy/v640.jpg")
+    );
+    assert_eq!(
+        vod.picture(100).as_deref(),
         Some("https://tube.test/proxy/v320.jpg"),
         "the smallest"
+    );
+    let mut video = vod.clone();
+    video.thumbnails.clear();
+    video.thumbnail = Some("https://tube.test/proxy/vi/a/hq720_custom_1.jpg".to_owned());
+    video.thumbnail_fallback = Some("https://tube.test/proxy/vi/a/hqdefault.jpg".to_owned());
+    assert_eq!(
+        video.picture(1280).as_deref(),
+        Some(
+            "https://tube.test/proxy/vi/a/hq720_custom_1.jpg|\
+             https://tube.test/proxy/vi/a/hqdefault.jpg"
+        ),
+        "the fallback as the fetcher's alternative"
+    );
+    video.thumbnail = None;
+    assert_eq!(
+        video.picture(1280).as_deref(),
+        Some("https://tube.test/proxy/vi/a/hqdefault.jpg"),
+        "the fallback alone"
     );
     assert_eq!(lookup.items[1].age_restricted, Some(true));
     let too_many = vec![keys[0].clone(); 101];

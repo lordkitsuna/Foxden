@@ -57,6 +57,7 @@ impl TwitchVod {
             kind: RemoteItemKind::Vod,
             title: self.title.clone(),
             thumbnail: None,
+            thumbnail_fallback: None,
             thumbnails: self.thumbnails.clone(),
             uploader_name: None,
             uploader_avatar: None,

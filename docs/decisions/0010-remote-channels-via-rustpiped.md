@@ -227,3 +227,12 @@ and VODs in 3–4. Facts that shape our side:
     origin (`DashManifest::parse`), as with the HLS playlists.
   - Without `dash` (live streams, which `/x/dash` refuses; a rustpiped
     before the route) playback stays on `/x/hls`, as before.
+- 2026-12-29: rustpiped's feed serves the thumbnail address it saw first,
+  and YouTube's custom thumbnails (`hq720_custom_N.jpg`) carry a
+  signature (`sqp`) that expires: such pictures answer 404. rustpiped
+  (from its commit 3bbd304) adds `thumbnailFallback` to each `/x/feed`
+  and `/x/feed/items` YouTube item: its signed `hqdefault`, which does
+  not expire (an address Foxden built would lack rustpiped's `qhash`).
+  The episode's picture is both, as the image fetcher's alternatives
+  (`thumbnail|thumbnailFallback`); a picture kept before is still found
+  under its first address, so none is fetched again.

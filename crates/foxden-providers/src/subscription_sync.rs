@@ -44,6 +44,7 @@ use crate::RustpipedOrigin;
 use crate::TwitchLogin;
 use crate::live_broadcasts;
 use crate::remote_paths;
+use crate::subscription_builders;
 use crate::subscription_items;
 use crate::subscription_items::SubscriptionInput;
 use crate::subscription_items::SubscriptionItems;
@@ -437,7 +438,10 @@ async fn keep_pictures(
             {
                 continue;
             }
-            match RemoteImageFetcher::kept_in(folder, &image.path) {
+            let kept_before = RemoteImageFetcher::kept_in(folder, &image.path).or_else(|| {
+                RemoteImageFetcher::kept_in(folder, subscription_builders::first_url(&image.path))
+            });
+            match kept_before {
                 Some(path) => {
                     kept.insert(image.path.clone(), KeptPicture { path, facts: None });
                 }

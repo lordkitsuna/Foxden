@@ -117,7 +117,12 @@ async fn feed(State(fake): State<Fake>, Query(query): Query<HashMap<String, Stri
         return Json(json!({
             "items": [
                 video(&fake, "UC1", "a", JUNE_2025, &none),
-                video(&fake, "UC1", "b", APRIL_2026, &none),
+                // A custom thumbnail YouTube no longer serves, and the
+                // fallback rustpiped offers beside it.
+                video(&fake, "UC1", "b", APRIL_2026, &json!({
+                    "thumbnail": format!("{}/proxy/vi/b/hq720_custom_1.png", fake.address),
+                    "thumbnailFallback": format!("{}/proxy/vi/b/hqdefault.png", fake.address),
+                })),
                 video(&fake, "UC1", "short", APRIL_2026, &json!({"isShort": true})),
                 video(&fake, "UC1", "soon", APRIL_2026,
                       &json!({"kind": "upcoming", "scheduledStartMs": 4_102_444_800_000_i64})),
@@ -569,9 +574,12 @@ async fn fake_rustpiped() -> Fake {
         )
         .route(
             "/proxy/{*picture}",
-            routing::get(|State(fake): State<Fake>| async move {
+            routing::get(|State(fake): State<Fake>, Path(picture): Path<String>| async move {
                 if fake.pictures_gone.load(Ordering::SeqCst) {
                     return StatusCode::FORBIDDEN.into_response();
+                }
+                if picture.contains("custom") {
+                    return StatusCode::NOT_FOUND.into_response();
                 }
                 ([(header::CONTENT_TYPE, "image/png")], png()).into_response()
             }),
@@ -733,7 +741,8 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     assert_eq!(
         status_of(&f, &picture).await,
         StatusCode::OK,
-        "the thumbnail, fetched at sync, outlives rustpiped's address"
+        "the thumbnail (its fallback: the custom one is gone), fetched at sync, outlives \
+         rustpiped's address"
     );
     assert_eq!(
         status_with(&f, &picture, None).await,

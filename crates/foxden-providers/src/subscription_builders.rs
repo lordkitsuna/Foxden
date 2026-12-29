@@ -164,7 +164,7 @@ pub(crate) fn episode_item(
         set_remote_image(
             &mut item,
             ImageType::Primary,
-            remote.picture(PICTURE_WIDTH),
+            remote.picture(PICTURE_WIDTH).as_deref(),
             context.now,
         );
         if may_set(&item, MetadataField::OfficialRating) {
@@ -235,10 +235,19 @@ pub(crate) fn number_episodes(episodes: &mut HashMap<ItemId, Item>) {
 /// itself, or the file the sync downloaded it to (named by its hash).
 #[must_use]
 pub fn is_picture_of(path: &str, url: &str) -> bool {
+    let first = first_url(url);
     path == url
-        || Path::new(path)
-            .file_stem()
-            .is_some_and(|stem| stem.eq_ignore_ascii_case(picture_stem(url).as_str()))
+        || Path::new(path).file_stem().is_some_and(|stem| {
+            stem.eq_ignore_ascii_case(picture_stem(url).as_str())
+                || stem.eq_ignore_ascii_case(picture_stem(first).as_str())
+        })
+}
+
+/// The first of the alternatives in `urls` (`first|second`): a picture
+/// kept before an alternative was added was kept under it alone.
+#[must_use]
+pub fn first_url(urls: &str) -> &str {
+    urls.split('|').next().unwrap_or(urls).trim()
 }
 
 /// The name, without extension, of the file `url` is kept in.
@@ -306,6 +315,23 @@ struct Placed {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_picture_kept_before_its_fallback_was_added_is_still_it() {
+        let first = "https://tube.example/proxy/vi/a/hq720.jpg";
+        let kept = format!("/kept/{}.jpg", super::picture_stem(first));
+        let both = format!("{first}|https://tube.example/proxy/vi/a/hqdefault.jpg");
+        assert!(
+            super::is_picture_of(&kept, &both),
+            "kept under its first address"
+        );
+        assert!(super::is_picture_of(&kept, first));
+        assert!(!super::is_picture_of(
+            &kept,
+            "https://tube.example/proxy/vi/b/hq720.jpg"
+        ));
+        assert_eq!(super::first_url(&both), first);
+    }
+
     use super::*;
 
     #[test]

@@ -59,6 +59,11 @@ pub struct RemoteItem {
     /// picture, or the channel's avatar for an ended broadcast.
     #[serde(default)]
     pub thumbnail: Option<String>,
+    /// YouTube: a picture that does not expire (`hqdefault`), for when
+    /// `thumbnail` is gone (YouTube's custom thumbnails carry a signature
+    /// that does, and rustpiped serves the one it first saw).
+    #[serde(default)]
+    pub thumbnail_fallback: Option<String>,
     /// Twitch, live or VOD: fixed sizes, to choose from.
     #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub thumbnails: Vec<RemoteThumbnail>,
@@ -140,10 +145,20 @@ impl RemoteItem {
     }
 
     /// The largest of `thumbnails` at most `max_width` wide, else
-    /// `thumbnail`.
+    /// `thumbnail`; then `thumbnail_fallback`, as the image fetcher's
+    /// alternative (`first|second`).
     #[must_use]
-    pub fn picture(&self, max_width: u32) -> Option<&str> {
-        best_thumbnail(&self.thumbnails, max_width).or(self.thumbnail.as_deref())
+    pub fn picture(&self, max_width: u32) -> Option<String> {
+        let first = best_thumbnail(&self.thumbnails, max_width).or(self.thumbnail.as_deref());
+        let fallback = self
+            .thumbnail_fallback
+            .as_deref()
+            .filter(|fallback| first != Some(*fallback));
+        match (first, fallback) {
+            (Some(first), Some(fallback)) => Some(format!("{first}|{fallback}")),
+            (Some(only), None) | (None, Some(only)) => Some(only.to_owned()),
+            (None, None) => None,
+        }
     }
 
     /// The title to show: the title, else (untitled) the id.
