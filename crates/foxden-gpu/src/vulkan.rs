@@ -12,6 +12,7 @@ mod decode_images;
 mod decode_limits;
 mod decode_session;
 mod decoded_image;
+mod decoded_slots;
 mod device_choice;
 mod driver_quirks;
 mod driver_switches;

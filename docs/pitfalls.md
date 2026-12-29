@@ -2023,6 +2023,13 @@ recurse without limit (a stack overflow aborts the whole server).
   pictures of another: decoders are made with each picture's own
   `slot_count` (sizing by the stream's lost the segment when the earlier
   DPB was larger).
+- A new decode session starts with every DPB slot inactive; naming one
+  no decode filled, as a reference or an output, is invalid Vulkan use.
+  A damaged stream gets there without a format change the stream state
+  sees: an H.264 profile_idc change alone keeps the DPB but needs a new
+  decoder, and an AV1 sequence header of another size or depth keeps the
+  reference frames. `DecodeSession` records the slots it filled
+  (`DecodedSlots`) and refuses any other.
 - vulkanalia's wrappers that return arrays of extensible structures
   (`get_physical_device_video_format_properties_khr`,
   `get_video_session_memory_requirements_khr`, the queue family

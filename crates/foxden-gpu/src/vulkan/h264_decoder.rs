@@ -141,7 +141,7 @@ impl<'device> H264Decoder<'device> {
         }
         self.check_slot(picture.slot)?;
         for reference in &picture.references {
-            self.check_slot(reference.slot)?;
+            self.session.check_reference(reference.slot)?;
             if reference.slot == picture.slot {
                 return Err(GpuError::InvalidPicture(
                     "a reference in the picture's own slot".to_owned(),

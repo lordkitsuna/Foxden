@@ -147,7 +147,7 @@ impl<'device> Vp9Decoder<'device> {
         let invalid = |message: String| Err(GpuError::InvalidPicture(message));
         self.session.check_slot(picture.slot)?;
         for slot in &picture.references {
-            self.session.check_slot(*slot)?;
+            self.session.check_reference(*slot)?;
             if *slot == picture.slot {
                 return invalid("a reference in the frame's own slot".to_owned());
             }

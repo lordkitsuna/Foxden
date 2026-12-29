@@ -8,6 +8,7 @@ use crate::dpb_slot::DpbSlot;
 use crate::gpu_error::GpuError;
 use crate::vulkan::decode_images::DecodeImages;
 use crate::vulkan::decode_limits::DecodeLimits;
+use crate::vulkan::decoded_slots::DecodedSlots;
 use crate::vulkan::frame_readback::FramePlanes;
 use crate::vulkan::frame_readback::FrameReadback;
 use crate::vulkan::gpu_buffer::GpuBuffer;
@@ -51,6 +52,9 @@ pub(crate) struct DecodeSession<'device, C> {
     device: &'device VideoDevice,
     shape: SessionShape,
     limits: DecodeLimits,
+    /// Which DPB slots a decode filled: references and outputs name only
+    /// those.
+    slots: DecodedSlots,
     session: VideoSession<'device>,
     images: DecodeImages<'device>,
     bitstream: GpuBuffer<'device>,
@@ -90,6 +94,7 @@ impl<'device, C> DecodeSession<'device, C> {
         )?;
         Ok(Self {
             device,
+            slots: DecodedSlots::new(shape.slot_count),
             shape,
             limits,
             session,
@@ -123,15 +128,15 @@ impl<'device, C> DecodeSession<'device, C> {
         self.limits.capabilities.max_active_reference_pictures
     }
 
+    /// Fails unless the session has `slot` (a picture's own slot).
     pub(crate) fn check_slot(&self, slot: DpbSlot) -> Result<(), GpuError> {
-        if usize::from(slot.0) < self.shape.slot_count {
-            Ok(())
-        } else {
-            Err(GpuError::InvalidPicture(format!(
-                "DPB slot {} of {}",
-                slot.0, self.shape.slot_count
-            )))
-        }
+        self.slots.check_slot(slot)
+    }
+
+    /// Fails unless this session decoded a picture into `slot` (a
+    /// reference).
+    pub(crate) fn check_reference(&self, slot: DpbSlot) -> Result<(), GpuError> {
+        self.slots.check_decoded(slot)
     }
 
     /// Copies the slices into the bitstream buffer (growing it when
@@ -169,12 +174,13 @@ impl<'device, C> DecodeSession<'device, C> {
         self.record_decode(command_buffer, command, range);
         self.commands.submit_and_wait()?;
         self.started = true;
+        self.slots.mark_decoded(command.slot);
         Ok(())
     }
 
     /// Copies the picture decoded into `slot` to the host.
     pub(crate) fn read_planes(&mut self, slot: DpbSlot) -> Result<FramePlanes, GpuError> {
-        self.check_slot(slot)?;
+        self.slots.check_decoded(slot)?;
         let (image, layout) = self.images.output(slot);
         let readback = match &mut self.readback {
             Some(readback) => readback,
@@ -186,7 +192,7 @@ impl<'device, C> DecodeSession<'device, C> {
     /// The image holding the picture decoded into `slot`, for the
     /// libplacebo stage.
     pub(crate) fn output_source(&self, slot: DpbSlot) -> Result<SourceImage, GpuError> {
-        self.check_slot(slot)?;
+        self.slots.check_decoded(slot)?;
         let (image, layout) = self.images.output(slot);
         Ok(SourceImage {
             image: image.image(),
