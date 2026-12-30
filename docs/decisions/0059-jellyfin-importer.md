@@ -57,3 +57,23 @@ folder was set outside the program data folder) keep their ids.
 Clients keep their ids only for media at the same path as before; the
 user guide says so, and the import reports how many ids changed.
 
+
+## Amendment (2026-12-30): Jellyfin's development line
+
+People run Jellyfin's unstable builds (the development line after
+10.11, `master`, which calls itself 13.0.0) and want to move from them.
+No release of that line exists, and its schema moves between builds, so
+the importer accepts its databases by migration name, as for 10.11: a
+fixed list (`migration_history::DEVELOPMENT`) of the migrations up to
+`master` of 2026-12-30, each read for what it changes in the tables
+imported. A database with a migration outside both lists is still
+refused; a later build is supported by reading its new migrations and
+adding them.
+
+Of those migrations only one changes what the importer reads: the
+members of playlists and collections moved from each list's `Data` into
+a `LinkedChildren` table. Where that table exists the importer reads it
+and not `Data`. A second fixture, `testdata/jellyfin-unstable`, comes
+from a pinned `jellyfin/jellyfin:unstable` image
+(`scripts/gen-jellyfin-fixture.py --unstable`) through the same steps as
+the 10.11 one.

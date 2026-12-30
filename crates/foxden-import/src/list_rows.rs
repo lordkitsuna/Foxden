@@ -1,6 +1,13 @@
-//! `ListRows`: the members of playlists and collections (their stored
-//! `LinkedChildren`) as `linked_children` rows, and playlists' owner,
-//! open access and shares as `playlist_access` and `playlist_shares`.
+//! `ListRows`: the members of playlists and collections as
+//! `linked_children` rows, and playlists' owner, open access and shares
+//! as `playlist_access` and `playlist_shares`.
+//!
+//! Jellyfin 10.11 keeps the members in each list's `Data` (its
+//! `LinkedChildren`, by item id or path); its development line moved them
+//! into a `LinkedChildren` table (`AddLinkedChildrenTable`,
+//! `MigrateLinkedChildren`) and then out of `Data`
+//! (`StripEmbeddedLinkedChildren`). Where the table exists it is the
+//! record.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -32,6 +39,12 @@ pub(crate) struct ListRows {
 struct SourceList {
     id: String,
     data: String,
+}
+
+/// A row of the development line's `LinkedChildren` table.
+struct SourceLink {
+    parent_id: String,
+    child_id: String,
 }
 
 impl ListRows {
@@ -71,6 +84,7 @@ impl ListRows {
                 })
             },
         )?;
+        let table_members = table_members(source)?;
         let mut rows = Self {
             linked_children: CopyRows::new(
                 "linked_children",
@@ -101,7 +115,8 @@ impl ListRows {
             let data: Value = serde_json::from_str(&list.data).map_err(|error| {
                 ImportError::Unsupported(format!("item {}'s Data is not JSON: {error}", list.id))
             })?;
-            rows.push_members(id, &data, &members);
+            let resolved = members.of_list(&list.id, &data, table_members.as_ref());
+            rows.push_members(id, &resolved);
             if *kind == ItemKind::Playlist {
                 rows.push_access(id, &data, &users)?;
             }
@@ -109,17 +124,13 @@ impl ListRows {
         Ok(rows)
     }
 
-    /// The list's resolved members in order, each once.
-    fn push_members(&mut self, list: ItemId, data: &Value, members: &Members<'_>) {
-        let children = data
-            .get("LinkedChildren")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
+    /// The list's members in order, each once (`None`: a member that
+    /// matched no imported item).
+    fn push_members(&mut self, list: ItemId, resolved: &[Option<ItemId>]) {
         let mut seen = HashSet::new();
         let mut missing = 0;
-        for child in children {
-            let Some(member) = members.resolve(child) else {
+        for member in resolved {
+            let Some(member) = *member else {
                 missing += 1;
                 continue;
             };
@@ -209,18 +220,93 @@ struct Members<'a> {
 }
 
 impl Members<'_> {
+    /// The members of the list Jellyfin calls `list_id`, in order: from
+    /// `table` (the `LinkedChildren` table, when the database has one),
+    /// else from its `data` (`None`: a member matching no imported item).
+    fn of_list(
+        &self,
+        list_id: &str,
+        data: &Value,
+        table: Option<&HashMap<String, Vec<String>>>,
+    ) -> Vec<Option<ItemId>> {
+        let mut resolved = Vec::new();
+        if let Some(table) = table {
+            for child in table.get(&list_id.to_uppercase()).into_iter().flatten() {
+                resolved.push(self.by_id(child));
+            }
+            return resolved;
+        }
+        let children = data
+            .get("LinkedChildren")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for child in children {
+            resolved.push(self.resolve(child));
+        }
+        resolved
+    }
+
+    /// The imported item Jellyfin calls `id`.
+    fn by_id(&self, id: &str) -> Option<ItemId> {
+        let id = Uuid::parse_str(id).ok()?;
+        self.ids.get(ItemId::from_uuid(id))
+    }
+
     /// A `LinkedChildren` entry's item: by its `ItemId` when that item is
     /// imported, else by its path.
     fn resolve(&self, child: &Value) -> Option<ItemId> {
         let by_id = child
             .get("ItemId")
             .and_then(Value::as_str)
-            .and_then(|id| Uuid::parse_str(id).ok())
-            .and_then(|id| self.ids.get(ItemId::from_uuid(id)));
+            .and_then(|id| self.by_id(id));
         by_id.or_else(|| {
             let path = child.get("Path").and_then(Value::as_str)?;
             let mapped = self.target.map(path);
             self.by_path.get(mapped.to_string_lossy().as_ref()).copied()
         })
     }
+}
+
+/// The members in the `LinkedChildren` table by list id (uppercase, as
+/// stored), in order; `None` when the database has no such table.
+///
+/// # Errors
+/// A query fails.
+fn table_members(
+    source: &JellyfinSource,
+) -> Result<Option<HashMap<String, Vec<String>>>, ImportError> {
+    let context = "reading the members of playlists and collections";
+    let tables = source_values::rows(
+        source.connection(),
+        context,
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'LinkedChildren'",
+        |row| row.get::<_, String>("name"),
+    )?;
+    if tables.is_empty() {
+        return Ok(None);
+    }
+    let links = source_values::rows(
+        source.connection(),
+        context,
+        // `LinkedChildType` 0 and 1 (`Manual`, `Shortcut`) are members;
+        // 2 and 3 link alternate versions, which a scan finds here.
+        "SELECT ParentId, ChildId FROM LinkedChildren
+         WHERE ChildType IN (0, 1)
+         ORDER BY ParentId, SortOrder, rowid",
+        |row| {
+            Ok(SourceLink {
+                parent_id: row.get("ParentId")?,
+                child_id: row.get("ChildId")?,
+            })
+        },
+    )?;
+    let mut members: HashMap<String, Vec<String>> = HashMap::new();
+    for link in links {
+        members
+            .entry(link.parent_id.to_uppercase())
+            .or_default()
+            .push(link.child_id);
+    }
+    Ok(Some(members))
 }

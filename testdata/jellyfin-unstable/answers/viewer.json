@@ -1,0 +1,1785 @@
+{
+ "items": {
+  "Items": [
+   {
+    "Album": "Flac Album",
+    "AlbumArtist": "Flac Artist",
+    "AlbumArtists": [
+     {
+      "Id": "e27d42ae9b57a0c89085e670214677f9",
+      "Name": "Flac Artist"
+     }
+    ],
+    "AlbumId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "AlbumPrimaryImageTag": "d7e0a27b6d2dd936be9af72d1c4628bd",
+    "ArtistItems": [
+     {
+      "Id": "e27d42ae9b57a0c89085e670214677f9",
+      "Name": "Flac Artist"
+     }
+    ],
+    "Artists": [
+     "Flac Artist"
+    ],
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "Container": "flac",
+    "DateCreated": "2026-12-30T18:45:17.3925139Z",
+    "GenreItems": [],
+    "Genres": [],
+    "HasLyrics": false,
+    "Id": "1bce0c0e4be4f5f094f820a9b9cd512a",
+    "ImageBlurHashes": {
+     "Primary": {
+      "06b473056f9b0f64742f6aa1263dc395": "eYGkd?:|+cuy,u8^KSS~YFS4?brpS~rLS$-WoJn6NfsDI@OoX9r_Nb",
+      "d7e0a27b6d2dd936be9af72d1c4628bd": "eYGkd?:|+cuy,u8^KSS~YFS4?brpS~rLS$-WoJn6NfsDI@OoX9r_Nb"
+     }
+    },
+    "ImageTags": {
+     "Primary": "06b473056f9b0f64742f6aa1263dc395"
+    },
+    "IndexNumber": 2,
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaSources": [
+     {
+      "Bitrate": 145184,
+      "Container": "flac",
+      "DefaultAudioStreamIndex": 0,
+      "ETag": "27cfd0b2e8835545e564af705c676469",
+      "Formats": [],
+      "GenPtsInput": false,
+      "HasSegments": false,
+      "Id": "1bce0c0e4be4f5f094f820a9b9cd512a",
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "IsInfiniteStream": false,
+      "IsRemote": false,
+      "MediaAttachments": [],
+      "MediaStreams": [
+       {
+        "AudioSpatialFormat": "None",
+        "BitDepth": 16,
+        "BitRate": 145184,
+        "ChannelLayout": "mono",
+        "Channels": 1,
+        "Codec": "flac",
+        "DisplayTitle": "FLAC - Mono",
+        "Index": 0,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedOriginal": "Original",
+        "SampleRate": 48000,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/48000",
+        "Type": "Audio",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       },
+       {
+        "AspectRatio": "1:1",
+        "AudioSpatialFormat": "None",
+        "Codec": "png",
+        "ColorSpace": "gbr",
+        "Comment": "Cover (front)",
+        "Height": 64,
+        "Index": 1,
+        "IsAnamorphic": false,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Level": -99,
+        "PixelFormat": "rgb24",
+        "RealFrameRate": 90000,
+        "ReferenceFrameRate": 90000,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/90000",
+        "Type": "EmbeddedImage",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown",
+        "Width": 64
+       }
+      ],
+      "Name": "01 - Flac Track",
+      "Path": "/media/music/Fixture Artist/Fixture Album/01 - Flac Track.flac",
+      "Protocol": "File",
+      "ReadAtNativeFramerate": false,
+      "RequiredHttpHeaders": {},
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "RequiresOpening": false,
+      "RunTimeTicks": 20000000,
+      "Size": 36296,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": true,
+      "TranscodingSubProtocol": "http",
+      "Type": "Default",
+      "UseMostCompatibleTranscodingProfile": false
+     }
+    ],
+    "MediaStreams": [
+     {
+      "AudioSpatialFormat": "None",
+      "BitDepth": 16,
+      "BitRate": 145184,
+      "ChannelLayout": "mono",
+      "Channels": 1,
+      "Codec": "flac",
+      "DisplayTitle": "FLAC - Mono",
+      "Index": 0,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedOriginal": "Original",
+      "SampleRate": 48000,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/48000",
+      "Type": "Audio",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     },
+     {
+      "AspectRatio": "1:1",
+      "AudioSpatialFormat": "None",
+      "Codec": "png",
+      "ColorSpace": "gbr",
+      "Comment": "Cover (front)",
+      "Height": 64,
+      "Index": 1,
+      "IsAnamorphic": false,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Level": -99,
+      "PixelFormat": "rgb24",
+      "RealFrameRate": 90000,
+      "ReferenceFrameRate": 90000,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/90000",
+      "Type": "EmbeddedImage",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown",
+      "Width": 64
+     }
+    ],
+    "MediaType": "Audio",
+    "Name": "Flac Title",
+    "ParentId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "Path": "/media/music/Fixture Artist/Fixture Album/01 - Flac Track.flac",
+    "People": [
+     {
+      "Id": "f89c32c41e0deffe227d2a3ff6322e14",
+      "Name": "Flac Artist",
+      "Role": "",
+      "Type": "Artist"
+     }
+    ],
+    "PremiereDate": "2026-01-01T00:00:00.0000000Z",
+    "ProductionYear": 2026,
+    "ProviderIds": {},
+    "RunTimeTicks": 20000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "0002 - Flac Title",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Audio",
+    "UserData": {
+     "IsFavorite": true,
+     "ItemId": "1bce0c0e4be4f5f094f820a9b9cd512a",
+     "Key": "1bce0c0e-4be4-f5f0-94f8-20a9b9cd512a",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "Album": "Fixture Album",
+    "AlbumArtist": "Fixture Artist",
+    "AlbumArtists": [
+     {
+      "Id": "7b9fce81eba527c348ca0af4746d7347",
+      "Name": "Fixture Artist"
+     }
+    ],
+    "AlbumId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "AlbumPrimaryImageTag": "d7e0a27b6d2dd936be9af72d1c4628bd",
+    "ArtistItems": [
+     {
+      "Id": "7b9fce81eba527c348ca0af4746d7347",
+      "Name": "Fixture Artist"
+     }
+    ],
+    "Artists": [
+     "Fixture Artist"
+    ],
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "DateCreated": "2026-12-30T18:45:17.3926754Z",
+    "GenreItems": [],
+    "Genres": [],
+    "HasLyrics": false,
+    "Id": "8236908c0b6f648e336db6859b0b56e7",
+    "ImageBlurHashes": {
+     "Primary": {
+      "d7e0a27b6d2dd936be9af72d1c4628bd": "eYGkd?:|+cuy,u8^KSS~YFS4?brpS~rLS$-WoJn6NfsDI@OoX9r_Nb"
+     }
+    },
+    "ImageTags": {},
+    "IndexNumber": 3,
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaSources": [
+     {
+      "Bitrate": 70916,
+      "Container": "m4a",
+      "DefaultAudioStreamIndex": 0,
+      "ETag": "1fb9ba9916c1103095035e28a3c82059",
+      "Formats": [],
+      "GenPtsInput": false,
+      "HasSegments": false,
+      "Id": "8236908c0b6f648e336db6859b0b56e7",
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "IsInfiniteStream": false,
+      "IsRemote": false,
+      "MediaAttachments": [],
+      "MediaStreams": [
+       {
+        "AudioSpatialFormat": "None",
+        "BitRate": 64796,
+        "ChannelLayout": "mono",
+        "Channels": 1,
+        "Codec": "aac",
+        "CodecTag": "mp4a",
+        "DisplayTitle": "AAC - Mono - Default",
+        "Index": 0,
+        "IsDefault": true,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Language": "und",
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedLanguage": "Undetermined",
+        "LocalizedOriginal": "Original",
+        "Profile": "LC",
+        "SampleRate": 48000,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/48000",
+        "Type": "Audio",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       }
+      ],
+      "Name": "03 - Aac Track",
+      "Path": "/media/music/Fixture Artist/Fixture Album/03 - Aac Track.m4a",
+      "Protocol": "File",
+      "ReadAtNativeFramerate": false,
+      "RequiredHttpHeaders": {},
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "RequiresOpening": false,
+      "RunTimeTicks": 20000000,
+      "Size": 17729,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": true,
+      "TranscodingSubProtocol": "http",
+      "Type": "Default",
+      "UseMostCompatibleTranscodingProfile": false
+     }
+    ],
+    "MediaStreams": [
+     {
+      "AudioSpatialFormat": "None",
+      "BitRate": 64796,
+      "ChannelLayout": "mono",
+      "Channels": 1,
+      "Codec": "aac",
+      "CodecTag": "mp4a",
+      "DisplayTitle": "AAC - Mono - Default",
+      "Index": 0,
+      "IsDefault": true,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Language": "und",
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedLanguage": "Undetermined",
+      "LocalizedOriginal": "Original",
+      "Profile": "LC",
+      "SampleRate": 48000,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/48000",
+      "Type": "Audio",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     }
+    ],
+    "MediaType": "Audio",
+    "Name": "Fixture Song",
+    "ParentId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "Path": "/media/music/Fixture Artist/Fixture Album/03 - Aac Track.m4a",
+    "People": [
+     {
+      "Id": "80fbffe230aadda90e2b0f92b007f5b3",
+      "Name": "Fixture Artist",
+      "Role": "",
+      "Type": "Artist"
+     }
+    ],
+    "PremiereDate": "2026-01-01T00:00:00.0000000Z",
+    "ProductionYear": 2026,
+    "ProviderIds": {},
+    "RunTimeTicks": 20000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "0003 - Fixture Song",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Audio",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "8236908c0b6f648e336db6859b0b56e7",
+     "Key": "8236908c-0b6f-648e-336d-b6859b0b56e7",
+     "Likes": true,
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false,
+     "Rating": 8.5
+    }
+   },
+   {
+    "Album": "Mp3 Album",
+    "AlbumArtist": "Mp3 Artist",
+    "AlbumArtists": [
+     {
+      "Id": "9c03e43ffac90dbd47333fcb0e302dd7",
+      "Name": "Mp3 Artist"
+     }
+    ],
+    "AlbumId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "AlbumPrimaryImageTag": "d7e0a27b6d2dd936be9af72d1c4628bd",
+    "ArtistItems": [
+     {
+      "Id": "9c03e43ffac90dbd47333fcb0e302dd7",
+      "Name": "Mp3 Artist"
+     }
+    ],
+    "Artists": [
+     "Mp3 Artist"
+    ],
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "Container": "mp3",
+    "DateCreated": "2026-12-30T18:45:17.3925911Z",
+    "GenreItems": [
+     {
+      "Id": "56fb6975193af0b35d4dc8edf77a419d",
+      "Name": "Rock"
+     }
+    ],
+    "Genres": [
+     "Rock"
+    ],
+    "HasLyrics": false,
+    "Id": "ce309023bba42a652188a3104e97f38c",
+    "ImageBlurHashes": {
+     "Primary": {
+      "b8343832ef824c4547c237cc12dcc437": "eXF}=,;G#Auy,@4mKSS~YFR.?brpS~r2S$-WoJn6NfsCIsOpX9r_Nb",
+      "d7e0a27b6d2dd936be9af72d1c4628bd": "eYGkd?:|+cuy,u8^KSS~YFS4?brpS~rLS$-WoJn6NfsDI@OoX9r_Nb"
+     }
+    },
+    "ImageTags": {
+     "Primary": "b8343832ef824c4547c237cc12dcc437"
+    },
+    "IndexNumber": 4,
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaSources": [
+     {
+      "Bitrate": 75948,
+      "Container": "mp3",
+      "DefaultAudioStreamIndex": 0,
+      "ETag": "c7841263301083ad4fc8d05133cb413c",
+      "Formats": [],
+      "GenPtsInput": false,
+      "HasSegments": false,
+      "Id": "ce309023bba42a652188a3104e97f38c",
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "IsInfiniteStream": false,
+      "IsRemote": false,
+      "MediaAttachments": [],
+      "MediaStreams": [
+       {
+        "AudioSpatialFormat": "None",
+        "BitRate": 64000,
+        "ChannelLayout": "mono",
+        "Channels": 1,
+        "Codec": "mp3",
+        "DisplayTitle": "MP3 - Mono",
+        "Index": 0,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedOriginal": "Original",
+        "SampleRate": 44100,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/14112000",
+        "Type": "Audio",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       },
+       {
+        "AspectRatio": "1:1",
+        "AudioSpatialFormat": "None",
+        "BitDepth": 8,
+        "Codec": "mjpeg",
+        "ColorSpace": "bt470bg",
+        "Comment": "Cover (front)",
+        "Height": 64,
+        "Index": 1,
+        "IsAnamorphic": false,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Level": -99,
+        "PixelFormat": "yuvj420p",
+        "Profile": "Baseline",
+        "RealFrameRate": 90000,
+        "ReferenceFrameRate": 90000,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/90000",
+        "Type": "EmbeddedImage",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown",
+        "Width": 64
+       }
+      ],
+      "Name": "02 - Mp3 Track",
+      "Path": "/media/music/Fixture Artist/Fixture Album/02 - Mp3 Track.mp3",
+      "Protocol": "File",
+      "ReadAtNativeFramerate": false,
+      "RequiredHttpHeaders": {},
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "RequiresOpening": false,
+      "RunTimeTicks": 20000000,
+      "Size": 18987,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": true,
+      "TranscodingSubProtocol": "http",
+      "Type": "Default",
+      "UseMostCompatibleTranscodingProfile": false
+     }
+    ],
+    "MediaStreams": [
+     {
+      "AudioSpatialFormat": "None",
+      "BitRate": 64000,
+      "ChannelLayout": "mono",
+      "Channels": 1,
+      "Codec": "mp3",
+      "DisplayTitle": "MP3 - Mono",
+      "Index": 0,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedOriginal": "Original",
+      "SampleRate": 44100,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/14112000",
+      "Type": "Audio",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     },
+     {
+      "AspectRatio": "1:1",
+      "AudioSpatialFormat": "None",
+      "BitDepth": 8,
+      "Codec": "mjpeg",
+      "ColorSpace": "bt470bg",
+      "Comment": "Cover (front)",
+      "Height": 64,
+      "Index": 1,
+      "IsAnamorphic": false,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Level": -99,
+      "PixelFormat": "yuvj420p",
+      "Profile": "Baseline",
+      "RealFrameRate": 90000,
+      "ReferenceFrameRate": 90000,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/90000",
+      "Type": "EmbeddedImage",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown",
+      "Width": 64
+     }
+    ],
+    "MediaType": "Audio",
+    "Name": "Mp3 Title",
+    "ParentId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "Path": "/media/music/Fixture Artist/Fixture Album/02 - Mp3 Track.mp3",
+    "People": [
+     {
+      "Id": "c37e80cc8a0f6439e01c46cd6692577c",
+      "Name": "Mp3 Artist",
+      "Role": "",
+      "Type": "Artist"
+     }
+    ],
+    "PremiereDate": "2026-01-01T00:00:00.0000000Z",
+    "ProductionYear": 2026,
+    "ProviderIds": {},
+    "RunTimeTicks": 20000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "0004 - Mp3 Title",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Audio",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "ce309023bba42a652188a3104e97f38c",
+     "Key": "Mp3 Artist-Mp3 Album-0004Mp3 Title",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "DateCreated": "2026-12-30T18:45:17.3920758Z",
+    "GenreItems": [
+     {
+      "Id": "074229225b7254292f131f9f49f8dcd6",
+      "Name": "Animation"
+     },
+     {
+      "Id": "08d31605d366d63a7a924f944b4417f1",
+      "Name": "Comedy"
+     },
+     {
+      "Id": "8612e1c8d2789ffc918aba66a80faad6",
+      "Name": "Fixture"
+     }
+    ],
+    "Genres": [
+     "Animation",
+     "Comedy",
+     "Fixture"
+    ],
+    "Id": "4216013f95730304f9d9979a8c67a36f",
+    "ImageBlurHashes": {
+     "Primary": {
+      "44efb33c712c65657a8dfa5ad53a1e9b": "V~KUp5#ybDz6jJbJV@ShazSzaLR-R-SzX5R-V_WVX4f+"
+     }
+    },
+    "ImageTags": {
+     "Primary": "44efb33c712c65657a8dfa5ad53a1e9b"
+    },
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaSources": [
+     {
+      "Bitrate": 224680,
+      "Container": "mp4",
+      "DefaultAudioStreamIndex": 1,
+      "ETag": "bee4ebc46a65d1512a932b991584e61d",
+      "Formats": [],
+      "GenPtsInput": false,
+      "HasSegments": false,
+      "Id": "4216013f95730304f9d9979a8c67a36f",
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "IsInfiniteStream": false,
+      "IsRemote": false,
+      "MediaAttachments": [],
+      "MediaStreams": [
+       {
+        "AspectRatio": "4:3",
+        "AudioSpatialFormat": "None",
+        "AverageFrameRate": 24,
+        "BitDepth": 8,
+        "BitRate": 152330,
+        "Codec": "h264",
+        "CodecTag": "avc1",
+        "DisplayTitle": "240p H264 SDR",
+        "Height": 240,
+        "Index": 0,
+        "IsAVC": true,
+        "IsAnamorphic": false,
+        "IsDefault": true,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Language": "und",
+        "Level": 13,
+        "NalLengthSize": "4",
+        "PixelFormat": "yuv420p",
+        "Profile": "High",
+        "RealFrameRate": 24,
+        "RefFrames": 1,
+        "ReferenceFrameRate": 24,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/12288",
+        "Type": "Video",
+        "VideoRange": "SDR",
+        "VideoRangeType": "SDR",
+        "Width": 320
+       },
+       {
+        "AudioSpatialFormat": "None",
+        "BitRate": 64012,
+        "ChannelLayout": "stereo",
+        "Channels": 2,
+        "Codec": "aac",
+        "CodecTag": "mp4a",
+        "DisplayTitle": "AAC - Stereo - Default",
+        "Index": 1,
+        "IsDefault": true,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Language": "und",
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedLanguage": "Undetermined",
+        "LocalizedOriginal": "Original",
+        "Profile": "LC",
+        "SampleRate": 48000,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/48000",
+        "Type": "Audio",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       }
+      ],
+      "Name": "Big Buck Bunny (2008)",
+      "Path": "/media/movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4",
+      "Protocol": "File",
+      "ReadAtNativeFramerate": false,
+      "RequiredHttpHeaders": {},
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "RequiresOpening": false,
+      "RunTimeTicks": 40000000,
+      "Size": 112340,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": true,
+      "TranscodingSubProtocol": "http",
+      "Type": "Default",
+      "UseMostCompatibleTranscodingProfile": false,
+      "VideoType": "VideoFile"
+     }
+    ],
+    "MediaStreams": [
+     {
+      "AspectRatio": "4:3",
+      "AudioSpatialFormat": "None",
+      "AverageFrameRate": 24,
+      "BitDepth": 8,
+      "BitRate": 152330,
+      "Codec": "h264",
+      "CodecTag": "avc1",
+      "DisplayTitle": "240p H264 SDR",
+      "Height": 240,
+      "Index": 0,
+      "IsAVC": true,
+      "IsAnamorphic": false,
+      "IsDefault": true,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Language": "und",
+      "Level": 13,
+      "NalLengthSize": "4",
+      "PixelFormat": "yuv420p",
+      "Profile": "High",
+      "RealFrameRate": 24,
+      "RefFrames": 1,
+      "ReferenceFrameRate": 24,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/12288",
+      "Type": "Video",
+      "VideoRange": "SDR",
+      "VideoRangeType": "SDR",
+      "Width": 320
+     },
+     {
+      "AudioSpatialFormat": "None",
+      "BitRate": 64012,
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "Codec": "aac",
+      "CodecTag": "mp4a",
+      "DisplayTitle": "AAC - Stereo - Default",
+      "Index": 1,
+      "IsDefault": true,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Language": "und",
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedLanguage": "Undetermined",
+      "LocalizedOriginal": "Original",
+      "Profile": "LC",
+      "SampleRate": 48000,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/48000",
+      "Type": "Audio",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     }
+    ],
+    "MediaType": "Video",
+    "Name": "Big Buck Bunny",
+    "OfficialRating": "G",
+    "Overview": "Edited in the fixture.",
+    "ParentId": "ba9c5cad4ccd875366bf54fd50e04928",
+    "Path": "/media/movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4",
+    "People": [],
+    "ProductionLocations": [],
+    "ProductionYear": 2008,
+    "ProviderIds": {
+     "Imdb": "tt1254207",
+     "Tmdb": "10378"
+    },
+    "RunTimeTicks": 40000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "big buck bunny",
+    "Studios": [],
+    "Tags": [
+     "edited"
+    ],
+    "Type": "Movie",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "4216013f95730304f9d9979a8c67a36f",
+     "Key": "10378",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    },
+    "VideoType": "VideoFile"
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "DateCreated": "2026-12-30T18:45:33.7507443Z",
+    "GenreItems": [
+     {
+      "Id": "56fb6975193af0b35d4dc8edf77a419d",
+      "Name": "Rock"
+     }
+    ],
+    "Genres": [
+     "Rock"
+    ],
+    "Id": "7b9fce81eba527c348ca0af4746d7347",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Unknown",
+    "Name": "Fixture Artist",
+    "ParentId": "cc7e13db3fa0bedeb99144e11664c3a4",
+    "Path": "/media/music/Fixture Artist",
+    "People": [],
+    "ProviderIds": {},
+    "RunTimeTicks": 60000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "fixture artist",
+    "Studios": [],
+    "Tags": [],
+    "Type": "MusicArtist",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "7b9fce81eba527c348ca0af4746d7347",
+     "Key": "Artist-Fixture Artist",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 2,
+    "DateCreated": "2026-12-30T18:45:46.0000000Z",
+    "GenreItems": [
+     {
+      "Id": "948f8e56537da13ccd06b8541725bf1e",
+      "Name": "Rock"
+     }
+    ],
+    "Genres": [
+     "Rock"
+    ],
+    "Id": "4ecc0c0278e1accd591ab5e93812a64d",
+    "ImageBlurHashes": {
+     "Primary": {
+      "fffba34f7159f0c5c47d90531e410d39": "eQF}.y+sfQ=S+JD%S$fQSRX9j[fQfQjtj?4mS*fQN~S~?vngfQnfOr"
+     }
+    },
+    "ImageTags": {
+     "Primary": "fffba34f7159f0c5c47d90531e410d39"
+    },
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Audio",
+    "Name": "Fixture Mix",
+    "ParentId": "1071671e7bffa0532e930debee501d2e",
+    "Path": "/config/data/playlists/Fixture Mix",
+    "People": [],
+    "ProviderIds": {},
+    "RunTimeTicks": 40000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "fixture mix",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Playlist",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "4ecc0c0278e1accd591ab5e93812a64d",
+     "Key": "4ecc0c02-78e1-accd-591a-b5e93812a64d",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "AlbumArtist": "Flac Artist",
+    "AlbumArtists": [
+     {
+      "Id": "e27d42ae9b57a0c89085e670214677f9",
+      "Name": "Flac Artist"
+     },
+     {
+      "Id": "7b9fce81eba527c348ca0af4746d7347",
+      "Name": "Fixture Artist"
+     },
+     {
+      "Id": "9c03e43ffac90dbd47333fcb0e302dd7",
+      "Name": "Mp3 Artist"
+     }
+    ],
+    "ArtistItems": [
+     {
+      "Id": "e27d42ae9b57a0c89085e670214677f9",
+      "Name": "Flac Artist"
+     },
+     {
+      "Id": "7b9fce81eba527c348ca0af4746d7347",
+      "Name": "Fixture Artist"
+     },
+     {
+      "Id": "9c03e43ffac90dbd47333fcb0e302dd7",
+      "Name": "Mp3 Artist"
+     }
+    ],
+    "Artists": [
+     "Flac Artist",
+     "Fixture Artist",
+     "Mp3 Artist"
+    ],
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "DateCreated": "2026-12-30T18:45:33.9099415Z",
+    "GenreItems": [
+     {
+      "Id": "56fb6975193af0b35d4dc8edf77a419d",
+      "Name": "Rock"
+     }
+    ],
+    "Genres": [
+     "Rock"
+    ],
+    "Id": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+    "ImageBlurHashes": {
+     "Primary": {
+      "d7e0a27b6d2dd936be9af72d1c4628bd": "eYGkd?:|+cuy,u8^KSS~YFS4?brpS~rLS$-WoJn6NfsDI@OoX9r_Nb"
+     }
+    },
+    "ImageTags": {
+     "Primary": "d7e0a27b6d2dd936be9af72d1c4628bd"
+    },
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Unknown",
+    "Name": "Flac Album",
+    "ParentId": "7b9fce81eba527c348ca0af4746d7347",
+    "Path": "/media/music/Fixture Artist/Fixture Album",
+    "People": [
+     {
+      "Id": "f89c32c41e0deffe227d2a3ff6322e14",
+      "Name": "Flac Artist",
+      "Role": "",
+      "Type": "AlbumArtist"
+     },
+     {
+      "Id": "80fbffe230aadda90e2b0f92b007f5b3",
+      "Name": "Fixture Artist",
+      "Role": "",
+      "Type": "AlbumArtist"
+     },
+     {
+      "Id": "c37e80cc8a0f6439e01c46cd6692577c",
+      "Name": "Mp3 Artist",
+      "Role": "",
+      "Type": "AlbumArtist"
+     },
+     {
+      "Id": "f89c32c41e0deffe227d2a3ff6322e14",
+      "Name": "Flac Artist",
+      "Role": "",
+      "Type": "Artist"
+     },
+     {
+      "Id": "80fbffe230aadda90e2b0f92b007f5b3",
+      "Name": "Fixture Artist",
+      "Role": "",
+      "Type": "Artist"
+     },
+     {
+      "Id": "c37e80cc8a0f6439e01c46cd6692577c",
+      "Name": "Mp3 Artist",
+      "Role": "",
+      "Type": "Artist"
+     }
+    ],
+    "PremiereDate": "2026-01-01T00:00:00.0000000Z",
+    "ProductionYear": 2026,
+    "ProviderIds": {},
+    "RunTimeTicks": 60000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "flac album",
+    "Studios": [],
+    "Tags": [],
+    "Type": "MusicAlbum",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "44936bc3e3cc774ac8b1ca21a77cc6f7",
+     "Key": "Flac Artist-Flac Album",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "DateCreated": "2026-12-30T18:45:29.471438Z",
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "ba9c5cad4ccd875366bf54fd50e04928",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Unknown",
+    "Name": "movies",
+    "ParentId": "f27caa37e5142225cceded48f6553502",
+    "Path": "/media/movies",
+    "People": [],
+    "ProviderIds": {},
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "movies",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Folder",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "ba9c5cad4ccd875366bf54fd50e04928",
+     "Key": "ba9c5cad-4ccd-8753-66bf-54fd50e04928",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false,
+     "PlayedPercentage": 0,
+     "UnplayedItemCount": 2
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "DateCreated": "2026-12-30T18:45:32.278666Z",
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "cc7e13db3fa0bedeb99144e11664c3a4",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Unknown",
+    "Name": "music",
+    "ParentId": "f27caa37e5142225cceded48f6553502",
+    "Path": "/media/music",
+    "People": [],
+    "ProviderIds": {},
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "music",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Folder",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "cc7e13db3fa0bedeb99144e11664c3a4",
+     "Key": "cc7e13db-3fa0-bede-b991-44e11664c3a4",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false,
+     "PlayedPercentage": 0,
+     "UnplayedItemCount": 3
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "CollectionType": "playlists",
+    "DateCreated": "2026-12-30T18:45:22.4440866Z",
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "1071671e7bffa0532e930debee501d2e",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Unknown",
+    "Name": "Playlists",
+    "ParentId": "f27caa37e5142225cceded48f6553502",
+    "Path": "/config/data/playlists",
+    "People": [],
+    "ProviderIds": {},
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "playlists",
+    "Studios": [],
+    "Tags": [],
+    "Type": "ManualPlaylistsFolder",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "1071671e7bffa0532e930debee501d2e",
+     "Key": "1071671e-7bff-a053-2e93-0debee501d2e",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Chapters": [],
+    "Container": "mkv",
+    "DateCreated": "2026-12-30T18:45:17.3919001Z",
+    "GenreItems": [
+     {
+      "Id": "074229225b7254292f131f9f49f8dcd6",
+      "Name": "Animation"
+     }
+    ],
+    "Genres": [
+     "Animation"
+    ],
+    "HasSubtitles": true,
+    "Id": "4d9bae7ba369f70422265cc2c7634e95",
+    "ImageBlurHashes": {
+     "Primary": {
+      "a3e54e0dc5a47a66883dc40aeadddf81": "WJB{4H;c,E:Z,;+^~As7jbnAocafk=oGjbm[azxCBpn|jti%a#$g"
+     }
+    },
+    "ImageTags": {
+     "Primary": "a3e54e0dc5a47a66883dc40aeadddf81"
+    },
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaSources": [
+     {
+      "Bitrate": 14144,
+      "Container": "mkv",
+      "DefaultSubtitleStreamIndex": 0,
+      "ETag": "0a1d54d2f36a9cc7869ceba6f906c26f",
+      "Formats": [],
+      "GenPtsInput": false,
+      "HasSegments": false,
+      "Id": "4d9bae7ba369f70422265cc2c7634e95",
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "IsInfiniteStream": false,
+      "IsRemote": false,
+      "MediaAttachments": [],
+      "MediaStreams": [
+       {
+        "AudioSpatialFormat": "None",
+        "Codec": "subrip",
+        "DisplayTitle": "English - SUBRIP - External",
+        "Index": 0,
+        "IsDefault": false,
+        "IsExternal": true,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": true,
+        "Language": "eng",
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedForced": "Forced",
+        "LocalizedHearingImpaired": "Hearing Impaired",
+        "LocalizedLanguage": "English",
+        "LocalizedUndefined": "Undefined",
+        "Path": "/media/movies/Sintel (2010)/Sintel (2010).en.srt",
+        "Score": 111222,
+        "SupportsExternalStream": true,
+        "TimeBase": "1/1000",
+        "Type": "Subtitle",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       },
+       {
+        "AspectRatio": "16:9",
+        "AudioSpatialFormat": "None",
+        "AverageFrameRate": 12,
+        "BitDepth": 8,
+        "BitRate": 14144,
+        "Codec": "h264",
+        "DisplayTitle": "144p H264 SDR",
+        "Height": 36,
+        "Index": 1,
+        "IsAVC": true,
+        "IsAnamorphic": false,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": false,
+        "Level": 10,
+        "NalLengthSize": "4",
+        "PixelFormat": "yuv420p",
+        "Profile": "High",
+        "RealFrameRate": 12,
+        "RefFrames": 1,
+        "ReferenceFrameRate": 12,
+        "SupportsExternalStream": false,
+        "TimeBase": "1/1000",
+        "Type": "Video",
+        "VideoRange": "SDR",
+        "VideoRangeType": "SDR",
+        "Width": 64
+       },
+       {
+        "AudioSpatialFormat": "None",
+        "Codec": "ass",
+        "DisplayTitle": "Undefined - Default - ASS",
+        "Index": 2,
+        "IsDefault": true,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": true,
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedForced": "Forced",
+        "LocalizedHearingImpaired": "Hearing Impaired",
+        "LocalizedUndefined": "Undefined",
+        "Score": 112221,
+        "SupportsExternalStream": true,
+        "TimeBase": "1/1000",
+        "Type": "Subtitle",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       },
+       {
+        "AudioSpatialFormat": "None",
+        "Codec": "webvtt",
+        "DisplayTitle": "Undefined - WEBVTT",
+        "Index": 3,
+        "IsDefault": false,
+        "IsExternal": false,
+        "IsForced": false,
+        "IsHearingImpaired": false,
+        "IsInterlaced": false,
+        "IsOriginal": false,
+        "IsTextSubtitleStream": true,
+        "LocalizedDefault": "Default",
+        "LocalizedExternal": "External",
+        "LocalizedForced": "Forced",
+        "LocalizedHearingImpaired": "Hearing Impaired",
+        "LocalizedUndefined": "Undefined",
+        "Score": 111221,
+        "SupportsExternalStream": true,
+        "TimeBase": "1/1000",
+        "Type": "Subtitle",
+        "VideoRange": "Unknown",
+        "VideoRangeType": "Unknown"
+       }
+      ],
+      "Name": "Sintel (2010)",
+      "Path": "/media/movies/Sintel (2010)/Sintel (2010).mkv",
+      "Protocol": "File",
+      "ReadAtNativeFramerate": false,
+      "RequiredHttpHeaders": {},
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "RequiresOpening": false,
+      "RunTimeTicks": 20000000,
+      "Size": 3536,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": true,
+      "TranscodingSubProtocol": "http",
+      "Type": "Default",
+      "UseMostCompatibleTranscodingProfile": false,
+      "VideoType": "VideoFile"
+     }
+    ],
+    "MediaStreams": [
+     {
+      "AudioSpatialFormat": "None",
+      "Codec": "subrip",
+      "DisplayTitle": "English - SUBRIP - External",
+      "Index": 0,
+      "IsDefault": false,
+      "IsExternal": true,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": true,
+      "Language": "eng",
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedForced": "Forced",
+      "LocalizedHearingImpaired": "Hearing Impaired",
+      "LocalizedLanguage": "English",
+      "LocalizedUndefined": "Undefined",
+      "Path": "/media/movies/Sintel (2010)/Sintel (2010).en.srt",
+      "Score": 111222,
+      "SupportsExternalStream": true,
+      "TimeBase": "1/1000",
+      "Type": "Subtitle",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     },
+     {
+      "AspectRatio": "16:9",
+      "AudioSpatialFormat": "None",
+      "AverageFrameRate": 12,
+      "BitDepth": 8,
+      "BitRate": 14144,
+      "Codec": "h264",
+      "DisplayTitle": "144p H264 SDR",
+      "Height": 36,
+      "Index": 1,
+      "IsAVC": true,
+      "IsAnamorphic": false,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": false,
+      "Level": 10,
+      "NalLengthSize": "4",
+      "PixelFormat": "yuv420p",
+      "Profile": "High",
+      "RealFrameRate": 12,
+      "RefFrames": 1,
+      "ReferenceFrameRate": 12,
+      "SupportsExternalStream": false,
+      "TimeBase": "1/1000",
+      "Type": "Video",
+      "VideoRange": "SDR",
+      "VideoRangeType": "SDR",
+      "Width": 64
+     },
+     {
+      "AudioSpatialFormat": "None",
+      "Codec": "ass",
+      "DisplayTitle": "Undefined - Default - ASS",
+      "Index": 2,
+      "IsDefault": true,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": true,
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedForced": "Forced",
+      "LocalizedHearingImpaired": "Hearing Impaired",
+      "LocalizedUndefined": "Undefined",
+      "Score": 112221,
+      "SupportsExternalStream": true,
+      "TimeBase": "1/1000",
+      "Type": "Subtitle",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     },
+     {
+      "AudioSpatialFormat": "None",
+      "Codec": "webvtt",
+      "DisplayTitle": "Undefined - WEBVTT",
+      "Index": 3,
+      "IsDefault": false,
+      "IsExternal": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "IsInterlaced": false,
+      "IsOriginal": false,
+      "IsTextSubtitleStream": true,
+      "LocalizedDefault": "Default",
+      "LocalizedExternal": "External",
+      "LocalizedForced": "Forced",
+      "LocalizedHearingImpaired": "Hearing Impaired",
+      "LocalizedUndefined": "Undefined",
+      "Score": 111221,
+      "SupportsExternalStream": true,
+      "TimeBase": "1/1000",
+      "Type": "Subtitle",
+      "VideoRange": "Unknown",
+      "VideoRangeType": "Unknown"
+     }
+    ],
+    "MediaType": "Video",
+    "Name": "Sintel",
+    "OfficialRating": "PG-13",
+    "ParentId": "ba9c5cad4ccd875366bf54fd50e04928",
+    "Path": "/media/movies/Sintel (2010)/Sintel (2010).mkv",
+    "People": [
+     {
+      "Id": "3bbbdf1c632ac306b375799f0c4015d6",
+      "Name": "Fixture Actor",
+      "Role": "Guard",
+      "Type": "Actor"
+     }
+    ],
+    "ProductionLocations": [],
+    "ProductionYear": 2010,
+    "ProviderIds": {
+     "Tmdb": "45745"
+    },
+    "RunTimeTicks": 20000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "sintel",
+    "Studios": [],
+    "Tags": [],
+    "Type": "Movie",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "4d9bae7ba369f70422265cc2c7634e95",
+     "Key": "4d9bae7b-a369-f704-2226-5cc2c7634e95",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 5000000,
+     "Played": false,
+     "PlayedPercentage": 25
+    },
+    "VideoType": "VideoFile"
+   }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 11
+ },
+ "playlists": {
+  "Items": [
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "ChildCount": 2,
+    "Id": "4ecc0c0278e1accd591ab5e93812a64d",
+    "ImageBlurHashes": {
+     "Primary": {
+      "fffba34f7159f0c5c47d90531e410d39": "eQF}.y+sfQ=S+JD%S$fQSRX9j[fQfQjtj?4mS*fQN~S~?vngfQnfOr"
+     }
+    },
+    "ImageTags": {
+     "Primary": "fffba34f7159f0c5c47d90531e410d39"
+    },
+    "IsFolder": true,
+    "LocationType": "FileSystem",
+    "MediaType": "Audio",
+    "Name": "Fixture Mix",
+    "RunTimeTicks": 40000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "Type": "Playlist",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "4ecc0c0278e1accd591ab5e93812a64d",
+     "Key": "4ecc0c02-78e1-accd-591a-b5e93812a64d",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 1
+ },
+ "resume": {
+  "Items": [
+   {
+    "BackdropImageTags": [],
+    "ChannelId": null,
+    "Container": "mkv",
+    "HasSubtitles": true,
+    "Id": "4d9bae7ba369f70422265cc2c7634e95",
+    "ImageBlurHashes": {
+     "Primary": {
+      "a3e54e0dc5a47a66883dc40aeadddf81": "WJB{4H;c,E:Z,;+^~As7jbnAocafk=oGjbm[azxCBpn|jti%a#$g"
+     }
+    },
+    "ImageTags": {
+     "Primary": "a3e54e0dc5a47a66883dc40aeadddf81"
+    },
+    "IsFolder": false,
+    "LocationType": "FileSystem",
+    "MediaType": "Video",
+    "Name": "Sintel",
+    "OfficialRating": "PG-13",
+    "ProductionYear": 2010,
+    "RunTimeTicks": 20000000,
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "Type": "Movie",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "4d9bae7ba369f70422265cc2c7634e95",
+     "Key": "4d9bae7b-a369-f704-2226-5cc2c7634e95",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 5000000,
+     "Played": false,
+     "PlayedPercentage": 25
+    },
+    "VideoType": "VideoFile"
+   }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 1
+ },
+ "user": {
+  "Configuration": {
+   "AudioLanguagePreference": "eng",
+   "CastReceiverId": "F007D354",
+   "DisplayCollectionsView": false,
+   "DisplayMissingEpisodes": false,
+   "EnableLocalPassword": false,
+   "EnableNextEpisodeAutoPlay": true,
+   "GroupedFolders": [],
+   "HidePlayedInLatest": true,
+   "LatestItemsExcludes": [],
+   "MyMediaExcludes": [],
+   "OrderedViews": [
+    "7e64e319657a9516ec78490da03edccb",
+    "f137a2dd21bbc1b99aa5c0f6bf02a805"
+   ],
+   "PlayDefaultAudioTrack": true,
+   "RememberAudioSelections": true,
+   "RememberSubtitleSelections": true,
+   "SubtitleLanguagePreference": "",
+   "SubtitleMode": "Always"
+  },
+  "EnableAutoLogin": false,
+  "HasConfiguredEasyPassword": false,
+  "HasConfiguredPassword": true,
+  "HasPassword": true,
+  "Id": "64f0cfd22ffc47c2a1ed96e6a2ec0a83",
+  "LastActivityDate": "2026-12-30T18:45:42.1360737Z",
+  "LastLoginDate": "2026-12-30T18:45:42.1360737Z",
+  "Name": "viewer",
+  "Policy": {
+   "AccessSchedules": [],
+   "AllowedTags": [],
+   "AuthenticationProviderId": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
+   "BlockUnratedItems": [],
+   "BlockedChannels": [],
+   "BlockedMediaFolders": [],
+   "BlockedTags": [
+    "blocked"
+   ],
+   "EnableAllChannels": true,
+   "EnableAllDevices": true,
+   "EnableAllFolders": false,
+   "EnableAudioPlaybackTranscoding": true,
+   "EnableCollectionManagement": false,
+   "EnableContentDeletion": false,
+   "EnableContentDeletionFromFolders": [],
+   "EnableContentDownloading": false,
+   "EnableLiveTvAccess": true,
+   "EnableLiveTvManagement": false,
+   "EnableLyricManagement": false,
+   "EnableMediaConversion": true,
+   "EnableMediaPlayback": true,
+   "EnablePlaybackRemuxing": true,
+   "EnablePublicSharing": true,
+   "EnableRemoteAccess": true,
+   "EnableRemoteControlOfOtherUsers": false,
+   "EnableSharedDeviceControl": true,
+   "EnableSubtitleManagement": false,
+   "EnableSyncTranscoding": true,
+   "EnableUserPreferenceAccess": false,
+   "EnableVideoPlaybackTranscoding": true,
+   "EnabledChannels": [],
+   "EnabledDevices": [],
+   "EnabledFolders": [
+    "f137a2dd21bbc1b99aa5c0f6bf02a805",
+    "7e64e319657a9516ec78490da03edccb"
+   ],
+   "ForceRemoteSourceTranscoding": false,
+   "InvalidLoginAttemptCount": 0,
+   "IsAdministrator": false,
+   "IsDisabled": false,
+   "IsHidden": true,
+   "LoginAttemptsBeforeLockout": -1,
+   "MaxActiveSessions": 0,
+   "MaxParentalRating": 13,
+   "PasswordResetProviderId": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider",
+   "RemoteClientBitrateLimit": 0,
+   "SyncPlayAccess": "CreateAndJoinGroups"
+  },
+  "PrimaryImageTag": "fa502199412eaa0e96f4988a2294ebce",
+  "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0"
+ },
+ "views": {
+  "Items": [
+   {
+    "BackdropImageTags": [],
+    "CanDelete": false,
+    "CanDownload": false,
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 1,
+    "CollectionType": "music",
+    "DateCreated": "2026-12-30T18:45:32.2882984Z",
+    "DateLastMediaAdded": "0001-01-01T00:00:00.0000000Z",
+    "DisplayPreferencesId": "7e64e319657a9516ec78490da03edccb",
+    "EnableMediaSourceDisplay": true,
+    "Etag": "d029addfed45247cab91e40047c7b082",
+    "ExternalUrls": [],
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "7e64e319657a9516ec78490da03edccb",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocalTrailerCount": 0,
+    "LocationType": "FileSystem",
+    "LockData": false,
+    "LockedFields": [],
+    "MediaType": "Unknown",
+    "Name": "Music",
+    "ParentId": "e9d5075a555c1cbc394eec4cef295274",
+    "Path": "/config/root/default/Music",
+    "People": [],
+    "PlayAccess": "Full",
+    "ProviderIds": {},
+    "RemoteTrailers": [],
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "music",
+    "SpecialFeatureCount": 0,
+    "Studios": [],
+    "Taglines": [],
+    "Tags": [],
+    "Type": "CollectionFolder",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "7e64e319657a9516ec78490da03edccb",
+     "Key": "7e64e319-657a-9516-ec78-490da03edccb",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "CanDelete": false,
+    "CanDownload": false,
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 2,
+    "CollectionType": "movies",
+    "DateCreated": "2026-12-30T18:45:29.4975144Z",
+    "DateLastMediaAdded": "0001-01-01T00:00:00.0000000Z",
+    "DisplayPreferencesId": "f137a2dd21bbc1b99aa5c0f6bf02a805",
+    "EnableMediaSourceDisplay": true,
+    "Etag": "e5dae48ca4327a6e7df953625c0277b6",
+    "ExternalUrls": [],
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "f137a2dd21bbc1b99aa5c0f6bf02a805",
+    "ImageBlurHashes": {
+     "Primary": {
+      "368dc9a93f43e23bd43799b4b3d94683": "W98NLb$dDPvjxDwd-ooIafi}j?az0Kac?bsEays9Ejact7r_j]w]"
+     }
+    },
+    "ImageTags": {
+     "Primary": "368dc9a93f43e23bd43799b4b3d94683"
+    },
+    "IsFolder": true,
+    "LocalTrailerCount": 0,
+    "LocationType": "FileSystem",
+    "LockData": false,
+    "LockedFields": [],
+    "MediaType": "Unknown",
+    "Name": "Movies",
+    "ParentId": "e9d5075a555c1cbc394eec4cef295274",
+    "Path": "/config/root/default/Movies",
+    "People": [],
+    "PlayAccess": "Full",
+    "PrimaryImageAspectRatio": 1.7777777777777777,
+    "ProviderIds": {},
+    "RemoteTrailers": [],
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "movies",
+    "SpecialFeatureCount": 0,
+    "Studios": [],
+    "Taglines": [],
+    "Tags": [],
+    "Type": "CollectionFolder",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "f137a2dd21bbc1b99aa5c0f6bf02a805",
+     "Key": "f137a2dd-21bb-c1b9-9aa5-c0f6bf02a805",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   },
+   {
+    "BackdropImageTags": [],
+    "CanDelete": false,
+    "CanDownload": false,
+    "ChannelId": null,
+    "Chapters": [],
+    "ChildCount": 1,
+    "CollectionType": "playlists",
+    "DateCreated": "2026-12-30T18:45:53.8813001Z",
+    "DisplayPreferencesId": "cb46bc72e78d95cc6cd072de3a65b93a",
+    "EnableMediaSourceDisplay": true,
+    "Etag": "f621885f0d940416770c70cbdc24ffe9",
+    "ExternalUrls": [],
+    "GenreItems": [],
+    "Genres": [],
+    "Id": "abd0a6d8aec456197fbdc79ffe64ccff",
+    "ImageBlurHashes": {},
+    "ImageTags": {},
+    "IsFolder": true,
+    "LocalTrailerCount": 0,
+    "LocationType": "FileSystem",
+    "LockData": false,
+    "LockedFields": [],
+    "MediaType": "Unknown",
+    "Name": "Playlists",
+    "ParentId": null,
+    "Path": "/config/metadata/views/abd0a6d8aec456197fbdc79ffe64ccff",
+    "People": [],
+    "PlayAccess": "Full",
+    "ProviderIds": {},
+    "RemoteTrailers": [],
+    "ServerId": "c2cfb1cf9ffd4c2e99a8756d0473a5c0",
+    "SortName": "playlists",
+    "SpecialFeatureCount": 0,
+    "Studios": [],
+    "Taglines": [],
+    "Tags": [],
+    "Type": "UserView",
+    "UserData": {
+     "IsFavorite": false,
+     "ItemId": "abd0a6d8aec456197fbdc79ffe64ccff",
+     "Key": "abd0a6d8-aec4-5619-7fbd-c79ffe64ccff",
+     "PlayCount": 0,
+     "PlaybackPositionTicks": 0,
+     "Played": false
+    }
+   }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 3
+ }
+}

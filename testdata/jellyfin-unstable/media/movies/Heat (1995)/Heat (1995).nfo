@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>Heat</title>
+  <year>1995</year>
+  <plot>A fixture movie.</plot>
+  <mpaa>R</mpaa>
+  <genre>Crime</genre>
+  <genre>Drama</genre>
+  <studio>Fixture Studio</studio>
+  <tag>fixture</tag>
+  <uniqueid type="tmdb" default="true">949</uniqueid>
+  <uniqueid type="imdb">tt0113277</uniqueid>
+  <actor><name>Fixture Actor</name><role>Lead</role><order>0</order></actor>
+  <director>Fixture Director</director>
+</movie>

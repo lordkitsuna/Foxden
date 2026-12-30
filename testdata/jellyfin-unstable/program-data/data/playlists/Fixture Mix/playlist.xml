@@ -1,0 +1,29 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<Item>
+  <Added>12/30/2026 18:45:46</Added>
+  <LockData>false</LockData>
+  <LocalTitle>Fixture Mix</LocalTitle>
+  <RunningTime>0</RunningTime>
+  <Genres>
+    <Genre>Rock</Genre>
+  </Genres>
+  <Studios>
+    <Studio />
+  </Studios>
+  <OwnerUserId>4a629fbf1ddf436aaa53d63465aff616</OwnerUserId>
+  <PlaylistItems>
+    <PlaylistItem>
+      <Path>/media/music/Fixture Artist/Fixture Album/02 - Mp3 Track.mp3</Path>
+    </PlaylistItem>
+    <PlaylistItem>
+      <Path>/media/music/Fixture Artist/Fixture Album/01 - Flac Track.flac</Path>
+    </PlaylistItem>
+  </PlaylistItems>
+  <Shares>
+    <Share>
+      <UserId>64f0cfd2-2ffc-47c2-a1ed-96e6a2ec0a83</UserId>
+      <CanEdit>false</CanEdit>
+    </Share>
+  </Shares>
+  <PlaylistMediaType>Audio</PlaylistMediaType>
+</Item>

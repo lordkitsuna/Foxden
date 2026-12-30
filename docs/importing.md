@@ -1,7 +1,8 @@
 # Importing a Jellyfin installation
 
-`foxden import` moves a Jellyfin 10.11 installation into a new
-Foxden installation, once (ADR 0059): users can sign in with their
+`foxden import` moves a Jellyfin 10.11 installation, or one on
+Jellyfin's unstable builds (see below), into a new Foxden installation,
+once (ADR 0059): users can sign in with their
 passwords, devices stay signed in, and watched state, favourites,
 playlists and collections carry over. Jellyfin's files are only read.
 
@@ -80,3 +81,23 @@ too: the importer fills the names in as Jellyfin's migration would.
    already copied stay and are replaced). The configuration files are written last.
 6. Start Foxden with the same folders and database. A library scan
    afterwards finds the imported items unchanged.
+
+## Jellyfin's unstable builds
+
+The unstable builds (Jellyfin's development line after 10.11, which
+reports version 13.0.0) are imported too, up to the builds of late
+December 2026. A database from a later build is refused with the
+migrations the importer does not know; a newer Foxden may know them.
+What differs from a 10.11 import:
+
+- Playlist and collection members come from the `LinkedChildren` table
+  those builds keep them in.
+- The settings those builds changed come over as they are: they turn
+  `EnableLegacyAuthorization` off, so a client that sends its token the
+  old way (an `X-Emby-Token` or `X-MediaBrowser-Token` header, an
+  `api_key` query, an `X-Emby-Authorization` header or the `Emby`
+  scheme) is refused here as it was there. Set it to `true` in
+  `system.toml` if an old client needs it.
+- What only those builds keep (audio skip counts, the extra library
+  views by type) has nothing to go to here and is left out.
+

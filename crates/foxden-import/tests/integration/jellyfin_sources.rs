@@ -173,6 +173,26 @@ fn with_history(sql: &str) -> String {
 }
 
 #[test]
+fn a_database_of_the_development_line_opens() {
+    let fixture = common::unstable_fixture();
+    let source = JellyfinSource::open(&SourceOptions {
+        program_data: fixture.join("program-data"),
+        config_dir: None,
+        mappings: vec![PathMapping {
+            from: "/media".to_owned(),
+            to: fixture.join("media"),
+        }],
+    })
+    .expect("the development line's fixture opens");
+    let report = source.report().expect("a report");
+    assert_eq!(report.rows("Users"), Some(2));
+    assert_eq!(
+        report.libraries,
+        ["Collections", "Movies", "Music", "Shows"]
+    );
+}
+
+#[test]
 fn unmigrated_and_newer_databases_are_refused() {
     let message = with_history(
         "DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_MigrateLibraryDb';",

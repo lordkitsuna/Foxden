@@ -1,5 +1,6 @@
-//! Shared helpers: the Jellyfin 10.11.11 fixture
-//! (`scripts/gen-jellyfin-fixture.py`).
+//! Shared helpers: the Jellyfin 10.11.11 fixture and the one from
+//! Jellyfin's development line (`scripts/gen-jellyfin-fixture.py
+//! [--unstable]`).
 
 use std::fs;
 use std::path::Path;
@@ -12,6 +13,12 @@ use uuid::Uuid;
 /// `testdata/jellyfin-10.11`.
 pub fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/jellyfin-10.11")
+}
+
+/// `testdata/jellyfin-unstable`: the same library and steps in a build
+/// of Jellyfin's development line.
+pub fn unstable_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/jellyfin-unstable")
 }
 
 /// The fixture's program data folder (the container's `/config`).

@@ -82,7 +82,8 @@ Lidarr work as well.
   unchanged library in a second instead of 39, and answers sorted
   library pages in milliseconds instead of seconds. Numbers in
   [docs/performance.md](docs/performance.md).
-- **An importer** that moves a Jellyfin 10.11 installation over: users
+- **An importer** that moves a Jellyfin 10.11 installation, or one on
+  Jellyfin's unstable builds, over: users
   and their passwords, devices, watched state, favourites, playlists and
   collections ([docs/importing.md](docs/importing.md)).
 - **Plugins as separate programs** in any language, using the public API

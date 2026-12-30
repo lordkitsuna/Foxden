@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generates the importer's fixture (Phase 18, ADR 0059): a Jellyfin
 10.11.11 program data folder made by the official container over a small
-library, in testdata/jellyfin-10.11/.
+library, in testdata/jellyfin-10.11/. With `--unstable`, the same from a
+build of Jellyfin's development line (UNSTABLE_IMAGE, pinned: its schema
+moves between builds), in testdata/jellyfin-unstable/.
 
 - media/: the library (movies, a series, an album), copied from
   testdata/media with NFO files, so no metadata comes from the internet.
@@ -12,7 +14,8 @@ library, in testdata/jellyfin-10.11/.
 
 The container runs without a network; requests go through `podman exec`
 and the container's curl. Usage: scripts/gen-jellyfin-fixture.py
-(needs podman and the image docker.io/jellyfin/jellyfin:10.11.11).
+[--unstable] (needs podman and the image: docker.io/jellyfin/jellyfin:10.11.11,
+or UNSTABLE_IMAGE).
 """
 
 import base64
@@ -27,10 +30,17 @@ import time
 import urllib.parse
 import zlib
 
-IMAGE = "docker.io/jellyfin/jellyfin:10.11.11"
+UNSTABLE = "--unstable" in sys.argv[1:]
+# The `unstable` tag of 2026-12-21 (build 2026122112).
+UNSTABLE_IMAGE = ("docker.io/jellyfin/jellyfin@sha256:"
+                  "b56132f44d30082387a7acfbd792c103bcac3c96c2a776b5fca67e3d620534aa")
+IMAGE = UNSTABLE_IMAGE if UNSTABLE else "docker.io/jellyfin/jellyfin:10.11.11"
+# The version the image must report: the development line's builds say
+# what the next release will be.
+VERSION = None if UNSTABLE else "10.11.11"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "testdata", "media")
-OUT = os.path.join(ROOT, "testdata", "jellyfin-10.11")
+OUT = os.path.join(ROOT, "testdata", "jellyfin-unstable" if UNSTABLE else "jellyfin-10.11")
 CONTAINER = f"foxden-fixture-{os.getpid()}"
 CLIENT = 'MediaBrowser Client="fixture", Device="fixture", DeviceId="fixture-device", Version="1.0"'
 
@@ -274,10 +284,13 @@ def setup(admin_password, viewer_password):
         token=admin)
     api("POST", query(f"/UserFavoriteItems/{tracks[0]['Id']}", userId=viewer_id),
         token=viewer_token)
+    # The development line lets only administrators write here, even
+    # their own data (RequestHelpers.AssertCanUpdateUser, 2026-12).
+    data_token = admin if UNSTABLE else viewer_token
     api("POST", query(f"/UserItems/{tracks[1]['Id']}/UserData", userId=viewer_id),
-        {"Rating": 8.5, "Likes": True}, token=viewer_token)
+        {"Rating": 8.5, "Likes": True}, token=data_token)
     api("POST", query(f"/UserItems/{sintel['Id']}/UserData", userId=viewer_id),
-        {"PlaybackPositionTicks": 5_000_000}, token=viewer_token)
+        {"PlaybackPositionTicks": 5_000_000}, token=data_token)
 
     # Lists.
     api("POST", "/Playlists", {
@@ -285,8 +298,14 @@ def setup(admin_password, viewer_password):
         "UserId": admin_id, "MediaType": "Audio",
         "Users": [{"UserId": viewer_id, "CanEdit": False}], "IsPublic": False,
     }, token=admin)
-    api("POST", query("/Collections", name="Fixture Set",
-                      ids=f"{heat['Id']},{bunny['Id']}"), token=admin)
+    members = f"{heat['Id']},{bunny['Id']}"
+    collection = api("POST", query("/Collections", name="Fixture Set", ids=members),
+                     token=admin)
+    if UNSTABLE:
+        # The development line's first refresh of a new collection
+        # empties it again (2026-12): add the members once more.
+        time.sleep(2)
+        api("POST", query(f"/Collections/{collection['Id']}/Items", ids=members), token=admin)
 
     # An edited, locked item and an uploaded image.
     full = api("GET", query(f"/Items/{bunny['Id']}", userId=admin_id), token=admin)
@@ -360,8 +379,9 @@ def main():
     try:
         wait_until("the server", healthy)
         version = api("GET", "/System/Info/Public")["Version"]
-        if version != "10.11.11":
-            sys.exit(f"the image runs Jellyfin {version}, not 10.11.11")
+        if VERSION is not None and version != VERSION:
+            sys.exit(f"the image runs Jellyfin {version}, not {VERSION}")
+        print(f"Jellyfin {version}")
         tokens = setup("admin-password", "viewer-password")
         record(tokens, os.path.join(OUT, "answers"))
     except SystemExit:

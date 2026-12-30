@@ -2410,7 +2410,25 @@ recurse without limit (a stack overflow aborts the whole server).
 - `__EFMigrationsHistory` lists schema and code migrations alike
   (`<yyyyMMddHHmmss>_<Name>`): 71 in 10.11.11. The importer requires the
   moves out of the legacy databases and refuses unknown names (a newer
-  Jellyfin).
+  Jellyfin). Names, not ids, are compared: the development line has
+  re-dated some (`MigrateRatingLevels`, `RecomputeSeriesPresentationKey`
+  appear twice in one history).
+- Jellyfin's development line (unstable builds after 10.11, version
+  13.0.0) adds migrations `migration_history::DEVELOPMENT` lists. What
+  it changes for the importer: playlist and collection members live in
+  a `LinkedChildren` table (`ParentId`, `SortOrder`, `ChildId`,
+  `ChildType`: 0 manual, 1 shortcut, 2 and 3 alternate versions) and no
+  longer in `Data` (`StripEmbeddedLinkedChildren`); `OwnerId` and
+  `PrimaryVersionId` are uppercase "D" GUIDs; `ExtraIds` is gone;
+  `UserData` holds two or three rows per item and user (one per key),
+  made to agree by `HarmonizeConflictingUserData`. Its builds of late
+  2026 also store a track's artists as `Artist`/`AlbumArtist` people,
+  and media stream fields that do not apply as NULL rather than 0.
+- Its December 2026 builds let only administrators write user data
+  through `POST /UserItems/{id}/UserData`, even their own
+  (`RequestHelpers.AssertCanUpdateUser` returns `isAdministrator`), and
+  empty a new collection again on its first refresh: the fixture script
+  works around both under `--unstable`.
 - Every 10.11 database has a `PLACEHOLDER` row
   (`00000000-0000-0000-0000-000000000001`) holding detached user data;
   it is not an item.

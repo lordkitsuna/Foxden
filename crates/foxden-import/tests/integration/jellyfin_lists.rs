@@ -21,6 +21,8 @@ use crate::common;
 
 const ADMIN: Uuid = uuid!("2CC01668-0B93-4ED9-AFE6-6FB9F2ACE9E2");
 const VIEWER: Uuid = uuid!("97FC22D3-E791-4F5F-BB77-2EF0A1D36F14");
+/// The viewer in `testdata/jellyfin-unstable` (items keep their ids there).
+const UNSTABLE_VIEWER: Uuid = uuid!("64F0CFD2-2FFC-47C2-A1ED-96E6A2EC0A83");
 const HEAT: Uuid = uuid!("E1245117-2622-A2DD-E24D-629C942B1433");
 const BIG_BUCK_BUNNY: Uuid = uuid!("4216013F-9573-0304-F9D9-979A8C67A36F");
 const SINTEL: Uuid = uuid!("4D9BAE7B-A369-F704-2226-5CC2C7634E95");
@@ -32,12 +34,28 @@ const MP3_TRACK: Uuid = uuid!("CE309023-BBA4-2A65-2188-A3104E97F38C");
 /// The installation at `program_data` imported into `database`, with
 /// `folder` as this server's program data folder.
 async fn import(database: &Database, program_data: &Path, folder: &Path) -> JellyfinImport {
+    import_with_media(
+        database,
+        program_data,
+        &common::fixture().join("media"),
+        folder,
+    )
+    .await
+}
+
+/// `import`, with Jellyfin's `/media` at `media`.
+async fn import_with_media(
+    database: &Database,
+    program_data: &Path,
+    media: &Path,
+    folder: &Path,
+) -> JellyfinImport {
     let source = JellyfinSource::open(&SourceOptions {
         program_data: program_data.to_owned(),
         config_dir: None,
         mappings: vec![PathMapping {
             from: "/media".to_owned(),
-            to: common::fixture().join("media"),
+            to: media.to_owned(),
         }],
     })
     .expect("the installation opens");
@@ -196,6 +214,53 @@ async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
         ],
         "found by path"
     );
+}
+
+#[foxden_test_database::test]
+async fn members_in_the_development_lines_table_are_imported(pool: PgPool) {
+    // That line keeps them in a LinkedChildren table, no longer in Data.
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    let fixture = common::unstable_fixture();
+    let import = import_with_media(
+        &database,
+        &fixture.join("program-data"),
+        &fixture.join("media"),
+        folder.path(),
+    )
+    .await;
+    let named = |name: &str| {
+        import
+            .items()
+            .iter()
+            .find(|item| item.names.name == name)
+            .expect("imported")
+            .id
+    };
+    let linked = database.linked_children();
+    assert_eq!(
+        linked.children(named("Fixture Mix")).await.expect("reads"),
+        [
+            common::ours(&import, MP3_TRACK),
+            common::ours(&import, FLAC_TRACK)
+        ]
+    );
+    assert_eq!(
+        linked.children(named("Fixture Set")).await.expect("reads"),
+        [
+            common::ours(&import, HEAT),
+            common::ours(&import, BIG_BUCK_BUNNY)
+        ]
+    );
+    let access = database
+        .playlist_access()
+        .get(named("Fixture Mix"))
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(access.shares.len(), 1, "owner and shares stay in Data");
+    let song = user_data(&database, &import, UNSTABLE_VIEWER, FIXTURE_SONG).await;
+    assert_eq!(song.rating.map(|rating| rating.value()), Some(8.5));
 }
 
 /// A user shared twice (Jellyfin keeps the list a client sent) is
