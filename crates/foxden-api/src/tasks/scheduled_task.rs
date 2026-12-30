@@ -56,6 +56,13 @@ pub trait ScheduledTask: Send + Sync {
         false
     }
 
+    /// Whether Jellyfin's task is an `IConfigurableScheduledTask`, whose
+    /// `IsHidden` and `IsEnabled` the task list filters by; our own
+    /// tasks are.
+    fn is_configurable(&self) -> bool {
+        true
+    }
+
     /// Whether it runs after each full library scan (Jellyfin's
     /// `ILibraryPostScanTask`, which is not a scheduled task there).
     fn runs_after_library_scans(&self) -> bool {

@@ -88,7 +88,8 @@ async fn movies_updated(
 
 /// `POST /Library/Media/Updated` (`PostUpdatedMedia`): a scan when a
 /// path is in a library's media folders; 400 for an update without a
-/// path (Jellyfin's `ArgumentException`). 204.
+/// path or with an empty one (`ArgumentException.ThrowIfNullOrEmpty`).
+/// 204.
 async fn media_updated(
     _: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -99,6 +100,7 @@ async fn media_updated(
     for update in body.updates {
         let path = update
             .path
+            .filter(|path| !path.is_empty())
             .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))?;
         paths.push(path);
     }

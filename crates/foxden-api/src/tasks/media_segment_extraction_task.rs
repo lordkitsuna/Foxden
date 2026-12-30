@@ -22,6 +22,10 @@ impl ScheduledTask for MediaSegmentExtractionTask {
         "Emby.Server.Implementations.ScheduledTasks.Tasks.MediaSegmentExtractionTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "TaskExtractMediaSegments"
     }

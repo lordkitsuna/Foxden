@@ -26,6 +26,10 @@ impl ScheduledTask for LibraryScanTask {
         "Emby.Server.Implementations.ScheduledTasks.Tasks.RefreshMediaLibraryTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "RefreshLibrary"
     }

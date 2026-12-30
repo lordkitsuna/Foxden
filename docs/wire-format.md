@@ -237,8 +237,11 @@ IPv4 link-local), so the server cannot be used to reflect floods.
   `text/css` and `text/xml` (empty string → empty body).
 - Not ported: `text/xml` for objects (.NET writes the type's name), and
   `Accept-Charset` (always UTF-8). CamelCase renames property names with
-  `JsonNamingPolicy.CamelCase`; dictionary keys keep their case. The current
-  key transform is exact only for DTOs without dictionaries (P4.3 follow-up).
+  `JsonNamingPolicy.CamelCase`; dictionary keys keep their case
+  (`ImageTags.Primary`, `ProviderIds.Tmdb`). The transform works on the
+  JSON, so it finds dictionaries by the property holding them
+  (`negotiation::DICTIONARIES`, checked against the spec; a map nested in
+  a map, `Trickplay`, and named maps, `ImageBlurHashes`, included).
 
 ## System endpoints
 
@@ -2349,6 +2352,10 @@ administrator's transcode jobs carry the caller's own device id whatever
   live streams open; Jellyfin fails with a 500);
   `autoOpenLiveStream` is read and ignored (library files never need
   opening).
+- The user policy's `ForceRemoteSourceTranscoding` is stored and shown
+  but not applied: the only remote sources are Renard videos, played
+  from Renard or through the relay, and Jellyfin's forced transcode
+  would re-encode every one of them (owner decision, 2026-12-29).
 
 ## Live streams and the bitrate test
 

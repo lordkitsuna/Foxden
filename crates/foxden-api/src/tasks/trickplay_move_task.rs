@@ -27,6 +27,10 @@ impl ScheduledTask for TrickplayMoveTask {
         "MediaBrowser.Providers.Trickplay.TrickplayMoveImagesTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "MoveTrickplayImages"
     }

@@ -161,8 +161,14 @@ impl EncodingJob {
         normalize_subtitle_embed(&mut request, subtitle_stream.as_ref());
         shift_audio_codecs(&mut supported_audio_codecs, audio_stream.as_ref());
         shift_video_codecs(&mut supported_video_codecs, encoders);
-        if let Some(first) = supported_audio_codecs.first() {
-            request.audio_codec = Some(first.clone());
+        // `AttachMediaSourceInfo`: the first codec that can be encoded,
+        // else the first.
+        use crate::stream_builder::TranscoderSupport;
+        let encodable = supported_audio_codecs
+            .iter()
+            .find(|codec| AssumedEncoders.can_encode_to_audio_codec(codec));
+        if let Some(codec) = encodable.or(supported_audio_codecs.first()) {
+            request.audio_codec = Some(codec.clone());
         }
         if let Some(first) = supported_video_codecs.first() {
             request.video_codec = Some(first.clone());
@@ -810,6 +816,43 @@ mod tests {
             job.output_audio_bitrate,
             Some(640_000),
             "six channels of AAC, the first codec"
+        );
+    }
+
+    #[test]
+    fn the_first_audio_codec_that_can_be_encoded_is_taken() {
+        let mut source = source();
+        let mut stereo = MediaStream::new(3, MediaStreamType::Audio);
+        stereo.codec = Some("mp3".to_owned());
+        stereo.audio.channels = Some(2);
+        source.streams.push(stereo);
+        let job_for = |audio: &str| {
+            let mut request = request("h264", audio);
+            request.audio_stream_index = Some(3);
+            EncodingJob::new(
+                request,
+                source.clone(),
+                true,
+                TranscodingJobKind::Hls,
+                ".m3u8",
+                ALLOWED,
+                EncoderOptions::default(),
+            )
+        };
+        let job = job_for("dts,aac");
+        assert_eq!(
+            job.request.audio_codec.as_deref(),
+            Some("aac"),
+            "no dts encoder by that name"
+        );
+        assert_eq!(job.actual_audio_codec(), Some("aac"));
+        let job = job_for("vorbis,opus");
+        assert_eq!(job.actual_audio_codec(), Some("opus"));
+        let job = job_for("dts,eac3");
+        assert_eq!(
+            job.request.audio_codec.as_deref(),
+            Some("dts"),
+            "none can: the first"
         );
     }
 

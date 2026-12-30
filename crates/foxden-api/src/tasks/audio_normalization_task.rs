@@ -39,6 +39,10 @@ impl ScheduledTask for AudioNormalizationTask {
         "Emby.Server.Implementations.ScheduledTasks.Tasks.AudioNormalizationTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "AudioNormalization"
     }

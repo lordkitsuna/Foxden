@@ -52,7 +52,8 @@ pub const SCHEDULED_TASKS_ROUTES: &[ApiRoute] = &[
     },
 ];
 
-/// `GET /ScheduledTasks?isHidden=&isEnabled=`: by name.
+/// `GET /ScheduledTasks?isHidden=&isEnabled=`: by name; the filters
+/// leave tasks that are not configurable in.
 async fn get_tasks(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -65,9 +66,11 @@ async fn get_tasks(
     let mut tasks: Vec<TaskInfo> = Vec::new();
     for worker in state.tasks.workers() {
         let task = worker.task();
-        if is_hidden.is_some_and(|hidden| hidden != task.is_hidden())
-            || is_enabled.is_some_and(|enabled| enabled != task.is_enabled())
-        {
+        // Jellyfin filters only its configurable tasks.
+        let filtered = task.is_configurable()
+            && (is_hidden.is_some_and(|hidden| hidden != task.is_hidden())
+                || is_enabled.is_some_and(|enabled| enabled != task.is_enabled()));
+        if filtered {
             continue;
         }
         tasks.push(worker.info(&config));

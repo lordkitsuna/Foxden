@@ -40,6 +40,10 @@ impl ScheduledTask for ChapterImagesTask {
         "Emby.Server.Implementations.ScheduledTasks.Tasks.ChapterImagesTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "RefreshChapterImages"
     }

@@ -115,3 +115,59 @@ fn camel_case_like_dotnet() {
         assert_eq!(camel_case(pascal), camel, "{pascal}");
     }
 }
+
+#[test]
+fn camel_case_keeps_dictionary_keys() {
+    let item = serde_json::json!({
+        "Name": "A",
+        "ImageTags": {"Primary": "t1"},
+        "ProviderIds": {"Tmdb": "1", "MusicBrainzAlbum": "x"},
+        "ImageBlurHashes": {"Primary": {"T1": "LEHV"}},
+        "Trickplay": {"Source": {"320": {"Width": 320}}},
+        "People": [{"Name": "B", "ProviderIds": {"Imdb": "nm1"}}],
+        "UserData": {"PlayCount": 1},
+    });
+    let expected = serde_json::json!({
+        "name": "A",
+        "imageTags": {"Primary": "t1"},
+        "providerIds": {"Tmdb": "1", "MusicBrainzAlbum": "x"},
+        "imageBlurHashes": {"primary": {"T1": "LEHV"}},
+        "trickplay": {"Source": {"320": {"width": 320}}},
+        "people": [{"name": "B", "providerIds": {"Imdb": "nm1"}}],
+        "userData": {"playCount": 1},
+    });
+    assert_eq!(camel_case_keys(item), expected);
+}
+
+/// `DICTIONARIES` names every dictionary property of the spec's HTTP
+/// answers (`Data`, a map only in socket messages, aside).
+#[test]
+fn dictionaries_follow_the_spec() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/jellyfin-openapi-10.11.11.json"
+    );
+    let text = std::fs::read_to_string(path).expect("the spec");
+    let spec: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let schemas = spec["components"]["schemas"].as_object().expect("schemas");
+    let mut found = std::collections::BTreeSet::new();
+    for schema in schemas.values() {
+        let Some(properties) = schema["properties"].as_object() else {
+            continue;
+        };
+        for (name, property) in properties {
+            let map = property.get("additionalProperties").is_some();
+            let maps_inside = property["properties"].as_object().is_some_and(|inner| {
+                inner
+                    .values()
+                    .all(|p| p.get("additionalProperties").is_some())
+            });
+            if (map || maps_inside) && name != "Data" {
+                found.insert(name.as_str());
+            }
+        }
+    }
+    let listed: std::collections::BTreeSet<&str> =
+        DICTIONARIES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(listed, found);
+}

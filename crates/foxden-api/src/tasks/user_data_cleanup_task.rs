@@ -26,6 +26,10 @@ impl ScheduledTask for UserDataCleanupTask {
         "Emby.Server.Implementations.ScheduledTasks.Tasks.CleanupUserDataTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "CleanupUserDataTask"
     }

@@ -236,14 +236,23 @@ async fn update_reports_ask_for_a_scan(pool: PgPool) {
     post("/Library/Movies/Added?imdbId=TT0113277", &null).await;
     assert!(f.scans.is_scan_requested(), "Heat, case aside");
 
-    let (status, _) = common::post(
-        &f,
-        "erin-token",
-        "/Library/Media/Updated",
-        &serde_json::json!({"Updates": [{"UpdateType": "Created"}]}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "an update without a path");
+    for update in [
+        serde_json::json!({"UpdateType": "Created"}),
+        serde_json::json!({"Path": "", "UpdateType": "Created"}),
+    ] {
+        let (status, _) = common::post(
+            &f,
+            "erin-token",
+            "/Library/Media/Updated",
+            &serde_json::json!({"Updates": [update]}),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "an update without a path: {update}"
+        );
+    }
 }
 
 /// The server never deletes media (ADR 0070), lock or no lock (tests

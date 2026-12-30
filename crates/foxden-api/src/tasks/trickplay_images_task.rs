@@ -26,6 +26,10 @@ impl ScheduledTask for TrickplayImagesTask {
         "MediaBrowser.Providers.Trickplay.TrickplayImagesTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "RefreshTrickplayImages"
     }

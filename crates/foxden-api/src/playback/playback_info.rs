@@ -680,8 +680,10 @@ fn apply_decision(
     if !is_audio && !video_rights.into_iter().any(can) {
         dto.supports_transcoding = false;
     }
-    // Library sources are never remote, so `ForceRemoteSourceTranscoding`
-    // has nothing to act on.
+    // `ForceRemoteSourceTranscoding` is not applied: the only remote
+    // sources are Renard videos, which play from Renard or through the
+    // relay, and forcing a re-encode of each would cost much for no gain
+    // (an owner decision, 2026-12-29).
     if !dto.supports_direct_play && (dto.supports_transcoding || dto.supports_direct_stream) {
         info.play_method = PlayMethod::Transcode;
         let mut url = stream_url::to_url(info, None, caller.token, None);

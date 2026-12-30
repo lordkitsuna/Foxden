@@ -286,6 +286,36 @@ async fn shutdown_waits_for_running_tasks(pool: PgPool) {
     for task in tasks {
         assert_eq!(task["State"], "Idle", "{}", task["Name"]);
     }
+    // The filters apply only to Jellyfin's configurable tasks: the
+    // library scan is not one, so even "disabled only" lists it.
+    let keys = |uri: &'static str| {
+        let fixture = &fixture;
+        async move {
+            let tasks = send(fixture, "GET", uri, Some("admin")).await;
+            let tasks: Value = serde_json::from_str(&text(tasks).await).expect("JSON");
+            let keys: Vec<String> = tasks
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(|task| task["Key"].as_str().unwrap_or_default().to_owned())
+                .collect();
+            keys
+        }
+    };
+    let disabled = keys("/ScheduledTasks?isEnabled=false").await;
+    assert!(
+        disabled.iter().any(|key| key == "RefreshLibrary"),
+        "{disabled:?}"
+    );
+    assert!(
+        !disabled.iter().any(|key| key == "CleanActivityLog"),
+        "configurable: {disabled:?}"
+    );
+    let shown = keys("/ScheduledTasks?isHidden=false").await;
+    assert!(
+        !shown.iter().any(|key| key == "Splashscreen"),
+        "hidden: {shown:?}"
+    );
 }
 
 #[foxden_test_database::test]

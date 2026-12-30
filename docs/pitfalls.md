@@ -937,9 +937,12 @@ recurse without limit (a stack overflow aborts the whole server).
   (`CanEncodeToAudioCodec`), and the transcode-only channel limits of
   `GetNumAudioChannelsParam` (encoder limits, 5 and 7 channels) wait for
   Phase 12's encoders.
-- The requested codec lists are reordered as Jellyfin does before the
-  first is taken: DTS and TrueHD last for six channels or more, AC-3 and
+- The requested codec lists are reordered as Jellyfin does before one
+  is taken: DTS and TrueHD last for six channels or more, AC-3 and
   E-AC-3 last below; HEVC and AV1 last unless their encoding is allowed.
+  The audio codec is then the first that can be encoded
+  (`AssumedEncoders`; `dts` and `eac3` cannot, by name, as in Jellyfin),
+  else the first; the video codec is the first.
 - For video requests, audio that is not copied but would be encoded to
   its own codec goes to the first requested codec that is neither
   lossless nor unencodable (`AssumedEncoders`), as `GetStreamingState`'s

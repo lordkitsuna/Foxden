@@ -38,6 +38,10 @@ impl ScheduledTask for LyricScheduledTask {
         "MediaBrowser.Providers.Lyric.LyricScheduledTask"
     }
 
+    fn is_configurable(&self) -> bool {
+        false
+    }
+
     fn key(&self) -> &'static str {
         "DownloadLyrics"
     }

@@ -229,19 +229,80 @@ fn is_subset(media: &str, range: &MediaRange) -> bool {
     kind && subtype && parameters
 }
 
-/// Renames object keys with .NET's `JsonNamingPolicy.CamelCase`. Exact for
-/// types without dictionaries; dictionary keys are not property names and
-/// must keep their case, so DTOs with maps need the serde-level version
-/// (still to do before the first such DTO is served).
+/// Renames object keys with .NET's `JsonNamingPolicy.CamelCase`, as
+/// Jellyfin's CamelCase options do: property names only. Dictionary keys
+/// (`DictionaryKeyPolicy` is unset) keep their case, found by the name
+/// of the property holding them (`DICTIONARIES`).
 fn camel_case_keys(value: serde_json::Value) -> serde_json::Value {
     match value {
-        serde_json::Value::Object(map) => map
-            .into_iter()
-            .map(|(key, value)| (camel_case(&key), camel_case_keys(value)))
-            .collect(),
+        serde_json::Value::Object(map) => {
+            let mut renamed = serde_json::Map::new();
+            for (key, value) in map {
+                let value = match dictionary_shape(&key) {
+                    Some(shape) => keep_keys(value, shape),
+                    None => camel_case_keys(value),
+                };
+                renamed.insert(camel_case(&key), value);
+            }
+            serde_json::Value::Object(renamed)
+        }
         serde_json::Value::Array(items) => items.into_iter().map(camel_case_keys).collect(),
         other => other,
     }
+}
+
+/// How a dictionary property nests its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DictionaryShape {
+    /// Keys kept, values renamed as usual.
+    Map,
+    /// A map of maps (`Trickplay`: media source, then width).
+    MapOfMaps,
+    /// Named properties whose values are maps (`ImageBlurHashes`: image
+    /// type, then tag).
+    PropertiesOfMaps,
+}
+
+/// The spec's dictionary properties, by name (the 10.11.11 spec's
+/// `additionalProperties` objects that HTTP answers carry; `Data`, a
+/// map only in socket messages, is left out). A test checks the list
+/// against the spec.
+const DICTIONARIES: [(&str, DictionaryShape); 8] = [
+    ("Arguments", DictionaryShape::Map),
+    ("ArtistProviderIds", DictionaryShape::Map),
+    ("CustomPrefs", DictionaryShape::Map),
+    ("ImageBlurHashes", DictionaryShape::PropertiesOfMaps),
+    ("ImageTags", DictionaryShape::Map),
+    ("ProviderIds", DictionaryShape::Map),
+    ("RequiredHttpHeaders", DictionaryShape::Map),
+    ("Trickplay", DictionaryShape::MapOfMaps),
+];
+
+fn dictionary_shape(property: &str) -> Option<DictionaryShape> {
+    DICTIONARIES
+        .iter()
+        .find(|(name, _)| *name == property)
+        .map(|(_, shape)| *shape)
+}
+
+/// `value` (a dictionary of `shape`) with its keys kept and the rest
+/// renamed; anything not an object is renamed as usual.
+fn keep_keys(value: serde_json::Value, shape: DictionaryShape) -> serde_json::Value {
+    let serde_json::Value::Object(map) = value else {
+        return camel_case_keys(value);
+    };
+    let mut kept = serde_json::Map::new();
+    for (key, value) in map {
+        let (key, value) = match shape {
+            DictionaryShape::Map => (key, camel_case_keys(value)),
+            DictionaryShape::MapOfMaps => (key, keep_keys(value, DictionaryShape::Map)),
+            DictionaryShape::PropertiesOfMaps => {
+                (camel_case(&key), keep_keys(value, DictionaryShape::Map))
+            }
+        };
+        kept.insert(key, value);
+    }
+    serde_json::Value::Object(kept)
 }
 
 /// `JsonCamelCaseNamingPolicy.FixCasing`: lowercase the leading run of
