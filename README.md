@@ -174,12 +174,19 @@ the Vulkan headers.
 
 ```sh
 rustup target add wasm32-unknown-unknown
+export FOXDEN_SOURCE_URL="https://github.com/lordkitsuna/Foxden/tree/$(git rev-parse HEAD)"
 cargo build --release -p foxden-server   # target/release/foxden
 cargo xtask web-build                     # crates/foxden-web/site
 ```
 
 The release build uses link-time optimization and takes several
-minutes.
+minutes. It does not compile without `FOXDEN_SOURCE_URL`: the default
+JPEG XL encoder is AGPL-3.0, so the server links to its source on the
+About page ([Licence](#licence)). The line above points it at the
+commit you built, which holds for an unchanged checkout; if you change
+the code, publish your version and give its address instead. Building
+with `--no-default-features --features jxl-libjxl,vulkan` uses libjxl
+and needs no source URL.
 
 ### Setting it up
 
