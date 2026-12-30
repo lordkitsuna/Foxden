@@ -344,6 +344,8 @@
  "LabelBlockContentWithTags": "Blokiraj stavke sa oznakama",
  "LabelBurnSubtitles": "Ugradi titlove",
  "LabelCache": "Predmemorija",
+ "LabelCachePath": "Putanja predmemorije",
+ "LabelCachePathHelp": "Odredite prilagođenu lokaciju za predmemorijske datoteke servera kao što su slike. Ostavite prazno za korištenje zadanog poslužitelja.",
  "LabelCancelled": "Otkazan",
  "LabelCertificatePassword": "Lozinka certifikata",
  "LabelCertificatePasswordHelp": "Ako Vaš certifikat zahtjeva lozinku, molimo unesite je ovdje.",

@@ -1365,15 +1365,14 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
         "name=\"UICulture\"",
         "name=\"QuickConnectAvailable\" value=\"true\" checked",
         "name=\"ParallelImageEncodingLimit\"",
+        "name=\"CachePath\"",
     ] {
         assert!(general.contains(expected), "{expected}: {general}");
     }
-    for unused in ["name=\"CachePath\"", "name=\"MetadataPath\""] {
-        assert!(
-            !general.contains(unused),
-            "{unused}: stored, never used (ADR 0070): {general}"
-        );
-    }
+    assert!(
+        !general.contains("name=\"MetadataPath\""),
+        "stored, never used (ADR 0070): {general}"
+    );
     let saved = send(
         &f,
         "POST",

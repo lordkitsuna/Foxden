@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Items met de volgende labels blokkeren",
  "LabelBurnSubtitles": "Ondertiteling inbranden",
  "LabelCache": "Cache",
+ "LabelCachePath": "Cache-pad",
+ "LabelCachePathHelp": "Geef een aangepaste locatie voor cache-bestanden zoals afbeeldingen. Laat leeg om de standaardlocatie te gebruiken.",
  "LabelCancelled": "Geannuleerd",
  "LabelCertificatePassword": "Certificaatwachtwoord",
  "LabelCertificatePasswordHelp": "Als je certificaat een wachtwoord vereist, vul het dan hier in.",

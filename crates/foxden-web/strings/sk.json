@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokovať položky s tagmi",
  "LabelBurnSubtitles": "Vypáliť titulky",
  "LabelCache": "Vyrovnávacia pamäť",
+ "LabelCachePath": "Cesta k vyrovnávacej pamäti",
+ "LabelCachePathHelp": "Špecifikujte vlastnú cestu pre súbory vyrovnávacej pamäte ako sú napr. obrázky. Ponechajte prázdne pre pôvodné nastavenia servera.",
  "LabelCancelled": "Zrušené",
  "LabelCertificatePassword": "Heslo certifikátu",
  "LabelCertificatePasswordHelp": "Ak váš certifikát vyžaduje heslo, zadajte ho tu prosím.",

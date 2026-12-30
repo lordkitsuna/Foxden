@@ -357,6 +357,8 @@
  "LabelBlockContentWithTags": "Blokker elementer med følgende tag",
  "LabelBurnSubtitles": "Brenn inn undertekst",
  "LabelCache": "Mellomlagring",
+ "LabelCachePath": "Filbane for mellomlagring",
+ "LabelCachePathHelp": "Angi en egendefinert plassering for mellomlagrede serverfiler, som f.eks. bilder. La feltet stå tomt for å bruke serverens standardverdi.",
  "LabelCancelled": "Avbrutt",
  "LabelCertificatePassword": "Passord for sertifikat",
  "LabelCertificatePasswordHelp": "Hvis sertifikatet ditt krever et passord, vennligst skriv det inn her.",

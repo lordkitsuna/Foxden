@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Estä kohteet tunnisteilla",
  "LabelBurnSubtitles": "Polta tekstitykset",
  "LabelCache": "Välimuisti",
+ "LabelCachePath": "Välimuistin sijainti",
+ "LabelCachePathHelp": "Määritä välimuistitiedostojen, kuten kuvien tiedostosijainti. Jätä tyhjäksi käyttääksesi palvelimen oletusta.",
  "LabelCancelled": "Peruttu",
  "LabelCertificatePassword": "Varmenteen salasana",
  "LabelCertificatePasswordHelp": "Jos varmenteesi vaatii salasanaa, laita se tähän.",

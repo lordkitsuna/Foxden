@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Bloquear artículos sin etiquetas",
  "LabelBurnSubtitles": "Incrustar subtítulos",
  "LabelCache": "Caché",
+ "LabelCachePath": "Ruta del caché",
+ "LabelCachePathHelp": "Especifica una ruta personalizada para los archivos del caché del servidor, como las imágenes. Si se deja vacío se usa la ruta por defecto.",
  "LabelCancelled": "Cancelado",
  "LabelCertificatePassword": "Contraseña del certificado",
  "LabelCertificatePasswordHelp": "Si tu certificado requiere una contraseña, por favor, introdúcela aquí.",

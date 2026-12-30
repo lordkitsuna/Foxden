@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blocco degli elementi con le etichette",
  "LabelBurnSubtitles": "Applica sottotitoli",
  "LabelCache": "Cache",
+ "LabelCachePath": "Percorso cache",
+ "LabelCachePathHelp": "Specificare un percorso personalizzato per i file della cache del server, ad esempio le immagini. Lasciare vuoto per usare il predefinito del server.",
  "LabelCancelled": "Annullato",
  "LabelCertificatePassword": "Password Certificato",
  "LabelCertificatePasswordHelp": "Se il tuo certificato richiede una password, per favore inseriscila qui.",

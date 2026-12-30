@@ -357,6 +357,8 @@
  "LabelBlockContentWithTags": "ట్యాగ్‌లతో అంశాలను బ్లాక్ చేయండి",
  "LabelBurnSubtitles": "ఉపశీర్షికలను బర్న్ చేయండి",
  "LabelCache": "కాష్",
+ "LabelCachePath": "కాష్ మార్గం",
+ "LabelCachePathHelp": "చిత్రాలు వంటి సర్వర్ కాష్ ఫైళ్ళ కోసం అనుకూల స్థానాన్ని పేర్కొనండి. సర్వర్ డిఫాల్ట్‌గా ఉపయోగించడానికి ఖాళీగా ఉంచండి.",
  "LabelCancelled": "రద్దు",
  "LabelCertificatePassword": "సర్టిఫికెట్ పాస్వర్డ్",
  "LabelCertificatePasswordHelp": "మీ సర్టిఫికెట్‌కు పాస్‌వర్డ్ అవసరమైతే, దయచేసి ఇక్కడ నమోదు చేయండి.",

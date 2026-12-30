@@ -319,6 +319,8 @@
  "LabelBlockContentWithTags": "通過標籤鎖定內容",
  "LabelBurnSubtitles": "燒錄字幕",
  "LabelCache": "緩存",
+ "LabelCachePath": "緩存路徑",
+ "LabelCachePathHelp": "自訂緩存文件（如圖片）的路徑。保留空白以使用預設路徑。",
  "LabelCancelled": "已取消",
  "LabelCertificatePassword": "證書密碼",
  "LabelCertificatePasswordHelp": "如果你的證書需要密碼，請在此輸入。",

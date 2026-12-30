@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Bloker filer med mærkater",
  "LabelBurnSubtitles": "Brænd undertekster",
  "LabelCache": "Cache",
+ "LabelCachePath": "Cachesti",
+ "LabelCachePathHelp": "Angiv en brugerdefineret lokation for server cachefiler så som billeder. Efterlad blankt for at benytte serverens standard.",
  "LabelCancelled": "Annulleret",
  "LabelCertificatePassword": "Adgangskode til certifikat",
  "LabelCertificatePasswordHelp": "Hvis dit certifikat kræver en adgangskode, skriv det venligst her.",

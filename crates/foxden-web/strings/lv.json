@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Bloķēt vienumus ar birkām",
  "LabelBurnSubtitles": "Iededzināt subtitrus",
  "LabelCache": "Kešatmiņa",
+ "LabelCachePath": "Kešatmiņas ceļš",
+ "LabelCachePathHelp": "Norādiet pielāgotu atrašanās vietu servera kešatmiņas failiem, piemēram, attēliem. Atstājiet tukšu, lai izmantotu servera noklusējuma iestatījumu.",
  "LabelCancelled": "Atcelts",
  "LabelCertificatePassword": "Sertifikāta parole",
  "LabelCertificatePasswordHelp": "Ja tavam sertifikātam ir vajadzīga parole, lūdzu ievadi to šeit.",

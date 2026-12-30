@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Chặn những mục có nhãn",
  "LabelBurnSubtitles": "Nhúng phụ đề",
  "LabelCache": "Bộ nhớ đệm",
+ "LabelCachePath": "Đường dẫn bộ nhớ tạm",
+ "LabelCachePathHelp": "Chọn vị trí cho các tệp bộ nhớ đệm chẳng hạn như hình ảnh. Bỏ trống để sử dụng cài đặt mặc định.",
  "LabelCancelled": "Đã Huỷ",
  "LabelCertificatePassword": "Mật khẩu chứng chỉ",
  "LabelCertificatePasswordHelp": "Nếu chứng chỉ của bạn cần mật khẩu, hãy nhập nó ở đây.",

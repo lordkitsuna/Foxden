@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "阻擋帶有標籤的項目",
  "LabelBurnSubtitles": "燒錄字幕",
  "LabelCache": "快取",
+ "LabelCachePath": "快取路徑",
+ "LabelCachePathHelp": "選擇快取檔案（如圖片）的路徑。保留空白以使用預設設定。",
  "LabelCancelled": "已取消",
  "LabelCertificatePassword": "憑證密碼",
  "LabelCertificatePasswordHelp": "如果你的憑證需要密碼，請在此輸入它。",

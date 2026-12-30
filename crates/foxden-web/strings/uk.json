@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Блокувати елементи з тегами",
  "LabelBurnSubtitles": "Записати субтитри",
  "LabelCache": "Кеш",
+ "LabelCachePath": "Шлях кешу",
+ "LabelCachePathHelp": "Вкажіть власне місце розташування для файлів кешу сервера, таких як зображення. Залиште порожнім, щоб використовувати шлях за замовчуванням.",
  "LabelCancelled": "Скасовано",
  "LabelCertificatePassword": "Пароль сертифікату",
  "LabelCertificatePasswordHelp": "Якщо для вашого сертифікату потрібен пароль, введіть його тут.",

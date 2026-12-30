@@ -12,6 +12,8 @@ use std::env;
 use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -87,8 +89,9 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// The server's folders from the startup options, and the trickplay
-/// folder from the configuration (ADR 0071).
+/// The server's folders from the startup options, the cache folder and
+/// the trickplay folder from the configuration when it names them
+/// (`CachePath`, as Jellyfin: before `--cachedir`; ADR 0070, ADR 0071).
 fn server_paths(options: &StartupOptions) -> anyhow::Result<ServerPaths> {
     let paths = ServerPaths::new(
         &options.data_dir(),
@@ -97,9 +100,28 @@ fn server_paths(options: &StartupOptions) -> anyhow::Result<ServerPaths> {
         options.log_dir.as_deref(),
         &options.web_dir,
     );
+    let configured = configured_cache_dir(&paths.config_dir);
+    let paths = match configured {
+        Some(cache_dir) => ServerPaths::new(
+            &options.data_dir(),
+            options.config_dir.as_deref(),
+            Some(&cache_dir),
+            options.log_dir.as_deref(),
+            &options.web_dir,
+        ),
+        None => paths,
+    };
     paths.create_dirs().context("creating server folders")?;
     let trickplay = trickplay_storage::resolve(&paths).context("choosing the trickplay folder")?;
     Ok(paths.with_trickplay(trickplay))
+}
+
+/// The configuration's `CachePath`, when it names one; read without
+/// writing (the configuration is opened, defaults written, after the
+/// lock).
+fn configured_cache_dir(config_dir: &Path) -> Option<PathBuf> {
+    let cache_path = foxden_api::configured_cache_path(config_dir)?;
+    Some(PathBuf::from(cache_path))
 }
 
 /// Restores the backup `POST /Backup/Restore` asked for, before anything

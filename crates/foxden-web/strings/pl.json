@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokuj pozycje z tagami",
  "LabelBurnSubtitles": "Wypalaj napisy",
  "LabelCache": "Bufor",
+ "LabelCachePath": "Folder bufora",
+ "LabelCachePathHelp": "Określa niestandardową lokalizację plików bufora serwera, takich jak obrazy. Pozostaw puste, aby użyć domyślnej lokalizacji.",
  "LabelCancelled": "Anulowano",
  "LabelCertificatePassword": "Hasło do certyfikatu",
  "LabelCertificatePasswordHelp": "Jeśli Twój certyfikat wymaga podania hasła, wprowadź go tutaj.",

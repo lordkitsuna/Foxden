@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokuoti elementus su žymėmis",
  "LabelBurnSubtitles": "Subtitrų įrašymas į vaizdo takelį",
  "LabelCache": "Spartinančioji talpykla",
+ "LabelCachePath": "Spartinančiosios talpyklos kelias",
+ "LabelCachePathHelp": "Nurodykite pasirinktinę serverio spartinančiosios talpyklos failų, pvz., vaizdų, vietą. Palikite tuščią, jei norite naudoti numatytąją serverio vietą.",
  "LabelCancelled": "Atšaukta",
  "LabelCertificatePassword": "Sertifikato slaptažodis",
  "LabelCertificatePasswordHelp": "Jei sertifikatui reikalingas slaptažodis, jį įveskite čia.",

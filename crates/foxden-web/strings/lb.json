@@ -353,6 +353,8 @@
  "LabelBlockContentWithTags": "Inhalter blockéieren mat Markéierunge",
  "LabelBurnSubtitles": "Sous-titres verbrennen",
  "LabelCache": "Cache",
+ "LabelCachePath": "Cache Chemin",
+ "LabelCachePathHelp": "Hëllef zum Cache Chemin",
  "LabelCancelled": "Ofgesot",
  "LabelCertificatePassword": "Zertifika Passwuert",
  "LabelCertificatePasswordHelp": "Hëllef zum Zertifika Passwuert",

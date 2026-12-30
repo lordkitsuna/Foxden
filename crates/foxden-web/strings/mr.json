@@ -230,6 +230,7 @@
  "LabelBirthYear": "जन्म वर्ष",
  "LabelBitrate": "बिटरेट",
  "LabelCache": "कॅश",
+ "LabelCachePath": "कॅश मार्ग",
  "LabelCancelled": "रद्द केले",
  "LabelCertificatePassword": "सर्टीफिकेट पासवर्ड",
  "LabelCountry": "देश",

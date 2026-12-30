@@ -23,6 +23,7 @@ pub use config::branding_options::BrandingOptions;
 pub use config::config_defaults;
 pub use config::config_store::ConfigError;
 pub use config::config_store::ConfigStore;
+pub use config::config_store::configured_cache_path;
 pub use config::extension_options::ExtensionOptions;
 pub use config::jellyfin_configuration::ConfigurationImportError;
 pub use config::jellyfin_configuration::JellyfinConfiguration;

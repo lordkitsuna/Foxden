@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Bloqueja elements amb etiquetes",
  "LabelBurnSubtitles": "Incrusta subtítols",
  "LabelCache": "Memòria cau",
+ "LabelCachePath": "Camí de la memòria cau",
+ "LabelCachePathHelp": "Especifiqueu una ubicació personalitzada per als fitxers cau del servidor, com ara les imatges. Deixeu-ho en blanc per a fer servir la ubicació per defecte del servidor.",
  "LabelCancelled": "Cancel·lat",
  "LabelCertificatePassword": "Verifica la contrasenya",
  "LabelCertificatePasswordHelp": "Si el vostre certificat requereix una contrasenya, ingresseu-la aquí.",

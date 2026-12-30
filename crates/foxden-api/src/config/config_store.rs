@@ -428,6 +428,15 @@ fn load<T: Serialize + DeserializeOwned>(path: &Path, defaults: &T) -> Result<T,
             });
         }
     };
+    parse_over(path, &text, defaults)
+}
+
+/// `text`, the file at `path`, over `defaults`.
+fn parse_over<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    text: &str,
+    defaults: &T,
+) -> Result<T, ConfigError> {
     let parse_error = |source| ConfigError::Parse {
         path: path.to_path_buf(),
         source,
@@ -436,6 +445,21 @@ fn load<T: Serialize + DeserializeOwned>(path: &Path, defaults: &T) -> Result<T,
     let mut merged = to_table(path, defaults)?;
     merge(&mut merged, file);
     Value::Table(merged).try_into::<T>().map_err(parse_error)
+}
+
+/// The `CachePath` the server configuration in `config_dir` names, when
+/// it names one, read without writing anything: the server takes its
+/// cache folder from it at start, before the configuration is opened. A
+/// file that does not parse names none (opening it reports why).
+#[must_use]
+pub fn configured_cache_path(config_dir: &Path) -> Option<String> {
+    let path = config_dir.join(SERVER_FILE);
+    let text = fs::read_to_string(&path).ok()?;
+    let server: ServerConfiguration =
+        parse_over(&path, &text, &config_defaults::server_configuration()).ok()?;
+    server
+        .cache_path
+        .filter(|cache_path| !cache_path.trim().is_empty())
 }
 
 /// `value` round-tripped through TOML (so a fresh store equals a reload).
@@ -528,6 +552,24 @@ mod tests {
         assert!(dir.path().join("network.toml").exists());
         let reopened = ConfigStore::open(dir.path()).unwrap();
         assert_eq!(*reopened.server(), *store.server());
+    }
+
+    #[test]
+    fn the_cache_path_is_read_without_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(configured_cache_path(dir.path()), None);
+        assert!(!dir.path().join("system.toml").exists(), "nothing written");
+        fs::write(dir.path().join("system.toml"), "CachePath = \" \"\n").unwrap();
+        assert_eq!(configured_cache_path(dir.path()), None, "blank names none");
+        fs::write(
+            dir.path().join("system.toml"),
+            "CachePath = \"/srv/cache\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            configured_cache_path(dir.path()).as_deref(),
+            Some("/srv/cache")
+        );
     }
 
     #[test]

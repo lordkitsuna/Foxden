@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blockiere Inhalte mit Tags",
  "LabelBurnSubtitles": "Untertitel einbrennen",
  "LabelCache": "Cache",
+ "LabelCachePath": "Cache-Verzeichnis",
+ "LabelCachePathHelp": "Gib ein benutzerdefiniertes Verzeichnis für Server-Cache-Dateien wie beispielsweise Bilder an. Lasse das Feld leer, um den Server-Standard zu verwenden.",
  "LabelCancelled": "Abgebrochen",
  "LabelCertificatePassword": "Passwort des Zertifikats",
  "LabelCertificatePasswordHelp": "Wenn dein Zertifikat ein Passwort benötigt, gib es hier ein.",

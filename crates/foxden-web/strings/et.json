@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokeeri üksused siltidega",
  "LabelBurnSubtitles": "Põleta subtiitrid",
  "LabelCache": "Vahemälu",
+ "LabelCachePath": "Vahemälu rada",
+ "LabelCachePathHelp": "Määra serveri vahemälufailide, näiteks piltide jaoks kohandatud asukoht. Serveri vaikeseade kasutamiseks jäta tühjaks.",
  "LabelCancelled": "Tühistatud",
  "LabelCertificatePassword": "Sertifikaadi parool",
  "LabelCertificatePasswordHelp": "Kui sertifikaat nõuab parooli, sisesta see siia.",

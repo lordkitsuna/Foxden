@@ -337,6 +337,8 @@
  "LabelBlockContentWithTags": "مسدود سازی مورد های دارای برچسب های",
  "LabelBurnSubtitles": "زیرنویس را بسوزانید",
  "LabelCache": "حافظه پنهان",
+ "LabelCachePath": "مسیر حافظه نهان",
+ "LabelCachePathHelp": "یک مکان سفارشی برای فایل های موقت سرور مانند تصاویر مشخص کنید. برای استفاده از پیش فرض سرور، آن را خالی بگذارید.",
  "LabelCancelled": "لغو شد",
  "LabelCertificatePassword": "کلمه عبور گواهی",
  "LabelCertificatePasswordHelp": "اگر گواهی شما نیاز به کلمه عبور دارد، لطفاً اینجا وارد کنید.",

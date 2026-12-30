@@ -629,6 +629,8 @@
  "LabelBlockContentWithTags": "Block items with tags",
  "LabelBurnSubtitles": "Burn subtitles",
  "LabelCache": "Cache",
+ "LabelCachePath": "Cache path",
+ "LabelCachePathHelp": "Specify a custom location for server cache files such as images. Leave blank to use the server default.",
  "LabelCancelled": "Cancelled",
  "LabelCertificatePassword": "Certificate password",
  "LabelCertificatePasswordHelp": "If your certificate requires a password, please enter it here.",

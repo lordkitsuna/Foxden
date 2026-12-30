@@ -357,6 +357,8 @@
  "LabelBlockContentWithTags": "Blokir item dengan tag",
  "LabelBurnSubtitles": "Penyatuan subtitle dengan video",
  "LabelCache": "Cache",
+ "LabelCachePath": "Lokasi cache",
+ "LabelCachePathHelp": "Tentukan lokasi khusus untuk file cache server seperti gambar. Biarkan kosong untuk menggunakan default server.",
  "LabelCancelled": "Dibatalkan",
  "LabelCertificatePassword": "Kata sandi sertifikat",
  "LabelCertificatePasswordHelp": "Jika sertifikat Anda memerlukan kata sandi, harap masukkan di sini.",

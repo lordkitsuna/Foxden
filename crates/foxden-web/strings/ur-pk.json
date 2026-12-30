@@ -339,6 +339,8 @@
  "LabelBlockContentWithTags": "ٹیگز والے آئٹمز کو مسدود کریں",
  "LabelBurnSubtitles": "برن سب ٹائٹلز",
  "LabelCache": "کیش",
+ "LabelCachePath": "کیشے کا راستہ",
+ "LabelCachePathHelp": "سرور کیش فائلوں جیسے امیجز کے لیے حسب ضرورت مقام کی وضاحت کریں۔ سرور ڈیفالٹ استعمال کرنے کے لیے خالی چھوڑ دیں۔",
  "LabelCancelled": "منسوخ",
  "LabelCertificatePassword": "سرٹیفکیٹ پاس ورڈ",
  "LabelCertificatePasswordHelp": "اگر آپ کے سرٹیفکیٹ کو پاس ورڈ کی ضرورت ہے، تو براہ کرم اسے یہاں درج کریں۔",

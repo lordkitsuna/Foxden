@@ -317,6 +317,8 @@
  "LabelBlockContentWithTags": "Bari aĵojn kun etikedoj",
  "LabelBurnSubtitles": "Enbruligi subtekstojn",
  "LabelCache": "Staplo",
+ "LabelCachePath": "Stapla serĉvojo",
+ "LabelCachePathHelp": "Specifi laŭmendan lokon por servilaj staplaj dosieroj kiel ekzemple bildoj. Lasi malplenan por uzi la servilan defaŭlton.",
  "LabelCancelled": "Rezignita",
  "LabelCertificatePassword": "Atestila pasvorto",
  "LabelCertificatePasswordHelp": "Se via atestilo bezonas pasvorton, enigi ĝin ĉi tie.",

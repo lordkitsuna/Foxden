@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "タグのあるアイテムをブロック",
  "LabelBurnSubtitles": "焼付け字幕",
  "LabelCache": "キャッシュ",
+ "LabelCachePath": "キャッシュへのパス",
+ "LabelCachePathHelp": "画像などのサーバーキャッシュファイルの場所を指定します。空欄にしておくと、サーバーのデフォルトを使います。",
  "LabelCancelled": "解除",
  "LabelCertificatePassword": "認証パスワード",
  "LabelCertificatePasswordHelp": "もし、認証にパスワードが必要なら、ここに入力してください。",

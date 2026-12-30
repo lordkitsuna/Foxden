@@ -323,6 +323,8 @@
  "LabelBlockContentWithTags": "I-block ang mga item na may mga tag",
  "LabelBurnSubtitles": "Pag-burn ng subtitles",
  "LabelCache": "Cache",
+ "LabelCachePath": "Path ng Cache",
+ "LabelCachePathHelp": "Tumukoy ng custom na lokasyon para sa mga file ng cache ng server gaya ng mga larawan. Iwanang blangko upang gamitin ang default ng server.",
  "LabelCancelled": "Kinansela",
  "LabelCertificatePassword": "Password ng Certificate",
  "LabelCertificatePasswordHelp": "Kung ang iyong certificate ay nangangailangan ng isang password, mangyaring ilagay ito dito.",

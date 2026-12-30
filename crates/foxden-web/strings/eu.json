@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Etiketarik gabeko artikuluak blokeatzea",
  "LabelBurnSubtitles": "Txertatu azpitituluak",
  "LabelCache": "Cachea",
+ "LabelCachePath": "Cachearen bidea",
+ "LabelCachePathHelp": "Zerbitzariaren cachearen fitxategietarako ibilbide pertsonalizatu bat zehazten du, irudiak bezala. Hutsik utziz gero, lehenetsitako bidea erabiliko da.",
  "LabelCancelled": "Ezeztatuta",
  "LabelCertificatePassword": "Ziurtagiriaren pasahitza",
  "LabelCertificatePasswordHelp": "Zure ziurtagiriak pasahitz bat eskatzen badu, sartu hemen, mesedez.",

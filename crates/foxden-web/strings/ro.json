@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blochează articolele cu etichetele",
  "LabelBurnSubtitles": "Imprimă subtitrările",
  "LabelCache": "Depozit",
+ "LabelCachePath": "Cale pentru depozit",
+ "LabelCachePathHelp": "Specificați o locație specială pentru fișierele de tip depozit, precum imagini etc. Lasați gol pentru a folosi setarea implicită.",
  "LabelCancelled": "Anulat",
  "LabelCertificatePassword": "Parola certificatului",
  "LabelCertificatePasswordHelp": "Dacă certificatul dvs. necesită o parolă, vă rugăm să o introduceți aici.",

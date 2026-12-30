@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "通过标签锁定内容",
  "LabelBurnSubtitles": "烧录字幕",
  "LabelCache": "缓存",
+ "LabelCachePath": "缓存路径",
+ "LabelCachePathHelp": "指定服务器缓存文件（如图片）的自定义路径。留空将使用服务器默认。",
  "LabelCancelled": "已取消",
  "LabelCertificatePassword": "证书密码",
  "LabelCertificatePasswordHelp": "如果你的证书需要密码，请在此输入它。",

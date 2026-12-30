@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokiraj vsebine z oznakami",
  "LabelBurnSubtitles": "Vžgi podnapise",
  "LabelCache": "Predpomnilnik",
+ "LabelCachePath": "Pot predpomnilnika",
+ "LabelCachePathHelp": "Določi lokacijo po meri za predpomnjene podatke, na primer slike. Pusti prazno za uporabo privzete lokacije.",
  "LabelCancelled": "Prekinjeno",
  "LabelCertificatePassword": "Geslo certifikata",
  "LabelCertificatePasswordHelp": "V kolikor vaš certifikat potrebuje geslo ga prosimo vnesite tukaj.",

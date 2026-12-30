@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Etiketli ögeleri engelle",
  "LabelBurnSubtitles": "Alt yazıları yazın",
  "LabelCache": "Önbellek",
+ "LabelCachePath": "Önbellek yolu",
+ "LabelCachePathHelp": "Sunucunun resim vb. önbellek dosyalarını tutması için bir yer belirt. Öntanımlı yeri kullanmak için boş bırak.",
  "LabelCancelled": "İptal edildi",
  "LabelCertificatePassword": "Sertifika parolası",
  "LabelCertificatePasswordHelp": "Sertifikanız bir parola gerektiriyorsa, lütfen buraya girin.",

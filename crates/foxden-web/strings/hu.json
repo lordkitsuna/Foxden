@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokkolja a címkével ellátott elemeket",
  "LabelBurnSubtitles": "Feliratok beégetése",
  "LabelCache": "Gyorsítótár",
+ "LabelCachePath": "Gyorsítótár útvonal",
+ "LabelCachePathHelp": "Adj meg egy egyéni helyet a szerver gyorsítótár fájljainak, például a képeknek. Hagyd üresen az alapértelmezett beállításához.",
  "LabelCancelled": "Megszakítva",
  "LabelCertificatePassword": "Tanúsítvány jelszava",
  "LabelCertificatePasswordHelp": "Ha a tanúsítványhoz jelszó szükséges, írd ide.",

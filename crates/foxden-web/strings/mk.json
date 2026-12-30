@@ -281,6 +281,8 @@
  "LabelBlockContentWithTags": "Блокирај ставки со ознаки",
  "LabelBurnSubtitles": "Врежи преводи",
  "LabelCache": "Кеш меморија",
+ "LabelCachePath": "Патека за кеш меморија",
+ "LabelCachePathHelp": "Наведете прилагодена локација за датотеките за кешот на серверот, како што се сликите. Оставете празно за да се користи стандардната ставка на серверот.",
  "LabelCancelled": "Откажано",
  "LabelCertificatePassword": "Сертификат на лозинка",
  "LabelCertificatePasswordHelp": "Ако е потребна лозинка за вашиот сертификат, внесете ја тука.",

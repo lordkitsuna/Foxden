@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Cuir bac ar mhíreanna le clibeanna",
  "LabelBurnSubtitles": "Dóigh fotheidil",
  "LabelCache": "Taisce",
+ "LabelCachePath": "Cosán taisce",
+ "LabelCachePathHelp": "Sonraigh suíomh saincheaptha le haghaidh comhaid taisce freastalaí ar nós íomhánna. Fág bán chun réamhshocrú an fhreastalaí a úsáid.",
  "LabelCancelled": "Curtha ar ceal",
  "LabelCertificatePassword": "Pasfhocal an teastais",
  "LabelCertificatePasswordHelp": "Má tá pasfhocal de dhíth ar do dheimhniú, cuir isteach anseo é.",

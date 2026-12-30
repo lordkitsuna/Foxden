@@ -356,6 +356,8 @@
  "LabelBlockContentWithTags": "Тагтай зүйлсийг хаах",
  "LabelBurnSubtitles": "Гарчиг шивэх",
  "LabelCache": "Кэш",
+ "LabelCachePath": "Кэшийн зам",
+ "LabelCachePathHelp": "Серверийн кэш файл (зураг гэх мэт) хадгалах тусгай замыг зааж өгнө. Одоо хоосон бол серверийн анхны замыг ашиглана.",
  "LabelCancelled": "Цуцлагдсан",
  "LabelCertificatePassword": "Сертификатын нууц үг",
  "LabelCertificatePasswordHelp": "Сертификат нууц үг шаардаж байвал энд оруулна уу.",

@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "חסום פריטים עם תגיות",
  "LabelBurnSubtitles": "צרוב כתוביות",
  "LabelCache": "מטמון",
+ "LabelCachePath": "נתיב מטמון",
+ "LabelCachePathHelp": "בחר מיקום עבור קבצי מטמון לשרת כגון תמונות. השאר ריק בכדי להשתמש במיקום ברירת מחדל.",
  "LabelCancelled": "מבוטל",
  "LabelCertificatePassword": "סיסמת האישור",
  "LabelCertificatePasswordHelp": "אם התעודה שלך דורשת סיסמא, נא הקלד אותה כאן.",

@@ -295,6 +295,8 @@
  "LabelBlockContentWithTags": "Tegli elementlarni bloklash",
  "LabelBurnSubtitles": "Subtitrlarni joriy qilish",
  "LabelCache": "Kesh",
+ "LabelCachePath": "Keshga yo'l",
+ "LabelCachePathHelp": "Rasmlar kabi server kesh fayllari uchun maxsus joyni belgilang. Standart qiymatdan foydalanish uchun maydonni bo'sh qoldiring.",
  "LabelCancelled": "Bekor qilingan",
  "LabelCertificatePassword": "Sertifikat paroli",
  "LabelCertificatePasswordHelp": "Agar sertifikatingiz parol talab qilsa, uni shu yerga kiriting.",

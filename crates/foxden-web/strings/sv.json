@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blockera innehåll med etiketterna",
  "LabelBurnSubtitles": "Bränn undertexter",
  "LabelCache": "Cache",
+ "LabelCachePath": "Plats för cache",
+ "LabelCachePathHelp": "Ange en sökväg för cachefiler som till exempel bilder. Lämna tomt för att använda serverns standardvärde.",
  "LabelCancelled": "Avbruten",
  "LabelCertificatePassword": "Certifikatslösenord",
  "LabelCertificatePasswordHelp": "Skriv in lösenordet här om ditt certifikat kräver detta.",

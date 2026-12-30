@@ -306,6 +306,8 @@
  "LabelBlockContentWithTags": "ടാഗുകളുള്ള ഇനങ്ങൾ തടയുക",
  "LabelBurnSubtitles": "സബ്ടൈറ്റിലുകൾ കത്തിക്കുക",
  "LabelCache": "കാഷെ",
+ "LabelCachePath": "കാഷെ പാത്ത്",
+ "LabelCachePathHelp": "ഇമേജുകൾ പോലുള്ള സെർവർ കാഷെ ഫയലുകൾക്കായി ഒരു ഇഷ്‌ടാനുസൃത ലൊക്കേഷൻ വ്യക്തമാക്കുക. സെർവർ സ്ഥിരസ്ഥിതി ഉപയോഗിക്കാൻ ശൂന്യമായി വിടുക.",
  "LabelCancelled": "റദ്ദാക്കി",
  "LabelCertificatePassword": "സർ‌ട്ടിഫിക്കറ്റ് പാസ്‌വേഡ്",
  "LabelCertificatePasswordHelp": "നിങ്ങളുടെ സർട്ടിഫിക്കറ്റിന് പാസ്‌വേഡ് ആവശ്യമുണ്ടെങ്കിൽ, അത് ഇവിടെ നൽകുക.",

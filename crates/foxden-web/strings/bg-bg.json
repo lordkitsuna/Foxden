@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Блокирай елементи с етикети",
  "LabelBurnSubtitles": "Вграждане на субтитри",
  "LabelCache": "Временни файлове",
+ "LabelCachePath": "Път към кеша",
+ "LabelCachePathHelp": "Определете място за сървърните кеш файлове, като изображения. Оставете празно, за да използвате мястото по подразбиране.",
  "LabelCancelled": "Отменено",
  "LabelCertificatePassword": "Парола на сертификата",
  "LabelCertificatePasswordHelp": "Ако сертификатът ви изисква парола, моля, въведете я тук.",

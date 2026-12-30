@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "احجب العناصر بالعلامات",
  "LabelBurnSubtitles": "الترجمات المحروقة",
  "LabelCache": "الذاكرة المؤقتة",
+ "LabelCachePath": "مسار ذاكرة الكاش",
+ "LabelCachePathHelp": "حدد موقع مخصص لملفات الخادم المؤقتة، مثل الصور وغيرها. أترك هذه الخانة فارغة لاستعمال القيمة الافتراضية.",
  "LabelCancelled": "تم الإلغاء",
  "LabelCertificatePassword": "كلمة مرور الشهادة الامنية",
  "LabelCertificatePasswordHelp": "اذا تطلبت شهادتك الامنية كلمة مرور، من فضلك ادخلها هنا.",

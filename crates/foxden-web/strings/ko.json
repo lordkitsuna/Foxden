@@ -353,6 +353,8 @@
  "LabelBlockContentWithTags": "다음 태그가 있는 항목 차단",
  "LabelBurnSubtitles": "자막 굽기",
  "LabelCache": "캐시",
+ "LabelCachePath": "캐시 경로",
+ "LabelCachePathHelp": "이미지 같은 서버 캐시 파일을 위한 위치를 지정합니다. 서버 기본값을 사용하려면 비워두십시오.",
  "LabelCancelled": "취소됨",
  "LabelCertificatePassword": "인증서 비밀번호",
  "LabelCertificatePasswordHelp": "인증서가 비밀번호를 요구하면, 여기에 입력하십시오.",

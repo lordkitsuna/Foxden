@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Blokovat položky se štítky",
  "LabelBurnSubtitles": "Vypálit titulky",
  "LabelCache": "Cache",
+ "LabelCachePath": "Složka pro cache",
+ "LabelCachePathHelp": "Zadejte vlastní umístění pro serverové dočasné soubory, jako jsou obrázky. Ponechte prázdné, pokud chcete použít výchozí nastavení serveru.",
  "LabelCancelled": "Zrušeno",
  "LabelCertificatePassword": "Heslo certifikátu",
  "LabelCertificatePasswordHelp": "Pokud certifikát vyžaduje heslo, zadejte jej prosím zde.",

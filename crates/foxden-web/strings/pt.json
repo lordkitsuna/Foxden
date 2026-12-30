@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Bloquear itens com etiquetas",
  "LabelBurnSubtitles": "Integrar legendas",
  "LabelCache": "Cache",
+ "LabelCachePath": "Localização da cache",
+ "LabelCachePathHelp": "Especifica uma localização personalizada para os ficheiros de cache do servidor, como imagens. Deixa em branco para usar a predefinição do servidor.",
  "LabelCancelled": "Cancelado",
  "LabelCertificatePassword": "Palavra-passe do certificado",
  "LabelCertificatePasswordHelp": "Se o certificado requer uma palavra-passe, escreva-a aqui.",

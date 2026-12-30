@@ -317,6 +317,8 @@
  "LabelBlockContentWithTags": "Kelesı tegterı bar mazmūndy qūrsaulau",
  "LabelBurnSubtitles": "Subtitrlerdı jazu",
  "LabelCache": "Keşteu",
+ "LabelCachePath": "Keşteu joly",
+ "LabelCachePathHelp": "Suret siaqty serverdıñ keş faildary üşın teñşelgen jaiğasymdy anyqtañyz. Serverdıñ ädepkısın paidalanu üşın bos qaldyryñyz.",
  "LabelCancelled": "Boldyrylmady",
  "LabelCertificatePassword": "Kuälıktıñ parölı",
  "LabelCertificatePasswordHelp": "Eger kuälıgıñızge paröl qajet bolsa, ony mūnda engızıñız.",

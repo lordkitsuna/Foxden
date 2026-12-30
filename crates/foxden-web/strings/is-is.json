@@ -166,6 +166,7 @@
  "LabelBitrate": "Bitahraði",
  "LabelBurnSubtitles": "Brenna skjátexta",
  "LabelCache": "Skyndiminni",
+ "LabelCachePath": "Slóð skyndiminnis",
  "LabelCancelled": "Hætt við",
  "LabelCollection": "Safn",
  "LabelContentType": "Tegund efnis",

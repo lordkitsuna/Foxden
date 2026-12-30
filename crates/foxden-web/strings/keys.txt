@@ -228,6 +228,8 @@ LabelBitrate
 LabelBlockContentWithTags
 LabelBurnSubtitles
 LabelCache
+LabelCachePath
+LabelCachePathHelp
 LabelCancelled
 LabelCertificatePassword
 LabelCertificatePasswordHelp

@@ -358,6 +358,8 @@
  "LabelBlockContentWithTags": "Блокирајте ставке са ознакама",
  "LabelBurnSubtitles": "Залепи титлове",
  "LabelCache": "Кеш меморија",
+ "LabelCachePath": "Путања кеш меморије",
+ "LabelCachePathHelp": "Наведите прилагођену локацију за датотеке кеш меморије сервера, као што су слике. Оставите празно да бисте користили подразумевани сервер.",
  "LabelCancelled": "Отказана",
  "LabelCertificatePassword": "Лозинка сертификата",
  "LabelCertificatePasswordHelp": "Ако је за ваш сертификат потребна лозинка, унесите је овде.",
