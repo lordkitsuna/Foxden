@@ -67,6 +67,52 @@ fn albums_take_their_tracks_values() {
 }
 
 #[test]
+fn albums_take_the_musicbrainz_ids_most_tracks_give() {
+    let with = |path: &str, group: Option<&str>| {
+        let mut song = track(path, "Orla", "Ambient", None);
+        song.provider_ids.set("MusicBrainzAlbum", "release-a");
+        if let Some(group) = group {
+            song.provider_ids.set("MusicBrainzReleaseGroup", group);
+        }
+        song
+    };
+    let songs = [
+        with("/m/1.flac", Some("group-b")),
+        with("/m/2.flac", Some("group-c")),
+        with("/m/3.flac", Some("group-c")),
+    ];
+    let children: Vec<&Item> = songs.iter().collect();
+    let mut album = item(ItemKind::MusicAlbum, "/m/Night Cart");
+    album.provider_ids.set("MusicBrainzAlbum", "RELEASE-A");
+    album
+        .provider_ids
+        .set("MusicBrainzReleaseGroup", "group-old");
+    apply(&mut album, &children);
+    assert_eq!(
+        album.provider_ids.get("MusicBrainzAlbum"),
+        Some("RELEASE-A"),
+        "the same id in another case is kept"
+    );
+    assert_eq!(
+        album.provider_ids.get("MusicBrainzReleaseGroup"),
+        Some("group-c"),
+        "the most frequent replaces the album's"
+    );
+    assert_eq!(album.provider_ids.get("MusicBrainzAlbumArtist"), None);
+
+    // Most tracks without one: the album keeps what it has.
+    let songs = [
+        with("/m/1.flac", Some("group-b")),
+        with("/m/2.flac", None),
+        with("/m/3.flac", None),
+    ];
+    let children: Vec<&Item> = songs.iter().collect();
+    let mut album = item(ItemKind::MusicAlbum, "/m/Night Cart");
+    apply(&mut album, &children);
+    assert_eq!(album.provider_ids.get("MusicBrainzReleaseGroup"), None);
+}
+
+#[test]
 fn years_need_every_child_without_dates() {
     let mut season = item(ItemKind::Season, "/tv/S1");
     let mut first = item(ItemKind::Episode, "/tv/S1/E1");

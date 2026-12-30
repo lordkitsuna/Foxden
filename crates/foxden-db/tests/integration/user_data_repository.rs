@@ -157,3 +157,41 @@ async fn data_of_removed_media_is_marked_and_pruned(pool: PgPool) {
         "data an item uses again stays"
     );
 }
+
+/// An item that takes another key takes its data along; a user's data
+/// in use at the new key wins, a detached row there gives way.
+#[foxden_test_database::test]
+async fn data_follows_an_items_new_key(pool: PgPool) {
+    let (db, user) = database_with_user(pool.clone()).await;
+    let album = add_item(&pool, None, "Artist-Album").await;
+    let mut played = UserItemData::new("Artist-Album".to_owned());
+    played.is_favorite = true;
+    db.user_data().save(user, &played).await.expect("saves");
+    db.user_data()
+        .save(user, &UserItemData::new("MusicAlbum-old".to_owned()))
+        .await
+        .expect("saves");
+    sqlx::query("UPDATE user_data SET retention_date = now() WHERE data_key = 'MusicAlbum-old'")
+        .execute(&pool)
+        .await
+        .expect("detached");
+    sqlx::query("UPDATE items SET user_data_key = 'MusicAlbum-old' WHERE id = $1")
+        .bind(album)
+        .execute(&pool)
+        .await
+        .expect("takes another key");
+    let moved = db
+        .user_data()
+        .get(user, "MusicAlbum-old")
+        .await
+        .expect("reads")
+        .expect("moved");
+    assert!(moved.is_favorite, "the data in use, not the detached row");
+    assert!(!retention_set(&pool, "MusicAlbum-old").await);
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM user_data WHERE data_key = 'Artist-Album'")
+            .fetch_one(&pool)
+            .await
+            .expect("counted");
+    assert_eq!(left, 0, "nothing left behind");
+}

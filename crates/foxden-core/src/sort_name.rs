@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::ItemKind;
+use crate::dotnet_text;
 
 static DECIMAL_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\p{Nd}$").expect("built-in pattern compiles"));
@@ -42,12 +43,15 @@ pub fn sort_name(input: &SortInput<'_>, options: &SortOptions<'_>) -> String {
         return modify_sort_chunks(forced).to_lowercase();
     }
     let prefix = |number: Option<i32>, width: usize| {
-        number.map_or_else(String::new, |number| format!("{number:0width$} - "))
+        number.map_or_else(String::new, |number| {
+            format!("{} - ", dotnet_text::zero_padded(number, width))
+        })
     };
     match input.kind {
-        ItemKind::Season => input
-            .index_number
-            .map_or_else(|| input.name.to_owned(), |index| format!("{index:04}")),
+        ItemKind::Season => input.index_number.map_or_else(
+            || input.name.to_owned(),
+            |index| dotnet_text::zero_padded(index, 4),
+        ),
         ItemKind::Episode => format!(
             "{}{}{}",
             prefix(input.parent_index_number, 3),

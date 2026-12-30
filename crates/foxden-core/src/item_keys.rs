@@ -6,6 +6,7 @@ use crate::ExtraType;
 use crate::ItemId;
 use crate::MetadataProvider;
 use crate::ProviderIds;
+use crate::dotnet_text;
 
 /// `BaseItem.GetUserDataKeys`: the id with dashes (`Guid.ToString()`).
 #[must_use]
@@ -89,7 +90,7 @@ pub fn season_user_data_keys(
     let Some(series_keys) = series_keys else {
         return own;
     };
-    let suffix = format!("{:03}", index_number.unwrap_or(0));
+    let suffix = dotnet_text::zero_padded(index_number.unwrap_or(0), 3);
     let mut keys: Vec<String> = series_keys
         .iter()
         .map(|key| format!("{key}{suffix}"))
@@ -121,7 +122,13 @@ pub fn episode_user_data_keys(
     };
     let mut keys: Vec<String> = series_keys[..take]
         .iter()
-        .map(|key| format!("{key}{season:03}{episode:03}"))
+        .map(|key| {
+            format!(
+                "{key}{}{}",
+                dotnet_text::zero_padded(season, 3),
+                dotnet_text::zero_padded(episode, 3)
+            )
+        })
         .collect();
     keys.extend(own);
     keys
@@ -143,9 +150,9 @@ pub struct SongKey<'a> {
 pub fn audio_user_data_keys(id: ItemId, song: &SongKey<'_>) -> Vec<String> {
     let mut song_key = song
         .index_number
-        .map_or_else(String::new, |index| format!("{index:04}"));
+        .map_or_else(String::new, |index| dotnet_text::zero_padded(index, 4));
     if let Some(disc) = song.parent_index_number {
-        song_key = format!("{disc:04}-{song_key}");
+        song_key = format!("{}-{song_key}", dotnet_text::zero_padded(disc, 4));
     }
     song_key.push_str(song.name);
     if let Some(album) = song.album.filter(|album| !album.is_empty()) {
@@ -241,7 +248,9 @@ pub fn season_presentation_key(
     index_number: Option<i32>,
 ) -> String {
     match (series_key, index_number) {
-        (Some(series_key), Some(index)) => format!("{series_key}-{index:03}"),
+        (Some(series_key), Some(index)) => {
+            format!("{series_key}-{}", dotnet_text::zero_padded(index, 3))
+        }
         _ => base_presentation_key(id),
     }
 }

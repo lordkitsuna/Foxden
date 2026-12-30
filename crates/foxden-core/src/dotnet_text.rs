@@ -1,10 +1,24 @@
 //! Parsing text the way .NET's invariant culture does (`string.IsNullOrWhiteSpace`,
-//! `int.TryParse`, `float.TryParse`), for values Jellyfin reads with C#.
+//! `int.TryParse`, `float.TryParse`), for values Jellyfin reads with C#,
+//! and numbers written as it writes them (`ToString("000")`).
 
 /// `string.IsNullOrWhiteSpace` for a present string.
 #[must_use]
 pub fn is_blank(text: &str) -> bool {
     text.chars().all(char::is_whitespace)
+}
+
+/// `number.ToString("000")` with `width` zeros: the digits padded to
+/// `width`, a minus sign before them (`-001`, where Rust's `{:03}` counts
+/// the sign in the width: `-01`).
+#[must_use]
+pub fn zero_padded(number: i32, width: usize) -> String {
+    let digits = number.unsigned_abs();
+    if number < 0 {
+        format!("-{digits:0width$}")
+    } else {
+        format!("{digits:0width$}")
+    }
 }
 
 /// `int.TryParse` with `NumberStyles.Integer`: surrounding white space and
@@ -102,6 +116,15 @@ pub fn parse_bool(text: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_are_padded_as_dotnet_pads_them() {
+        assert_eq!(zero_padded(7, 3), "007");
+        assert_eq!(zero_padded(1234, 3), "1234");
+        assert_eq!(zero_padded(-1, 3), "-001");
+        assert_eq!(zero_padded(-12, 4), "-0012");
+        assert_eq!(zero_padded(i32::MIN, 3), "-2147483648");
+    }
 
     #[test]
     fn integers_like_int_try_parse() {

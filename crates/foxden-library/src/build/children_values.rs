@@ -28,9 +28,11 @@ use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ItemKind;
 use foxden_core::MetadataField;
+use foxden_core::MetadataProvider;
 use foxden_core::SortInput;
 use foxden_core::SortOptions;
 use foxden_core::localization::RatingScore;
+use foxden_core::ordinal_ignore_case;
 
 use crate::build::ScannedItem;
 
@@ -238,8 +240,9 @@ pub fn least_restrictive_rating<'a>(
 }
 
 /// `AlbumMetadataService`: the name from the tracks' album tag (unless
-/// locked), and the artists and album artists, most frequent first, ties
-/// in the tracks' sort name order (Jellyfin reads children ordered so).
+/// locked), the artists and album artists, most frequent first, ties in
+/// the tracks' sort name order (Jellyfin reads children ordered so), and
+/// the tracks' MusicBrainz album, release group and album artist ids.
 fn set_album_from_songs(folder: &mut Item, songs: &[&Item]) {
     let mut songs = songs.to_vec();
     songs.sort_by_cached_key(|song| song_sort_name(song));
@@ -255,6 +258,40 @@ fn set_album_from_songs(folder: &mut Item, songs: &[&Item]) {
     folder.values.artists = by_frequency(songs.iter().flat_map(|song| &song.values.artists));
     folder.values.album_artists =
         by_frequency(songs.iter().flat_map(|song| &song.values.album_artists));
+    for provider in [
+        MetadataProvider::MusicBrainzAlbum,
+        MetadataProvider::MusicBrainzReleaseGroup,
+        MetadataProvider::MusicBrainzAlbumArtist,
+    ] {
+        set_provider_id_from_songs(folder, songs, provider);
+    }
+}
+
+/// `SetProviderIdFromSongs`: the id most of the tracks give (tracks
+/// without one counted too), when that is an id; an album's own other id
+/// is replaced, one differing only in case kept.
+fn set_provider_id_from_songs(folder: &mut Item, songs: &[&Item], provider: MetadataProvider) {
+    // (id, count), in the tracks' order; `None` for tracks without one.
+    let mut groups: Vec<(Option<&str>, usize)> = Vec::new();
+    for song in songs {
+        let id = song.provider_ids.get(provider.as_str());
+        match groups.iter_mut().find(|(seen, _)| *seen == id) {
+            Some((_, count)) => *count += 1,
+            None => groups.push((id, 1)),
+        }
+    }
+    // Stable: ties keep the tracks' order, as `OrderByDescending`.
+    groups.sort_by_key(|(_, count)| Reverse(*count));
+    let Some((Some(most), _)) = groups.first() else {
+        return;
+    };
+    let same = folder
+        .provider_ids
+        .get(provider.as_str())
+        .is_some_and(|own| ordinal_ignore_case::eq(own, most));
+    if !same {
+        folder.provider_ids.set(provider.as_str(), most);
+    }
 }
 
 /// A track's sort name (not assigned yet while building): its disc and

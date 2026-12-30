@@ -254,11 +254,10 @@ impl ConfigStore {
         PathCase::from_sensitive(self.server().enable_case_sensitive_item_ids)
     }
 
-    /// How by-name ids (people, genres, years, ...) read names: normalized
-    /// ones ignore case (`EnableNormalizedItemByNameIds`).
+    /// How by-name ids (people, genres, years, ...) read names.
     #[must_use]
     pub fn by_name_path_case(&self) -> PathCase {
-        PathCase::from_sensitive(!self.server().enable_normalized_item_by_name_ids)
+        by_name_path_case(&self.server())
     }
 
     /// The current server configuration.
@@ -447,6 +446,17 @@ fn parse_over<T: Serialize + DeserializeOwned>(
     Value::Table(merged).try_into::<T>().map_err(parse_error)
 }
 
+/// How by-name ids read names under `server`: ignoring case when they are
+/// normalized (`EnableNormalizedItemByNameIds`) or item ids ignore case
+/// (`EnableCaseSensitiveItemIds` off), as `GetNewItemIdInternal` lowers
+/// the key for either.
+#[must_use]
+pub fn by_name_path_case(server: &ServerConfiguration) -> PathCase {
+    PathCase::from_sensitive(
+        !server.enable_normalized_item_by_name_ids && server.enable_case_sensitive_item_ids,
+    )
+}
+
 /// The `CachePath` the server configuration in `config_dir` names, when
 /// it names one, read without writing anything: the server takes its
 /// cache folder from it at start, before the configuration is opened. A
@@ -552,6 +562,19 @@ mod tests {
         assert!(dir.path().join("network.toml").exists());
         let reopened = ConfigStore::open(dir.path()).unwrap();
         assert_eq!(*reopened.server(), *store.server());
+    }
+
+    #[test]
+    fn by_name_ids_ignore_case_when_item_ids_do() {
+        let mut server = config_defaults::server_configuration();
+        let case = |server: &ServerConfiguration| by_name_path_case(server);
+        server.enable_normalized_item_by_name_ids = true;
+        assert_eq!(case(&server), PathCase::Insensitive, "normalized");
+        server.enable_normalized_item_by_name_ids = false;
+        server.enable_case_sensitive_item_ids = true;
+        assert_eq!(case(&server), PathCase::Sensitive);
+        server.enable_case_sensitive_item_ids = false;
+        assert_eq!(case(&server), PathCase::Insensitive, "item ids ignore case");
     }
 
     #[test]

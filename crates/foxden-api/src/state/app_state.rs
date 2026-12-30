@@ -39,6 +39,7 @@ use foxden_media::transcode_manager;
 use foxden_media::transcode_manager::TranscodeManager;
 
 use crate::ConfigStore;
+use crate::config::config_store;
 use crate::config::encoding_settings::EncodingSettings;
 use crate::config::transcode_folder;
 use crate::library::library_settings_routes;
@@ -535,8 +536,7 @@ fn scan_config_source(
             cache_dir: environment.paths.cache_dir.clone(),
             trickplay: environment.paths.trickplay.clone(),
             item_path_case: PathCase::from_sensitive(server.enable_case_sensitive_item_ids),
-            // Normalized by-name ids ignore case.
-            person_path_case: PathCase::from_sensitive(!server.enable_normalized_item_by_name_ids),
+            person_path_case: config_store::by_name_path_case(&server),
             sort: SortSettings {
                 remove_words: server.sort_remove_words.clone(),
                 remove_characters: server.sort_remove_characters.clone(),

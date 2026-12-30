@@ -362,8 +362,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   when unused and unlocked. Ids come from `<data>/metadata/<Genre|
   MusicGenre|Studio|artists|People/<letter>>/<name>`
   (`foxden_core::by_name_path`), ignoring case with
-  `EnableNormalizedItemByNameIds`. Existing ones are never rewritten, so
-  an unchanged rescan still writes nothing.
+  `EnableNormalizedItemByNameIds` on or `EnableCaseSensitiveItemIds` off
+  (`config_store::by_name_path_case`, as `GetNewItemIdInternal`; P36.6).
+  Existing ones are never rewritten, so an unchanged rescan still writes
+  nothing and changing either setting moves no id; an import keeps
+  Jellyfin's.
 - Music genres are the genres of songs, albums, artists and music
   videos; a name used by both kinds gets both items. An artist name that
   a library artist folder carries (exact name) gets no by-name item.
@@ -1269,7 +1272,8 @@ recurse without limit (a stack overflow aborts the whole server).
 - Not yet: 3D frame packing scale filters.
 - A person's id is worked out from their name (`foxden_core::person_id`,
   the metadata path relative to the data folder, lowercased while
-  `EnableNormalizedItemByNameIds` is on), but only for a new name: a
+  `EnableNormalizedItemByNameIds` is on or `EnableCaseSensitiveItemIds`
+  off), but only for a new name: a
   known name keeps the id it was stored with (`people.name` is unique).
   Saving credits maps each name to its stored id, and the person
   lists, `/Persons/{name}` and the `Person` items the by-name refresh
@@ -2472,7 +2476,16 @@ recurse without limit (a stack overflow aborts the whole server).
   when there is none). Directors' roles are stored as `""`.
 - Jellyfin stores user data once per key of `GetUserDataKeys` (several
   rows per item); the key a scan here computes is always one of them,
-  checked on the fixture.
+  checked on the fixture. Numbers in keys and sort names are padded as
+  .NET's `ToString("000")` pads them, the sign before the zeros (`-001`;
+  Rust's `{:03}` gives `-01`): `dotnet_text::zero_padded`. An album takes
+  its tracks' most common MusicBrainz album, release group and album
+  artist ids (`SetProviderIdFromSongs`), so its key is
+  `MusicAlbum-MusicBrainzReleaseGroup-…` as Jellyfin's.
+- An item whose key changes (a rescan computing it anew, an edited
+  provider id) takes its user data along, unless another item keeps the
+  old key or the user has data in use at the new one (migration 0052,
+  P36.6); before, the data was left detached and pruned 90 days on.
 - Item paths in Jellyfin's own folders (`/config/root/...`,
   `%AppDataPath%/collections`, `%MetadataPath%/People/...`) map to this
   server's program data folder (`JellyfinSource::target_paths`), so the

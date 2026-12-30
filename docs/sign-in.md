@@ -136,6 +136,16 @@ used the LDAP plugin, before an administrator sets them up here), the
 sign-in is refused, as Jellyfin refuses with its `InvalidAuthProvider`.
 Quick Connect still works for them.
 
+A provider disabled (`POST /foxden/AuthProviders/{providerId}` with
+`Enabled` false) or deleted (`DELETE`, 200) moves its users to the
+default provider (P36.2, ADR 0063). Those without a local password get
+a generated one (20 letters and digits, four groups of five), answered
+once as `GivenPasswords` `[{UserId, UserName, Password}]` and shown on
+the sign-in providers page for the administrator to pass on; it is
+not stored anywhere else in the clear. A dashboard save that would move
+a user without a password to the default provider keeps their external
+one instead.
+
 Such a user's password is the provider's: changing or resetting it
 (`/Users/Password`) is refused with 403 (Jellyfin's `InvalidAuthProvider`
 answers 204 and changes nothing; jellyfin-web shows the refusal as an
