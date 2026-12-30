@@ -405,6 +405,7 @@ async fn unlink(
     let Some(account) = state.database.rustpiped_accounts().unlink(user.id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
+    state.rustpiped.forget_reads(Some(user.id));
     if let Some(library_id) = account.library_id {
         foxden_library::delete_owned_library(&state.database, library_id)
             .await
@@ -422,6 +423,7 @@ async fn unlink_everyone(state: &AppState) -> Result<(), ApiError> {
     for account in &linked {
         accounts.unlink(account.user_id).await?;
     }
+    state.rustpiped.forget_reads(None);
     if !linked.is_empty() {
         tracing::info!(
             users = linked.len(),

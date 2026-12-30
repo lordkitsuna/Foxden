@@ -47,4 +47,12 @@ impl RustpipedState {
             history_pushes: Arc::new(HistoryPushes::default()),
         }
     }
+
+    /// Forgets the playlists, details and relays read with `owner`'s key
+    /// (everyone's for `None`): unlinked, or the instance changed.
+    pub fn forget_reads(&self, owner: Option<uuid::Uuid>) {
+        self.playlists.forget(owner);
+        self.details.forget(owner);
+        self.relay.forget(owner);
+    }
 }

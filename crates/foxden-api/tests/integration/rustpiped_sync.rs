@@ -80,6 +80,11 @@ struct Fake {
     /// How many DASH streams, from the first, end after a segment
     /// (rustpiped's 502); with none, the first is dropped (404) instead.
     dash_stalls: Arc<AtomicUsize>,
+    /// Manifest fetches after the first that fail (503) before one
+    /// succeeds again.
+    manifest_failures: Arc<AtomicUsize>,
+    /// The key each video detail was asked for with.
+    detail_keys: Arc<Mutex<Vec<String>>>,
     /// The DASH stream's only audio is Opus in WebM (formats YouTube
     /// started sending).
     dash_opus: Arc<AtomicBool>,
@@ -299,10 +304,20 @@ async fn hls(Path(playlist): Path<String>) -> Response {
 
 /// Video a's detail: an HTML description, two chapters, a subtitle;
 /// with DASH, its manifest and formats.
-async fn detail(State(fake): State<Fake>, Path(video): Path<String>) -> Response {
+async fn detail(
+    State(fake): State<Fake>,
+    Path(video): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Response {
     if video != "a" {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let key = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    fake.detail_keys.lock().expect("keys").push(key);
     let mut answer = detail_of_a(&fake);
     if fake.dash.lock().expect("dash").is_some() {
         answer["dash"] = json!(format!("{}/x/dash/a.mpd", fake.address));
@@ -357,6 +372,17 @@ async fn dash_manifest(State(fake): State<Fake>, headers: axum::http::HeaderMap)
         return StatusCode::NOT_FOUND.into_response();
     };
     let session = log.iter().filter(|line| line.starts_with("mpd")).count() + 1;
+    if session > 1
+        && fake
+            .manifest_failures
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
+    {
+        log.push("manifest failed".to_owned());
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     log.push(format!("mpd S{session}"));
     let list = |file: &str, representation: &str| {
         let count = std::fs::read_dir(&folder)
@@ -477,6 +503,8 @@ async fn fake_rustpiped() -> Fake {
         dash: Arc::new(Mutex::new(None)),
         dash_log: Arc::new(Mutex::new(Vec::new())),
         dash_stalls: Arc::new(AtomicUsize::new(0)),
+        manifest_failures: Arc::new(AtomicUsize::new(0)),
+        detail_keys: Arc::new(Mutex::new(Vec::new())),
         dash_opus: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new()
@@ -1070,6 +1098,36 @@ async fn dash_streams_ending_again_and_again_are_given_up(pool: PgPool) {
     );
 }
 
+/// A refetch that fails (rustpiped restarting) is one of the three in a
+/// row, not the end: the next refused segment opens a stream again.
+#[foxden_test_database::test]
+async fn a_failed_refetch_is_tried_again(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let fake = fake_rustpiped().await;
+    fake.dash_stalls.store(1, Ordering::Relaxed);
+    fake.manifest_failures.store(1, Ordering::Relaxed);
+    let (folder, parts, _segments) = open_dash_playback(&f, &fake).await;
+    for part in &parts[..3] {
+        let _ = status_with(&f, &format!("{folder}{part}"), Some("erin-token")).await;
+    }
+    let log = fake.dash_log.lock().expect("log").clone();
+    let failed = log
+        .iter()
+        .position(|line| line == "manifest failed")
+        .expect("a refetch failed");
+    let reopened = log
+        .iter()
+        .position(|line| line == "mpd S2")
+        .expect("opened again after it");
+    assert!(failed < reopened, "{log:?}");
+    assert!(
+        log.iter().any(|line| line.starts_with("S2 136 ")),
+        "read on from the stream opened again: {log:?}"
+    );
+}
+
 #[foxden_test_database::test]
 async fn a_resumed_video_is_read_from_a_segment_before_the_position(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
@@ -1257,6 +1315,74 @@ async fn play_through_dash(pool: PgPool, stalls: bool) {
     assert_eq!(
         manifests, 2,
         "one stream for the playback's requests, one after the drop: {log:?}"
+    );
+}
+
+/// Video `a` of the library `library`, as `token` lists it.
+async fn video_a(f: &Fixture, token: &str, library: &str) -> String {
+    let uri = format!("/Items?ParentId={library}&Recursive=true&IncludeItemTypes=Episode");
+    let (status, body) = common::get(f, token, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    json_body(&body)["Items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|episode| episode["Name"] == "Video a")
+        .and_then(|episode| episode["Id"].as_str())
+        .expect("video a")
+        .to_owned()
+}
+
+/// Two users with keys of their own each read a video's detail with
+/// their own key (a cache by video alone served the second the first's
+/// detail, whose manifest only the first's key may read); unlinking
+/// forgets what a user read.
+#[foxden_test_database::test]
+async fn each_user_reads_with_their_own_key(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [admin, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let erins_library = link_and_sync(&f, &fake).await;
+    let link = format!("/foxden/Users/{admin}/Rustpiped");
+    let (status, body) = common::post(&f, "admin-token", &link, &json!({"ApiKey": "key2"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let admins_library = json_body(&body)["LibraryId"]
+        .as_str()
+        .expect("library")
+        .to_owned();
+    let task = sync_task(&f).await;
+    run_task(&f, &task).await;
+
+    let erins = video_a(&f, "erin-token", &erins_library).await;
+    let (status, _) = common::get(&f, "erin-token", &format!("/Users/{erin}/Items/{erins}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let admins = video_a(&f, "admin-token", &admins_library).await;
+    let (status, _) =
+        common::get(&f, "admin-token", &format!("/Users/{admin}/Items/{admins}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let keys = fake.detail_keys.lock().expect("keys").clone();
+    assert_eq!(keys, ["Key key", "Key key2"], "each with their own");
+
+    // Unlinked and linked again with a new key: nothing read with the
+    // old one is kept.
+    let link = format!("/foxden/Users/{erin}/Rustpiped");
+    let (status, _) = common::send(&f, Method::DELETE, "erin-token", &link, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = common::post(&f, "erin-token", &link, &json!({"ApiKey": "key3"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let library = json_body(&body)["LibraryId"]
+        .as_str()
+        .expect("library")
+        .to_owned();
+    run_task(&f, &task).await;
+    let erins = video_a(&f, "erin-token", &library).await;
+    let (status, _) = common::get(&f, "erin-token", &format!("/Users/{erin}/Items/{erins}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let keys = fake.detail_keys.lock().expect("keys").clone();
+    assert_eq!(
+        keys.last().map(String::as_str),
+        Some("Key key3"),
+        "{keys:?}"
     );
 }
 

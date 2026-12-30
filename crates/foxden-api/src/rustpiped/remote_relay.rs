@@ -105,6 +105,8 @@ pub struct RemoteRelay {
 /// One playback's relay.
 #[derive(Debug)]
 struct Relay {
+    /// The user whose key it reads with.
+    owner: Uuid,
     /// Acting as the user who opened the stream.
     client: RustpipedClient,
     /// rustpiped's manifest address, fetched again when the stream ends.
@@ -164,6 +166,7 @@ impl RemoteRelay {
     pub async fn open(
         &self,
         reuse: &str,
+        owner: Uuid,
         client: RustpipedClient,
         manifest_address: &str,
         choose: &(dyn Fn(&[DashRepresentation]) -> Vec<String> + Sync),
@@ -226,6 +229,7 @@ impl RemoteRelay {
             return Err(RustpipedError::InvalidAnswer(message));
         };
         let relay = Relay {
+            owner,
             client,
             manifest_address: manifest_address.to_owned(),
             master,
@@ -270,6 +274,16 @@ impl RemoteRelay {
         let relays = self.relays.lock().expect("the relays are not poisoned");
         let relay = relays.get(token)?;
         Duration::try_from_secs_f64(relay.longest_video_segment).ok()
+    }
+
+    /// Drops the relays reading with `owner`'s key (everyone's for
+    /// `None`): the key is gone, so their playbacks end.
+    pub fn forget(&self, owner: Option<Uuid>) {
+        // `relays` before `opened`, as `open` takes them.
+        let mut relays = self.relays.lock().expect("the relays are not poisoned");
+        relays.retain(|_, relay| owner.is_some_and(|owner| relay.owner != owner));
+        let mut opened = self.opened.lock().expect("the relays are not poisoned");
+        opened.retain(|_, (token, _)| relays.contains_key(token));
     }
 
     /// The relay opened for `reuse`, when it is still kept.
@@ -358,8 +372,8 @@ impl Relay {
 
     /// Fetches the manifest again (a new stream on rustpiped), unless
     /// that happened since `generation`: after a wait growing with each
-    /// refetch in a row, and not after `REFETCHES` of them, when the
-    /// relay is given up.
+    /// refetch in a row (failed ones included), and not after
+    /// `REFETCHES` of them, when the relay is given up.
     async fn refresh(&self, generation: u64) -> Result<(), RustpipedError> {
         let _turn = self.refreshing.lock().await;
         let refetches = {
@@ -375,7 +389,18 @@ impl Relay {
             return Err(RustpipedError::UpstreamFailed { message });
         }
         tokio::time::sleep(REFETCH_WAIT * 2_u32.pow(refetches)).await;
-        let manifest: DashManifest = self.client.dash_manifest(&self.manifest_address).await?;
+        let manifest: DashManifest = match self.client.dash_manifest(&self.manifest_address).await {
+            Ok(manifest) => manifest,
+            Err(error) => {
+                // A failed refetch (rustpiped restarting, a 429) counts
+                // as one of those in a row: the next refused segment
+                // tries again, after a longer wait.
+                let mut state = self.state.lock().expect("the relay is not poisoned");
+                state.refetches += 1;
+                state.refetched_at = Some(Instant::now());
+                return Err(error);
+            }
+        };
         let mut state = self.state.lock().expect("the relay is not poisoned");
         state.addresses = manifest.addresses();
         state.generation += 1;
@@ -569,9 +594,9 @@ async fn segment(
                 return (StatusCode::BAD_GATEWAY, reason).into_response();
             }
             refreshed = true;
+            // Given up only by `refresh` itself, after `REFETCHES`.
             if let Err(error) = relay.refresh(generation).await {
                 tracing::warn!(%error, "a rustpiped stream cannot be opened again");
-                relay.give_up();
                 return StatusCode::BAD_GATEWAY.into_response();
             }
             continue;
@@ -579,9 +604,9 @@ async fn segment(
         let gone = matches!(status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN);
         if gone && !refreshed {
             refreshed = true;
+            // Given up only by `refresh` itself, after `REFETCHES`.
             if let Err(error) = relay.refresh(generation).await {
                 tracing::warn!(%error, "a rustpiped stream cannot be opened again");
-                relay.give_up();
                 return status.into_response();
             }
             continue;

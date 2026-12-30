@@ -58,6 +58,19 @@ impl RemoteDetails {
             .map(|kept| Arc::clone(&kept.detail))
     }
 
+    /// Forgets what `owner` read (everyone's for `None`): their key is
+    /// gone.
+    pub fn forget(&self, owner: Option<Uuid>) {
+        let mut kept = self.kept.lock().expect("the detail cache is not poisoned");
+        match owner {
+            Some(owner) => {
+                let prefix = format!("{owner} ");
+                kept.retain(|key, _| !key.starts_with(&prefix));
+            }
+            None => kept.clear(),
+        }
+    }
+
     fn put(&self, key: &str, detail: Arc<VideoDetail>) {
         let mut kept = self.kept.lock().expect("the detail cache is not poisoned");
         if kept.len() >= MAX_KEPT {

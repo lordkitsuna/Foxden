@@ -182,6 +182,22 @@ impl RemotePlaylists {
             .map(|kept| Arc::clone(&kept.playlist))
     }
 
+    /// Forgets what `owner` read (everyone's for `None`): their key is
+    /// gone.
+    pub fn forget(&self, owner: Option<uuid::Uuid>) {
+        let mut kept = self
+            .kept
+            .lock()
+            .expect("the playlist cache is not poisoned");
+        match owner {
+            Some(owner) => {
+                let prefix = format!("{owner} ");
+                kept.retain(|key, _| !key.starts_with(&prefix));
+            }
+            None => kept.clear(),
+        }
+    }
+
     fn put(&self, key: &str, playlist: Arc<Playlist>) {
         let mut kept = self
             .kept
@@ -484,8 +500,10 @@ impl Playlist {
             }
         }
         // External WebVTT tracks, which the subtitle routes fetch; the
-        // transcoder gets none (it cannot burn in an address).
-        for (index, subtitle) in (2..).zip(&self.subtitles) {
+        // transcoder gets none (it cannot burn in an address). Numbered
+        // on from the video and audio (audio alone is stream 0).
+        let first = i32::try_from(source.streams.len()).unwrap_or(2);
+        for (index, subtitle) in (first..).zip(&self.subtitles) {
             let mut stream = MediaStream::new(index, MediaStreamType::Subtitle);
             stream.codec = Some("webvtt".to_owned());
             stream.is_external = true;
@@ -523,7 +541,13 @@ impl Playlist {
                 let relayed = state
                     .rustpiped
                     .relay
-                    .open(&reuse, dash.client.clone(), &dash.address, &choose)
+                    .open(
+                        &reuse,
+                        dash.owner,
+                        dash.client.clone(),
+                        &dash.address,
+                        &choose,
+                    )
                     .await?;
                 source.path = Some(relayed.address);
                 let chosen: Vec<&DashRepresentation> = relayed.representations.iter().collect();
@@ -941,6 +965,39 @@ mod tests {
             super::choose_representations(&vp9_only, VariantLimits::default()),
             ["271"],
             "what there is"
+        );
+    }
+
+    #[test]
+    fn subtitles_follow_an_audio_only_stream() {
+        use foxden_providers::DashTrack::Audio;
+
+        let http = foxden_providers::RustpipedClient::http_client("test").expect("http");
+        let client = foxden_providers::RustpipedClient::without_key(&http, "https://tube.example")
+            .expect("a client");
+        let subtitle: foxden_providers::RemoteSubtitle =
+            serde_json::from_value(serde_json::json!({
+                "url": "https://tube.example/subs/a.vtt", "code": "en"
+            }))
+            .expect("a subtitle");
+        let playlist = Playlist {
+            form: PlaylistForm::Dash(super::DashSource {
+                address: "https://tube.example/x/dash/abc.mpd".to_owned(),
+                client,
+                owner: uuid::Uuid::nil(),
+                representations: vec![representation("140", Audio, "aac", 130_000, None)],
+            }),
+            subtitles: vec![subtitle],
+            is_live: false,
+        };
+        let mut source = MediaSource::new("id".to_owned());
+        playlist.play_directly(&mut source, VariantLimits::default());
+        let indexes: Vec<i32> = source.streams.iter().map(|stream| stream.index).collect();
+        assert_eq!(
+            indexes,
+            [0, 1],
+            "audio, then the subtitles: {:?}",
+            source.streams
         );
     }
 
