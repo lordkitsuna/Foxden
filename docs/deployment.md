@@ -115,3 +115,18 @@ and nginx over TCP.
 
 `docs/postgresql.md`: PostgreSQL 19 on the host or in a container,
 tuning, backups and restore, and upgrades.
+
+## Renard and Denkeeper
+
+Both connections are optional and set in the dashboard; the wiki's
+"Renard and Denkeeper" page walks through them.
+
+- **Renard** (YouTube and Twitch subscriptions, ADR 0010): Dashboard >
+  Subscriptions, kept in `rustpiped.toml` (Renard's earlier name). Each
+  user links their own Renard API key in their settings. Clients that
+  play HLS themselves play live broadcasts, and videos Renard offers
+  only as HLS, from Renard's address directly: it must be reachable
+  from where people watch, not only from the server.
+- **Denkeeper** (ADR 0081): Dashboard > Denkeeper, kept in
+  `denkeeper.toml`, with a limited API key made in Denkeeper. Only the
+  server talks to it.
