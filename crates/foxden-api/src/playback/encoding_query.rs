@@ -195,8 +195,19 @@ impl EncodingQuery<'_> {
             // wants the subtitles burnt in).
             request.always_burn_in_subtitle_when_transcoding =
                 self.switch("alwaysBurnInSubtitleWhenTranscoding", false);
+        } else if action == HlsAction::Progressive {
+            // `AudioController.GetAudioStream` binds no `maxStreamingBitrate`
+            // and defaults to the static context.
+            if self
+                .params
+                .get("context")
+                .is_none_or(|value| EncodingContext::from_name(value.trim()).is_none())
+            {
+                request.context = EncodingContext::Static;
+            }
         } else if let Some(bitrate) = self.number("maxStreamingBitrate") {
-            // `AudioBitRate = audioBitRate ?? maxStreamingBitrate`.
+            // The audio HLS actions: `AudioBitRate = audioBitRate ??
+            // maxStreamingBitrate`.
             request.audio_bit_rate = request.audio_bit_rate.or(Some(bitrate));
         }
         match action {
@@ -285,6 +296,7 @@ fn stream_options(params: &QueryParams) -> BTreeMap<String, String> {
 mod tests {
     use foxden_core::ItemId;
     use foxden_media::EncodingRequest;
+    use foxden_media::device_profile::EncodingContext;
     use foxden_media::device_profile::SubtitleDeliveryMethod;
     use uuid::Uuid;
 
@@ -431,6 +443,30 @@ mod tests {
         )
         .expect("valid");
         assert_eq!(given.audio_bit_rate, Some(128_000), "the asked rate wins");
+        let progressive = read_as(
+            RequestKind::Audio,
+            HlsAction::Progressive,
+            "maxStreamingBitrate=320000&audioCodec=mp3",
+        )
+        .expect("valid");
+        assert_eq!(
+            (progressive.audio_bit_rate, progressive.context),
+            (None, EncodingContext::Static),
+            "GetAudioStream binds no streaming limit and streams statically"
+        );
+        let streaming = read_as(
+            RequestKind::Audio,
+            HlsAction::Progressive,
+            "context=Streaming",
+        )
+        .expect("valid");
+        assert_eq!(streaming.context, EncodingContext::Streaming, "as asked");
+        let video = read_as(RequestKind::Video, HlsAction::Progressive, "").expect("valid");
+        assert_eq!(
+            video.context,
+            EncodingContext::Streaming,
+            "GetVideoStream's"
+        );
         let live = read_as(RequestKind::Video, HlsAction::Live, "container=ts").expect("valid");
         assert!(live.enable_subtitles_in_manifest, "live defaults to true");
         let burnt = read_as(

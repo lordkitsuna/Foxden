@@ -33,10 +33,10 @@ pub struct FileBox {
 
 /// The first [`MAX_FILE_BOXES`] top-level boxes, by seeking over their
 /// payloads. A last box that runs past the end of the file is cut there (as
-/// ffmpeg reads truncated files).
+/// ffmpeg reads truncated files); an invalid header ends the list.
 ///
 /// # Errors
-/// Reading fails or a header is invalid.
+/// Reading fails.
 pub fn file_boxes<R: Read + Seek>(
     reader: &mut R,
     file_size: u64,
@@ -57,14 +57,14 @@ pub fn file_boxes<R: Read + Seek>(
                 large.copy_from_slice(&header[8..16]);
                 (u64::from_be_bytes(large), 16)
             }
-            1 => return Err(ProbeError::invalid(MP4, "truncated 64-bit box size")),
+            // A header cut by the end of the file, or a size smaller than
+            // the header, ends the list (`mov_read_default` breaks there):
+            // trailing junk after the `moov` does not fail the file.
+            1 => break,
             size => (u64::from(size), 8),
         };
         if size < header_length {
-            return Err(ProbeError::invalid(
-                MP4,
-                format!("box size {size} at {position}"),
-            ));
+            break;
         }
         let end = position.saturating_add(size).min(file_size);
         boxes.push(FileBox {
@@ -215,6 +215,22 @@ mod tests {
         assert!(children(&[0, 0, 0, 4, b'b', b'a', b'd', b'!']).is_err());
         let cut = children(&[0, 0, 0, 99, b'm', b'd', b'a', b't', 7]).unwrap();
         assert_eq!(cut[0].payload, &[7]);
+    }
+
+    #[test]
+    fn junk_after_the_boxes_ends_the_list() {
+        let mut bytes = vec![0, 0, 0, 8, b'f', b't', b'y', b'p'];
+        bytes.extend_from_slice(&[0, 0, 0, 8, b'm', b'o', b'o', b'v']);
+        // A size smaller than a header, then a cut 64-bit size.
+        let mut small = bytes.clone();
+        small.extend_from_slice(&[0, 0, 0, 4, b'j', b'u', b'n', b'k']);
+        let size = small.len() as u64;
+        let found = file_boxes(&mut Cursor::new(small), size).unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(&found[1].kind, b"moov");
+        bytes.extend_from_slice(&[0, 0, 0, 1, b'm', b'd', b'a', b't', 0, 0]);
+        let size = bytes.len() as u64;
+        assert_eq!(file_boxes(&mut Cursor::new(bytes), size).unwrap().len(), 2);
     }
 
     #[test]

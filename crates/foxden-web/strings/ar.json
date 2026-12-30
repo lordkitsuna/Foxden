@@ -888,6 +888,7 @@
  "SpecialFeatures": "مميزات خاصة",
  "StereoDownmixAlgorithmHelp": "خوارزمية تُستخدم لخفض مزج الصوت متعدد القنوات إلى ستيريو.",
  "StoryArc": "قصة القوس",
+ "StreamCountExceedsLimit": "تجاوز عدد التدفقات الحد المسموح به",
  "Studio": "الأستيديو",
  "Studios": "استوديوهات",
  "Subtitle": "ترجمات",

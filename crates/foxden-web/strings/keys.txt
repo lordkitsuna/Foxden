@@ -553,6 +553,7 @@ Songs
 SpecialFeatures
 StereoDownmixAlgorithmHelp
 Studio
+StreamCountExceedsLimit
 Studios
 SubtitleCodecNotSupported
 SubtitleOffset

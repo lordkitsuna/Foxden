@@ -888,6 +888,7 @@
  "SpecialFeatures": "特殊功能",
  "StereoDownmixAlgorithmHelp": "會將多聲道的音訊混縮為雙聲道的演算法。",
  "StoryArc": "故事單元",
+ "StreamCountExceedsLimit": "串流數量超出限制",
  "Studio": "工作室",
  "Studios": "工作室",
  "Subtitle": "字幕",

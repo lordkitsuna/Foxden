@@ -204,13 +204,19 @@ pub async fn save_lyrics(
         .unwrap_or_default();
     let folder = metadata_folder(state, track.id);
     let path = folder.join(format!("{stem}.{}", format.to_lowercase()));
-    remove_files(state, track).await?;
     let cannot_save =
         |error: std::io::Error| ApiError::Internal(format!("cannot save lyrics: {error}"));
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(cannot_save)?;
-    tokio::fs::write(&path, content)
+    // Written aside first: a failed write keeps the old lyrics.
+    let partial = folder.join(format!("{stem}.{}.partial", format.to_lowercase()));
+    if let Err(error) = tokio::fs::write(&partial, content).await {
+        let _ = tokio::fs::remove_file(&partial).await;
+        return Err(cannot_save(error));
+    }
+    remove_files(state, track).await?;
+    tokio::fs::rename(&partial, &path)
         .await
         .map_err(cannot_save)?;
     let path = path.to_string_lossy().into_owned();

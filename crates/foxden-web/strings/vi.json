@@ -888,6 +888,7 @@
  "SpecialFeatures": "Các tính năng đặc biệt",
  "StereoDownmixAlgorithmHelp": "Thuật toán được sử dụng để trộn âm thanh đa kênh thành âm thanh nổi.",
  "StoryArc": "Cốt Truyện",
+ "StreamCountExceedsLimit": "Số lượng luồng vượt quá giới hạn",
  "Studio": "Hãng phim",
  "Studios": "Hãng Phim",
  "Subtitle": "Phụ đề",

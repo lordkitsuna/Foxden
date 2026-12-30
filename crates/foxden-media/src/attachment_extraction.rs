@@ -54,15 +54,43 @@ pub fn extract_attachments(media: &Path, folder: &Path) -> io::Result<usize> {
         }
         fs::create_dir_all(folder)?;
         reader.seek(SeekFrom::Start(attachment.data_start))?;
-        // Copied in pieces: an attachment may be hundreds of megabytes.
-        let partial = target.with_extension("partial");
-        let mut file = fs::File::create(&partial)?;
-        io::copy(&mut (&mut reader).take(attachment.data_size), &mut file)?;
-        drop(file);
-        fs::rename(&partial, &target)?;
-        written += 1;
+        if write_attachment(&mut reader, attachment.data_size, &target)? {
+            written += 1;
+        } else {
+            tracing::warn!(
+                name,
+                size = attachment.data_size,
+                "attachment runs past the end of the file; not extracted"
+            );
+        }
     }
     Ok(written)
+}
+
+/// Writes the next `size` bytes of `reader` to `target`, through a
+/// `.partial` file renamed once complete; `false` (nothing written) when
+/// the reader ends first (a truncated file), so that a cut-off font is
+/// not kept as if whole.
+fn write_attachment(reader: &mut impl Read, size: u64, target: &Path) -> io::Result<bool> {
+    // Copied in pieces: an attachment may be hundreds of megabytes.
+    let partial = target.with_extension("partial");
+    let mut file = fs::File::create(&partial)?;
+    let copied = io::copy(&mut reader.take(size), &mut file);
+    drop(file);
+    match copied {
+        Ok(copied) if copied == size => {
+            fs::rename(&partial, target)?;
+            Ok(true)
+        }
+        Ok(_) => {
+            fs::remove_file(&partial)?;
+            Ok(false)
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&partial);
+            Err(error)
+        }
+    }
 }
 
 /// The name an attachment is written under: its file name's leaf; none
@@ -112,5 +140,19 @@ mod tests {
             None,
             "images are left out"
         );
+    }
+
+    #[test]
+    fn a_truncated_attachment_is_not_kept() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let whole = temp.path().join("whole.ttf");
+        let written = super::write_attachment(&mut &b"font data"[..], 9, &whole).expect("writes");
+        assert!(written);
+        assert_eq!(std::fs::read(&whole).expect("written"), b"font data");
+        let cut = temp.path().join("cut.ttf");
+        let written = super::write_attachment(&mut &b"font"[..], 9, &cut).expect("reads");
+        assert!(!written, "the file ends before the attachment does");
+        assert!(!cut.exists());
+        assert!(!temp.path().join("cut.partial").exists());
     }
 }

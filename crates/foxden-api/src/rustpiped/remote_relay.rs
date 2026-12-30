@@ -113,7 +113,8 @@ struct Relay {
     master: String,
     /// The HLS media playlist of each representation kept, by id.
     playlists: HashMap<String, String>,
-    /// The longest segment of the video kept, in seconds.
+    /// The longest segment of the video kept, in seconds (0 for none,
+    /// or a video of one segment).
     longest_video_segment: f64,
     /// The addresses of the manifest the playlists were made from, as
     /// they number them.
@@ -198,7 +199,9 @@ impl RemoteRelay {
                 continue;
             };
             playlists.insert(id.clone(), media_playlist(&base, &id, &media));
-            if representation.track == DashTrack::Video {
+            // A plain `BaseURL` is one segment as long as the video:
+            // starting that much earlier would read it from the start.
+            if representation.track == DashTrack::Video && media.segments.len() > 1 {
                 longest_video_segment = longest_segment(&media);
             }
             kept.push(representation.clone());
@@ -274,12 +277,17 @@ impl RemoteRelay {
     /// # Errors
     /// It was given up less than `COOL_DOWN` ago.
     fn reused(&self, reuse: &str) -> Result<Option<RelayedManifest>, RustpipedError> {
-        let reusable = self.opened.lock().expect("the relays are not poisoned");
-        let Some((token, opened)) = reusable.get(reuse) else {
+        // `open` takes `relays` before `opened`: never both the other way.
+        let Some((token, opened)) = self
+            .opened
+            .lock()
+            .expect("the relays are not poisoned")
+            .get(reuse)
+            .cloned()
+        else {
             return Ok(None);
         };
-        let relays = self.relays.lock().expect("the relays are not poisoned");
-        let Some(relay) = relays.get(token) else {
+        let Some(relay) = relay_of(&self.relays, &token) else {
             return Ok(None);
         };
         if let Some(at) = *relay.given_up_at.lock().expect("the relay is not poisoned") {
@@ -289,7 +297,7 @@ impl RemoteRelay {
             }
             return Ok(None);
         }
-        Ok((relay.used().elapsed() < IDLE).then(|| opened.clone()))
+        Ok((relay.used().elapsed() < IDLE).then_some(opened))
     }
 
     /// The loopback address, the listener started the first time.

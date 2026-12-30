@@ -59,6 +59,14 @@ struct OpenSocket {
 }
 
 impl OpenSocket {
+    /// Whether messages still reach it: not cut off, and its connection
+    /// still reads its queue.
+    fn is_open(&self) -> bool {
+        self.outgoing
+            .as_ref()
+            .is_some_and(|outgoing| !outgoing.is_closed())
+    }
+
     /// Queues `message`; false when the socket is closed or was cut off.
     /// A full queue cuts the socket off: dropping its sender ends the
     /// connection once it has sent what was queued.
@@ -221,14 +229,17 @@ impl SessionSockets {
         }
     }
 
-    /// Sends `text` to the session's socket that received data last; false
-    /// when it has none open.
+    /// Sends `text` to the session's open socket that received data last
+    /// (Jellyfin picks among the sockets in the `Open` state: one cut off
+    /// or whose connection ended is passed over); false when it has none
+    /// open.
     pub fn send(&self, session_id: &str, text: String) -> bool {
         let mut sockets = self.lock();
-        let latest = sockets
-            .by_session
-            .get_mut(session_id)
-            .and_then(|open| open.iter_mut().max_by_key(|socket| socket.last_activity));
+        let latest = sockets.by_session.get_mut(session_id).and_then(|open| {
+            open.iter_mut()
+                .filter(|socket| socket.is_open())
+                .max_by_key(|socket| socket.last_activity)
+        });
         latest.is_some_and(|socket| socket.push(Outgoing::Text(text)))
     }
 
@@ -360,6 +371,26 @@ mod tests {
         let (second, second_queued) = &mut opened[1];
         assert!(second_queued.try_recv().is_err(), "the others stay open");
         assert!(sockets.send_to(second, "still here".to_owned()));
+    }
+
+    #[test]
+    fn a_message_passes_over_a_socket_no_longer_open() {
+        let sessions = SessionRegistry::new();
+        let sockets = SessionSockets::new();
+        let id = session(&sessions);
+        let (_older, mut older_queued) = open(&sockets, &sessions, &id, SocketOwner::default());
+        let (newer, newer_queued) = open(&sockets, &sessions, &id, SocketOwner::default());
+        sockets.received(&newer);
+        // Its connection ended but has not detached yet.
+        drop(newer_queued);
+        assert!(
+            sockets.send(&id, "hello".to_owned()),
+            "the open one takes it"
+        );
+        assert_eq!(
+            older_queued.try_recv().ok(),
+            Some(Outgoing::Text("hello".to_owned()))
+        );
     }
 
     #[test]

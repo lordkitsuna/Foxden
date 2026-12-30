@@ -888,6 +888,7 @@
  "SpecialFeatures": "Bonusový materiál",
  "StereoDownmixAlgorithmHelp": "Algoritmus pro převod vícekanálového zvuku na stereo.",
  "StoryArc": "Příběhová část",
+ "StreamCountExceedsLimit": "Počet streamů překračuje limit",
  "Studio": "Studio",
  "Studios": "Studia",
  "Subtitle": "Titulky",

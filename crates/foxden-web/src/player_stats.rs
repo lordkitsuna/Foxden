@@ -21,7 +21,7 @@ const REFRESH: Duration = Duration::from_secs(1);
 
 /// The `TranscodeReason` names, translated by name as jellyfin-web does.
 #[cfg(feature = "ssr")]
-pub const REASONS: [&str; 26] = [
+pub const REASONS: [&str; 27] = [
     "ContainerNotSupported",
     "VideoCodecNotSupported",
     "AudioCodecNotSupported",
@@ -48,6 +48,7 @@ pub const REASONS: [&str; 26] = [
     "DirectPlayError",
     "VideoRangeTypeNotSupported",
     "VideoCodecTagNotSupported",
+    "StreamCountExceedsLimit",
 ];
 
 /// The overlay's words, in the page's language.

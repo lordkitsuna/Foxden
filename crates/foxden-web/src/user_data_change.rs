@@ -65,14 +65,45 @@ pub async fn set_played(
     apply(&state, &caller, &id, Mark::Played, change).await
 }
 
-/// `POST /web/item/{id}/hidden`.
+/// `POST /web/item/{id}/hidden`: the "Stop tracking" of a home card.
+/// For a channel the user tracks (ADR 0083) that clears the tracking
+/// instead, so the channel stays in its own library's Next Up; the card
+/// cannot tell a channel from a series.
 pub async fn set_hidden(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
+    if change.value && is_item_id(&id) && tracked_channel(&state, &caller, &id).await {
+        let change = UserDataChange {
+            value: false,
+            next: change.next,
+        };
+        return apply(&state, &caller, &id, Mark::Tracked, change).await;
+    }
     apply(&state, &caller, &id, Mark::Hidden, change).await
+}
+
+/// An item's channel tracking, as the API answers it (ADR 0083).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Tracking {
+    trackable: bool,
+    tracked: bool,
+}
+
+/// Whether item `id` is a channel the caller tracks; `false` when the
+/// API does not say (the item is then hidden, as before ADR 0083).
+async fn tracked_channel(state: &WebState, caller: &Caller, id: &str) -> bool {
+    let Ok(user) = state.api.get::<UserDto>(caller, "/Users/Me").await else {
+        return false;
+    };
+    let path = Mark::Tracked.api_path(id, &user.id.to_string());
+    match state.api.get::<Tracking>(caller, &path).await {
+        Ok(tracking) => tracking.trackable && tracking.tracked,
+        Err(_) => false,
+    }
 }
 
 /// `POST /web/item/{id}/tracked`.

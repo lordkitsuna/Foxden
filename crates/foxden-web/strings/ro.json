@@ -888,6 +888,7 @@
  "SpecialFeatures": "Caracteristici Speciale",
  "StereoDownmixAlgorithmHelp": "Algoritm utilizat pentru downmix multi-canale audio la stereo.",
  "StoryArc": "Arcul poveștii",
+ "StreamCountExceedsLimit": "Numărul de fluxuri depășește limita",
  "Studio": "Studio",
  "Studios": "Studiouri",
  "Subtitle": "Subtitrare",

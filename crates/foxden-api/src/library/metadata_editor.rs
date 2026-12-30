@@ -1,7 +1,8 @@
 //! `GetMetadataEditorInfo` and `UpdateItemContentType`: what the metadata
 //! editor offers for an item, and the per-folder content type override
 //! (`ServerConfiguration.ContentTypes`, keyed by the item's containing
-//! folder). The scan does not apply the overrides yet (docs/pitfalls.md).
+//! folder). Scans apply the overrides (`build::content_type_override`,
+//! docs/pitfalls.md).
 
 use foxden_core::Item;
 use foxden_core::ItemKind;

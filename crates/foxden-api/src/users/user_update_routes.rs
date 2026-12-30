@@ -492,6 +492,7 @@ async fn update_policy(
 ) -> Result<Response, ApiError> {
     let user_id = user_checks::route_guid("userId", &user_id)?;
     let JsonBody(policy) = body.map_err(|rejection| rejection.for_parameter("newPolicy"))?;
+    user_policy_update::check_required(&policy)?;
     let Some(user) = user_checks::find_user(&state, user_id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };

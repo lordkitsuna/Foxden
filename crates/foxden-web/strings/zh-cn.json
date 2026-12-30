@@ -888,6 +888,7 @@
  "SpecialFeatures": "花絮",
  "StereoDownmixAlgorithmHelp": "用于将多声道下降混合为立体声的算法。",
  "StoryArc": "故事线",
+ "StreamCountExceedsLimit": "流数超出限制",
  "Studio": "工作室",
  "Studios": "工作室",
  "Subtitle": "字幕",

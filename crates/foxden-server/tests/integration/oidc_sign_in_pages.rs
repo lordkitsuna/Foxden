@@ -144,6 +144,30 @@ async fn a_provider_error_shows_the_sign_in_page(pool: PgPool) {
     assert!(page.contains("The sign-in was refused"), "{page}");
 }
 
+/// A link given up at the provider returns to the sign-in settings,
+/// not to a sign-in form for a user who is signed in.
+#[foxden_test_database::test]
+async fn a_link_given_up_at_the_provider_returns_to_the_settings(pool: PgPool) {
+    let f = fixture(pool).await;
+    let erin = sign_in_erin(&f).await;
+    let cookie = format!("{erin}; foxden_oidc=abc; foxden_oidc_link=1");
+    let back = send(
+        &f,
+        "GET",
+        "/web/login/oidc/callback?error=access_denied&state=x",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(back.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&back), "/web/settings/sign-in?done=refused");
+    let cookies = set_cookies(&back);
+    assert!(
+        cookies.contains(&"foxden_oidc_link=".to_owned()),
+        "the link is forgotten: {cookies:?}"
+    );
+}
+
 #[foxden_test_database::test]
 async fn a_user_links_their_account_from_their_settings(pool: PgPool) {
     let f = fixture(pool).await;

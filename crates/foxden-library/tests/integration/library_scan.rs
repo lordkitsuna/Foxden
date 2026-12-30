@@ -1643,6 +1643,84 @@ async fn video_pictures_fill_missing_kinds(pool: PgPool) {
     );
 }
 
+#[foxden_test_database::test]
+async fn a_media_refresh_reads_new_pictures_and_keeps_deleted_ones_out(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let ronin = f.media().join("Ronin (1998)/Ronin (1998).mkv");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/image_attachments.mka");
+    fs::copy(&source, &ronin).expect("copy");
+    f.scan(5).await;
+    let ronin_id = ItemId::from_key(
+        ItemKind::Movie,
+        &ronin.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let sort = SortSettings::default();
+    let trickplay = trickplay_store(&f.data_dir);
+    let permits = IoPermits::new(4);
+    let chapters = ChapterSettings::default();
+    let providers = local_providers();
+    let cache_dir = f.dir.path().join("cache");
+    let settings = ScanSettings {
+        data_dir: &f.data_dir,
+        cache_dir: &cache_dir,
+        trickplay: &trickplay,
+        item_path_case: PathCase::Sensitive,
+        person_path_case: PathCase::Insensitive,
+        sort: &sort,
+        permits: &permits,
+        now: Utc::now(),
+        metadata_country_code: "US",
+        metadata_language: "en",
+        chapters: &chapters,
+        probe_hook: None,
+        fallback_probe: None,
+        local_providers: &providers,
+        content_types: &[],
+        disabled_image_fetchers: &[],
+        disc_folders: true,
+        refresh: &[],
+        folders: None,
+    };
+    let stored = async || {
+        f.database
+            .items()
+            .get(ronin_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+    };
+    let refreshed = foxden_library::scan::refresh_item_media(&f.database, ronin_id, &settings)
+        .await
+        .expect("refreshes");
+    assert!(refreshed, "a stored file");
+    let mut item = stored().await;
+    assert!(
+        item.images.len() == 1 && item.images[0].blurhash.is_some(),
+        "the extracted picture is read, as a scan reads it: {:?}",
+        item.images
+    );
+    let image = item.images.remove(0);
+    item.hidden_images.push(foxden_core::HiddenImage {
+        kind: image.kind,
+        path: image.path,
+    });
+    f.database.items().save_images(&item).await.expect("saves");
+    foxden_library::scan::refresh_item_media(&f.database, ronin_id, &settings)
+        .await
+        .expect("refreshes");
+    let after = stored().await;
+    assert!(
+        after.images.is_empty(),
+        "a deleted picture stays out: {:?}",
+        after.images
+    );
+    assert_eq!(after.hidden_images.len(), 1, "and stays hidden");
+}
+
 /// Where the stored images of `id` come from.
 async fn image_sources(database: &Database, id: ItemId) -> Vec<ImageSource> {
     let item = database.items().get(id).await.expect("reads");

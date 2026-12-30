@@ -6,7 +6,8 @@
 //! metadata). New and changed files are probed with foxden-probe on blocking
 //! threads, within the scan's `IoPermits`. Tags of a new track replace the
 //! folder-based values (Jellyfin's refresh of a new item); a changed
-//! track's tags merge as a scan does. Files foxden-probe does not read
+//! track's tags merge as a scan does; a locked track's are not read
+//! (`AudioFileProber`). Files foxden-probe does not read
 //! natively (`ProbeError::Unsupported`) are probed by the server's ffprobe
 //! (`FallbackProbe`, ADR 0009), and keep no media facts without one.
 //! A probe that fails (an error, a transient one on a network share
@@ -123,7 +124,13 @@ pub async fn probe_media(
         let scanned = &mut items[index];
         let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
-        apply_probe(item, &found, is_new, options);
+        let locked = item.is_locked || stored.get(&item.id).is_some_and(|known| known.is_locked);
+        apply_probe(item, &found, is_new, locked, options);
+        if locked {
+            // `AudioFileProber` reads no tags into a locked track: its
+            // ReplayGain stays as stored too.
+            keep_tag_gain(item, stored.get(&item.id));
+        }
         // A version keeps its name, the ending of its file's (ADR 0080).
         if item.media_type == Some(MediaType::Video) && !item.is_version() {
             let video = TaggedVideo {
@@ -145,7 +152,6 @@ pub async fn probe_media(
             // Recorded as matched: the next scan finds it unchanged.
             file.sidecar_files.push(saved.clone());
         }
-        let locked = item.is_locked || stored.get(&item.id).is_some_and(|known| known.is_locked);
         if extracts_pictures(item, locked, options) {
             // A reprobed file's pictures replace those carried over.
             item.images
@@ -182,9 +188,13 @@ pub async fn probe_media(
     forget_failed(items, &started, stored);
 }
 
-/// Puts back the stored size, write time and sidecar set of each item of
-/// `started` that got no media (its probe failed or its task panicked),
-/// or clears them for a new item, so the next scan probes it again.
+/// Puts back what the stored item says about the file (size, write time
+/// and sidecar set, the probe's facts and a track's ReplayGain) for each
+/// item of `started` that got no media (its probe failed or its task
+/// panicked), or clears the size, write time and sidecar set of a new
+/// item, so the next scan probes it again. Without the facts, a file
+/// probed again on a refresh would keep none: the next scans find it
+/// unchanged and keep what was saved.
 fn forget_failed(items: &mut [ScannedItem], started: &[usize], stored: &HashMap<ItemId, Item>) {
     for &index in started {
         let scanned = &mut items[index];
@@ -192,13 +202,23 @@ fn forget_failed(items: &mut [ScannedItem], started: &[usize], stored: &HashMap<
             continue;
         }
         let item = &mut scanned.item;
-        let previous = stored.get(&item.id).and_then(|stored| stored.file.as_ref());
-        if let Some(file) = &mut item.file {
-            file.size = previous.and_then(|previous| previous.size);
-            file.file_modified = previous.and_then(|previous| previous.file_modified);
-            file.sidecar_files = previous
-                .map(|previous| previous.sidecar_files.clone())
-                .unwrap_or_default();
+        let known = stored.get(&item.id);
+        match known.and_then(|stored| stored.file.as_ref()) {
+            Some(previous) => {
+                keep_facts(item, previous);
+                if let Some(file) = &mut item.file {
+                    file.size = previous.size;
+                    file.file_modified = previous.file_modified;
+                }
+                keep_tag_gain(item, known);
+            }
+            None => {
+                if let Some(file) = &mut item.file {
+                    file.size = None;
+                    file.file_modified = None;
+                    file.sidecar_files = Vec::new();
+                }
+            }
         }
     }
 }
@@ -656,7 +676,16 @@ fn keeps_subtitle(stream: &MediaStream, allowed: EmbeddedSubtitleOptions) -> boo
     }
 }
 
-fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOptions<'_>) {
+/// Writes what the probe found into `item`: the file's facts, and for a
+/// track that is not `locked` its tags (`AudioFileProber` reads none into
+/// a locked item, so its edits stay).
+fn apply_probe(
+    item: &mut Item,
+    probed: &Probed,
+    is_new: bool,
+    locked: bool,
+    options: &ProbeOptions<'_>,
+) {
     let info = &probed.info;
     item.run_time_ticks = info.run_time_ticks.or(item.run_time_ticks);
     if let Some(file) = &mut item.file {
@@ -680,6 +709,7 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
     }
     if item.media_type == Some(MediaType::Audio)
         && item.extra_type.is_none()
+        && !locked
         && let Some(track) = &probed.track
     {
         let tags = metadata::read_audio_tags(track, &info.metadata, &options.tag_options);

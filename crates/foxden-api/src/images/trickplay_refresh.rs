@@ -152,11 +152,7 @@ async fn missing_widths(
     let mut missing: Vec<i32> = Vec::new();
     for &wanted in &options.width_resolutions {
         let width = trickplay_generator::set_width(wanted, video_width);
-        let folder = directory.join(foxden_core::trickplay_folder_name(
-            width,
-            options.tile_width,
-            options.tile_height,
-        ));
+        let folder = directory.join(set_folder_name(width, options));
         let sheets = sheet_files(&folder).await;
         if !replace && !sheets.is_empty() {
             if !stored.iter().any(|info| info.width == width) {
@@ -170,6 +166,13 @@ async fn missing_widths(
         }
     }
     Ok(missing)
+}
+
+/// The folder a set of `width` is made in: named by the tile counts the
+/// sheets get ([`layout`]: at least 1), so a configured count below 1
+/// finds the sets made, not a folder no set is ever made in.
+fn set_folder_name(width: i32, options: &TrickplayOptions) -> String {
+    foxden_core::trickplay_folder_name(width, options.tile_width.max(1), options.tile_height.max(1))
 }
 
 /// What a video that can have trickplay has.
@@ -548,5 +551,10 @@ mod tests {
         let layout = layout(&options, 10_000);
         assert_eq!((layout.tile_width, layout.tile_height), (1, 10));
         assert_eq!(layout.jpeg_quality, 100);
+        assert_eq!(
+            set_folder_name(320, &options),
+            "320 - 1x10",
+            "where the sheets of that layout are written"
+        );
     }
 }

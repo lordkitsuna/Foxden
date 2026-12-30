@@ -10,6 +10,7 @@
 //! items) are shared ([`SharedSession`]): copying a session out of the
 //! lock copies only the rest.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io;
@@ -436,8 +437,8 @@ impl SessionRegistry {
         Ok(changed)
     }
 
-    /// Every session, in no particular order, as whole DTOs (copied after
-    /// the lock is released).
+    /// Every session, most recently active first, as whole DTOs (copied
+    /// after the lock is released).
     #[must_use]
     pub fn all(&self) -> Vec<SessionInfoDto> {
         let shared = self.all_shared();
@@ -448,10 +449,15 @@ impl SessionRegistry {
         sessions
     }
 
-    /// Every session, in no particular order, their large parts shared.
+    /// Every session, their large parts shared, most recently active
+    /// first (Jellyfin's `SessionManager.Sessions`, which `GET /Sessions`
+    /// and the `Sessions` messages list: clients take the first of a
+    /// device's sessions as theirs).
     #[must_use]
     pub fn all_shared(&self) -> Vec<SharedSession> {
-        self.lock().sessions.values().cloned().collect()
+        let mut sessions: Vec<SharedSession> = self.lock().sessions.values().cloned().collect();
+        sessions.sort_by_key(|session| Reverse(session.info.last_activity_date.into_datetime()));
+        sessions
     }
 
     /// The ids of the sessions the user is in, as primary or additional
@@ -1091,6 +1097,25 @@ mod tests {
         );
         assert_eq!(registry.count_for_user(user), MAX_SESSIONS_PER_USER);
         assert!(registry.get(first_id).is_some(), "the connected one stays");
+    }
+
+    #[test]
+    fn sessions_are_listed_most_recently_active_first() {
+        let registry = SessionRegistry::new();
+        let user = Uuid::new_v4();
+        let start = Utc::now();
+        for (app, seconds) in [("Web", 0), ("Phone", 20), ("Tablet", 10)] {
+            let mut request = activity(app, "dev", user);
+            request.now = start + Duration::seconds(seconds);
+            registry.log_activity(&request);
+        }
+        let clients: Vec<Option<String>> = registry
+            .all_shared()
+            .into_iter()
+            .map(|session| session.into_info().client)
+            .collect();
+        let expected = ["Phone", "Tablet", "Web"].map(|client| Some(client.to_owned()));
+        assert_eq!(clients, expected);
     }
 
     #[test]

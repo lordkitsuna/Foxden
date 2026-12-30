@@ -122,6 +122,11 @@ async fn the_folders_view_lists_the_users_libraries(pool: PgPool) {
         (&view["Type"], &view["CollectionType"]),
         (&json!("UserView"), &json!("folders"))
     );
+    assert_eq!(view["ChildCount"], 2, "the libraries, not the playlists");
+    let erin_views = views(&f, "erin-token", "/UserViews").await;
+    let erin_folders = &erin_views["Items"][0];
+    assert_eq!(erin_folders["Name"], "Folders");
+    assert_eq!(erin_folders["ChildCount"], 1, "the libraries she may see");
     let id = view["Id"].as_str().expect("an id").to_owned();
     let item = format!("/Users/{admin}/Items/{id}");
     let (status, body) = common::get(&f, "admin-token", &item).await;

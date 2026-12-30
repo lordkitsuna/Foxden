@@ -4,9 +4,14 @@
 //! and `TrickplayInfos` as rows. Kept only for imported items.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
 
+use chrono::DateTime;
+use chrono::Utc;
 use foxden_core::AudioFields;
 use foxden_core::Chapter;
 use foxden_core::ChapterImage;
@@ -68,7 +73,8 @@ pub(crate) struct MediaRows {
 impl MediaRows {
     /// Reads the media rows of the items in `imported`, stream paths
     /// mapped through `target`, chapter pictures copied below
-    /// `metadata` (ours).
+    /// `metadata` (ours) and named for the items' dates (`modified`, by
+    /// our id).
     ///
     /// # Errors
     /// A query fails or a value is not as Jellyfin stores it.
@@ -77,10 +83,16 @@ impl MediaRows {
         target: &PathMap,
         metadata: &Path,
         imported: &ItemIds,
+        modified: &HashMap<ItemId, DateTime<Utc>>,
     ) -> Result<Self, ImportError> {
         let mut media: BTreeMap<ItemId, ItemMedia> = BTreeMap::new();
         read_streams(source, target, imported, &mut media)?;
-        let pictures = read_chapters(source, imported, metadata, &mut media)?;
+        let chapter_items = ChapterItems {
+            imported,
+            modified,
+            metadata,
+        };
+        let pictures = read_chapters(source, &chapter_items, &mut media)?;
         read_attachments(source, imported, &mut media)?;
         let mut notes = Vec::new();
         if pictures.missing > 0 {
@@ -279,23 +291,25 @@ struct ChapterPictures {
 }
 
 impl ChapterPictures {
-    /// The picture a chapter row names (`stored_path`), queued for copying
-    /// into `folder` when it is one of Jellyfin's own (never a file
-    /// elsewhere a row names) and on disk; counted as missing otherwise.
+    /// The picture a chapter row names (`stored`), queued for copying
+    /// into `folder` (named as [`chapter_picture_name`] says) when it is
+    /// one of Jellyfin's own (never a file elsewhere a row names) and on
+    /// disk; counted as missing otherwise.
     fn take(
         &mut self,
         source: &JellyfinSource,
         folder: PathBuf,
-        stored_path: Option<&str>,
-        date_modified: Option<&str>,
+        stored: &StoredPicture<'_>,
     ) -> Result<Option<ChapterImage>, ImportError> {
-        let Some(stored_path) = stored_path.filter(|path| !path.is_empty()) else {
+        let Some(stored_path) = stored.path.filter(|path| !path.is_empty()) else {
             return Ok(None);
         };
         let from = source.paths().map(stored_path);
         let own = source.folders().holds(&from);
         let name = match from.file_name() {
-            Some(name) if own && from.is_file() => name.to_owned(),
+            Some(name) if own && from.is_file() => {
+                chapter_picture_name(name, stored.item_modified, stored.start)
+            }
             _ => {
                 self.missing += 1;
                 return Ok(None);
@@ -304,7 +318,7 @@ impl ChapterPictures {
         let to = folder.join(name);
         let image = ChapterImage {
             path: to.to_string_lossy().into_owned(),
-            date_modified: source_values::optional_time(date_modified)?
+            date_modified: source_values::optional_time(stored.date_modified)?
                 .unwrap_or_else(foxden_core::dotnet_date::min_value),
         };
         self.files.push(FileCopy { from, to });
@@ -312,14 +326,59 @@ impl ChapterPictures {
     }
 }
 
+/// A chapter row's picture as stored, with what names it here.
+struct StoredPicture<'a> {
+    path: Option<&'a str>,
+    date_modified: Option<&'a str>,
+    /// The chapter's start, in ticks.
+    start: i64,
+    /// The item's `DateModified` as Jellyfin stored it (100 ns).
+    item_modified: Option<DateTime<Utc>>,
+}
+
+/// The name a chapter picture is copied under. Jellyfin names it
+/// `{DateModified ticks}_{start}.jpg` (`GetChapterImagePath`) with the
+/// date's 100 ns ticks, but dates are kept in microseconds here, so the
+/// chapter task looks for those ticks rounded down to ten
+/// (`chapter_image_refresh`): a picture named for the item's date is
+/// renamed to match, any other (taken for an older file) keeps its name
+/// and is taken again.
+fn chapter_picture_name(
+    stored: &OsStr,
+    item_modified: Option<DateTime<Utc>>,
+    start: i64,
+) -> OsString {
+    let Some(modified) = item_modified else {
+        return stored.to_owned();
+    };
+    let ticks = foxden_core::dotnet_date::ticks(modified);
+    let jellyfin = format!("{ticks}_{start}.jpg");
+    if !stored
+        .to_str()
+        .is_some_and(|name| name.eq_ignore_ascii_case(&jellyfin))
+    {
+        return stored.to_owned();
+    }
+    let ours = ticks - ticks.rem_euclid(10);
+    OsString::from(format!("{ours}_{start}.jpg"))
+}
+
+/// Which chapters are imported and where their pictures go.
+struct ChapterItems<'a> {
+    imported: &'a ItemIds,
+    /// Each imported item's `DateModified`, by our id.
+    modified: &'a HashMap<ItemId, DateTime<Utc>>,
+    /// Our metadata folder.
+    metadata: &'a Path,
+}
+
 /// Reads the chapters; a picture found in Jellyfin's folders is copied
-/// into the item's chapters folder below `metadata` under its own name
-/// (Jellyfin's `{DateModified ticks}_{start}.jpg`, which a refresh finds
-/// again), others are left to be taken again.
+/// into the item's chapters folder below our metadata folder under the
+/// name a refresh here finds again ([`chapter_picture_name`]), others
+/// are left to be taken again.
 fn read_chapters(
     source: &JellyfinSource,
-    imported: &ItemIds,
-    metadata: &Path,
+    items: &ChapterItems<'_>,
     media: &mut BTreeMap<ItemId, ItemMedia>,
 ) -> Result<ChapterPictures, ImportError> {
     struct SourceChapter {
@@ -346,14 +405,18 @@ fn read_chapters(
     )?;
     let mut pictures = ChapterPictures::default();
     for chapter in stored {
-        let Some(item) = imported.get_stored(&chapter.item_id)? else {
+        let Some(item) = items.imported.get_stored(&chapter.item_id)? else {
             continue;
         };
         let image = pictures.take(
             source,
-            ServerPaths::chapter_images_dir(metadata, item),
-            chapter.image_path.as_deref(),
-            chapter.image_date_modified.as_deref(),
+            ServerPaths::chapter_images_dir(items.metadata, item),
+            &StoredPicture {
+                path: chapter.image_path.as_deref(),
+                date_modified: chapter.image_date_modified.as_deref(),
+                start: chapter.start,
+                item_modified: items.modified.get(&item).copied(),
+            },
         )?;
         media
             .entry(item)
@@ -564,4 +627,36 @@ fn read_trickplay(source: &JellyfinSource, imported: &ItemIds) -> Result<CopyRow
         ]);
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A picture Jellyfin named for the item's date (100 ns ticks) takes
+    /// the name the chapter task looks for here (microseconds); one named
+    /// for another date keeps its name.
+    #[test]
+    fn chapter_pictures_are_named_as_the_chapter_task_looks_for_them() {
+        let modified = source_values::time("2026-12-09 21:39:57.4071164").expect("a date");
+        let ticks = foxden_core::dotnet_date::ticks(modified);
+        assert_eq!(ticks % 10, 4, "the 100 ns digit is kept by Jellyfin");
+        let jellyfin = OsString::from(format!("{ticks}_50000000.jpg"));
+        assert_eq!(
+            chapter_picture_name(&jellyfin, Some(modified), 50_000_000),
+            OsString::from(format!("{}_50000000.jpg", ticks - 4)),
+            "renamed for the stored microseconds"
+        );
+        let stale = OsStr::new("638000000000000000_50000000.jpg");
+        assert_eq!(
+            chapter_picture_name(stale, Some(modified), 50_000_000),
+            stale.to_owned(),
+            "an older file's picture keeps its name"
+        );
+        assert_eq!(
+            chapter_picture_name(&jellyfin, None, 50_000_000),
+            jellyfin,
+            "no date, no new name"
+        );
+    }
 }

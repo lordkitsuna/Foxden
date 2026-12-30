@@ -124,7 +124,7 @@ impl From<RemotePlaybackError> for ApiError {
     }
 }
 
-/// The master playlists read lately, by video id.
+/// The master playlists read lately, by owner and video.
 #[derive(Debug, Default)]
 pub struct RemotePlaylists {
     kept: Mutex<HashMap<String, Kept>>,
@@ -273,7 +273,7 @@ pub async fn playlist(
     // A YouTube video without a run time is a stream live now (its
     // recording gets one when the sync hears that it ended).
     let is_live = twitch_channel.is_some() || (video.is_some() && item.run_time_ticks.is_none());
-    let key = match (&video, &twitch_channel, &twitch_vod) {
+    let kind = match (&video, &twitch_channel, &twitch_vod) {
         // The recording is not the stream's playlist kept a while.
         (Some(video), _, _) if is_live => format!("youtube-live:{}", video.as_str()),
         (Some(video), _, _) => format!("youtube:{}", video.as_str()),
@@ -281,6 +281,12 @@ pub async fn playlist(
         (None, None, Some(vod)) => format!("twitch-vod:{vod}"),
         (None, None, None) => return Ok(None),
     };
+    // By owner too: a DASH source reads as its owner's key, and a Twitch
+    // channel's login comes from its owner's live list.
+    let owner = owner_of(item)
+        .map(|owner| owner.to_string())
+        .unwrap_or_default();
+    let key = format!("{owner} {kind}");
     if let Some(playlist) = state.rustpiped.playlists.get(&key) {
         return Ok(Some(playlist));
     }

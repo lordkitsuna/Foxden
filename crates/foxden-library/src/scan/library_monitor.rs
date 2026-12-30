@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -76,7 +77,7 @@ pub async fn run_library_monitor(
     };
     // Added to on a blocking thread: watching a folder walks its tree.
     let watcher = Arc::new(Mutex::new(watcher));
-    let mut watched: HashMap<PathBuf, ItemId> = HashMap::new();
+    let mut watched: Watched = HashMap::new();
     let mut changed = Changed::default();
     let mut deadline: Option<Instant> = None;
     let mut refresh = tokio::time::interval(settings.refresh);
@@ -101,6 +102,10 @@ pub async fn run_library_monitor(
         }
     }
 }
+
+/// The watched media folders, each with the libraries holding it (two
+/// libraries may share one).
+type Watched = HashMap<PathBuf, Vec<ItemId>>;
 
 /// What changed during a quiet period.
 #[derive(Debug, Default)]
@@ -135,41 +140,28 @@ enum EntryChange {
 }
 
 impl Changed {
-    fn add(&mut self, event: &Event, watched: &HashMap<PathBuf, ItemId>) {
+    fn add(&mut self, event: &Event, watched: &Watched) {
         if event.need_rescan() {
             self.rescan = true;
         }
         let removed_folder = matches!(event.kind, EventKind::Remove(RemoveKind::Folder));
         for path in &event.paths {
             let mut found = false;
-            for (folder, library) in watched {
+            for (folder, libraries) in watched {
                 let Ok(relative) = path.strip_prefix(folder) else {
                     continue;
                 };
                 found = true;
-                let change = self.libraries.entry(*library).or_default();
-                let mut components = relative.components();
-                match (components.next(), components.next()) {
-                    (None, _) => change.whole = true,
-                    (Some(top), Some(_)) => {
-                        change.folders.insert(folder.join(top));
-                    }
-                    (Some(top), None) => {
-                        let entry = change
-                            .entries
-                            .entry(folder.join(top))
-                            .or_insert(EntryChange::Other);
-                        if removed_folder {
-                            *entry = EntryChange::RemovedFolder;
-                        }
-                    }
+                for library in libraries {
+                    let change = self.libraries.entry(*library).or_default();
+                    change.add(folder, relative, removed_folder);
                 }
             }
             self.unknown |= !found;
         }
     }
 
-    async fn request(self, scans: &ScanCoordinator, watched: &HashMap<PathBuf, ItemId>) {
+    async fn request(self, scans: &ScanCoordinator, watched: &Watched) {
         if self.unknown || (self.libraries.is_empty() && !self.rescan) {
             tracing::info!("media folders changed, scanning");
             scans.request_scan();
@@ -178,7 +170,7 @@ impl Changed {
         let mut whole: HashSet<ItemId> = HashSet::new();
         if self.rescan {
             tracing::info!("file system events were lost, scanning the monitored libraries");
-            whole.extend(watched.values().copied());
+            whole.extend(watched.values().flatten().copied());
         }
         let mut scoped = 0;
         for (library, change) in self.libraries {
@@ -210,6 +202,26 @@ impl Changed {
 }
 
 impl LibraryChange {
+    /// Notes a change at `relative` below the media folder `folder`.
+    fn add(&mut self, folder: &Path, relative: &Path, removed_folder: bool) {
+        let mut components = relative.components();
+        match (components.next(), components.next()) {
+            (None, _) => self.whole = true,
+            (Some(top), Some(_)) => {
+                self.folders.insert(folder.join(top));
+            }
+            (Some(top), None) => {
+                let entry = self
+                    .entries
+                    .entry(folder.join(top))
+                    .or_insert(EntryChange::Other);
+                if removed_folder {
+                    *entry = EntryChange::RemovedFolder;
+                }
+            }
+        }
+    }
+
     /// The top-level folders to scan; none when the library is scanned
     /// whole (a media folder changed, or a file directly in one).
     async fn into_folders(self) -> Option<Vec<PathBuf>> {
@@ -244,11 +256,11 @@ fn is_relevant(event: &Event) -> bool {
 }
 
 /// Watches the media folders of monitored libraries and stops watching
-/// the others; `watched` maps each folder to its library.
+/// the others; `watched` maps each folder to its libraries.
 async fn update_watches(
     database: &Database,
     watcher: &Arc<Mutex<RecommendedWatcher>>,
-    watched: &mut HashMap<PathBuf, ItemId>,
+    watched: &mut Watched,
 ) {
     let libraries = match database.libraries().shared().await {
         Ok(libraries) => libraries,
@@ -257,13 +269,16 @@ async fn update_watches(
             return;
         }
     };
-    let mut wanted: HashMap<PathBuf, ItemId> = HashMap::new();
+    let mut wanted: Watched = HashMap::new();
     for library in libraries
         .iter()
         .filter(|library| library.options.enable_realtime_monitor)
     {
         for info in &library.options.path_infos {
-            wanted.insert(PathBuf::from(&info.path), library.id);
+            let holding = wanted.entry(PathBuf::from(&info.path)).or_default();
+            if !holding.contains(&library.id) {
+                holding.push(library.id);
+            }
         }
     }
     let gone: Vec<PathBuf> = watched
@@ -329,8 +344,8 @@ mod tests {
         let movies = ItemId::from_uuid(uuid::Uuid::from_u128(1));
         let shows = ItemId::from_uuid(uuid::Uuid::from_u128(2));
         let watched = HashMap::from([
-            (PathBuf::from("/media/movies"), movies),
-            (PathBuf::from("/media/shows"), shows),
+            (PathBuf::from("/media/movies"), vec![movies]),
+            (PathBuf::from("/media/shows"), vec![shows]),
         ]);
         let mut changed = Changed::default();
         let created = |path: &str| Event::new(EventKind::Any).add_path(PathBuf::from(path));
@@ -345,7 +360,7 @@ mod tests {
     #[test]
     fn changes_name_the_top_level_folders_holding_them() {
         let shows = ItemId::from_uuid(uuid::Uuid::from_u128(2));
-        let watched = HashMap::from([(PathBuf::from("/media/shows"), shows)]);
+        let watched = HashMap::from([(PathBuf::from("/media/shows"), vec![shows])]);
         let mut changed = Changed::default();
         let event = |kind: EventKind, path: &str| Event::new(kind).add_path(PathBuf::from(path));
         changed.add(
@@ -382,6 +397,26 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_media_folder_changes_every_library_holding_it() {
+        let movies = ItemId::from_uuid(uuid::Uuid::from_u128(1));
+        let mixed = ItemId::from_uuid(uuid::Uuid::from_u128(3));
+        let watched = HashMap::from([(PathBuf::from("/media/movies"), vec![movies, mixed])]);
+        let mut changed = Changed::default();
+        changed.add(
+            &Event::new(EventKind::Any).add_path(PathBuf::from("/media/movies/A (2000)/A.mkv")),
+            &watched,
+        );
+        for library in [movies, mixed] {
+            assert!(
+                changed.libraries[&library]
+                    .folders
+                    .contains(Path::new("/media/movies/A (2000)")),
+                "{library:?} scans the folder"
+            );
+        }
+    }
+
+    #[test]
     fn lost_events_are_relevant_and_rescan() {
         let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
         assert!(super::is_relevant(&lost), "an overflow has no paths");
@@ -401,7 +436,7 @@ mod tests {
         std::fs::create_dir_all(media.join("Alpha")).expect("folder");
         std::fs::write(media.join("loose.mkv"), "x").expect("file");
         let library = ItemId::from_uuid(uuid::Uuid::from_u128(2));
-        let watched = HashMap::from([(media.clone(), library)]);
+        let watched = HashMap::from([(media.clone(), vec![library])]);
         let event = |kind: EventKind, path: &Path| Event::new(kind).add_path(path.to_path_buf());
         let mut folders = Changed::default();
         folders.add(&event(EventKind::Any, &media.join("Alpha")), &watched);

@@ -46,8 +46,9 @@ pub const HIDDEN_SUGGESTIONS_ROUTES: &[ApiRoute] = &[ApiRoute {
 /// of the `type`s and `mediaType`s asked for, with every field, for
 /// `userId` (query or route) or the caller. Jellyfin ignores the caller
 /// when no `userId` is sent, so a restricted user would see everything;
-/// we apply their restrictions (ADR 0012). No total unless
-/// `enableTotalRecordCount=true` (then the page's length stands in).
+/// we apply their restrictions (ADR 0012). The total is counted only
+/// with `enableTotalRecordCount=true`; without it the page's length
+/// stands in (`QueryResult`'s `totalRecordCount ?? items.Count`).
 async fn get_suggestions(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,

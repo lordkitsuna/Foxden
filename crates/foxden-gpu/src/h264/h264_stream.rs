@@ -187,6 +187,13 @@ impl H264Stream {
         if slice.header.field_pic_flag {
             return Err(DecodeError::Unsupported("interlaced coding"));
         }
+        if slice.header.redundant_pic_cnt > 0 {
+            // A redundant coded picture's slice: the primary picture is
+            // decoded instead (decoders may ignore them, as ffmpeg's
+            // does); taken in, its first slice would start a second
+            // picture of the same frame_num.
+            return Ok(());
+        }
         if slice.header.first_mb_in_slice == 0 {
             self.finish_picture()?;
         }

@@ -1157,6 +1157,7 @@
  "SpecialFeatures": "Special Features",
  "StereoDownmixAlgorithmHelp": "Algorithm used to downmix multi-channel audio to stereo.",
  "StoryArc": "Story Arc",
+ "StreamCountExceedsLimit": "The number of streams exceeds the limit",
  "Studio": "Studio",
  "Studios": "Studios",
  "Subtitle": "Subtitle",

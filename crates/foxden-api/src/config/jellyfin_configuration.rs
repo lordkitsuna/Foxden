@@ -5,7 +5,11 @@
 //! layout, `foxden_library::metadata::from_xml`) and saved through the
 //! `ConfigStore`. Settings that name places on the old host (the cache
 //! and metadata folders, the ffmpeg binary, the transcode folder) go
-//! back to our defaults: this server keeps those itself.
+//! back to our defaults: this server keeps those itself. A setting the
+//! file leaves out takes the type's constructor default, as
+//! `XmlSerializer` reads it: Jellyfin rewrites `system.xml` whole at each
+//! start, but not the named configurations (`encoding.xml`, ...), so a
+//! file from an older release lacks the settings added since.
 
 use std::fs;
 use std::io;
@@ -20,7 +24,9 @@ use foxden_model::generated::objects::NetworkConfiguration;
 use foxden_model::generated::objects::ServerConfiguration;
 use foxden_model::generated::objects::SubtitleOptions;
 use foxden_model::generated::objects::XbmcMetadataOptions;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use thiserror::Error;
 
 use crate::BrandingOptions;
@@ -162,8 +168,8 @@ impl JellyfinConfiguration {
         let key = file.key();
         match file {
             ConfigurationFile::System => {
-                let mut server: ServerConfiguration = parse(path, text)?;
                 let defaults = config_defaults::server_configuration();
+                let mut server: ServerConfiguration = parse(path, text, &defaults)?;
                 if server.metadata_path != defaults.metadata_path {
                     self.reset.push("system.xml: MetadataPath".to_owned());
                     server.metadata_path = defaults.metadata_path;
@@ -175,16 +181,17 @@ impl JellyfinConfiguration {
                 store.save_server(server)?;
             }
             ConfigurationFile::Network => {
-                let network: NetworkConfiguration = parse(path, text)?;
+                let network: NetworkConfiguration =
+                    parse(path, text, &config_defaults::network_configuration())?;
                 store.save_network(network)?;
             }
             ConfigurationFile::Branding => {
-                let branding: BrandingOptions = parse(path, text)?;
+                let branding: BrandingOptions = parse(path, text, &BrandingOptions::default())?;
                 store.save_branding(branding)?;
             }
             ConfigurationFile::Encoding => {
-                let mut encoding: EncodingOptions = parse(path, text)?;
                 let defaults = config_defaults::encoding_options();
+                let mut encoding: EncodingOptions = parse(path, text, &defaults)?;
                 if encoding.encoder_app_path != defaults.encoder_app_path
                     || encoding.encoder_app_path_display != defaults.encoder_app_path_display
                 {
@@ -200,16 +207,20 @@ impl JellyfinConfiguration {
                 store.save_named(key, &encoding)?;
             }
             ConfigurationFile::Metadata => {
-                store.save_named(key, &parse::<MetadataConfiguration>(path, text)?)?
+                let defaults = config_defaults::metadata_configuration();
+                store.save_named(key, &parse::<MetadataConfiguration>(path, text, &defaults)?)?;
             }
             ConfigurationFile::XbmcMetadata => {
-                store.save_named(key, &parse::<XbmcMetadataOptions>(path, text)?)?
+                let defaults = config_defaults::xbmc_metadata_options();
+                store.save_named(key, &parse::<XbmcMetadataOptions>(path, text, &defaults)?)?;
             }
             ConfigurationFile::Subtitles => {
-                store.save_named(key, &parse::<SubtitleOptions>(path, text)?)?
+                let defaults = config_defaults::subtitle_options();
+                store.save_named(key, &parse::<SubtitleOptions>(path, text, &defaults)?)?;
             }
             ConfigurationFile::LiveTv => {
-                store.save_named(key, &parse::<LiveTvOptions>(path, text)?)?
+                let defaults = config_defaults::live_tv_options();
+                store.save_named(key, &parse::<LiveTvOptions>(path, text, &defaults)?)?;
             }
         }
         Ok(())
@@ -228,9 +239,43 @@ fn read_optional(path: &Path) -> Result<Option<String>, ConfigurationImportError
     }
 }
 
-fn parse<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T, ConfigurationImportError> {
-    foxden_library::metadata::from_xml(text).map_err(|source| ConfigurationImportError::Parse {
+/// The file read as `T`, over `defaults` for the settings it leaves out
+/// (the root's child elements name the settings it has; a nil one is
+/// `null`). Lists and nested settings it has are taken whole.
+fn parse<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    text: &str,
+    defaults: &T,
+) -> Result<T, ConfigurationImportError> {
+    let parse_error = |source| ConfigurationImportError::Parse {
         path: path.to_owned(),
         source,
-    })
+    };
+    let to_json_error = |error: serde_json::Error| parse_error(XmlValueError(error.to_string()));
+    let read: T = foxden_library::metadata::from_xml(text).map_err(parse_error)?;
+    let mut merged = serde_json::to_value(defaults).map_err(to_json_error)?;
+    let (Some(merged_fields), Value::Object(read_fields)) = (
+        merged.as_object_mut(),
+        serde_json::to_value(&read).map_err(to_json_error)?,
+    ) else {
+        return Ok(read);
+    };
+    let roots = foxden_library::metadata::parse_roots(text);
+    if let Some(root) = roots.first() {
+        for element in root.elements() {
+            let nil = element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.ends_with(":nil") && attribute.value == "true");
+            let value = if nil {
+                Some(Value::Null)
+            } else {
+                read_fields.get(&element.name).cloned()
+            };
+            if let Some(value) = value {
+                merged_fields.insert(element.name.clone(), value);
+            }
+        }
+    }
+    T::deserialize(foxden_model::lenient::Lenient::new(merged)).map_err(to_json_error)
 }

@@ -67,8 +67,15 @@ pub const USER_IDENTITY_DOCS: &[FoxdenDoc] = &[
         body: Some(BodyDoc::Json(foxden_openapi::schema::<LinkBody>)),
         answers: &[
             AnswerDoc::json(200, "The link.", foxden_openapi::schema::<IdentityDto>),
-            AnswerDoc::status(404, "No such user or provider."),
-            AnswerDoc::status(409, "The account is linked to another user."),
+            AnswerDoc::status(
+                400,
+                "No such provider, or no one person named: give Username (LDAP) or Subject (with the reason).",
+            ),
+            AnswerDoc::status(404, "No such user."),
+            AnswerDoc::status(
+                409,
+                "The account is linked to another user, or the user to another account there.",
+            ),
             AnswerDoc::status(502, "The provider cannot be reached."),
         ],
     },
@@ -81,6 +88,7 @@ pub const USER_IDENTITY_DOCS: &[FoxdenDoc] = &[
         body: Some(BodyDoc::Json(foxden_openapi::schema::<UnlinkBody>)),
         answers: &[
             AnswerDoc::status(204, "Unlinked."),
+            AnswerDoc::status(400, "No NewPw (with the reason)."),
             AnswerDoc::status(404, "Not linked."),
         ],
     },

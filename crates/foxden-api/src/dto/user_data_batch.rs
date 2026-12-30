@@ -26,8 +26,17 @@ use foxden_model::generated::objects::UserItemDataDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
+use crate::items::folders_view;
 use crate::items::item_access;
+use crate::items::item_list;
 use crate::items::playlist_routes;
+
+/// The Folders view of a page and the folder it counts the children of.
+#[derive(Debug, Clone, Copy)]
+struct FoldersView {
+    view: ItemId,
+    user_root: ItemId,
+}
 
 /// A user's data and counts for one page.
 #[derive(Debug)]
@@ -41,6 +50,9 @@ pub struct UserDataBatch<'a> {
     children: HashMap<ItemId, i64>,
     /// The folder a user's playlists view counts the items of.
     playlists_folder: ItemId,
+    /// The Folders view, which counts the user root folder's children
+    /// (the libraries), and that folder, when the page has the view.
+    folders_view: Option<FoldersView>,
     /// The playlists among the items the user owns (asked for with
     /// `CanDelete`).
     owned_playlists: HashSet<ItemId>,
@@ -64,8 +76,18 @@ impl<'a> UserDataBatch<'a> {
             descendants: HashMap::new(),
             children: HashMap::new(),
             playlists_folder: playlist_routes::playlists_folder_id(state),
+            folders_view: None,
             owned_playlists: HashSet::new(),
         };
+        let folders = folders_view::view_id(state);
+        if items.iter().any(|item| item.id == folders)
+            && let Some(user_root) = item_list::root_id(state, ItemKind::UserRootFolder).await?
+        {
+            batch.folders_view = Some(FoldersView {
+                view: folders,
+                user_root,
+            });
+        }
         if options.contains_field(ItemFields::CanDelete) {
             let playlists: Vec<ItemId> = items
                 .iter()
@@ -79,7 +101,10 @@ impl<'a> UserDataBatch<'a> {
             }
         }
         let wants_children = options.contains_field(ItemFields::ChildCount);
-        if !options.enable_user_data && !wants_children {
+        // A playlist shows its item count whatever the options ask
+        // (`AttachUserSpecificInfo`: `LinkedChildren.Length`).
+        let has_playlists = items.iter().any(|item| item.kind == ItemKind::Playlist);
+        if !options.enable_user_data && !wants_children && !has_playlists {
             return Ok(batch);
         }
         if options.enable_user_data {
@@ -170,13 +195,17 @@ impl<'a> UserDataBatch<'a> {
         Ok(())
     }
 
-    /// The folder whose items `item` counts: the playlists folder for the
-    /// playlists view (`UserView.GetChildCount`), else the item itself.
+    /// The folder whose items `item` counts (`UserView.GetChildCount`):
+    /// the user root folder for the Folders view (its children are the
+    /// libraries), the playlists folder for a playlists view, else the
+    /// item itself.
     fn counted_id(&self, item: &Item) -> ItemId {
-        if item.kind == ItemKind::UserView {
-            self.playlists_folder
-        } else {
-            item.id
+        if item.kind != ItemKind::UserView {
+            return item.id;
+        }
+        match self.folders_view {
+            Some(folders) if folders.view == item.id => folders.user_root,
+            _ => self.playlists_folder,
         }
     }
 

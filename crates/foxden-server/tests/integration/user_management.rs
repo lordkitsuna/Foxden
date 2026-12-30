@@ -423,6 +423,50 @@ async fn policy_updates(pool: PgPool) {
     assert_eq!(stored["AccessSchedules"][0]["EndHour"], 20.0);
     assert_eq!(stored["AccessSchedules"].as_array().map(Vec::len), Some(1));
 
+    // `[Required(AllowEmptyStrings = false)]`: a blank provider would
+    // mean the local password, stored or not.
+    let mut blank = policy.clone();
+    blank["AuthenticationProviderId"] = json!(" ");
+    let refused = send(&fixture, "POST", &erin_policy, Some("Admin-a"), Some(blank)).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    let problem: Value = serde_json::from_str(&text(refused).await).expect("JSON");
+    assert_eq!(
+        problem["errors"]["AuthenticationProviderId"][0],
+        "The AuthenticationProviderId field is required."
+    );
+    let mut missing = policy.clone();
+    missing
+        .as_object_mut()
+        .expect("an object")
+        .remove("PasswordResetProviderId");
+    assert_eq!(
+        status(
+            &fixture,
+            "POST",
+            &erin_policy,
+            Some("Admin-a"),
+            Some(missing)
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+    let kept = json(
+        send(
+            &fixture,
+            "GET",
+            &format!("/Users/{}", fixture.erin),
+            Some("Admin-a"),
+            None,
+        )
+        .await,
+    )
+    .await["Policy"]["AuthenticationProviderId"]
+        .clone();
+    assert_eq!(
+        kept,
+        "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider"
+    );
+
     policy["AccessSchedules"] = json!([{"DayOfWeek": "Sunday", "StartHour": 0, "EndHour": 25}]);
     assert_eq!(
         status(

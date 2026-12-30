@@ -111,7 +111,12 @@ impl AddressSelector {
         scheme: Option<&str>,
         port: Option<Option<u16>>,
     ) -> String {
-        if host.len() >= 4 && host[..4].eq_ignore_ascii_case("http") {
+        // `get`: a host from the settings may hold a character across
+        // byte 4 (`café.example`), where slicing would panic.
+        if host
+            .get(..4)
+            .is_some_and(|start| start.eq_ignore_ascii_case("http"))
+        {
             return host.trim_end_matches('/').to_owned();
         }
         let scheme = scheme.unwrap_or("http");

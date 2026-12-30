@@ -207,16 +207,15 @@ impl HevcStream {
             | NaluType::IdrWRadl
             | NaluType::IdrNLp
             | NaluType::CraNut => self.slice_segment(timestamp, nalu),
-            // 7.4.2.4.4: parameter sets, delimiters and prefix SEI come
-            // before the first slice segment of an access unit, so the
-            // current picture is complete.
-            NaluType::VpsNut | NaluType::SpsNut | NaluType::PpsNut => {
-                self.finish_picture()?;
-                self.parameter_set(nalu)
-            }
+            // 7.4.2.4.4: parameter sets and prefix SEI may also come
+            // between the slice segments of one picture (they only may not
+            // follow its last one: a decoding unit information SEI precedes
+            // each decoding unit), so the next picture's first slice
+            // segment completes the current one. The picture took its
+            // parameter sets and HDR metadata when it began.
+            NaluType::VpsNut | NaluType::SpsNut | NaluType::PpsNut => self.parameter_set(nalu),
             NaluType::AudNut => self.finish_picture(),
             NaluType::PrefixSeiNut => {
-                self.finish_picture()?;
                 hdr_messages::read(nalu.as_ref(), &mut self.hdr);
                 Ok(())
             }

@@ -888,6 +888,7 @@
  "SpecialFeatures": "Спецсредства",
  "StereoDownmixAlgorithmHelp": "Алгоритм используемый для смешивания многоканального аудио в стерео.",
  "StoryArc": "Сюжетная арка",
+ "StreamCountExceedsLimit": "Количество потоков превысило лимиты",
  "Studio": "Студия",
  "Studios": "Студии",
  "Subtitle": "Субтитры",

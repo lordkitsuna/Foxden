@@ -1164,11 +1164,13 @@ recurse without limit (a stack overflow aborts the whole server).
   while (about half a second for a live x264 test pattern) to quit. Tests
   of timer behaviour assert on the registry (`job_for_session`), which
   changes at once, not on `has_exited`.
-- `DELETE /Videos/ActiveEncodings` and `/Sessions/Playing/Stopped` wait
-  for the kill and the file deletion (1.5 s delay) before answering, as
-  Jellyfin does. HLS deletion removes every file in the playlist's folder
-  whose path contains the playlist's name, so job output names must not
-  be prefixes of each other's (Jellyfin uses GUIDs).
+- `/Sessions/Playing/Stopped` waits for the kill and the file deletion
+  (1.5 s delay) before answering, as Jellyfin does (`DELETE
+  /Videos/ActiveEncodings` does not, above). HLS deletion removes every
+  file in the playlist's folder whose path contains the playlist's name,
+  so job output names must not be prefixes of each other's (they are the
+  MD5 of the media path, user agent, device and play session, as
+  Jellyfin's `GetOutputFilePath`: one fixed length).
 - The progress parser is `JobLogger`'s: tokens split on single spaces, so
   ffmpeg's padded `size=     256KiB` and `bitrate=   0.0kbits/s` are never
   read (Jellyfin reads them only when unpadded), and the bit rate is
@@ -1189,10 +1191,10 @@ recurse without limit (a stack overflow aborts the whole server).
   tick; they need the download position, which the segment routes record
   with `TranscodingJob::set_download_position` (progressive streams:
   `record_bytes_downloaded`).
-- `encoding.toml` keys that are missing read as 0/false (the generated
-  `EncodingOptions` default), not Jellyfin's 180 s throttle delay and
-  720 s segment keep; the minimums (60 s, 20 s) still apply. Fill the
-  defaults when the encoding configuration endpoints arrive.
+- `encoding.toml` keys that are missing take Jellyfin's defaults
+  (`EncodingSettings::pacing`: throttling and segment deletion off, a
+  180 s throttle delay, a 720 s segment keep); the minimums (60 s, 20 s)
+  still apply.
 - At full speed ffmpeg's `time=` reports trail its output by hundreds of
   seconds of a tiny test pattern, and a 600 s source can finish before a
   pause lands. Throttle tests use a long source and count segment files.
@@ -1226,8 +1228,10 @@ recurse without limit (a stack overflow aborts the whole server).
 - ffmpeg's `pan` accepts input channels that do not exist and still
   writes stereo; `tests/integration/audio_arguments.rs` checks the mixed levels
   against the formulas, not just the channel count.
-- Not yet: the subtitle `asetpts` shift (burn-in, P12.4), the progressive
-  audio `-movflags` (whole command lines, P12.3a3).
+- Burnt-in text subtitles of progressive streams that do not copy
+  timestamps shift the audio with `asetpts` (`EncodingJob::
+  subtitle_shift_seconds`); progressive MP4-family audio gets
+  `-movflags empty_moov+delay_moov`, as Jellyfin's command lines.
 - Video encodes have their size ceilings lowered to the bit rate
   (`EncodingJob::limit_resolution`, Jellyfin's `ResolutionNormalizer`),
   which changes `output_size` and so the master playlist's
@@ -2057,7 +2061,12 @@ recurse without limit (a stack overflow aborts the whole server).
   `decoded_frame` is `None`, which is what `free_slot` reads. Its
   picture order count type 1 is wrong (whole cycle summed); ours follows
   8-9. A new picture starts at `first_mb_in_slice == 0` or at an SPS,
-  PPS, SEI or access unit delimiter.
+  PPS, SEI or access unit delimiter; slices of redundant coded pictures
+  (`redundant_pic_cnt > 0`) are dropped, as ffmpeg drops them. HEVC is
+  different: parameter sets and prefix SEI may come between the slice
+  segments of one picture (7.4.2.4.4; decoding unit information SEI
+  do), so `HevcStream` ends a picture only at the next one's first slice
+  segment, an access unit delimiter or an end of sequence or bitstream.
 - `GpuTranscode` and `GpuFrameSampler` push all their packets before
   following the stream's events, so `slot_count()` is by then the last
   sequence's. A segment that crosses an SPS change of DPB size holds
@@ -2481,9 +2490,13 @@ recurse without limit (a stack overflow aborts the whole server).
   `rowid` gives the stored order. Order matters only within a type here
   (`image_index`).
 - Chapter pictures in Jellyfin's metadata folder are copied into the
-  item's chapters folder here under their own names
-  (`{DateModified ticks}_{start}.jpg`), their rows keeping Jellyfin's
-  `ImageDateModified`; a picture missing on disk, or a row naming a file
+  item's chapters folder here under Jellyfin's names
+  (`{DateModified ticks}_{start}.jpg`), but with the ticks rounded down
+  to ten: Jellyfin's are 100 ns ticks, the date is kept in microseconds
+  here, and the chapter task looks for the name its stored date gives
+  (a picture under Jellyfin's exact name would be taken again and the
+  copy deleted). A picture named for another date (an older file) keeps
+  its name. Their rows keep Jellyfin's `ImageDateModified`; a picture missing on disk, or a row naming a file
   outside Jellyfin's folders (never copied), is noted and taken again.
   "Jellyfin's folders" means below its program data, configuration or
   metadata folder with no `.` or `..` part (`SourceFolders::holds`), for

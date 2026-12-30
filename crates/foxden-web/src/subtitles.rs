@@ -201,11 +201,30 @@ impl Subtitles {
         let loaded = track.loaded();
         self.track.set_value(Some(ShownTrack::Text(track)));
         loaded.await;
-        self.track.update_value(|track| {
-            if let Some(ShownTrack::Text(track)) = track {
-                track.apply_pending_offset();
-            }
-        });
+        let still_loading = self
+            .track
+            .try_update_value(|track| match track {
+                Some(ShownTrack::Text(track)) => {
+                    track.apply_pending_offset();
+                    track.has_pending_offset().then(|| track.finished_loading())
+                }
+                Some(ShownTrack::Ass(_)) | None => None,
+            })
+            .flatten();
+        if let Some(finished) = still_loading {
+            // Played without waiting longer: the offset is applied once
+            // the track has loaded after all.
+            leptos::task::spawn_local(async move {
+                finished.await;
+                if self.generation.try_get_value() == Some(generation) {
+                    self.track.update_value(|track| {
+                        if let Some(ShownTrack::Text(track)) = track {
+                            track.apply_pending_offset();
+                        }
+                    });
+                }
+            });
+        }
         ShowOutcome::Shown
     }
 

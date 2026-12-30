@@ -90,3 +90,45 @@ fn every_setting_in_the_files_has_a_field() {
         Vec::<String>::new()
     );
 }
+
+/// Jellyfin rewrites only `system.xml` at each start: a named
+/// configuration from an older release lacks the settings added since,
+/// which take the constructor defaults (as `XmlSerializer` reads them),
+/// not the DTO's zeros; a nil setting is `None`.
+#[test]
+fn settings_a_file_leaves_out_take_jellyfins_defaults() {
+    let source = tempfile::tempdir().expect("temporary folder");
+    fs::write(
+        source.path().join("encoding.xml"),
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n",
+            "<EncodingOptions xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" ",
+            "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n",
+            "  <H264Crf>20</H264Crf>\n",
+            "  <VaapiDevice xsi:nil=\"true\" />\n",
+            "</EncodingOptions>\n",
+        ),
+    )
+    .expect("writes");
+    let temp = tempfile::tempdir().expect("temporary folder");
+    let store = ConfigStore::open(temp.path()).expect("a store");
+    let report = JellyfinConfiguration::import(source.path(), &store).expect("imports");
+    assert_eq!(report.imported, ["encoding.xml"]);
+    let encoding = store.encoding().expect("the encoding file");
+    assert_eq!(encoding.h264_crf, 20, "as the file says");
+    assert_eq!(encoding.vaapi_device, None, "nil in the file");
+    assert_eq!(encoding.h265_crf, 28, "Jellyfin's default");
+    assert_eq!(
+        encoding.down_mix_stereo_algorithm,
+        foxden_model::generated::enums::DownMixStereoAlgorithms::Dave750,
+        "our default (ADR 0011)"
+    );
+    assert!(
+        (encoding.down_mix_audio_boost - 2.0).abs() < f64::EPSILON,
+        "Jellyfin's boost, not 0"
+    );
+    assert!(
+        (encoding.tonemapping_peak - 100.0).abs() < f64::EPSILON,
+        "Jellyfin's peak, not 0"
+    );
+}

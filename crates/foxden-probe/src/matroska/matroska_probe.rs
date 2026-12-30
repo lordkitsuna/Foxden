@@ -64,7 +64,7 @@ struct SegmentInfo {
 }
 
 /// Probes a Matroska/WebM file of `file_size` bytes; the peak bitrate
-/// only for `ProbeScope::Full`.
+/// and keyframes only for `ProbeScope::Full`.
 ///
 /// # Errors
 /// Reading fails or the header elements are invalid.
@@ -117,14 +117,18 @@ pub fn probe<R: Read + Seek>(
             ProbeScope::Full => peak_bitrate(&mut reader, &layout, &cues, &info)?,
             ProbeScope::Streams => None,
         },
-        keyframes: keyframes(
-            &mut reader,
-            &layout,
-            &cues,
-            &tracks,
-            info.time_scale,
-            timing.duration,
-        ),
+        // Without usable Cues the keyframes walk every cluster too.
+        keyframes: match scope {
+            ProbeScope::Full => keyframes(
+                &mut reader,
+                &layout,
+                &cues,
+                &tracks,
+                info.time_scale,
+                timing.duration,
+            ),
+            ProbeScope::Streams => None,
+        },
     })
 }
 

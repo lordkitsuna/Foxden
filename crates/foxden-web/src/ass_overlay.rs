@@ -417,6 +417,9 @@ struct LoadedFonts {
     /// The fallback fonts' names, by their place in the server's list
     /// (empty for one not loaded).
     fallback: Vec<Vec<FontNames>>,
+    /// The wait is over: a font loading still is not used, and its faces
+    /// leave the document again (nothing would remove them).
+    closed: bool,
 }
 
 impl LoadedFonts {
@@ -437,7 +440,8 @@ impl LoadedFonts {
 
 /// Fetches the video's fonts (`carried`) and the server's `fallback`
 /// ones and adds them to the document under the names their files give;
-/// gives up on what is not loaded within a few seconds.
+/// gives up on what is not loaded within a few seconds (and takes out
+/// of the document what of it loads later).
 async fn load_fonts(carried: &[String], fallback: &[String]) -> LoadedFonts {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return LoadedFonts::default();
@@ -470,7 +474,13 @@ async fn load_fonts(carried: &[String], fallback: &[String]) -> LoadedFonts {
     });
     let all = Promise::all(&loads);
     drop(JsFuture::from(Promise::race(&Array::of2(&all, &timeout))).await);
-    added.take()
+    std::mem::replace(
+        &mut *added.borrow_mut(),
+        LoadedFonts {
+            closed: true,
+            ..LoadedFonts::default()
+        },
+    )
 }
 
 /// Fetches the font at `url` and adds its faces to `fonts` and to
@@ -495,8 +505,15 @@ fn load_font(
                     .then(|| Uint8Array::new(&buffer).subarray(start, end).to_vec())
             });
             for face in faces(&names, &buffer) {
+                if added.borrow().closed {
+                    return Ok(());
+                }
                 fonts.add(&face)?;
                 drop(JsFuture::from(face.load()?).await);
+                if added.borrow().closed {
+                    fonts.delete(&face);
+                    return Ok(());
+                }
                 added.borrow_mut().faces.push(face);
             }
             let mut known = added.borrow_mut();

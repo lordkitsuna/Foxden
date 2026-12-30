@@ -888,6 +888,7 @@
  "SpecialFeatures": "Ειδικά χαρακτηριστικά",
  "StereoDownmixAlgorithmHelp": "Αλγόριθμος που χρησιμοποιείται για τη μίξη πολυκαναλικού ήχου σε στερεοφωνικό.",
  "StoryArc": "Story Arc",
+ "StreamCountExceedsLimit": "Ο αριθμός των ροών υπερβαίνει το όριο",
  "Studio": "Στούντιο",
  "Studios": "Στούντιο",
  "Subtitle": "Υπότιτλος",

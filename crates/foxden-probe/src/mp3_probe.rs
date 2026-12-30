@@ -27,7 +27,6 @@ use crate::rational;
 use crate::rational::Rational;
 use crate::raw_tags::RawTags;
 
-const MP3: &str = "MP3";
 /// The least common multiple of all MPEG audio sample rates.
 const TIME_BASE: Rational = Rational {
     num: 1,
@@ -70,8 +69,9 @@ fn raw_tags<R: Read + Seek>(
 /// Probes an MPEG audio file of `file_size` bytes.
 ///
 /// # Errors
-/// Reading fails, no frames are found, or the file is left to ffprobe
-/// (compressed ID3 frames, a variable bit rate without a VBR header).
+/// Reading fails, or the file is left to ffprobe
+/// ([`ProbeError::Unsupported`]: no MPEG audio frames found, compressed
+/// ID3 frames, a variable bit rate without a VBR header).
 pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResult, ProbeError> {
     let id3 = Id3v2::read(reader, file_size)?;
     let mut tags = id3.metadata.clone();
@@ -92,8 +92,11 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         }
     }
     let data_offset = find_frames(reader, offset, file_size)?;
-    let header = header_at(reader, data_offset)?
-        .ok_or_else(|| ProbeError::invalid(MP3, "no audio frames"))?;
+    // The sniff saw only ID3 tags or an 11-bit sync: what follows may be
+    // another format ffprobe reads (an ID3-tagged AC-3 or DTS file).
+    let header = header_at(reader, data_offset)?.ok_or(ProbeError::Unsupported(
+        "no MPEG audio frames after the ID3 tags",
+    ))?;
     let samples_per_frame = vbr_frame.unwrap_or(header).samples_per_frame();
     let sample_rate = i64::from(vbr_frame.unwrap_or(header).sample_rate);
     let bit_rate = if vbr.bytes != 0 && vbr.frames != 0 && !vbr.is_cbr {
@@ -370,7 +373,9 @@ fn find_frames<R: Read + Seek>(
     for skip in 0..JUNK_LIMIT {
         let at = usize::try_from(skip).unwrap_or(usize::MAX);
         if offset + skip + 4 > file_size {
-            return Err(ProbeError::invalid(MP3, "no two consecutive frames"));
+            return Err(ProbeError::Unsupported(
+                "no two consecutive MPEG audio frames",
+            ));
         }
         let Some(first) = word(&window, at).and_then(MpegAudioHeader::decode) else {
             continue;

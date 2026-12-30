@@ -888,6 +888,7 @@
  "SpecialFeatures": "Lisämateriaalit",
  "StereoDownmixAlgorithmHelp": "Algoritmi, jonka perusteella monikanavaääni alasmiksataan steroääneksi.",
  "StoryArc": "Tarina",
+ "StreamCountExceedsLimit": "Lähetyksien määrä ylittää raja-arvon",
  "Studio": "Studio",
  "Studios": "Studiot",
  "Subtitle": "Tekstitys",

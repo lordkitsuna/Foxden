@@ -888,6 +888,7 @@
  "SpecialFeatures": "Características especiales",
  "StereoDownmixAlgorithmHelp": "Algoritmo utilizado para mezclar audio multicanal a estéreo.",
  "StoryArc": "Arco argumental",
+ "StreamCountExceedsLimit": "El número de transmisiones excede el límite",
  "Studio": "Estudio",
  "Studios": "Estudios",
  "Subtitle": "Subtítulo",

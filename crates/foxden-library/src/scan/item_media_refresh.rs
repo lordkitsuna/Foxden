@@ -58,6 +58,10 @@ pub async fn refresh_item_media(
     }
     // No stored copy: the item is probed whatever its file times say.
     build::probe_media(&mut items, &std::collections::HashMap::new(), &options).await;
+    // As a scan does after its probes: embedded pictures an administrator
+    // deleted stay out, and new ones get their size and blurhash.
+    library_scan::drop_hidden_images(&mut items);
+    build::read_image_facts(&mut items, settings.permits).await;
     let [mut scanned] = items;
     if scanned.media.is_none() {
         scanned.item.file = stored_file;

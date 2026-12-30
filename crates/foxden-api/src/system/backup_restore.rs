@@ -180,14 +180,19 @@ async fn check_restored_encoding(
         tracing::error!("cannot read the restored configuration to check it");
         return;
     };
-    let mut restored = match store.encoding() {
-        Ok(restored) => restored,
-        Err(error) => {
-            tracing::error!(%error, "cannot read the restored encoding configuration");
-            return;
-        }
-    };
     let defaults = config_defaults::encoding_options();
+    // Over Jellyfin's defaults, as a dashboard save writes it: the whole
+    // file is saved back below, and keys a hand-edited (or missing) file
+    // lacks would otherwise be written as the DTO's zeros, which ffmpeg
+    // jobs then read as set (`DownMixAudioBoost = 0` mutes a downmix).
+    let mut restored: EncodingOptions =
+        match store.named(NamedConfiguration::Encoding.key(), &defaults) {
+            Ok(restored) => restored,
+            Err(error) => {
+                tracing::error!(%error, "cannot read the restored encoding configuration");
+                return;
+            }
+        };
     let kept = current.unwrap_or(&defaults);
     let mut changed = false;
     if restored.encoder_app_path != kept.encoder_app_path {

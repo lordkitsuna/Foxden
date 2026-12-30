@@ -63,6 +63,7 @@ pub const HIDDEN_ITEM_DOCS: &[FoxdenDoc] = &[
         body: None,
         answers: &[
             AnswerDoc::status(204, "Hidden."),
+            AnswerDoc::status(400, "A folder other than a series or a season."),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(
                 404,
@@ -79,6 +80,7 @@ pub const HIDDEN_ITEM_DOCS: &[FoxdenDoc] = &[
         body: None,
         answers: &[
             AnswerDoc::status(204, "Shown again."),
+            AnswerDoc::status(400, "A folder other than a series or a season."),
             AnswerDoc::status(403, "Another user's, and not an administrator."),
             AnswerDoc::status(
                 404,

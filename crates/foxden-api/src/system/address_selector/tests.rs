@@ -168,3 +168,14 @@ fn hosts_split_like_hoststring() {
     assert_eq!(split_host("[fe80::1]:81"), ("[fe80::1]", Some(81)));
     assert_eq!(split_host("fe80::1"), ("fe80::1", None));
 }
+
+#[test]
+fn a_published_host_with_a_character_across_byte_four_is_used() {
+    let mut network = config_defaults::network_configuration();
+    // `é` takes bytes 3 and 4: the `http` check must not slice it.
+    network.published_server_uri_by_subnet = vec!["all=café.example".to_owned()];
+    assert_eq!(
+        select(&network).smart_api_url(&origin("192.168.1.77")),
+        "http://café.example:8096"
+    );
+}

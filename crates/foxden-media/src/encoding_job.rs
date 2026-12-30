@@ -546,9 +546,6 @@ impl EncodingJob {
     }
 }
 
-/// `AttachMediaSourceInfo`'s stream choice; for video requests the
-/// missing video codec is inferred and sizes become ceilings
-/// (`EnforceResolutionLimit`).
 /// `NormalizeSubtitleEmbed`: DVB subtitles asked to be embedded are burnt
 /// in instead (converted for the output container they end up in the
 /// wrong place, Jellyfin says).
@@ -561,6 +558,9 @@ fn normalize_subtitle_embed(request: &mut EncodingRequest, subtitle: Option<&Med
     }
 }
 
+/// `AttachMediaSourceInfo`'s stream choice; for video requests the
+/// missing video codec is inferred and sizes become ceilings
+/// (`EnforceResolutionLimit`).
 fn select_streams(
     request: &mut EncodingRequest,
     streams: &[MediaStream],

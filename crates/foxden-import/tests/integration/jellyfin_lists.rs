@@ -197,3 +197,47 @@ async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
         "found by path"
     );
 }
+
+/// A user shared twice (Jellyfin keeps the list a client sent) is
+/// imported once, with the first share; the second broke the import.
+#[foxden_test_database::test]
+async fn a_playlist_shared_twice_with_a_user_keeps_the_first_share(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    let shares = format!(
+        r#"[{{"UserId": "{VIEWER}", "CanEdit": false}}, {{"UserId": "{VIEWER}", "CanEdit": true}}]"#
+    );
+    let changed = connection
+        .execute(
+            "UPDATE BaseItems SET Data = json_set(Data, '$.Shares', json(?1))
+             WHERE Name = 'Fixture Mix'",
+            [shares],
+        )
+        .expect("shares the playlist twice");
+    assert_eq!(changed, 1, "the fixture has the playlist");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let playlist = import
+        .items()
+        .iter()
+        .find(|item| item.names.name == "Fixture Mix")
+        .expect("imported")
+        .id;
+    let access = database
+        .playlist_access()
+        .get(playlist)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(
+        access.shares,
+        [PlaylistShare {
+            user_id: VIEWER,
+            can_edit: false,
+        }],
+        "one share, the first"
+    );
+}

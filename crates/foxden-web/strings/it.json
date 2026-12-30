@@ -888,6 +888,7 @@
  "SpecialFeatures": "Contenuti speciali",
  "StereoDownmixAlgorithmHelp": "Algoritmo utilizzato per il downmix dell'audio multicanale in stereo.",
  "StoryArc": "Arco Narrativo",
+ "StreamCountExceedsLimit": "Il numero di flussi supera il limite",
  "Studio": "Studio",
  "Studios": "Studi",
  "Subtitle": "Sottotitolo",

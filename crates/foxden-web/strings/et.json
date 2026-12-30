@@ -888,6 +888,7 @@
  "SpecialFeatures": "Eriomadused",
  "StereoDownmixAlgorithmHelp": "Algoritm, mida kasutatakse mitme kanaliga heli allasegamiseks stereoks.",
  "StoryArc": "Narratiiv",
+ "StreamCountExceedsLimit": "Voogedastuste arv ületab piirangu",
  "Studio": "Stuudio",
  "Studios": "Stuudiod",
  "Subtitle": "Subtiiter",

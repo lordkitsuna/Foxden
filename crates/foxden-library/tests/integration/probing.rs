@@ -579,6 +579,37 @@ async fn changed_tracks_merge_like_a_scan() {
 }
 
 #[tokio::test]
+async fn a_locked_tracks_tags_are_not_read() {
+    let files = [("Folder Artist/Folder Album/01.mp3", Some("cbr_cover.mp3"))];
+    let (dir, first) = scan(LibraryType::Music, &files, &HashMap::new()).await;
+    let mut stored = find(&first, ItemKind::Audio);
+    stored.file.as_mut().expect("file").size = Some(1);
+    stored.is_locked = true;
+    if let Some(audio) = &mut stored.audio {
+        audio.normalization_gain = Some(-3.5);
+    }
+    let previous: HashMap<ItemId, Item> = [(stored.id, stored)].into();
+    let second = probe_library(&dir.path().join("media"), LibraryType::Music, &previous).await;
+    let track = find(&second, ItemKind::Audio);
+    assert_ne!(
+        track.names.name, "Mp3 Title",
+        "AudioFileProber reads no tags into a locked item"
+    );
+    assert_eq!(
+        track
+            .audio
+            .as_ref()
+            .and_then(|audio| audio.normalization_gain),
+        Some(-3.5),
+        "the stored ReplayGain stays"
+    );
+    assert!(
+        track.run_time_ticks.is_some_and(|ticks| ticks > 0),
+        "the file's facts are still read"
+    );
+}
+
+#[tokio::test]
 async fn unreadable_files_get_no_facts() {
     let (_dir, items) = scan(LibraryType::Music, &[("A/B/01.mp3", None)], &HashMap::new()).await;
     let track = find(&items, ItemKind::Audio);
@@ -687,14 +718,30 @@ async fn a_failed_probe_records_nothing_about_the_file() {
         file.size = Some(1);
         file.file_modified = Some(then);
         file.sidecar_files.clone_from(&old_sidecars);
+        file.container = Some("mp3".to_owned());
+        file.total_bitrate = Some(128_000);
+    }
+    if let Some(audio) = &mut stored.audio {
+        audio.normalization_gain = Some(-2.0);
     }
     let previous: HashMap<ItemId, Item> = [(stored.id, stored)].into();
     let second = probe_library(&dir.path().join("media"), LibraryType::Music, &previous).await;
-    let file = find(&second, ItemKind::Audio).file.expect("file data");
+    let track = find(&second, ItemKind::Audio);
+    let file = track.file.clone().expect("file data");
     assert_eq!(
         (file.size, file.file_modified, file.sidecar_files),
         (Some(1), Some(then), old_sidecars),
         "the stored ones kept, so the next scan probes it again"
+    );
+    assert_eq!(
+        (file.container.as_deref(), file.total_bitrate),
+        (Some("mp3"), Some(128_000)),
+        "the stored facts kept: a later scan finding the file unchanged keeps them"
+    );
+    assert_eq!(
+        track.audio.and_then(|audio| audio.normalization_gain),
+        Some(-2.0),
+        "and the ReplayGain"
     );
 }
 

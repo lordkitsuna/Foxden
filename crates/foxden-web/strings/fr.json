@@ -888,6 +888,7 @@
  "SpecialFeatures": "Bonus",
  "StereoDownmixAlgorithmHelp": "Algorithme utilisé pour rééchantillonner l’audio multicanal en stéréo.",
  "StoryArc": "Arc narratif",
+ "StreamCountExceedsLimit": "Le nombre de flux dépasse la limite",
  "Studio": "Studio",
  "Studios": "Studios",
  "Subtitle": "Sous-titre",

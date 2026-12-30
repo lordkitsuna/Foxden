@@ -888,6 +888,7 @@
  "SpecialFeatures": "תכונות מיוחדות",
  "StereoDownmixAlgorithmHelp": "אלגוריתם להורדת איכות שמע מכמה ערוצים לסטריאו.",
  "StoryArc": "קשת הסיפור",
+ "StreamCountExceedsLimit": "מספר ההזרמות עבר את הגבול",
  "Studio": "סטודיו",
  "Studios": "אולפני",
  "Subtitle": "כתובית",

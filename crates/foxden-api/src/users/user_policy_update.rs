@@ -42,6 +42,41 @@ pub fn policy_update(policy: &UserPolicy) -> Result<PolicyUpdate<'_>, ApiError> 
     })
 }
 
+/// `UserPolicy`'s `[Required(AllowEmptyStrings = false)]` provider ids:
+/// missing, empty or white space fails model validation (400) before the
+/// action runs, as in Jellyfin. Stored empty, `AuthenticationProviderId`
+/// would mean the local password, which a sign-in provider's user does
+/// not have: a policy without it would make them sign in with none.
+///
+/// # Errors
+/// A provider id is blank.
+pub fn check_required(policy: &UserPolicy) -> Result<(), ApiError> {
+    let mut errors = Vec::new();
+    let required = [
+        (
+            "AuthenticationProviderId",
+            &policy.authentication_provider_id,
+        ),
+        (
+            "PasswordResetProviderId",
+            &policy.password_reset_provider_id,
+        ),
+    ];
+    for (name, value) in required {
+        if value.trim().is_empty() {
+            errors.push((
+                name.to_owned(),
+                vec![format!("The {name} field is required.")],
+            ));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(ApiError::Validation(errors))
+    }
+}
+
 fn granted_permissions(policy: &UserPolicy) -> Vec<PermissionKind> {
     use PermissionKind as Kind;
     let flags = [

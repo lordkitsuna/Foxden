@@ -888,6 +888,7 @@
  "SpecialFeatures": "Posebne Izdaje",
  "StereoDownmixAlgorithmHelp": "Algoritem uporabljen za downmix večkanalnega zvoka v stereo.",
  "StoryArc": "Opis Zgodbe",
+ "StreamCountExceedsLimit": "Število sočasnih predvajanj presega omejitev",
  "Studio": "Studio",
  "Studios": "Studiji",
  "Subtitle": "Podnapis",

@@ -801,8 +801,9 @@ Not measured unless said:
   checked on every request regardless
   (`hls_routes::losing_access_ends_the_next_request`).
 - A native remux or GPU job probes its file without the peak bitrate
-  (`probe_file_streams`): a Matroska file without usable Cues no longer
-  has every cluster read at each playback start.
+  and, for Matroska, the keyframes (`probe_file_streams`): a Matroska
+  file without usable Cues no longer has every cluster read at each
+  playback start.
 - A progressive video transcode waits at most Jellyfin's 1 s after its
   output appears, and stops waiting once the output holds 256 KiB: the
   wait is only there so an ffmpeg failing at once fails the request.

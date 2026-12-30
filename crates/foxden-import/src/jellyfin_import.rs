@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::Path;
 
+use chrono::DateTime;
+use chrono::Utc;
 use foxden_core::Item;
 use foxden_core::ItemId;
 use foxden_core::ServerPaths;
@@ -84,7 +86,12 @@ impl JellyfinImport {
         let mut items = ItemRows::read(source, target.data_dir)?;
         let paths = source.target_paths(target.data_dir);
         let metadata = ServerPaths::metadata_dir_of(target.data_dir);
-        let mut media = MediaRows::read(source, &paths, &metadata, &items.ids)?;
+        let modified: HashMap<ItemId, DateTime<Utc>> = items
+            .items
+            .iter()
+            .map(|item| (item.id, item.dates.date_modified))
+            .collect();
+        let mut media = MediaRows::read(source, &paths, &metadata, &items.ids, &modified)?;
         let mut images = ImageRows::read(source, &paths, &items.ids)?;
         for item in &mut items.items {
             item.images = images.images.remove(&item.id).unwrap_or_default();

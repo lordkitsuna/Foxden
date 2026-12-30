@@ -2,8 +2,10 @@
 //! shutdown.
 //!
 //! Every task gets a child of one cancellation token and should return when
-//! it is cancelled. Exits are logged; a task that ends early or panics is
-//! not restarted (none needs it yet).
+//! it is cancelled. Exits are logged when they happen (a panic when the
+//! tasks are joined, at shutdown; the panic message itself goes to stderr
+//! at once); a task that ends early or panics is not restarted (none
+//! needs it yet).
 
 use std::future::Future;
 use std::time::Duration;
@@ -21,8 +23,12 @@ pub enum TaskOutcome {
     Failed(String),
 }
 
-/// One finished task.
+/// One finished task (each is logged as it ends; the tests read these).
 #[derive(Debug)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "exits are logged as they happen; tests read them")
+)]
 pub struct TaskExit {
     pub name: &'static str,
     pub outcome: TaskOutcome,
@@ -64,9 +70,18 @@ impl TaskSupervisor {
     {
         let future = task(self.shutdown.child_token());
         self.tasks.spawn(async move {
+            // Logged as it ends: the set is joined only at shutdown, and a
+            // task failing earlier would be heard of only then.
             let outcome = match future.await {
-                Ok(()) => TaskOutcome::Finished,
-                Err(error) => TaskOutcome::Failed(format!("{error:#}")),
+                Ok(()) => {
+                    tracing::debug!(task = name, "task stopped");
+                    TaskOutcome::Finished
+                }
+                Err(error) => {
+                    let error = format!("{error:#}");
+                    tracing::error!(task = name, %error, "task failed");
+                    TaskOutcome::Failed(error)
+                }
             };
             TaskExit { name, outcome }
         });
@@ -98,18 +113,11 @@ impl TaskSupervisor {
     }
 }
 
-/// Logs a joined task; `None` for a panicked or aborted one.
+/// A joined task (logged when it ended); `None` for a panicked (logged
+/// here) or aborted one.
 fn log_exit(joined: Result<TaskExit, tokio::task::JoinError>) -> Option<TaskExit> {
     match joined {
-        Ok(exit) => {
-            match &exit.outcome {
-                TaskOutcome::Finished => tracing::debug!(task = exit.name, "task stopped"),
-                TaskOutcome::Failed(error) => {
-                    tracing::error!(task = exit.name, %error, "task failed");
-                }
-            }
-            Some(exit)
-        }
+        Ok(exit) => Some(exit),
         Err(error) if error.is_panic() => {
             tracing::error!(%error, "task panicked");
             None

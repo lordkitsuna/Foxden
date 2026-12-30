@@ -1886,8 +1886,8 @@
             "name": "commandId",
             "required": true,
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -3364,7 +3364,6 @@
             "name": "code",
             "required": true,
             "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -3397,7 +3396,6 @@
             "name": "code",
             "required": true,
             "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -3431,7 +3429,6 @@
             "name": "code",
             "required": true,
             "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -3550,7 +3547,7 @@
             "description": "A malformed request: an id, a parameter or the body."
           }
         },
-        "summary": "What this server is and which of its extensions are on."
+        "summary": "What this server is: its version and licence, the Jellyfin release it serves and its JPEG XL backend."
       }
     },
     "/foxden/System/Storage": {
@@ -3955,7 +3952,7 @@
             "description": "The link."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "No such provider, or no one person named: give Username (LDAP) or Subject (with the reason)."
           },
           "401": {
             "description": "Not signed in."
@@ -3964,10 +3961,10 @@
             "description": "Not an administrator."
           },
           "404": {
-            "description": "No such user or provider."
+            "description": "No such user."
           },
           "409": {
-            "description": "The account is linked to another user."
+            "description": "The account is linked to another user, or the user to another account there."
           },
           "502": {
             "description": "The provider cannot be reached."
@@ -4018,7 +4015,7 @@
             "description": "Unlinked."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "No NewPw (with the reason)."
           },
           "401": {
             "description": "Not signed in."
@@ -4113,7 +4110,7 @@
             "description": "Shown again."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "A folder other than a series or a season."
           },
           "401": {
             "description": "Not signed in."
@@ -4158,7 +4155,7 @@
             "description": "Hidden."
           },
           "400": {
-            "description": "A malformed request: an id, a parameter or the body."
+            "description": "A folder other than a series or a season."
           },
           "401": {
             "description": "Not signed in."

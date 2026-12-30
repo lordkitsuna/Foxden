@@ -888,6 +888,7 @@
  "SpecialFeatures": "Bonusmaterial",
  "StereoDownmixAlgorithmHelp": "Algorithmus um Mehrkanal-Audio zu Stereo-Audio herunterzumischen.",
  "StoryArc": "Handlungsstrang",
+ "StreamCountExceedsLimit": "Die Anzahl der Streams überschreitet das Limit",
  "Studio": "Studio",
  "Studios": "Studios",
  "Subtitle": "Untertitel",

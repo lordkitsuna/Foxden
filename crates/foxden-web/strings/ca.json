@@ -888,6 +888,7 @@
  "SpecialFeatures": "Contingut especial",
  "StereoDownmixAlgorithmHelp": "Algoritme fet servir per a barrejar l'àudio multicanal a estèreo.",
  "StoryArc": "Arc argumental",
+ "StreamCountExceedsLimit": "El nombre de fluxos excedeix el límit",
  "Studio": "Estudi",
  "Studios": "Estudis",
  "Subtitle": "Subtítol",

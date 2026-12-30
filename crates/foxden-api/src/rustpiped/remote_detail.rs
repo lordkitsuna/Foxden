@@ -20,7 +20,6 @@ use foxden_media::subtitles::html_decode;
 use foxden_providers::RustpipedClient;
 use foxden_providers::RustpipedKey;
 use foxden_providers::VideoDetail;
-use foxden_providers::VideoId;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -38,7 +37,8 @@ const MAX_KEPT: usize = 256;
 /// saved in the background, for the next opening.
 const OPEN_WAIT: Duration = Duration::from_secs(2);
 
-/// The video details read lately, by video id.
+/// The video details read lately, by owner and video id: a detail
+/// fetched with one owner's key names a manifest only that key may read.
 #[derive(Debug, Default)]
 pub struct RemoteDetails {
     kept: Mutex<HashMap<String, Kept>>,
@@ -51,21 +51,21 @@ struct Kept {
 }
 
 impl RemoteDetails {
-    fn get(&self, video: &VideoId) -> Option<Arc<VideoDetail>> {
+    fn get(&self, key: &str) -> Option<Arc<VideoDetail>> {
         let kept = self.kept.lock().expect("the detail cache is not poisoned");
-        kept.get(video.as_str())
+        kept.get(key)
             .filter(|kept| kept.read.elapsed() < KEEP)
             .map(|kept| Arc::clone(&kept.detail))
     }
 
-    fn put(&self, video: &VideoId, detail: Arc<VideoDetail>) {
+    fn put(&self, key: &str, detail: Arc<VideoDetail>) {
         let mut kept = self.kept.lock().expect("the detail cache is not poisoned");
         if kept.len() >= MAX_KEPT {
             kept.retain(|_, kept| kept.read.elapsed() < KEEP);
         }
         if kept.len() < MAX_KEPT {
             let read = Instant::now();
-            kept.insert(video.as_str().to_owned(), Kept { read, detail });
+            kept.insert(key.to_owned(), Kept { read, detail });
         }
     }
 }
@@ -85,7 +85,8 @@ pub async fn detail(
     ) else {
         return Ok(None);
     };
-    if let Some(detail) = state.rustpiped.details.get(&video) {
+    let cache_key = format!("{owner} {}", video.as_str());
+    if let Some(detail) = state.rustpiped.details.get(&cache_key) {
         return Ok(Some(detail));
     }
     let address = rustpiped_routes::load_settings(state)?.address;
@@ -98,7 +99,7 @@ pub async fn detail(
     let key = RustpipedKey::new(account.api_key);
     let client = RustpipedClient::try_new(&state.rustpiped.http, &address, &key)?;
     let detail = Arc::new(client.video_detail(&video).await?);
-    state.rustpiped.details.put(&video, Arc::clone(&detail));
+    state.rustpiped.details.put(&cache_key, Arc::clone(&detail));
     Ok(Some(detail))
 }
 

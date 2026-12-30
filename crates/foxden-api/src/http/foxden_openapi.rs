@@ -191,7 +191,7 @@ fn operation(
             "name": name,
             "in": "path",
             "required": true,
-            "schema": {"type": "string", "format": "uuid"}
+            "schema": path_schema(name)
         }));
     }
     for query in doc.query {
@@ -263,11 +263,45 @@ fn path_parameters(path: &str) -> Vec<&str> {
         .collect()
 }
 
+/// A path parameter's type: an id in GUID form, but for the few that
+/// are not (a Denkeeper command's number, a guest link's code, which is
+/// 32 hex digits without dashes).
+fn path_schema(name: &str) -> Value {
+    match name {
+        "commandId" => json!({"type": "integer", "format": "int64"}),
+        "code" => json!({"type": "string"}),
+        _ => json!({"type": "string", "format": "uuid"}),
+    }
+}
+
 fn query_schema(kind: QueryKind) -> Value {
     match kind {
         QueryKind::Text => json!({"type": "string"}),
         QueryKind::Guid => json!({"type": "string", "format": "uuid"}),
         QueryKind::Integer => json!({"type": "integer", "format": "int32"}),
         QueryKind::DateTime => json!({"type": "string", "format": "date-time"}),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_parameters_that_are_not_guids_say_so() {
+        assert_eq!(
+            path_schema("commandId"),
+            json!({"type": "integer", "format": "int64"}),
+            "Denkeeper's command number"
+        );
+        assert_eq!(
+            path_schema("code"),
+            json!({"type": "string"}),
+            "a guest link's code has no dashes"
+        );
+        assert_eq!(
+            path_schema("userId"),
+            json!({"type": "string", "format": "uuid"})
+        );
     }
 }

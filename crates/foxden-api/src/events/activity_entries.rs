@@ -10,12 +10,32 @@ use foxden_model::generated::objects::BaseItemDto;
 use foxden_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
-/// `string.Format(GetLocalizedString(phrase), values)`.
+/// `string.Format(GetLocalizedString(phrase), values)`: each `{n}` of the
+/// phrase becomes the nth value, in one pass (a value holding `{1}`, as
+/// an item or device name may, stays as it is).
 fn phrase(culture: &str, name: &str, values: &[&str]) -> String {
-    let mut text = foxden_core::localization::localized_string(name, culture);
-    for (index, value) in values.iter().enumerate() {
-        text = text.replace(&format!("{{{index}}}"), value);
+    let template = foxden_core::localization::localized_string(name, culture);
+    let mut text = String::with_capacity(template.len());
+    let mut rest = template.as_str();
+    while let Some(open) = rest.find('{') {
+        text.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let placeholder = after.find('}').and_then(|close| {
+            let index: usize = after[..close].parse().ok()?;
+            Some((close, *values.get(index)?))
+        });
+        match placeholder {
+            Some((close, value)) => {
+                text.push_str(value);
+                rest = &after[close + 1..];
+            }
+            None => {
+                text.push('{');
+                rest = after;
+            }
+        }
     }
+    text.push_str(rest);
     text
 }
 
@@ -400,6 +420,19 @@ mod tests {
         let stopped = playback("en-US", play, false).expect("a video");
         assert_eq!(stopped.name, "ann has finished playing Andor - Pilot on TV");
         assert_eq!(stopped.kind, "VideoPlaybackStopped");
+        let braced = BaseItemDto {
+            name: Some("Episode {2}".to_owned()),
+            ..media.clone()
+        };
+        let braced_play = Playback {
+            media: &braced,
+            ..play
+        };
+        assert_eq!(
+            playback("en-US", braced_play, false).expect("a video").name,
+            "ann has finished playing Andor - Episode {2} on TV",
+            "a value is not formatted again"
+        );
         let book = BaseItemDto {
             media_type: MediaType::Book,
             ..media.clone()

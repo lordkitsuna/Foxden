@@ -68,28 +68,22 @@ impl SubtitleTrack {
     /// Resolves when the track has loaded (or failed), or after a few
     /// seconds, whichever comes first; it does not borrow the track.
     pub fn loaded(&self) -> impl Future<Output = ()> + use<> {
-        let element = self.element.clone();
-        async move {
-            if element.ready_state() >= HtmlTrackElement::LOADED {
-                return;
-            }
-            let promise = Promise::new(&mut |resolve, _reject| {
-                drop(element.add_event_listener_with_callback("load", &resolve));
-                drop(element.add_event_listener_with_callback("error", &resolve));
-                if let Some(window) = web_sys::window() {
-                    drop(
-                        window.set_timeout_with_callback_and_timeout_and_arguments_0(
-                            &resolve,
-                            READY_TIMEOUT_MILLISECONDS,
-                        ),
-                    );
-                }
-            });
-            drop(JsFuture::from(promise).await);
-        }
+        wait_for_load(self.element.clone(), Some(READY_TIMEOUT_MILLISECONDS))
     }
 
-    /// Applies an offset asked for before the track had loaded.
+    /// Resolves when the track has loaded (or failed), however long it
+    /// takes; it does not borrow the track.
+    pub fn finished_loading(&self) -> impl Future<Output = ()> + use<> {
+        wait_for_load(self.element.clone(), None)
+    }
+
+    /// Whether an offset waits for the track to load.
+    pub fn has_pending_offset(&self) -> bool {
+        self.offset != 0.0
+    }
+
+    /// Applies an offset asked for before the track had loaded (kept
+    /// waiting while it still has not).
     pub fn apply_pending_offset(&mut self) {
         let offset = self.offset;
         self.offset = 0.0;
@@ -104,7 +98,7 @@ impl SubtitleTrack {
         let cues = self.element.track().and_then(|track| track.cues());
         let Some(cues) = cues.filter(|_| self.element.ready_state() >= HtmlTrackElement::LOADED)
         else {
-            // Not loaded yet: `ready` applies it.
+            // Not loaded yet: `apply_pending_offset` applies it.
             self.offset += seconds;
             return;
         };
@@ -127,6 +121,22 @@ impl SubtitleTrack {
         self.element.remove();
         self.layer.set_text_content(None);
     }
+}
+
+/// Resolves when `element` has loaded or failed, or after
+/// `timeout_milliseconds` when given.
+async fn wait_for_load(element: HtmlTrackElement, timeout_milliseconds: Option<i32>) {
+    if element.ready_state() >= HtmlTrackElement::LOADED {
+        return;
+    }
+    let promise = Promise::new(&mut |resolve, _reject| {
+        drop(element.add_event_listener_with_callback("load", &resolve));
+        drop(element.add_event_listener_with_callback("error", &resolve));
+        if let (Some(window), Some(timeout)) = (web_sys::window(), timeout_milliseconds) {
+            drop(window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, timeout));
+        }
+    });
+    drop(JsFuture::from(promise).await);
 }
 
 /// Puts `track`'s active cues into `layer`, one block each.

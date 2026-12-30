@@ -47,7 +47,7 @@ async fn a_user_links_rustpiped_from_their_settings(pool: PgPool) {
     let erin = sign_in_erin(&f).await;
     let page = "/web/settings/subscriptions";
     let shown = page_text(&f, &erin, page).await;
-    assert!(shown.contains("has not set up rustpiped"), "{shown}");
+    assert!(shown.contains("has not set up Renard"), "{shown}");
     assert!(!shown.contains(r#"name="key""#), "no form: {shown}");
 
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -151,4 +151,43 @@ async fn a_channel_is_tracked_from_its_menu(pool: PgPool) {
     assert_eq!(location(&untracked), page(episode));
     let shown = page_text(&f, &erin, &page(series)).await;
     assert!(shown.contains("Start tracking this channel"), "{shown}");
+}
+
+/// A home card's "Stop tracking" (the hide form) on a tracked channel
+/// clears the tracking instead of hiding the channel, which would also
+/// drop it from its own library's Next Up (ADR 0083).
+#[foxden_test_database::test]
+async fn a_cards_stop_tracking_untracks_a_tracked_channel(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let [series, _season, episode, _] = crate::web_pages::save_show(&f).await;
+    let erin = sign_in_erin(&f).await;
+    sqlx::query(
+        "UPDATE libraries SET owner_id = (SELECT id FROM users WHERE username = 'erin')
+         WHERE id = $1",
+    )
+    .bind(f.movies.as_uuid())
+    .execute(&pool)
+    .await
+    .expect("owned");
+    let simple = |id: foxden_core::ItemId| id.as_uuid().simple().to_string();
+    let tracked = format!("/web/item/{}/tracked", simple(episode));
+    send(&f, "POST", &tracked, Some(&erin), Some("value=true")).await;
+
+    let hide = format!("/web/item/{}/hidden", simple(series));
+    let answer = send(
+        &f,
+        "POST",
+        &hide,
+        Some(&erin),
+        Some("value=true&next=/web/"),
+    )
+    .await;
+    assert_eq!(location(&answer), "/web/");
+    let shown = page_text(&f, &erin, &format!("/web/item/{}", simple(series))).await;
+    assert!(shown.contains("Start tracking this channel"), "{shown}");
+    let hidden: i64 = sqlx::query_scalar("SELECT count(*) FROM hidden_resume_items")
+        .fetch_one(&pool)
+        .await
+        .expect("hidden marks");
+    assert_eq!(hidden, 0, "the channel is not hidden");
 }

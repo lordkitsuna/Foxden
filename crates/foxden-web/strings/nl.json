@@ -888,6 +888,7 @@
  "SpecialFeatures": "Speciale extra's",
  "StereoDownmixAlgorithmHelp": "Algoritme dat gebruikt wordt om multikanaals geluid naar stereo te downmixen.",
  "StoryArc": "Verhaallijn",
+ "StreamCountExceedsLimit": "Het aantal streams overschrijdt de limiet",
  "Studio": "Studio",
  "Studios": "Studio's",
  "Subtitle": "Ondertiteling",

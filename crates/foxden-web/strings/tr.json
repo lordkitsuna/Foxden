@@ -888,6 +888,7 @@
  "SpecialFeatures": "Özel Özellikler",
  "StereoDownmixAlgorithmHelp": "Çok kanallı sesi stereoya düşürmek için kullanılan algoritma.",
  "StoryArc": "Olay Örgüsü",
+ "StreamCountExceedsLimit": "Akış sayısı sınırı aşıldı",
  "Studio": "Stüdyo",
  "Studios": "Yapım Stüdyoları",
  "Subtitle": "Alt yazı",

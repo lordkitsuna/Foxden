@@ -65,7 +65,6 @@ use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::MusicHandle;
 use crate::sync_play_link::PendingLoad;
 use crate::sync_play_link::PlayerHandle;
-use crate::track_item::TrackItem;
 use crate::track_item::TrackItems;
 use crate::utc_time::UtcTime;
 
@@ -282,12 +281,15 @@ impl MusicPlayback {
         };
         let target = self.target.get_value();
         leptos::task::spawn_local(async move {
-            let entries = look_up_tracks(&target, &play.item_ids).await;
-            let start = &play.item_ids[play.start_index];
-            let index = entries
+            let found = look_up_tracks(&target, &play.item_ids).await;
+            // The start item's place among the tracks kept (the first
+            // when it is not one), counted by place: a track may be
+            // asked for twice.
+            let index = found
                 .iter()
-                .position(|entry| &entry.id == start)
+                .position(|(at, _)| *at == play.start_index)
                 .unwrap_or(0);
+            let entries: Vec<QueueEntry> = found.into_iter().map(|(_, entry)| entry).collect();
             if !entries.is_empty() {
                 self.take(entries, index, play.mode, play.start_seconds);
             }
@@ -1264,21 +1266,32 @@ struct GainAnswer {
     normalization_gain: Option<f32>,
 }
 
-/// The tracks among `ids`, in that order (unknown ones, videos and
-/// folders left out).
-async fn look_up_tracks(target: &MusicTarget, ids: &[String]) -> Vec<QueueEntry> {
-    let mut found = Vec::new();
+/// The tracks among `ids`, in that order, each with its place in `ids`
+/// (unknown ones, videos and folders left out; a track listed twice, as
+/// a playlist may list it, is there twice).
+async fn look_up_tracks(target: &MusicTarget, ids: &[String]) -> Vec<(usize, QueueEntry)> {
+    let mut found: Vec<QueueEntry> = Vec::new();
     for chunk in ids.chunks(LOOKUP_CHUNK) {
         let path = format!("Items?Ids={}&UserId={}", chunk.join(","), target.user_id);
         let Ok(answer) = target.api.get_json::<TrackItems>(&path).await else {
             return Vec::new();
         };
-        found.extend(answer.items.into_iter().filter(TrackItem::is_track));
+        for item in answer.items {
+            if item.is_track() {
+                found.push(item.into_entry());
+            }
+        }
     }
+    in_order(ids, &found)
+}
+
+/// The entries of `found` in the order of `ids`, each with its place
+/// there; an id listed twice gives its entry twice.
+fn in_order(ids: &[String], found: &[QueueEntry]) -> Vec<(usize, QueueEntry)> {
     let mut entries = Vec::new();
-    for id in ids {
-        if let Some(at) = found.iter().position(|item| &item.id == id) {
-            entries.push(found.swap_remove(at).into_entry());
+    for (at, id) in ids.iter().enumerate() {
+        if let Some(entry) = found.iter().find(|entry| &entry.id == id) {
+            entries.push((at, entry.clone()));
         }
     }
     entries
@@ -1292,4 +1305,45 @@ fn cookie_path() -> String {
         .and_then(|base| Url::new(&base).ok())
         .map_or_else(|| "/".to_owned(), |url| url.pathname());
     format!("{base}web")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str) -> QueueEntry {
+        QueueEntry {
+            id: id.to_owned(),
+            name: String::new(),
+            artists: String::new(),
+            album: String::new(),
+            image: None,
+            seconds: 60.0,
+            has_lyrics: None,
+            gain: None,
+            album_id: None,
+        }
+    }
+
+    #[test]
+    fn a_track_asked_for_twice_is_queued_twice() {
+        let ids: Vec<String> = ["a", "video", "b", "a"]
+            .iter()
+            .map(|id| (*id).to_owned())
+            .collect();
+        let found = [entry("b"), entry("a")];
+        let places: Vec<(usize, String)> = in_order(&ids, &found)
+            .into_iter()
+            .map(|(at, entry)| (at, entry.id))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                (0, "a".to_owned()),
+                (2, "b".to_owned()),
+                (3, "a".to_owned())
+            ],
+            "in the asked order, the video left out, a twice"
+        );
+    }
 }

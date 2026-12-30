@@ -888,6 +888,7 @@
  "SpecialFeatures": "特殊機能",
  "StereoDownmixAlgorithmHelp": "アルゴリズムは、多チャンネル音声をステレオにダウンミックスする際に使用されます。",
  "StoryArc": "ストーリー",
+ "StreamCountExceedsLimit": "同時ストリーム数の上限を超えています",
  "Studio": "スタジオ",
  "Studios": "スタジオ",
  "Subtitle": "字幕",

@@ -23,7 +23,7 @@ use crate::http::foxden_openapi::FoxdenDoc;
 pub const ABOUT_DOCS: &[FoxdenDoc] = &[FoxdenDoc {
     method: Method::GET,
     path: "/foxden/System/About",
-    summary: "What this server is and which of its extensions are on.",
+    summary: "What this server is: its version and licence, the Jellyfin release it serves and its JPEG XL backend.",
     access: Access::Anonymous,
     query: &[],
     body: None,

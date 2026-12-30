@@ -888,6 +888,7 @@
  "SpecialFeatures": "Specialiosios funkcijos",
  "StereoDownmixAlgorithmHelp": "Algoritmas, naudojamas daugiakanaliam garsui sumaišyti į stereofoninį.",
  "StoryArc": "Pasakojimo struktūra",
+ "StreamCountExceedsLimit": "Srautų skaičius viršija leistiną ribą",
  "Studio": "Studija",
  "Studios": "Studijos",
  "Subtitle": "Subtitras",

@@ -285,8 +285,17 @@ impl<'a> Argument<'a> {
         self.text().split(',').filter_map(leading_number).collect()
     }
 
+    /// `\i`, `\u`, `\s`: 0 or 1 (`argtoi32`, truncated); other values
+    /// reset to the style's, as in libass.
     fn flag(self) -> Option<bool> {
-        self.number().map(|value| value != 0.0)
+        let value = self.number()?.trunc();
+        if value == 0.0 {
+            Some(false)
+        } else if value == 1.0 {
+            Some(true)
+        } else {
+            None
+        }
     }
 }
 
@@ -303,14 +312,15 @@ fn make_tag(name: &str, argument: Argument<'_>) -> Option<AssTag> {
 fn style_tag(name: &str, argument: Argument<'_>) -> Option<AssTag> {
     let number = argument.number();
     Some(match name {
-        "b" => AssTag::Bold(number.map(bold_weight)),
+        "b" => AssTag::Bold(number.and_then(bold_weight)),
         "i" => AssTag::Italic(argument.flag()),
         "u" => AssTag::Underline(argument.flag()),
         "s" => AssTag::StrikeOut(argument.flag()),
         "bord" => AssTag::Border(number.map(|value| value.max(0.0))),
         "xbord" => AssTag::BorderX(number.map(|value| value.max(0.0))),
         "ybord" => AssTag::BorderY(number.map(|value| value.max(0.0))),
-        "shad" => AssTag::Shadow(number),
+        // libass holds `\shad` at 0 or more, not `\xshad` and `\yshad`.
+        "shad" => AssTag::Shadow(number.map(|value| value.max(0.0))),
         "xshad" => AssTag::ShadowX(number),
         "yshad" => AssTag::ShadowY(number),
         // libass's limits (`BLUR_MAX_RADIUS`, `MAX_BE`).
@@ -349,7 +359,13 @@ fn layout_tag(name: &str, argument: Argument<'_>) -> Option<AssTag> {
                 .and_then(numpad)
                 .filter(|value| (1..=9).contains(value))?,
         ),
-        "a" => AssTag::Alignment(ass_script::legacy_alignment(numpad(number?)?)),
+        "a" => {
+            // libass takes 1 to 11 and reads VSFilter's \a4 and \a8 (no
+            // column) as \a5.
+            let legacy = numpad(number?).filter(|value| (1..=11).contains(value))?;
+            let legacy = if legacy & 3 == 0 { 5 } else { legacy };
+            AssTag::Alignment(ass_script::legacy_alignment(legacy))
+        }
         "pos" | "org" => {
             let values = argument.numbers();
             let (x, y) = (*values.first()?, *values.get(1)?);
@@ -367,9 +383,10 @@ fn layout_tag(name: &str, argument: Argument<'_>) -> Option<AssTag> {
         "fr" | "frz" => AssTag::RotateZ(number),
         "fax" => AssTag::ShearX(number),
         "fay" => AssTag::ShearY(number),
-        "k" => AssTag::Karaoke(KaraokeKind::Instant, number.unwrap_or(0.0)),
-        "kf" | "K" => AssTag::Karaoke(KaraokeKind::Sweep, number.unwrap_or(0.0)),
-        "ko" => AssTag::Karaoke(KaraokeKind::Outline, number.unwrap_or(0.0)),
+        // Without an argument a syllable lasts 100 centiseconds (libass).
+        "k" => AssTag::Karaoke(KaraokeKind::Instant, number.unwrap_or(100.0)),
+        "kf" | "K" => AssTag::Karaoke(KaraokeKind::Sweep, number.unwrap_or(100.0)),
+        "ko" => AssTag::Karaoke(KaraokeKind::Outline, number.unwrap_or(100.0)),
         "q" => AssTag::WrapStyle(number.and_then(numpad).filter(|style| *style <= 3)?),
         "r" => {
             let style = argument.text();
@@ -429,19 +446,24 @@ fn slot(name: &str) -> ColorSlot {
     }
 }
 
-/// `\b`'s argument: 0 and 1 normal and bold, other values a weight.
-fn bold_weight(value: f64) -> u16 {
+/// `\b`'s argument (`argtoi32`, truncated): 0 and 1 normal and bold,
+/// 100 or more a weight; other values reset to the style's, as in
+/// libass.
+fn bold_weight(value: f64) -> Option<u16> {
+    let value = value.trunc();
+    if value == 0.0 {
+        return Some(400);
+    }
+    if value == 1.0 {
+        return Some(700);
+    }
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "clamped to font weights"
     )]
-    let weight = value.clamp(0.0, 1000.0) as u16;
-    match weight {
-        0 => 400,
-        1 => 700,
-        weight => weight,
-    }
+    let weight = value.min(1000.0) as u16;
+    (value >= 100.0).then_some(weight)
 }
 
 fn numpad(value: f64) -> Option<u8> {
@@ -657,6 +679,30 @@ mod tests {
                 AssTag::Drawing(1),
                 AssTag::Drawing(0),
             ]
+        );
+        assert_eq!(
+            parse_block(r"\a4\a8\a9\a0"),
+            vec![
+                AssTag::Alignment(7),
+                AssTag::Alignment(7),
+                AssTag::Alignment(4),
+            ],
+            "SSA alignments as libass reads them"
+        );
+        assert_eq!(
+            parse_block(r"\b2\b-1\i2\u1\s0\shad-2\xshad-2\k\kf"),
+            vec![
+                AssTag::Bold(None),
+                AssTag::Bold(None),
+                AssTag::Italic(None),
+                AssTag::Underline(Some(true)),
+                AssTag::StrikeOut(Some(false)),
+                AssTag::Shadow(Some(0.0)),
+                AssTag::ShadowX(Some(-2.0)),
+                AssTag::Karaoke(KaraokeKind::Instant, 100.0),
+                AssTag::Karaoke(KaraokeKind::Sweep, 100.0),
+            ],
+            "libass's invalid values reset, \\shad is not negative, \\k is 1 s"
         );
         assert_eq!(leading_number("2.5px"), Some(2.5));
         assert_eq!(leading_number("-3"), Some(-3.0));

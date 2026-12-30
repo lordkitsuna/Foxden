@@ -182,6 +182,41 @@ fn slice_segments_of_a_picture_are_gathered() {
 }
 
 #[test]
+fn prefix_sei_between_slice_segments_keeps_the_picture() {
+    // A prefix SEI (a user data message) before every slice segment but
+    // a picture's first, as decoding unit information SEI come
+    // (7.4.2.4.4 allows them anywhere before the last one).
+    const SEI: [u8; 8] = [0, 0, 1, 39 << 1, 1, 5, 0, 0x80];
+    let data =
+        std::fs::read(common::fixture("hevc_slices_cropped", "hevc")).expect("fixture stream");
+    let mut with_sei = Vec::with_capacity(data.len() * 2);
+    let mut copied = 0;
+    for unit in common::nal_units(&data) {
+        let first_in_picture = data[unit.start + 2] & 0x80 != 0;
+        if unit.kind < 32 && !first_in_picture {
+            let start_code = unit.start - 3;
+            with_sei.extend_from_slice(&data[copied..start_code]);
+            with_sei.extend_from_slice(&SEI);
+            copied = start_code;
+        }
+    }
+    with_sei.extend_from_slice(&data[copied..]);
+    assert!(with_sei.len() > data.len(), "SEI were inserted");
+
+    let mut stream = HevcStream::new();
+    stream.push(0, &with_sei).expect("the stream parses");
+    stream.finish().expect("the stream ends");
+    let mut decoded = 0;
+    while let Some(event) = stream.next_event() {
+        if let StreamEvent::Decode(picture) = event {
+            assert_eq!(picture.slice_offsets.len(), 3, "{:?}", picture.id);
+            decoded += 1;
+        }
+    }
+    assert_eq!(decoded, 24, "pictures decoded");
+}
+
+#[test]
 fn wavefront_slices_with_many_entry_points_parse() {
     // 36 CTU rows: 35 entry points in each slice header (ADR 0075).
     let run = check_order("hevc_wavefronts");

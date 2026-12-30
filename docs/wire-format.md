@@ -552,7 +552,10 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   ignoring case, or taken → 400), then the configuration is stored. 204.
   A missing `Configuration` is a 400 before anything changes (Jellyfin: a
   null dereference, 500, after the rename; M1 review J).
-- `POST /Users/{userId}/Policy` (`RequiresElevation`): 404; removing the
+- `POST /Users/{userId}/Policy` (`RequiresElevation`): a blank or missing
+  `AuthenticationProviderId` or `PasswordResetProviderId` is a validation
+  400 before anything else (`[Required(AllowEmptyStrings = false)]`;
+  stored empty, the first would mean the local password); 404; removing the
   last administrator → 403 "There must be at least one user in the system
   with administrative access."; disabling an administrator → 403
   "Administrators cannot be disabled."; disabling the last enabled user →
@@ -1184,9 +1187,10 @@ Ported in `foxden_api::user_views_routes` (P8.2d), with the obsolete
   images, refresh) answer 404 for it.
 - Not yet: views grouped by `GroupedFolders` (Jellyfin merges those
   libraries into one "Movies"/"TV Shows" view; we list them as they
-  are), `presetViews` (Jellyfin wraps the library in a view), the
-  "Folders" view (`EnableFolderView`), channels and Live TV
-  (`includeExternalContent`), playlists libraries; `/Items` with a user
+  are), `presetViews` (Jellyfin wraps the library in a view), channels
+  and Live TV (`includeExternalContent`), playlists libraries (the
+  "Folders" view, `EnableFolderView`, is in `folders_view`, its
+  `ChildCount` the libraries the user may see); `/Items` with a user
   and no parent lists the user root's children, where Jellyfin lists
   `GetUserViews` (so the playlists view is missing there).
 

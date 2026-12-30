@@ -168,8 +168,16 @@ pub async fn callback(
             let error: String = error.chars().take(MAX_LOGGED_ERROR).collect();
             tracing::info!(?error, "the provider ended the sign-in");
         }
-        let mut response =
-            login_page::form(&state, &caller, Some("FoxdenSignInRefused"), None).await;
+        // A link the user gave up at the provider goes back to their
+        // sign-in settings, not to a sign-in form for someone signed in.
+        let mut response = if caller.is_oidc_linking() {
+            sign_in_settings_page::link_failed(
+                &caller,
+                &ApiFailure::Status(StatusCode::BAD_REQUEST),
+            )
+        } else {
+            login_page::form(&state, &caller, Some("FoxdenSignInRefused"), None).await
+        };
         forget_binding(&caller, &mut response);
         return response;
     };

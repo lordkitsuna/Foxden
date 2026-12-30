@@ -36,6 +36,9 @@ const BEHIND: f64 = 20.0;
 /// be jumped to: the stream may start a seek at the keyframe after it
 /// (ffmpeg reading an HLS source), and the video would wait at the gap.
 const LATE_START: f64 = 10.0;
+/// The widest hole between buffered ranges that `skip_gap` jumps; a
+/// wider one before the next segment to fetch is fetched again.
+const SMALL_GAP: f64 = 1.5;
 /// Milliseconds between checks while the buffer is full.
 const IDLE_MS: i32 = 500;
 /// The longest pause between retries of a failed fetch.
@@ -127,6 +130,9 @@ async fn feed(
     let mut serving_seek: Option<f64> = None;
     // Whether a segment was appended for the seek being served.
     let mut seek_fed = false;
+    // The segment last gone back to for a hole (`hole_refill`): once
+    // each, so a segment that does not fill it is not fetched forever.
+    let mut refilled: Option<usize> = None;
     while current() {
         let position = video.current_time();
         if !video.seeking() {
@@ -142,6 +148,12 @@ async fn feed(
             video.set_current_time(start + 0.01);
         }
         skip_gap(video, buffer);
+        if let Some(index) = hole_refill(&ranges(buffer), position, playlist, next)
+            && refilled != Some(index)
+        {
+            refilled = Some(index);
+            next = index;
+        }
         let Some(segment) = playlist.segments.get(next) else {
             if source.ready_state() == MediaSourceReadyState::Open && !buffer.updating() {
                 drop(source.end_of_stream());
@@ -186,6 +198,31 @@ fn late_start(ranges: &[(f64, f64)], position: f64) -> Option<f64> {
         .find(|start| *start > position && *start - position <= LATE_START)
 }
 
+/// The segment to go back to when the buffered range playing at
+/// `position` ends before a later range, with segment `next` (or the
+/// stream's end, every segment fetched) past the hole between them:
+/// nothing would fetch the hole, and playback would stop at the range's
+/// end. That happens after a seek forward to what was not buffered and
+/// back to what still was: fetching went on from the seek forward.
+fn hole_refill(
+    ranges: &[(f64, f64)],
+    position: f64,
+    playlist: &MediaPlaylist,
+    next: usize,
+) -> Option<usize> {
+    let end = ranges
+        .iter()
+        .find(|(start, end)| *start <= position + 0.3 && position < *end)
+        .map(|(_, end)| *end)?;
+    let later = ranges.iter().any(|(start, _)| *start > end + SMALL_GAP);
+    let next_start = playlist
+        .segments
+        .get(next)
+        .map_or_else(|| playlist.duration(), |segment| segment.start);
+    let index = playlist.index_at(end);
+    (later && next_start > end + SMALL_GAP && index < next).then_some(index)
+}
+
 /// Jumps a stalled video over a small hole between buffered ranges (the
 /// audio and video of neighbouring segments need not meet exactly).
 fn skip_gap(video: &HtmlMediaElement, buffer: &SourceBuffer) {
@@ -196,7 +233,7 @@ fn skip_gap(video: &HtmlMediaElement, buffer: &SourceBuffer) {
     }
     let position = video.current_time();
     for (start, _) in ranges(buffer) {
-        if start > position && start - position < 1.5 {
+        if start > position && start - position < SMALL_GAP {
             video.set_current_time(start + 0.01);
             return;
         }
@@ -325,6 +362,54 @@ mod tests {
     fn a_seek_whose_data_starts_a_little_later_goes_there() {
         // Audio from 72.5, video from the keyframe at 76: data from 76.
         assert_eq!(late_start(&[(0.0, 6.0), (76.0, 90.0)], 72.5), Some(76.0));
+    }
+
+    fn playlist(segments: usize) -> MediaPlaylist {
+        let mut text = String::from("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n");
+        for index in 0..segments {
+            text.push_str(&format!("#EXTINF:5.000000, nodesc\n{index}.mp4\n"));
+        }
+        MediaPlaylist::parse(&text, "main.m3u8")
+    }
+
+    #[test]
+    fn a_hole_after_the_playing_range_is_fetched() {
+        let playlist = playlist(40);
+        // Played to 80, sought to 85 (fetched on to 115), sought back to
+        // 70: segment 23 (115) is next, 80 to 85 has nothing.
+        let ranges = [(65.0, 80.0), (85.0, 115.0)];
+        assert_eq!(hole_refill(&ranges, 70.0, &playlist, 23), Some(16));
+        assert_eq!(
+            hole_refill(&ranges, 70.0, &playlist, 40),
+            Some(16),
+            "every segment fetched"
+        );
+    }
+
+    #[test]
+    fn ranges_fetched_on_in_order_have_no_hole() {
+        let playlist = playlist(40);
+        assert_eq!(hole_refill(&[(65.0, 80.0)], 70.0, &playlist, 16), None);
+        assert_eq!(
+            hole_refill(&[(65.0, 78.0)], 70.0, &playlist, 16),
+            None,
+            "a range ending short of the playlist's times, nothing after it"
+        );
+        assert_eq!(
+            hole_refill(&[(65.0, 80.0), (81.0, 90.0)], 70.0, &playlist, 18),
+            None,
+            "a small gap, which skip_gap jumps"
+        );
+        assert_eq!(
+            hole_refill(&[(65.0, 80.0), (85.0, 115.0)], 90.0, &playlist, 23),
+            None,
+            "playing in the later range"
+        );
+        assert_eq!(
+            hole_refill(&[(65.0, 80.0), (85.0, 115.0)], 72.5, &playlist, 16),
+            None,
+            "the hole's segment is next anyway"
+        );
     }
 
     #[test]

@@ -357,7 +357,7 @@ fn changes(stored: &HashMap<ItemId, Item>, items: &[ScannedItem]) -> LibraryChan
 
 /// Leaves out the library artwork administrators deleted (ADR 0018),
 /// whichever step found it.
-fn drop_hidden_images(items: &mut [ScannedItem]) {
+pub(crate) fn drop_hidden_images(items: &mut [ScannedItem]) {
     for scanned in items {
         let item = &mut scanned.item;
         let hidden = &item.hidden_images;

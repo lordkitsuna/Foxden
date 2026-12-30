@@ -274,6 +274,16 @@ async fn the_playlists_view(pool: PgPool) {
     assert_eq!(common::names(&listed), ["Mix"]);
     assert_eq!(listed["Items"][0]["Id"], json!(mix));
     assert_eq!(listed["Items"][0]["ChildCount"], 1, "without the field");
+    let without_user_data = common::list(
+        &f,
+        "admin-token",
+        &format!("/Items?userId={admin}&parentId={folder}&enableUserData=false"),
+    )
+    .await;
+    assert_eq!(
+        without_user_data["Items"][0]["ChildCount"], 1,
+        "nor user data"
+    );
 }
 
 #[foxden_test_database::test]

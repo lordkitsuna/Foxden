@@ -888,6 +888,7 @@
  "SpecialFeatures": "Særlige funktioner",
  "StereoDownmixAlgorithmHelp": "Algoritme brugt til at nedskalere flerkanals lyd til stereo.",
  "StoryArc": "Handlingsgang",
+ "StreamCountExceedsLimit": "Antallet af streams overskrider grænsen",
  "Studio": "Studio",
  "Studios": "Studier",
  "Subtitle": "Undertekster",

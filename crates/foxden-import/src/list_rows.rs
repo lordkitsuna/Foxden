@@ -140,7 +140,10 @@ impl ListRows {
         }
     }
 
-    /// The playlist's owner, open access and shares (users that exist).
+    /// The playlist's owner, open access and shares (users that exist,
+    /// each once: Jellyfin keeps the list a client sent, repeats
+    /// included; the first is kept, as the playlist routes here keep it,
+    /// and a second would break `playlist_shares`' key and the import).
     fn push_access(
         &mut self,
         playlist: ItemId,
@@ -172,12 +175,13 @@ impl ListRows {
             .map(Vec::as_slice)
             .unwrap_or_default();
         let mut position = 0;
+        let mut shared = HashSet::new();
         for share in shares {
             let Some(user) = share.get("UserId").and_then(Value::as_str) else {
                 continue;
             };
             let user = source_values::guid(user)?;
-            if !users.contains(&user) {
+            if !users.contains(&user) || !shared.insert(user) {
                 continue;
             }
             let can_edit = share

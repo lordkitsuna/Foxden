@@ -174,7 +174,4 @@ mod tests {
         assert!(!differs_from_album(&track(1, 'a'), &[guid('a')]), "same");
         assert!(differs_from_album(&track(1, 'b'), &[guid('a')]), "a guest");
     }
-
-    #[test]
-    fn lengths_read_like_jellyfin_web() {}
 }

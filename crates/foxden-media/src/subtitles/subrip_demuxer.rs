@@ -38,7 +38,10 @@ pub fn read(text: &str) -> Vec<TextPacket> {
     let mut current: Option<Timing> = None;
     while !reader.is_at_end() {
         let file_position = reader.position();
-        let line = reader.read_line();
+        // libavformat stops at invalid data (a NUL) and keeps what it read.
+        let Some(line) = reader.read_line() else {
+            break;
+        };
         if line.is_empty() {
             continue;
         }
@@ -55,7 +58,9 @@ pub fn read(text: &str) -> Vec<TextPacket> {
                 cues.text.push_str(&held);
                 cues.text.push('\n');
             }
-            if leading_integer(line).is_some() {
+            // `strtol(line) < 0 || line == pline`: a negative number is
+            // text, not an index.
+            if leading_integer(line).is_some_and(|number| number >= 0) {
                 line.clone_into(&mut cues.held);
             } else {
                 cues.text.push_str(line);
@@ -235,5 +240,17 @@ mod tests {
             ["kept\n7 dwarves\nsing", "end\n2024"],
             "indexes dropped, text kept"
         );
+        let cues = read(
+            "1\n00:00:01,000 --> 00:00:02,000\ncold\n-5 degrees\n\n2\n00:00:03,000 --> 00:00:04,000\nend\n",
+        );
+        assert_eq!(
+            cues[0].text, "cold\n-5 degrees",
+            "a negative number is text"
+        );
+        let cues = read(
+            "1\n00:00:01,000 --> 00:00:02,000\nkept\n\0\n2\n00:00:03,000 --> 00:00:04,000\nlost\n",
+        );
+        let texts: Vec<&str> = cues.iter().map(|cue| cue.text.as_str()).collect();
+        assert_eq!(texts, ["kept"], "a NUL ends the file, its cue kept");
     }
 }

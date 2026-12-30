@@ -886,6 +886,7 @@
  "SpecialFeatures": "Ekstra innhold",
  "StereoDownmixAlgorithmHelp": "Algoritme benyttet til å mikse ned multikanals lyd til stereo.",
  "StoryArc": "Historietråd",
+ "StreamCountExceedsLimit": "Antallet strømninger overskrider grensen",
  "Studio": "Studio",
  "Studios": "Studioer",
  "Subtitle": "Undertekst",

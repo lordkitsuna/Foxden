@@ -53,7 +53,11 @@ impl CacheBudget {
     /// it is now past the budget (never that file).
     pub fn added(&self, written: &Path, bytes: u64) {
         let mut used = self.lock();
-        let total = used.unwrap_or_else(|| folder_bytes(&self.folder)) + bytes;
+        // The first measurement finds the file already written.
+        let total = match *used {
+            Some(used) => used + bytes,
+            None => folder_bytes(&self.folder),
+        };
         *used = Some(if total > self.max_bytes {
             self.trim(written)
         } else {
@@ -124,4 +128,25 @@ fn cached_files(folder: &Path) -> Vec<CachedFile> {
         }
     }
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_file_is_counted_once() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let folder = dir.path().join("resized-images");
+        fs::create_dir_all(folder.join("a")).expect("folders");
+        let first = folder.join("a").join("first.jpg");
+        fs::write(&first, [0; 10]).expect("written");
+        let budget = CacheBudget::new(&folder, 1000);
+        budget.added(&first, 10);
+        assert_eq!(*budget.lock(), Some(10), "measured with the file in it");
+        let second = folder.join("a").join("second.jpg");
+        fs::write(&second, [0; 20]).expect("written");
+        budget.added(&second, 20);
+        assert_eq!(*budget.lock(), Some(30));
+    }
 }

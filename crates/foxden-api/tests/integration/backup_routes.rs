@@ -324,6 +324,51 @@ async fn restored_encoding_paths_are_checked(pool: PgPool) {
     );
 }
 
+/// A restored `encoding.toml` written back by the checks keeps
+/// Jellyfin's defaults for the keys a hand-edited file left out: the DTO's
+/// zeros would be read by ffmpeg jobs as set (a `DownMixAudioBoost` of 0
+/// mutes a downmix).
+#[foxden_test_database::test]
+async fn a_checked_encoding_file_keeps_the_defaults_it_lacked(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let root = f.data_path.parent().expect("program data").to_path_buf();
+    let paths = foxden_core::ServerPaths::new(&root, None, None, None, &root.join("web"));
+    std::fs::create_dir_all(&paths.config_dir).expect("config folder");
+    let encoding = paths.config_dir.join("encoding.toml");
+    std::fs::write(&encoding, "EncoderAppPath = \"/opt/elsewhere/ffmpeg\"\n").expect("writes");
+    let options = json!({"Database": false});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Create", &options).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let name = std::path::Path::new(json_of(&body)["Path"].as_str().expect("path"))
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    std::fs::remove_file(&encoding).expect("removes");
+
+    let request = json!({"ArchiveFileName": name});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Restore", &request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(
+        foxden_api::restore_pending_backup(&paths, &f.database).await,
+        "a restore was pending"
+    );
+    let restored = ConfigStore::open(&paths.config_dir)
+        .expect("opens")
+        .encoding()
+        .expect("reads");
+    assert_eq!(
+        restored.encoder_app_path, None,
+        "the encoder path is not restored"
+    );
+    assert!(
+        (restored.down_mix_audio_boost - 2.0).abs() < f64::EPSILON,
+        "Jellyfin's boost, not 0: {}",
+        restored.down_mix_audio_boost
+    );
+    assert_eq!(restored.h264_crf, 23, "Jellyfin's CRF");
+}
+
 #[foxden_test_database::test]
 async fn other_archives_are_refused(pool: PgPool) {
     let f = common::fixture(pool).await;
