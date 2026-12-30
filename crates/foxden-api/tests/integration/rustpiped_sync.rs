@@ -1070,6 +1070,83 @@ async fn dash_streams_ending_again_and_again_are_given_up(pool: PgPool) {
     );
 }
 
+#[foxden_test_database::test]
+async fn a_resumed_video_is_read_from_a_segment_before_the_position(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let fake = fake_rustpiped().await;
+    let (folder, parts, _segments) = open_dash_playback(&f, &fake).await;
+    let first = format!("{folder}{}", parts[0]);
+    assert_eq!(
+        status_with(&f, &first, Some("erin-token")).await,
+        StatusCode::OK
+    );
+    // Far enough from the first ffmpeg that it is started again there,
+    // as a player resuming a video asks.
+    let (index, part) = parts
+        .iter()
+        .enumerate()
+        .find(|(_, part)| part.contains("hls1/main/3."))
+        .expect("a fourth segment");
+    let _ = status_with(&f, &format!("{folder}{part}"), Some("erin-token")).await;
+    let commands = logged_commands(&f);
+    let restarted = commands
+        .lines()
+        .find(|command| command.contains(&format!("-start_number {index} ")))
+        .unwrap_or_else(|| panic!("restarted at segment {index}: {commands}"));
+    let seek = restarted
+        .split_once("-ss ")
+        .and_then(|(_, rest)| rest.split_once(' '))
+        .map(|(time, _)| time)
+        .expect("a seek");
+    let segment_start = segment_start_seconds(part);
+    // ffmpeg's HLS reader would start the video at the first keyframe
+    // after the seek: one rustpiped segment (2 s) earlier, a segment
+    // start, is a keyframe at or before the position (the 0.5 s is
+    // Jellyfin's own for copied video).
+    assert_eq!(
+        seek,
+        time_parameter(segment_start + 0.5 - 2.0),
+        "{restarted}"
+    );
+}
+
+/// The start of the server's HLS segment at `part` (its `runtimeTicks`),
+/// in seconds.
+fn segment_start_seconds(part: &str) -> f64 {
+    let ticks: i64 = part
+        .split(['?', '&'])
+        .find_map(|pair| pair.strip_prefix("runtimeTicks="))
+        .and_then(|value| value.parse().ok())
+        .expect("the segment's start");
+    ticks as f64 / 10_000_000.0
+}
+
+/// `seconds` as ffmpeg's `-ss` takes it (`00:00:04.500`).
+fn time_parameter(seconds: f64) -> String {
+    let millis = (seconds * 1000.0).round() as u64;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        millis / 3_600_000,
+        millis / 60_000 % 60,
+        millis / 1000 % 60,
+        millis % 1000
+    )
+}
+
+/// The first line (the command) of each ffmpeg log of `f`.
+fn logged_commands(f: &Fixture) -> String {
+    let folder = f.data_path.parent().expect("data folder").join("log");
+    let mut text = String::new();
+    for entry in std::fs::read_dir(folder).expect("log folder") {
+        let log = std::fs::read_to_string(entry.expect("entry").path()).unwrap_or_default();
+        text.push_str(log.lines().next().unwrap_or_default());
+        text.push('\n');
+    }
+    text
+}
+
 /// Syncs `fake`'s videos, plays video a with rustpiped's DASH segments
 /// (6 s), and gives the server's HLS folder and its segments, and the
 /// folder of rustpiped's segments (kept while it lives).

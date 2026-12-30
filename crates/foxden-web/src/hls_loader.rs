@@ -32,6 +32,10 @@ use crate::hls_playlist::MediaPlaylist;
 const AHEAD: f64 = 30.0;
 /// Seconds kept behind the playing position.
 const BEHIND: f64 = 20.0;
+/// The most a seek's data may start after the seek's position and still
+/// be jumped to: the stream may start a seek at the keyframe after it
+/// (ffmpeg reading an HLS source), and the video would wait at the gap.
+const LATE_START: f64 = 10.0;
 /// Milliseconds between checks while the buffer is full.
 const IDLE_MS: i32 = 500;
 /// The longest pause between retries of a failed fetch.
@@ -121,13 +125,21 @@ async fn feed(
     // transcode may start a few seconds early (the keyframe before the
     // seek), so it is reached by going on in order, not by starting over.
     let mut serving_seek: Option<f64> = None;
+    // Whether a segment was appended for the seek being served.
+    let mut seek_fed = false;
     while current() {
         let position = video.current_time();
         if !video.seeking() {
             serving_seek = None;
         } else if serving_seek != Some(position) && !is_buffered(buffer, position) {
             serving_seek = Some(position);
+            seek_fed = false;
             next = playlist.index_at(position);
+        } else if seek_fed
+            && serving_seek == Some(position)
+            && let Some(start) = late_start(&ranges(buffer), position)
+        {
+            video.set_current_time(start + 0.01);
         }
         skip_gap(video, buffer);
         let Some(segment) = playlist.segments.get(next) else {
@@ -144,6 +156,7 @@ async fn feed(
         trim(buffer, position).await?;
         let bytes = fetch_bytes(&segment.url, current).await?;
         append(buffer, &bytes).await?;
+        seek_fed = serving_seek.is_some();
         next += 1;
     }
     Ok(())
@@ -151,9 +164,26 @@ async fn feed(
 
 /// Whether `position` lies in a buffered range (or just before one).
 fn is_buffered(buffer: &SourceBuffer, position: f64) -> bool {
-    ranges(buffer)
+    covers(&ranges(buffer), position)
+}
+
+/// Whether `position` lies in one of `ranges` (or just before one).
+fn covers(ranges: &[(f64, f64)], position: f64) -> bool {
+    ranges
         .iter()
         .any(|(start, end)| *start <= position + 0.3 && position < *end)
+}
+
+/// Where the data for a seek to `position` starts, when `position` has
+/// none but a buffered range starts at most `LATE_START` after it.
+fn late_start(ranges: &[(f64, f64)], position: f64) -> Option<f64> {
+    if covers(ranges, position) {
+        return None;
+    }
+    ranges
+        .iter()
+        .map(|(start, _)| *start)
+        .find(|start| *start > position && *start - position <= LATE_START)
 }
 
 /// Jumps a stalled video over a small hole between buffered ranges (the
@@ -285,4 +315,22 @@ async fn next_event(target: &EventTarget, name: &str) {
 
 fn media(error: JsValue) -> LoaderError {
     LoaderError::Media(format!("{error:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_seek_whose_data_starts_a_little_later_goes_there() {
+        // Audio from 72.5, video from the keyframe at 76: data from 76.
+        assert_eq!(late_start(&[(0.0, 6.0), (76.0, 90.0)], 72.5), Some(76.0));
+    }
+
+    #[test]
+    fn a_seek_with_data_or_none_near_stays() {
+        assert_eq!(late_start(&[(70.0, 90.0)], 72.5), None, "data there");
+        assert_eq!(late_start(&[(90.0, 100.0)], 72.5), None, "too far");
+        assert_eq!(late_start(&[(0.0, 6.0)], 72.5), None, "nothing after");
+    }
 }

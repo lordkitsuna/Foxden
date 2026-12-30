@@ -113,6 +113,8 @@ struct Relay {
     master: String,
     /// The HLS media playlist of each representation kept, by id.
     playlists: HashMap<String, String>,
+    /// The longest segment of the video kept, in seconds.
+    longest_video_segment: f64,
     /// The addresses of the manifest the playlists were made from, as
     /// they number them.
     numbered: Vec<DashAddresses>,
@@ -183,6 +185,7 @@ impl RemoteRelay {
         let base = format!("http://{address}/{token}");
         let mut kept = Vec::new();
         let mut playlists = HashMap::new();
+        let mut longest_video_segment: f64 = 0.0;
         for id in choose(&representations) {
             let (Some(representation), Some(media)) = (
                 representations.iter().find(|found| found.id == id),
@@ -195,6 +198,9 @@ impl RemoteRelay {
                 continue;
             };
             playlists.insert(id.clone(), media_playlist(&base, &id, &media));
+            if representation.track == DashTrack::Video {
+                longest_video_segment = longest_segment(&media);
+            }
             kept.push(representation.clone());
         }
         kept.sort_by_key(|representation| representation.track != DashTrack::Video);
@@ -221,6 +227,7 @@ impl RemoteRelay {
             manifest_address: manifest_address.to_owned(),
             master,
             playlists,
+            longest_video_segment,
             numbered: manifest.addresses(),
             state: Mutex::new(RelayState {
                 addresses: manifest.addresses(),
@@ -244,6 +251,22 @@ impl RemoteRelay {
         reusable.retain(|_, (token, _)| relays.contains_key(token));
         reusable.insert(reuse.to_owned(), (token, opened.clone()));
         Ok(opened)
+    }
+
+    /// How far before a position ffmpeg should be sent to start reading
+    /// the relay at `address` (a master playlist it served) so that the
+    /// video starts at or before that position: the longest video
+    /// segment, as a segment starts on a keyframe. Without it ffmpeg's
+    /// HLS reader starts at the first keyframe after the position, the
+    /// audio at the position itself, and a player asked to start there
+    /// waits at a gap (2026-12-29: a resumed video stuck until a seek).
+    /// `None` for another address or a relay no longer kept.
+    #[must_use]
+    pub fn seek_margin(&self, address: &str) -> Option<Duration> {
+        let token = address.strip_suffix("/master.m3u8")?.rsplit('/').next()?;
+        let relays = self.relays.lock().expect("the relays are not poisoned");
+        let relay = relays.get(token)?;
+        Duration::try_from_secs_f64(relay.longest_video_segment).ok()
     }
 
     /// The relay opened for `reuse`, when it is still kept.
@@ -446,16 +469,21 @@ fn master_playlist(kept: &[DashRepresentation]) -> Option<String> {
     Some(text)
 }
 
+/// The longest of `media`'s segments, in seconds (1 at least).
+fn longest_segment(media: &DashMedia) -> f64 {
+    media
+        .segments
+        .iter()
+        .map(|segment| segment.seconds)
+        .fold(1.0_f64, f64::max)
+}
+
 /// The media playlist of `representation`: its initialization as the
 /// map, each segment with its length, addresses on the relay at `base`.
 fn media_playlist(base: &str, representation: &str, media: &DashMedia) -> String {
     let id = path_segment(representation);
     let extension = if media.is_webm { "mkv" } else { "mp4" };
-    let longest = media
-        .segments
-        .iter()
-        .map(|segment| segment.seconds)
-        .fold(1.0_f64, f64::max);
+    let longest = longest_segment(media);
     let mut text = format!(
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{}\n\
          #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n",

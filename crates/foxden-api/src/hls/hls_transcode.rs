@@ -271,6 +271,26 @@ async fn change_preset(
     start(call, &restarted, ffmpeg, output, at).await
 }
 
+/// `job` sent to start one video segment earlier when it reads a
+/// rustpiped video through the relay (`RemoteRelay::seek_margin`), so
+/// that the video starts at or before the asked position; `None` for
+/// any other job.
+fn earlier_through_relay(state: &AppState, job: &EncodingJob) -> Option<EncodingJob> {
+    let start = job.request.start_time_ticks.filter(|start| *start > 0)?;
+    if job.media_source.protocol == MediaProtocol::File {
+        return None;
+    }
+    let address = job.media_source.path.as_deref()?;
+    let margin = state.rustpiped.relay.seek_margin(address)?;
+    let mut earlier = job.clone();
+    earlier.request.start_time_ticks = Some(
+        start
+            .saturating_sub(ticks::from_seconds(margin.as_secs_f64()))
+            .max(0),
+    );
+    Some(earlier)
+}
+
 /// Where and how a job starts.
 #[derive(Debug, Clone)]
 pub(crate) struct StartAt {
@@ -294,6 +314,8 @@ async fn start(
     let state = &call.state;
     let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
     let job = prepared.as_deref().unwrap_or(job);
+    let earlier = earlier_through_relay(state, job);
+    let job = earlier.as_ref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
     let group = Group::of(state, job, &at);
     let encoder = plan_encoder(state, job, &at, group, &mut settings);

@@ -208,6 +208,14 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `-format_whitelist` without `dash` in front of ffmpeg's arguments
   (a wrapper script, with `FOXDEN_SANDBOX=off` so the sandbox lets it
   run).
+- ffmpeg's HLS reader seeks differently from a file's: after `-ss` it
+  drops packets until a keyframe at or after the position, so the video
+  starts at the next keyframe while the audio starts at the position
+  itself. A player resuming there waits at the gap until the viewer
+  seeks (2026-12-29). Files seek to the keyframe before. `hls_transcode`
+  starts a relay's ffmpeg one segment of the video earlier
+  (`RemoteRelay::seek_margin`: segments start on keyframes), and the
+  web client's HLS loader jumps a seek over a late start of up to 10 s.
 - The test app's router matches paths by case; `TranscodingUrl` says
   `/videos/`, so tests that follow it ask for `/Videos/` (the server's
   router takes either).
