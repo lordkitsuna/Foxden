@@ -19,6 +19,7 @@ use clap::Parser;
 use foxden_os::LockOutcome;
 use foxden_os::Notice;
 use foxden_os::SystemdNotifier;
+use foxden_os::heap_trim::HeapTrimmer;
 use std::sync::Arc;
 
 use foxden_api::AppState;
@@ -202,6 +203,7 @@ async fn run(
     spawn_library_scans(&mut supervisor, &state);
     spawn_trickplay_move(&mut supervisor, &state);
     spawn_server_notifications(&mut supervisor, &state);
+    spawn_heap_trim(&mut supervisor);
 
     let environment = Arc::clone(&state.environment);
     let app = foxden_server::app(state, &paths.web_dir);
@@ -324,6 +326,40 @@ fn spawn_systemd_notifications(supervisor: &mut TaskSupervisor) {
                     return Ok(());
                 }
             }
+        }
+    });
+}
+
+/// How often the free heap is looked at (ADR 0084).
+const HEAP_SAMPLE: Duration = Duration::from_secs(15);
+
+/// Hands memory freed after heavy work (scans, pictures, large lists)
+/// back to the system: glibc's malloc keeps it otherwise (ADR 0084).
+/// Without glibc the task ends at once.
+fn spawn_heap_trim(supervisor: &mut TaskSupervisor) {
+    supervisor.spawn("heap-trim", |token| async move {
+        let mut trimmer = HeapTrimmer::new();
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(HEAP_SAMPLE) => {}
+                () = token.cancelled() => return Ok(()),
+            }
+            let Some(free) = foxden_os::heap_trim::free_heap_bytes() else {
+                return Ok(());
+            };
+            if !trimmer.should_trim(free) {
+                continue;
+            }
+            let report = tokio::task::spawn_blocking(foxden_os::heap_trim::trim_free_heap)
+                .await
+                .context("the heap trim stopped")?;
+            trimmer.trimmed(foxden_os::heap_trim::free_heap_bytes().unwrap_or(free));
+            tracing::debug!(
+                free_mib = free / (1024 * 1024),
+                resident_before_mib = report.resident_before.map(|bytes| bytes / (1024 * 1024)),
+                resident_after_mib = report.resident_after.map(|bytes| bytes / (1024 * 1024)),
+                "returned freed heap memory to the system"
+            );
         }
     });
 }

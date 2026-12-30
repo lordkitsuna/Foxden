@@ -6,6 +6,7 @@
 pub mod background;
 mod confinement;
 pub mod folder_move;
+pub mod heap_trim;
 pub mod journal_stream;
 pub mod open_files;
 pub mod path_errors;
