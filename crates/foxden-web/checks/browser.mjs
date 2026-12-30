@@ -21,7 +21,10 @@ export async function launch() {
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--no-default-browser-check",
-      "--autoplay-policy=no-user-gesture-required",
+      // As the Android app's WebView (mediaPlaybackRequiresUserGesture
+      // left on): media start only from a user's gesture, which
+      // `evaluate` stands for and `evaluateWithoutGesture` does not.
+      "--autoplay-policy=user-gesture-required",
       "--mute-audio",
       "--window-size=1280,800",
       "about:blank",
@@ -191,7 +194,18 @@ class Page {
   // The value of `fn(...args)` run in the page (awaited, as JSON). A
   // promise that never settles (`play()` on an element with no source)
   // fails after 30 s instead of holding the run forever.
-  async evaluate(fn, ...args) {
+  evaluate(fn, ...args) {
+    return this.run(fn, args, true);
+  }
+
+  // `evaluate` as code the page runs on its own, not on a user's
+  // gesture: what the Android app's notification and headset keys
+  // reach the page as.
+  evaluateWithoutGesture(fn, ...args) {
+    return this.run(fn, args, false);
+  }
+
+  async run(fn, args, userGesture) {
     const expression = `(${fn})(...${JSON.stringify(args)})`;
     let timer;
     const answer = await Promise.race([
@@ -199,7 +213,7 @@ class Page {
         expression,
         awaitPromise: true,
         returnByValue: true,
-        userGesture: true,
+        userGesture,
       }),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error(`no answer in 30 s from ${expression.slice(0, 200)}`)), 30000);

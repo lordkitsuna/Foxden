@@ -156,18 +156,34 @@ export default async function check({ browser, url, server }) {
   const shown = await page.evaluate(() => window.mediaSessionUpdates.at(-1));
   expect(shown.artist === "Check Artist" && shown.album === "Check Album", `the track's artist and album (${JSON.stringify(shown)})`);
   expect(shown.isLocalPlayer === true && shown.canSeek === true, "a local, seekable player");
-  await page.evaluate(() => window.NavigationHelper.playbackManager.pause());
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.pause());
   await page.waitFor("paused from the notification", () =>
     [...document.querySelectorAll(".music-bar audio")].every((audio) => audio.paused)
     && window.mediaSessionUpdates.at(-1).isPaused === true);
-  await page.evaluate(() => window.NavigationHelper.playbackManager.pause());
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.pause());
   await sleep(500);
   expect(await page.evaluate(() => window.mediaSessionUpdates.at(-1).isPaused === true), "a second pause (headphones unplugged) leaves it paused");
-  await page.evaluate(() => window.NavigationHelper.playbackManager.unpause());
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.unpause());
   await page.waitFor("playing again from the notification", () => window.mediaSessionUpdates.at(-1).isPaused === false);
-  await page.evaluate(() => window.NavigationHelper.playbackManager.nextTrack());
+  // Another app takes the audio (a call, voice typing): the WebView
+  // pauses the element itself, and the notification resumes it.
+  await page.evaluateWithoutGesture(() => {
+    for (const audio of document.querySelectorAll(".music-bar audio")) audio.pause();
+  });
+  await page.waitFor("paused by another app", () => window.mediaSessionUpdates.at(-1).isPaused === true);
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.unpause());
+  await page.waitFor("playing again after another app's pause", () =>
+    window.mediaSessionUpdates.at(-1).isPaused === false
+    && [...document.querySelectorAll(".music-bar audio")].some((audio) => !audio.paused));
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.nextTrack());
   await page.waitFor("the next track from the notification", () => window.mediaSessionUpdates.at(-1).title === "Second Song");
-  await page.evaluate(() => window.NavigationHelper.playbackManager.stop());
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.pause());
+  await page.waitFor("the second track paused from the notification", () => window.mediaSessionUpdates.at(-1).isPaused === true);
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.unpause());
+  await page.waitFor("the second track playing again from the notification", () =>
+    window.mediaSessionUpdates.at(-1).isPaused === false
+    && [...document.querySelectorAll(".music-bar audio")].some((audio) => !audio.paused));
+  await page.evaluateWithoutGesture(() => window.NavigationHelper.playbackManager.stop());
   await page.waitFor("the notification gone with the player", () =>
     window.mediaSessionHidden === true && document.querySelector(".music-bar[hidden]"));
 
