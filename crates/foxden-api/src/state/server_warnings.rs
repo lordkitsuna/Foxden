@@ -1,7 +1,6 @@
 //! `ServerWarnings`: problems found at startup that an administrator must
 //! see (docs/architecture.md section 1: a missing ffmpeg). They are logged when found and
-//! kept here for the dashboard (Phase 15 reads them through a `/foxden/`
-//! route).
+//! kept here for the dashboard (`GET /foxden/System/Warnings`).
 
 use std::sync::Mutex;
 use std::sync::MutexGuard;

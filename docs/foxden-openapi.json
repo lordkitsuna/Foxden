@@ -3664,6 +3664,40 @@
         "summary": "Sets where the server keeps trickplay sets from its next start; the sets move there then."
       }
     },
+    "/foxden/System/Warnings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The warnings, as text; none when all is well."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The problems found at startup that an administrator must fix, oldest first."
+      }
+    },
     "/foxden/Users/{userId}/EqualizerProfiles": {
       "get": {
         "parameters": [

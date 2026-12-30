@@ -131,6 +131,8 @@ use crate::system::package_routes::PACKAGE_ROUTES;
 use crate::system::plugin_registration_routes::PLUGIN_REGISTRATION_DOCS;
 use crate::system::plugin_registration_routes::PLUGIN_REGISTRATION_ROUTES;
 use crate::system::plugin_routes::PLUGIN_ROUTES;
+use crate::system::server_warnings_routes::SERVER_WARNINGS_DOCS;
+use crate::system::server_warnings_routes::SERVER_WARNINGS_ROUTES;
 use crate::system::startup_routes::STARTUP_ROUTES;
 use crate::system::storage_routes::STORAGE_DOCS;
 use crate::system::storage_routes::STORAGE_ROUTES;
@@ -280,6 +282,7 @@ pub const FOXDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_TRACK_DEFAULTS_ROUTES,
     EQUALIZER_ROUTES,
     ABOUT_ROUTES,
+    SERVER_WARNINGS_ROUTES,
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
     SIGN_IN_PROVIDER_ROUTES,
@@ -310,6 +313,7 @@ pub const FOXDEN_DOC_TABLES: &[&[FoxdenDoc]] = &[
     LIBRARY_TRACK_DEFAULTS_DOCS,
     EQUALIZER_DOCS,
     ABOUT_DOCS,
+    SERVER_WARNINGS_DOCS,
     EVENT_FEED_DOCS,
     WEBHOOK_DOCS,
     SIGN_IN_PROVIDER_DOCS,

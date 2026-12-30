@@ -784,7 +784,9 @@ SQL were never affected.
 - ffprobe reports AC-3 and E-AC-3 last frames at their full length; ours
   keep the container's (trimmed) duration.
 - Only the first `stsd` entry and single edit lists are handled;
-  fragmented files (`moof`) have no samples here.
+  fragmented files (`moof`) have no samples here, so the probe answers
+  `Unsupported` for a `moov` with an `mvex` and ffprobe reads them (P36.4;
+  without ffprobe such a file has no media info).
 
 ## Untrusted media (foxden-probe, foxden-audio, sampling)
 Every count, size and ratio in a file is the file's word, and a few

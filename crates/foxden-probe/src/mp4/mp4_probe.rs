@@ -107,7 +107,8 @@ impl Movie {
 /// Probes an MP4/MOV file of `file_size` bytes.
 ///
 /// # Errors
-/// Reading fails, there is no `moov`, or a box is invalid.
+/// Reading fails, there is no `moov`, or a box is invalid;
+/// [`ProbeError::Unsupported`] for a fragmented file.
 pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResult, ProbeError> {
     let top = boxes::file_boxes(reader, file_size)?;
     let moov_box = top
@@ -115,6 +116,12 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         .find(|found| &found.kind == b"moov")
         .ok_or_else(|| ProbeError::invalid(MP4, "no moov box"))?;
     let moov = boxes::read_payload(reader, moov_box, MOOV_LIMIT)?;
+    // A fragmented file (`mvex`: samples in `moof`/`trun`, OBS recordings,
+    // DASH downloads) has empty sample tables here and usually no
+    // durations: ffprobe reads its fragments.
+    if boxes::child(&moov, b"mvex")?.is_some() {
+        return Err(ProbeError::Unsupported("fragmented MP4"));
+    }
     let mut format_tags = BTreeMap::new();
     if let Some(ftyp) = top.iter().find(|found| &found.kind == b"ftyp") {
         brand_tags(&boxes::read_payload(reader, ftyp, 4096)?, &mut format_tags);
@@ -450,5 +457,29 @@ fn chapter(
         end,
         end_time: probe_result::seconds_text(end, 1, scale),
         tags,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use crate::ProbeError;
+
+    #[test]
+    fn a_fragmented_file_is_left_to_ffprobe() {
+        // ftyp, then moov { mvex { trex(4 bytes) } }
+        let data = [
+            0, 0, 0, 16, b'f', b't', b'y', b'p', b'i', b's', b'o', b'5', 0, 0, 0, 0, //
+            0, 0, 0, 28, b'm', b'o', b'o', b'v', //
+            0, 0, 0, 20, b'm', b'v', b'e', b'x', //
+            0, 0, 0, 12, b't', b'r', b'e', b'x', 0, 0, 0, 0,
+        ];
+        let size = u64::try_from(data.len()).expect("small");
+        let probed = super::probe(&mut Cursor::new(data), size);
+        assert!(
+            matches!(probed, Err(ProbeError::Unsupported(_))),
+            "{probed:?}"
+        );
     }
 }

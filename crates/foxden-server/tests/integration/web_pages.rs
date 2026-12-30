@@ -44,6 +44,8 @@ pub(crate) struct Fixture {
     pub(crate) database: Database,
     /// The server's SyncPlay groups, for tests to look into.
     pub(crate) sync_play: Arc<SyncPlayHub>,
+    /// The startup problems the dashboard shows.
+    pub(crate) warnings: Arc<foxden_api::ServerWarnings>,
     pub(crate) movies: ItemId,
     pub(crate) heat: ItemId,
     _dirs: TempDir,
@@ -162,6 +164,7 @@ pub(crate) async fn fixture(pool: PgPool) -> Fixture {
     );
     Fixture {
         sync_play: Arc::clone(&state.sync_play),
+        warnings: Arc::clone(&state.warnings),
         app: foxden_server::app(state, &site),
         config,
         database,
@@ -1324,6 +1327,14 @@ async fn dashboard_is_for_administrators(pool: PgPool) {
     ] {
         assert!(dashboard.contains(expected), "{expected}: {dashboard}");
     }
+    assert!(!dashboard.contains("Needs attention"), "no warnings yet");
+    f.warnings
+        .add("No usable jellyfin-ffmpeg was found.".to_owned());
+    let dashboard = page_text(&f, &cookie, "/web/dashboard").await;
+    assert!(
+        dashboard.contains("Needs attention") && dashboard.contains("No usable jellyfin-ffmpeg"),
+        "a startup problem is shown: {dashboard}"
+    );
     let scanned = send(&f, "POST", "/web/dashboard/scan", Some(&cookie), None).await;
     assert_eq!(scanned.status(), StatusCode::SEE_OTHER);
     assert_eq!(location(&scanned), "/web/dashboard");

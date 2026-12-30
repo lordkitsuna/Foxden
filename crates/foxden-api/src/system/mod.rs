@@ -20,6 +20,7 @@ pub mod plugin_registration_routes;
 pub mod plugin_routes;
 pub mod plugin_settings_page;
 pub mod published_override;
+pub mod server_warnings_routes;
 pub mod startup_routes;
 pub mod storage_routes;
 pub mod system_admin_routes;

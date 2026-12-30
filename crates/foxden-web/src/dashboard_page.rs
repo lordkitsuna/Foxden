@@ -55,6 +55,8 @@ struct Overview {
     alerts: Vec<ActivityLogEntry>,
     storage: SystemStorageDto,
     about: AboutFacts,
+    /// Problems found at startup (a missing ffmpeg).
+    warnings: Vec<String>,
 }
 
 impl Overview {
@@ -70,7 +72,7 @@ impl Overview {
             since(7)
         );
         let sessions_path = format!("/Sessions?activeWithinSeconds={ACTIVE_WITHIN_SECONDS}");
-        let (info, tasks, sessions, activity, alerts, storage, about) = futures_util::join!(
+        let (info, tasks, sessions, activity, alerts, storage, about, warnings) = futures_util::join!(
             api.get::<SystemInfo>(caller, "/System/Info"),
             api.get::<Vec<TaskInfo>>(caller, "/ScheduledTasks?isHidden=false"),
             api.get::<Vec<SessionInfoDto>>(caller, &sessions_path),
@@ -78,6 +80,7 @@ impl Overview {
             api.get::<ActivityLogEntryQueryResult>(caller, &alerts_path),
             api.get::<SystemStorageDto>(caller, "/System/Info/Storage"),
             AboutFacts::load(api, caller),
+            api.get::<Vec<String>>(caller, "/foxden/System/Warnings"),
         );
         Ok(Self {
             info: info?,
@@ -87,6 +90,7 @@ impl Overview {
             alerts: alerts?.items,
             storage: storage?,
             about: about?,
+            warnings: warnings?,
         })
     }
 }
@@ -147,6 +151,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
                 <DashboardFrame current=DashboardPage::Home>
+                    <ServerWarnings warnings=overview.warnings/>
                     <div class="dashboard-cards">
                         <ServerCard info=overview.info tasks=overview.tasks.clone()/>
                         <RunningTasks tasks=overview.tasks/>
@@ -172,6 +177,25 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         display,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// The problems found at startup, above everything; nothing when there
+/// are none.
+#[component]
+fn ServerWarnings(warnings: Vec<String>) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    (!warnings.is_empty()).then(|| {
+        let items: Vec<_> = warnings
+            .into_iter()
+            .map(|warning| view! { <li>{warning}</li> })
+            .collect();
+        view! {
+            <section class="dashboard-card server-warnings" role="alert">
+                <h2>{text.get("FoxdenServerWarnings")}</h2>
+                <ul>{items}</ul>
+            </section>
+        }
+    })
 }
 
 /// The server's name and versions, and its buttons.

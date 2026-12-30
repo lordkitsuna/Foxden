@@ -207,6 +207,7 @@
  "FoxdenSecretAgain": "A secret typed in the form was not kept: enter it again.",
  "FoxdenSecretKept": "Left empty, the saved value is kept.",
  "FoxdenSecretNone": "None set.",
+ "FoxdenServerWarnings": "Needs attention",
  "FoxdenShowDescription": "Show description",
  "FoxdenSignIn": "Sign-in providers",
  "FoxdenSignInHelp": "Users can sign in through an LDAP directory or an OpenID Connect provider as well as with their own password. A user given a provider signs in through it only. See docs/sign-in.md for setting one up.",
