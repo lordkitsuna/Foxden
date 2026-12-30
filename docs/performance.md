@@ -253,6 +253,131 @@ the user judged the peak acceptable for this size (2026-12-17), so
 neither is done. Latest shows (98 ms) is its cutoff query, which
 reads every unplayed episode (P24.2d).
 
+## Foxden against Jellyfin (2026-12-29)
+
+`scripts/compare-jellyfin.py` runs Foxden and Jellyfin 10.11.11 one
+after the other on the same media, set up the same way through the API
+(the wizard, an administrator, libraries with every internet fetcher,
+trickplay and chapter images off, user data written through the API),
+and times the same requests: the ones jellyfin-web makes for its home
+screen, library pages, filters, search and item pages. Its docstring
+says what each measure is. Jellyfin runs from the official image in
+Podman without a network (`--network none`; the requests go through its
+namespace), Foxden from the release binary in a systemd user scope;
+CPU is each server's cgroup (the server and its ffmpeg), so Foxden's is
+also given with PostgreSQL's, as Jellyfin's SQLite is in its own
+process. Foxden's GPU was hidden, so both transcode with ffmpeg on the
+CPU.
+
+Run on the GPU laptop (16 threads, an AMD APU) at `--scale 0.25`: 2,500
+movies, 102 series of 12,024 episodes, 9,000 tracks on 750 albums, all
+synthetic (NFOs, one tiny valid MKV hard linked, tiny tagged FLACs),
+plus 24 real 60 s 1080p H.264 + AAC clips for the scan's probing,
+trickplay, PlaybackInfo, a direct stream and an HLS transcode to 720p
+at 3 Mbit/s. Ten runs per request. "Before" is 8d65e6a3; "after" is
+0ea2029c, which fixed what the first run found (below). Jellyfin was
+measured once.
+
+| Measure | Foxden before | Foxden after | Jellyfin |
+|---|---:|---:|---:|
+| startup, s | 3.62 | 2.25 | 5.91 |
+| idle memory after start, MiB | 65 | 66 | 357 |
+| first scan: the scan task, s | 4.9 | 4.1 | 1200.3 |
+| first scan: until all work it queued is done, s | 493.4 | 509.4 | 1200.6 |
+| first scan: CPU s until then | 446.7 (+272.4 PostgreSQL) | 452.5 (+272.4 PostgreSQL) | 1177.7 |
+| peak memory after the first scan, MiB | 483 | 467 | 594 |
+| unchanged rescan, s | 1.0 | 1.0 | 39.0 |
+| unchanged rescan, CPU s | 1.4 (+0.7 PostgreSQL) | 1.3 (+0.8 PostgreSQL) | 51.5 |
+| user data marks through the API, s | 42.7 | 33.8 | 36.9 |
+| home screen's five requests at once, median ms | 3558.3 | 121.3 | 4884.0 |
+| the timed requests, CPU s | 2.2 (+51.9 PostgreSQL) | 2.0 (+5.6 PostgreSQL) | 431.2 |
+| real clips: scan task, s | 0.2 | 0.1 | 3.3 |
+| real clips: until all work it queued is done, s | 2.5 | 2.5 | 3.6 |
+| real clips: CPU s until then | 2.9 (+0.3 PostgreSQL) | 2.9 (+0.2 PostgreSQL) | 6.0 |
+| real clips: trickplay, s | 6.5 | 6.5 | 88.4 |
+| real clips: trickplay, CPU s | 10.9 (+0.1 PostgreSQL) | 10.8 (+0.1 PostgreSQL) | 94.5 |
+| poster resized to 300x450, median ms | 6.0 | 3.9 | 6.2 |
+| PlaybackInfo, median ms | 23.1 | 6.2 | 10.5 |
+| direct stream of a 60 s clip, MB/s | 906 | 1071 | 584 |
+| transcode: first segment, s | 0.44 | 0.43 | 0.53 |
+| transcode: all of 60 s, s | 4.0 | 2.5 | 2.6 |
+| transcode: CPU per second of video | 0.37 | 0.37 | 0.39 |
+| transcode again: first segment, s | 0.63 | 0.52 | 0.46 |
+| idle memory at the end, MiB | 643 | 640 | 318 |
+| peak memory, MiB | 691 | 646 | 594 |
+
+| API request, median ms (p95) | Foxden before | Foxden after | Jellyfin |
+|---|---:|---:|---:|
+| views | 17.4 (20.0) | 12.9 (15.0) | 16.8 (33.9) |
+| resume | 9.6 (11.5) | 8.1 (9.6) | 98.0 (102.8) |
+| next up | 56.0 (72.7) | 54.3 (58.5) | 173.3 (203.0) |
+| latest movies | 297.6 (301.2) | 20.3 (20.9) | 169.8 (197.4) |
+| latest shows | 3622.5 (3688.1) | 129.9 (133.7) | 4415.3 (5504.9) |
+| latest music | 32.5 (33.3) | 24.5 (27.4) | 61.3 (66.6) |
+| movies by name, page 1 | 19.3 (21.2) | 15.3 (17.1) | 6267.9 (6950.7) |
+| movies by name, deep page | 19.2 (24.1) | 13.8 (15.2) | 4288.9 (4576.2) |
+| movies by date added | 26.0 (29.4) | 19.9 (20.9) | 4376.5 (5084.7) |
+| movies by rating | 19.0 (20.6) | 13.7 (15.5) | 5084.6 (6457.2) |
+| movies random | 18.7 (21.2) | 13.6 (15.2) | 5763.8 (10570.8) |
+| movies unplayed | 300.2 (311.8) | 17.8 (21.4) | 3444.4 (3702.4) |
+| movies of a genre | 20.6 (22.0) | 15.3 (17.4) | 692.7 (705.4) |
+| movies favourites | 61.2 (65.7) | 13.8 (17.0) | 240.3 (247.7) |
+| movie filters | 23.5 (25.8) | 17.0 (19.3) | 2208.9 (2407.6) |
+| movie filters2 | 9.3 (10.5) | 6.5 (8.7) | 32.4 (36.7) |
+| series list | 50.3 (57.1) | 45.2 (46.1) | 245.9 (263.4) |
+| albums list | 28.6 (30.2) | 20.0 (22.9) | 97.0 (125.6) |
+| album artists | 33.1 (36.0) | 27.5 (30.5) | 160.3 (166.1) |
+| genres | 12.3 (15.1) | 7.8 (9.5) | 25.9 (29.3) |
+| studios | 23.4 (25.9) | 17.8 (19.8) | 35.2 (37.2) |
+| persons | 8.5 (9.4) | 6.7 (7.4) | 51.9 (55.3) |
+| search hints | 10.3 (13.0) | 5.7 (7.8) | 58.5 (60.1) |
+| search items | 14.5 (17.0) | 9.6 (12.7) | 99.3 (104.4) |
+| movie | 12.0 (14.7) | 8.8 (11.5) | 17.6 (18.9) |
+| movie similar | 17.8 (20.1) | 11.4 (13.9) | 27.8 (29.2) |
+| series | 14.2 (15.8) | 10.9 (11.8) | 20.7 (23.2) |
+| seasons | 11.9 (13.7) | 10.0 (12.1) | 29.2 (31.0) |
+| season episodes | 18.4 (23.1) | 11.9 (14.4) | 12.9 (13.9) |
+| album tracks | 15.2 (18.8) | 10.0 (11.2) | 23.1 (27.4) |
+| artist | 12.0 (14.2) | 7.9 (9.6) | 158.0 (258.9) |
+| person | 6.7 (8.9) | 4.6 (5.1) | 40.7 (140.8) |
+| person's items | 14.3 (17.3) | 9.5 (10.5) | 54.1 (59.1) |
+
+What the first run found, fixed in 0ea2029c:
+- Latest shows took 3.6 s and latest movies 0.3 s once user data
+  existed: the filter hiding other users' libraries was an anti join
+  that PostgreSQL thought dropped every row, so it scanned user data
+  once per episode (`docs/pitfalls.md`, query plans). The home screen's
+  five requests at once went from 3.6 s to 0.12 s with it.
+- Every item lookup spent 1.5 to 2.5 ms planning an eight-table join;
+  `item_get.sql` now fixes the join order (0.3 ms). Most item pages
+  gained a few milliseconds, and PostgreSQL's CPU over the timed
+  requests fell from 52 to 6 s.
+- PlaybackInfo waited for its decision record's disk flush (23 ms; now
+  6 ms, committed without `synchronous_commit`).
+- Stopping a transcode answered after the 1.5 s its files wait before
+  deletion; Jellyfin does not await that, nor now does Foxden (the full
+  transcode, stop included, 4.0 s -> 2.5 s).
+
+Reading the numbers:
+- Jellyfin's first scan ends when its own scan task does (20 minutes
+  here, mostly probing and saving 23,000 items one by one); Foxden's
+  scan task takes 4 s and queues its intro detection (ADR 0031, which
+  Jellyfin does not have built in) and other follow-up work, which is
+  most of its 509 s and of the PostgreSQL CPU.
+- Writing user data through the API (3,240 marks one request at a time)
+  is about even; it is bound by the request and transaction per mark.
+- Foxden's idle memory after the run (640 MiB) is mostly free memory
+  glibc's malloc keeps in its per-thread arenas after the scan, not live
+  data (Resource use below: 251 MiB with jemalloc after the same kind of
+  rescan; glibc's malloc was kept). Jellyfin's .NET runtime returns more
+  to the system.
+- Startup and other single measurements move by a second or more
+  between runs (3.6 and 2.3 s for the same code); medians of ten runs
+  move by a few percent.
+- Synthetic media are small: real files make both scans slower, and
+  probing real files dominates (Foxden probes natively, Jellyfin runs
+  ffprobe per file).
+
 ## Resource use (Phase 25)
 
 `scripts/measure-resources.py` (P25.1) runs the release server over a
