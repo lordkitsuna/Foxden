@@ -121,3 +121,26 @@ second HTTP and crypto stack).
   links existing accounts once.
 - Tokens issued through a provider are normal Jellyfin tokens: revoking
   them works as for any other token.
+
+## Amendment (2026-12-30, P36.2): a provider that goes leaves no empty password
+
+A provider's users have no local password, and Jellyfin's default
+provider lets a user without one in with an empty password. The
+seventh audit found two ways a provider's user could end up there:
+removing the provider and then giving them the default provider, and
+stock jellyfin-web, which lists only enabled providers and so posts the
+default provider for a disabled one on any save of the user's page.
+
+- Turning a provider off (`POST /foxden/AuthProviders/{id}` with
+  `Enabled: false`) or removing it gives each user whose password it
+  keeps the local password instead, and a generated one (four groups of
+  five letters and digits, about 98 bits) to those with none stored. The
+  answer lists them once (`GivenPasswords`; the removal answers 200 with
+  the list instead of 204) and the dashboard's page shows them for the
+  administrator to pass on. Turned on again, the provider's former users
+  stay local until linked again (the owner chose generated passwords over
+  refusing the change).
+- `POST /Users/{userId}/Policy` never moves a provider's user without a
+  local password to the default provider: their stored provider stays.
+  This covers users of providers removed before this change, and the
+  LDAP plugin's id imported from Jellyfin.

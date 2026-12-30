@@ -150,6 +150,8 @@ pub use rustpiped_account_repository::RustpipedAccount;
 pub use rustpiped_account_repository::RustpipedAccountRepository;
 pub use sign_in_provider_repository::LinkedUserCreation;
 pub use sign_in_provider_repository::OwnUnlinking;
+pub use sign_in_provider_repository::ProviderUser;
+pub use sign_in_provider_repository::Release;
 pub use sign_in_provider_repository::SignInProvider;
 pub use sign_in_provider_repository::SignInProviderRepository;
 pub use sign_in_provider_repository::SignInProviderSettings;

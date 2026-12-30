@@ -187,6 +187,18 @@ impl ApiClient {
         Ok(Ok(()))
     }
 
+    /// `DELETE path`, the answer decoded.
+    pub async fn delete_answered<T: DeserializeOwned>(
+        &self,
+        caller: &Caller,
+        path: &str,
+    ) -> Result<T, ApiFailure> {
+        let answer = self
+            .send(caller, Method::DELETE, path, Body::empty())
+            .await?;
+        Ok(serde_json::from_slice(&answer)?)
+    }
+
     /// `DELETE path`, the answer ignored.
     pub async fn delete(&self, caller: &Caller, path: &str) -> Result<(), ApiFailure> {
         self.send(caller, Method::DELETE, path, Body::empty())

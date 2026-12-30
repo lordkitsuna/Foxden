@@ -397,6 +397,27 @@
           }
         ]
       },
+      "GivenPassword": {
+        "description": "A local password given to a user whose provider was turned off or\nremoved; the administrator passes it on (it is not stored in clear).",
+        "properties": {
+          "Password": {
+            "type": "string"
+          },
+          "UserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "UserName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "UserId",
+          "UserName",
+          "Password"
+        ],
+        "type": "object"
+      },
       "GuestAccessDto": {
         "description": "A guest's access.",
         "properties": {
@@ -1048,6 +1069,13 @@
           "Enabled": {
             "type": "boolean"
           },
+          "GivenPasswords": {
+            "description": "The local passwords this change gave the provider's users who\nhad none (a provider turned off), shown once; else left out.",
+            "items": {
+              "$ref": "#/components/schemas/GivenPassword"
+            },
+            "type": "array"
+          },
           "HasSecret": {
             "type": "boolean"
           },
@@ -1115,6 +1143,22 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RemovalDto": {
+        "description": "A removal's answer.",
+        "properties": {
+          "GivenPasswords": {
+            "description": "The local passwords given to the provider's users who had none.",
+            "items": {
+              "$ref": "#/components/schemas/GivenPassword"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "GivenPasswords"
+        ],
         "type": "object"
       },
       "RustpipedSettings": {
@@ -1703,8 +1747,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Removed."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalDto"
+                }
+              }
+            },
+            "description": "Removed, with the passwords given to users who had none."
           },
           "400": {
             "description": "A malformed request: an id, a parameter or the body."
@@ -1724,7 +1775,7 @@
             "MediaBrowser": []
           }
         ],
-        "summary": "Removes a sign-in provider."
+        "summary": "Removes a sign-in provider; its users get local passwords."
       },
       "get": {
         "parameters": [
@@ -1820,7 +1871,7 @@
             "MediaBrowser": []
           }
         ],
-        "summary": "Changes a sign-in provider (not its kind)."
+        "summary": "Changes a sign-in provider (not its kind); turned off, its users get local passwords."
       }
     },
     "/foxden/AuthProviders/{providerId}/Test": {

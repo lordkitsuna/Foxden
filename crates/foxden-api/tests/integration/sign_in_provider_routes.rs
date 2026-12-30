@@ -112,10 +112,65 @@ async fn providers_are_kept_checked_and_listed(pool: PgPool) {
     }
     let (status, _) = common::post(&f, "admin-token", &path, &json!({"Kind": "Oidc"})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "the kind is fixed");
-    let (status, _) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, text) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(text, r#"{"GivenPasswords":[]}"#, "no users of its own");
     let (status, _) = common::get(&f, "admin-token", &path).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// A provider's user without a local password is never left with an
+/// empty one: a policy save naming the local password keeps their
+/// provider, and turning the provider off gives them a generated
+/// password, answered once; removing it later gives none again.
+#[foxden_test_database::test]
+async fn a_providers_users_get_passwords_when_it_goes(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let erin = f.users[1];
+    let provider = create(&f, &ldap()).await;
+    let id = provider["Id"].as_str().expect("id").to_owned();
+    let path = format!("/foxden/AuthProviders/{id}");
+    let (status, _) = common::post(&f, "admin-token", &path, &json!({"Enabled": true})).await;
+    assert_eq!(status, StatusCode::OK);
+    set_provider(&f, &id).await;
+
+    // Stock jellyfin-web posts the default provider for one it does not list.
+    let (_, user) = common::get(&f, "admin-token", &format!("/Users/{erin}")).await;
+    let mut policy = serde_json::from_str::<Value>(&user).expect("JSON")["Policy"].clone();
+    policy["AuthenticationProviderId"] = json!(foxden_auth::DEFAULT_AUTHENTICATION_PROVIDER);
+    let (status, text) =
+        common::post(&f, "admin-token", &format!("/Users/{erin}/Policy"), &policy).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    assert_eq!(
+        log_in(&f, "erin", "").await,
+        StatusCode::UNAUTHORIZED,
+        "still the provider's"
+    );
+
+    let (status, text) = common::post(&f, "admin-token", &path, &json!({"Enabled": false})).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let answer: Value = serde_json::from_str(&text).expect("JSON");
+    let given = answer["GivenPasswords"]
+        .as_array()
+        .expect("passwords given");
+    assert_eq!(given.len(), 1, "{text}");
+    assert_eq!(given[0]["UserName"], "erin");
+    let password = given[0]["Password"].as_str().expect("a password");
+    assert_eq!(password.len(), 23, "four groups of five: {password}");
+    assert_eq!(log_in(&f, "erin", "").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(log_in(&f, "erin", password).await, StatusCode::OK);
+    let (_, text) = common::get(&f, "admin-token", &path).await;
+    assert!(!text.contains("GivenPasswords"), "shown once: {text}");
+
+    set_provider(&f, &id).await;
+    let (status, text) = common::send(&f, Method::DELETE, "admin-token", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(text, r#"{"GivenPasswords":[]}"#, "erin has a password now");
+    assert_eq!(
+        log_in(&f, "erin", password).await,
+        StatusCode::OK,
+        "the local one"
+    );
 }
 
 #[foxden_test_database::test]

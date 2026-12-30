@@ -46,6 +46,25 @@ pub struct Provider {
     pub settings: Value,
     /// Whether a secret is set (it is never answered).
     pub has_secret: bool,
+    /// The passwords a change gave the provider's users (turned off).
+    #[serde(default)]
+    pub given_passwords: Vec<GivenPassword>,
+}
+
+/// A local password given to a provider's user when it was turned off or
+/// removed, shown once.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GivenPassword {
+    pub user_name: String,
+    pub password: String,
+}
+
+/// A removal's answer.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Removal {
+    given_passwords: Vec<GivenPassword>,
 }
 
 /// A provider as posted to `/foxden/AuthProviders`.
@@ -261,14 +280,26 @@ fn fields_of(kind: &str) -> Option<&'static [Field]> {
 /// `GET /web/dashboard/signin`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
-    let providers: Vec<Provider> = state.api.get(&caller, "/foxden/AuthProviders").await?;
+    list_page(&state, &caller, shell, Vec::new()).await
+}
+
+/// The providers' list, with the passwords just `given` above it.
+async fn list_page(
+    state: &WebState,
+    caller: &Caller,
+    shell: ShellData,
+    given: Vec<GivenPassword>,
+) -> Result<Response, PageError> {
+    let providers: Vec<Provider> = state.api.get(caller, "/foxden/AuthProviders").await?;
     let text = caller.translations();
     let content = move || {
         let mut rows = Vec::new();
         for provider in providers {
             rows.push(provider_row(provider, text));
         }
+        let given = (!given.is_empty()).then(|| given_passwords(given, text));
         view! {
+            {given}
             <p class="settings-hint">{text.get("FoxdenSignInHelp")}</p>
             <div class="dashboard-actions">
                 <a class="button" href="web/dashboard/signin/new/ldap">{text.get("FoxdenAddLdap")}</a>
@@ -287,13 +318,42 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         }
     };
     Ok(dashboard_page::render_page(
-        &state,
-        &caller,
+        state,
+        caller,
         shell,
         text.get("FoxdenSignIn"),
         DashboardPage::SignIn,
         content,
     ))
+}
+
+/// The passwords given to a provider's users, to pass on.
+fn given_passwords(given: Vec<GivenPassword>, text: Translations) -> impl IntoView + use<> {
+    let rows: Vec<_> = given
+        .into_iter()
+        .map(|given| {
+            view! {
+                <tr>
+                    <td>{given.user_name}</td>
+                    <td><code>{given.password}</code></td>
+                </tr>
+            }
+        })
+        .collect();
+    view! {
+        <div class="settings-hint" role="status">
+            <p>{text.get("FoxdenGivenPasswords")}</p>
+            <table class="activity-table">
+                <thead>
+                    <tr>
+                        <th>{text.get("LabelUser")}</th>
+                        <th>{text.get("LabelPassword")}</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+    }
 }
 
 /// One provider and its buttons, each named with the provider.
@@ -334,7 +394,8 @@ fn provider_row(provider: Provider, text: Translations) -> impl IntoView + use<>
 }
 
 /// `POST /web/dashboard/signin/{id}/{action}`: `enable`, `disable` or
-/// `delete`.
+/// `delete`; the list again, with the passwords given to the provider's
+/// users when there are any.
 pub async fn act(
     State(state): State<WebState>,
     Path((id, action)): Path<(String, String)>,
@@ -343,22 +404,27 @@ pub async fn act(
     if !user_data_change::is_item_id(&id) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
-    dashboard_page::admin_shell(&state.api, &caller).await?;
+    let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
     let path = format!("/foxden/AuthProviders/{id}");
-    match action.as_str() {
+    let given = match action.as_str() {
         "enable" | "disable" => {
             let change = EnabledChange {
                 enabled: action == "enable",
             };
-            state
-                .api
-                .post_ignoring_answer(&caller, &path, &change)
-                .await?;
+            let provider: Provider = state.api.post(&caller, &path, &change).await?;
+            provider.given_passwords
         }
-        "delete" => state.api.delete(&caller, &path).await?,
+        "delete" => {
+            let removal: Removal = state.api.delete_answered(&caller, &path).await?;
+            removal.given_passwords
+        }
         _ => return Ok(StatusCode::NOT_FOUND.into_response()),
+    };
+    // Passwords given are shown here, once; else back to the list.
+    if given.is_empty() {
+        return Ok(Redirect::to(&caller.base().web("dashboard/signin")).into_response());
     }
-    Ok(Redirect::to(&caller.base().web("dashboard/signin")).into_response())
+    list_page(&state, &caller, shell, given).await
 }
 
 /// What a provider's page says above its form.
@@ -730,6 +796,10 @@ pub async fn post_provider(
         .post_or_problems::<_, Provider>(&caller, &path, &body)
         .await?
     {
+        // Turned off: the passwords given are shown, once.
+        Ok(saved) if !saved.given_passwords.is_empty() => {
+            list_page(&state, &caller, shell, saved.given_passwords).await
+        }
         Ok(_) => {
             let back = format!("dashboard/signin/{id}?saved=1");
             Ok(Redirect::to(&caller.base().web(&back)).into_response())

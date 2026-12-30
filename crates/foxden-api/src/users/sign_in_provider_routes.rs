@@ -15,9 +15,11 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use foxden_auth::DEFAULT_AUTHENTICATION_PROVIDER;
 use foxden_auth::DirectoryError;
 use foxden_core::SignInKind;
 use foxden_core::SignInSettings;
+use foxden_db::Release;
 use foxden_db::SignInProvider;
 use foxden_db::SignInProviderSettings;
 use foxden_model::JfDateTime;
@@ -26,6 +28,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -39,6 +42,7 @@ use crate::http::foxden_openapi::Access;
 use crate::http::foxden_openapi::AnswerDoc;
 use crate::http::foxden_openapi::BodyDoc;
 use crate::http::foxden_openapi::FoxdenDoc;
+use crate::users::user_admin_routes;
 use crate::users::user_checks;
 
 /// The longest name.
@@ -89,7 +93,7 @@ pub const SIGN_IN_PROVIDER_DOCS: &[FoxdenDoc] = &[
     FoxdenDoc {
         method: Method::POST,
         path: "/foxden/AuthProviders/{providerId}",
-        summary: "Changes a sign-in provider (not its kind).",
+        summary: "Changes a sign-in provider (not its kind); turned off, its users get local passwords.",
         access: Access::Administrator,
         query: &[],
         body: Some(BodyDoc::Json(foxden_openapi::schema::<ProviderBody>)),
@@ -101,12 +105,16 @@ pub const SIGN_IN_PROVIDER_DOCS: &[FoxdenDoc] = &[
     FoxdenDoc {
         method: Method::DELETE,
         path: "/foxden/AuthProviders/{providerId}",
-        summary: "Removes a sign-in provider.",
+        summary: "Removes a sign-in provider; its users get local passwords.",
         access: Access::Administrator,
         query: &[],
         body: None,
         answers: &[
-            AnswerDoc::status(204, "Removed."),
+            AnswerDoc::json(
+                200,
+                "Removed, with the passwords given to users who had none.",
+                foxden_openapi::schema::<RemovalDto>,
+            ),
             AnswerDoc::status(404, "No such provider."),
         ],
     },
@@ -173,6 +181,10 @@ struct ProviderDto {
     settings: Value,
     has_secret: bool,
     created_at: JfDateTime,
+    /// The local passwords this change gave the provider's users who
+    /// had none (a provider turned off), shown once; else left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    given_passwords: Vec<GivenPassword>,
 }
 
 impl ProviderDto {
@@ -185,8 +197,27 @@ impl ProviderDto {
             settings: provider.settings,
             has_secret: provider.secret.is_some(),
             created_at: JfDateTime::from(provider.created_at),
+            given_passwords: Vec::new(),
         }
     }
+}
+
+/// A local password given to a user whose provider was turned off or
+/// removed; the administrator passes it on (it is not stored in clear).
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+struct GivenPassword {
+    user_id: JfGuid,
+    user_name: String,
+    password: String,
+}
+
+/// A removal's answer.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+struct RemovalDto {
+    /// The local passwords given to the provider's users who had none.
+    given_passwords: Vec<GivenPassword>,
 }
 
 /// A provider as posted; in an update, an absent field is kept (the
@@ -289,26 +320,109 @@ async fn update(
             "Kind cannot change; add a new provider.".to_owned(),
         ]));
     }
+    let was_enabled = stored.enabled;
     let settings = checked(kind, body, Some(stored))?;
+    // Turned off: its users sign in with a local password from now on.
+    let given = if was_enabled && !settings.enabled {
+        release_users(&state, id).await?
+    } else {
+        Vec::new()
+    };
     let Some(provider) = providers.update(id, &settings).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    Ok(Json(ProviderDto::from_provider(provider)).into_response())
+    let mut dto = ProviderDto::from_provider(provider);
+    dto.given_passwords = given;
+    Ok(Json(dto).into_response())
 }
 
-/// `DELETE /foxden/AuthProviders/{providerId}`; 204. Its linked identities
-/// go with it; users who signed in through it cannot sign in until an
-/// administrator gives them another provider or a password.
+/// `DELETE /foxden/AuthProviders/{providerId}`; 200 with the local
+/// passwords given. Its linked identities go with it; the users who
+/// signed in through it sign in with a local password from now on, a
+/// generated one for those who had none (the administrator passes it
+/// on).
 async fn delete(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
     Path(provider_id): Path<String>,
 ) -> Result<Response, ApiError> {
     let id = user_checks::route_guid("providerId", &provider_id)?;
-    if !state.database.sign_in_providers().delete(id).await? {
+    let providers = state.database.sign_in_providers();
+    if providers.get(id).await?.is_none() {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
+    let given_passwords = release_users(&state, id).await?;
+    if !providers.delete(id).await? {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    Ok(Json(RemovalDto { given_passwords }).into_response())
+}
+
+/// Gives the users whose password provider `id` keeps the local
+/// password instead, generating one for those with none stored (an
+/// empty local password would let anyone in); the passwords given.
+async fn release_users(state: &AppState, id: Uuid) -> Result<Vec<GivenPassword>, ApiError> {
+    let providers = state.database.sign_in_providers();
+    let users = providers.password_users(id).await?;
+    let mut given = Vec::new();
+    let mut hashes = Vec::new();
+    for user in &users {
+        if user.has_local_password {
+            hashes.push(None);
+            continue;
+        }
+        let password = new_password();
+        let hash = foxden_auth::hash_password(&password)
+            .await
+            .map_err(user_admin_routes::password_error)?;
+        hashes.push(Some(hash));
+        given.push(GivenPassword {
+            user_id: JfGuid::from(user.id),
+            user_name: user.username.clone(),
+            password,
+        });
+    }
+    let releases: Vec<Release<'_>> = users
+        .iter()
+        .zip(&hashes)
+        .map(|(user, hash)| Release {
+            user_id: user.id,
+            password_hash: hash.as_deref(),
+        })
+        .collect();
+    providers
+        .release_users(id, DEFAULT_AUTHENTICATION_PROVIDER, &releases)
+        .await?;
+    if !users.is_empty() {
+        tracing::info!(
+            provider = %id,
+            users = users.len(),
+            generated = given.len(),
+            "a sign-in provider's users sign in with local passwords now"
+        );
+    }
+    Ok(given)
+}
+
+/// Letters and digits that cannot be mistaken for one another.
+const PASSWORD_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+
+/// A new password: four groups of five characters of
+/// `PASSWORD_ALPHABET`, about 98 bits.
+fn new_password() -> String {
+    let mut bytes = [0_u8; 20];
+    getrandom::fill(&mut bytes).expect("the OS random source works");
+    let mut password = String::new();
+    for (index, byte) in bytes.iter().enumerate() {
+        if index > 0 && index % 5 == 0 {
+            password.push('-');
+        }
+        // 256 is not a multiple of 31: the bias is under 1 in 8 per
+        // character, harmless for a password the user changes.
+        let at = usize::from(*byte) % PASSWORD_ALPHABET.len();
+        password.push(char::from(PASSWORD_ALPHABET[at]));
+    }
+    password
 }
 
 /// A test's body: a name to look up, or none to check the connection.

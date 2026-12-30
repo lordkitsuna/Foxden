@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET authentication_provider_id = $3,\n                        password_hash = COALESCE($4, password_hash)\n                 WHERE id = $1\n                   AND replace(lower(authentication_provider_id), '-', '') = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b556a3ded217e5c8c40ca2778ec2086960486ea84d5ec950ee6de23919a9db7"
+}

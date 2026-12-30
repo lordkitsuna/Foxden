@@ -175,6 +175,16 @@ async fn providers_are_added_tested_and_linked(pool: PgPool) {
     let answer = send(&f, "POST", &tab, Some(&cookie), Some(&unlink)).await;
     assert_eq!(location(&answer), format!("{tab}?saved=unlinked"));
 
+    // A user the provider keeps the password of, with none of their own,
+    // is given one when it is turned off: shown once, in place.
+    sqlx::query(
+        "UPDATE users SET authentication_provider_id = $2, password_hash = NULL WHERE id = $1",
+    )
+    .bind(other)
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .expect("dirk signs in through it");
     let disabled = send(
         &f,
         "POST",
@@ -183,8 +193,20 @@ async fn providers_are_added_tested_and_linked(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(location(&disabled), page);
+    assert_eq!(disabled.status(), StatusCode::OK, "shown, not sent on");
+    let shown = text(disabled).await;
+    assert!(
+        shown.contains("pass them on") && shown.contains("<td>dirk</td>"),
+        "{shown}"
+    );
+    let hash: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(other)
+        .fetch_one(&pool)
+        .await
+        .expect("dirk");
+    assert!(hash.is_some(), "a local password now");
     let shown = page_text(&f, &cookie, page).await;
+    assert!(!shown.contains("pass them on"), "shown once: {shown}");
     assert!(
         shown.contains(&format!(r#"action="web/dashboard/signin/{id}/enable""#)),
         "{shown}"

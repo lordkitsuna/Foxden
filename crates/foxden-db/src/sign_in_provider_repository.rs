@@ -112,6 +112,25 @@ pub struct Unlinking<'a> {
     pub password_hash: &'a str,
 }
 
+/// A user whose password a provider keeps
+/// ([`SignInProviderRepository::password_users`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderUser {
+    pub id: Uuid,
+    pub username: String,
+    /// Whether a local password is stored as well.
+    pub has_local_password: bool,
+}
+
+/// A user given local sign-in when their provider goes
+/// ([`SignInProviderRepository::release_users`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Release<'a> {
+    pub user_id: Uuid,
+    /// A new local password, hashed; `None` keeps the stored one.
+    pub password_hash: Option<&'a str>,
+}
+
 /// What [`SignInProviderRepository::link_user`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserLinking {
@@ -415,6 +434,62 @@ impl<'pool> SignInProviderRepository<'pool> {
         .await?;
         transaction.commit().await?;
         Ok(removed.rows_affected() + reset.rows_affected() > 0)
+    }
+
+    /// The users whose password provider `provider_id` keeps (its id in
+    /// any case, with or without dashes), by name.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn password_users(&self, provider_id: Uuid) -> Result<Vec<ProviderUser>, Error> {
+        let rows = sqlx::query!(
+            "SELECT id, username, (password_hash IS NOT NULL AND password_hash <> '') AS \"has_local_password!\"
+             FROM users
+             WHERE replace(lower(authentication_provider_id), '-', '') = $1
+             ORDER BY username",
+            provider_id.simple().to_string(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| ProviderUser {
+                id: row.id,
+                username: row.username,
+                has_local_password: row.has_local_password,
+            })
+            .collect())
+    }
+
+    /// Gives `releases` (users of provider `provider_id`) `default_provider`
+    /// and their new local passwords, all or nothing; a user who no longer
+    /// signs in through that provider is left alone.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn release_users(
+        &self,
+        provider_id: Uuid,
+        default_provider: &str,
+        releases: &[Release<'_>],
+    ) -> Result<(), Error> {
+        let mut transaction = self.pool.begin().await?;
+        for release in releases {
+            sqlx::query!(
+                "UPDATE users SET authentication_provider_id = $3,
+                        password_hash = COALESCE($4, password_hash)
+                 WHERE id = $1
+                   AND replace(lower(authentication_provider_id), '-', '') = $2",
+                release.user_id,
+                provider_id.simple().to_string(),
+                default_provider,
+                release.password_hash,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
     }
 
     /// Removes `user_id`'s own identity at provider `provider_id`, unless

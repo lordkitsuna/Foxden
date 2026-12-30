@@ -480,8 +480,9 @@ async fn rename(state: &AppState, user: &UserDetails, name: &str) -> Result<(), 
 
 /// `POST /Users/{userId}/Policy` (`RequiresElevation`, body `newPolicy`):
 /// keeps at least one administrator and one enabled user, never disables an
-/// administrator, and logs out a user being disabled (except the caller's
-/// own token). The user's open sockets close.
+/// administrator, never moves a provider's user with no local password to
+/// the local password, and logs out a user being disabled (except the
+/// caller's own token). The user's open sockets close.
 async fn update_policy(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -501,7 +502,18 @@ async fn update_policy(
     if policy.is_disabled && is_admin {
         return forbidden("Administrators cannot be disabled.");
     }
-    let update = user_policy_update::policy_update(&policy)?;
+    let mut update = user_policy_update::policy_update(&policy)?;
+    // A sign-in provider's user without a local password keeps their
+    // provider: the local one would let anyone in with an empty password
+    // (stock jellyfin-web posts the default provider for a provider it
+    // does not list, a disabled one). Turning the provider off or
+    // removing it gives them a password instead.
+    if !foxden_auth::uses_local_password(&user.authentication_provider_id)
+        && foxden_auth::uses_local_password(update.authentication_provider_id)
+        && user.password_hash.as_deref().is_none_or(str::is_empty)
+    {
+        update.authentication_provider_id = &user.authentication_provider_id;
+    }
     match state
         .database
         .users()
