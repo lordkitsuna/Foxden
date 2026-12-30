@@ -15,9 +15,16 @@ with PostgreSQL for its data.
 
 | | |
 |---|---|
-| ![The home page: libraries, Continue Watching, Next Up](docs/media/home.webp) | ![A series page](docs/media/series.webp) |
-| ![The video player with styled subtitles](docs/media/player.webp) | ![An album playing in the music bar](docs/media/music.webp) |
-| ![The Now Playing view with the queue](docs/media/now-playing.webp) | <img src="docs/media/phone-home.webp" width="48%" alt="The home page on a phone"> <img src="docs/media/phone-series.webp" width="48%" alt="A series page on a phone"> |
+| ![The home page: Continue Watching, Next Up, recently added](docs/media/home.webp) | ![YouTube and Twitch subscriptions as a library](docs/media/subscriptions.webp) |
+| ![A library of series](docs/media/library.webp) | ![The video player with styled subtitles](docs/media/player.webp) |
+| ![An album playing in the music bar](docs/media/music.webp) | ![The Now Playing view with the queue](docs/media/now-playing.webp) |
+
+<p>
+<img src="docs/media/phone-home.webp" width="24%" alt="The home page on a phone">
+<img src="docs/media/phone-subscriptions.webp" width="24%" alt="Subscriptions on a phone">
+<img src="docs/media/phone-library.webp" width="24%" alt="A library on a phone">
+<img src="docs/media/phone-album.webp" width="24%" alt="An album on a phone">
+</p>
 
 ## What it adds
 
@@ -36,18 +43,39 @@ with PostgreSQL for its data.
   the first line. ASS/SSA subtitles are drawn by our own renderer, the
   same one in the browser and for burn-in.
 - **A new web client.** It is rendered on the server and stays close to
-  jellyfin-web's layout. It has its own video and music players,
-  SyncPlay, spoiler protection, a sleep timer that counts episodes, and
+  jellyfin-web's layout. It has its own video and music players (a
+  queue, crossfade, gapless albums, listening together), SyncPlay,
+  spoiler protection, a sleep timer that counts episodes, and
   a way to drop a series from Continue Watching and Next Up.
 - **Sign-in through LDAP or OpenID Connect**, built in.
 - **Guest links:** share a title with someone who has no account.
-- **Remote channels:** your YouTube and Twitch subscriptions as a library,
-  through a [rustpiped](docs/decisions/0010-remote-channels-via-rustpiped.md)
-  instance. (still in progress upstream project not yet ready name likely to change)
+- **YouTube and Twitch subscriptions as a library.** Link an account on
+  a [Renard](https://github.com/lordkitsuna/Renard) server (a small
+  self-hosted YouTube and Twitch front end) in your settings, and the
+  channels you follow become series in a Subscriptions library only you
+  can see: new videos as episodes, live broadcasts while they are live,
+  watched state and resume kept like any other episode, played in the
+  Jellyfin apps as well. Channels join the home screen's Next Up only
+  when you track them. The administrator sets the Renard address in the
+  dashboard; Renard's [install guide](https://github.com/lordkitsuna/Renard/blob/main/docs/INSTALL.md)
+  sets it up ([ADR 0010](docs/decisions/0010-remote-channels-via-rustpiped.md)).
+- **An equalizer for your headphones.** Import the `ParametricEq.txt`
+  that [AutoEQ](https://github.com/jaakkopasanen/AutoEq) makes for your
+  headphones (or any EqualizerAPO parametric filter list), see its
+  curve, and the music and video players play through it. Profiles are
+  kept on the server for your account; each device picks its own, so
+  the phone can use the earbuds' profile and the desktop the
+  headphones'.
+
+  <img src="docs/media/equalizer.webp" width="60%" alt="The equalizer settings with an AutoEQ profile">
 - **Fast on large libraries.** An unchanged rescan of 120,000 items takes
   about 10 seconds; streaming a file directly costs a fraction of a CPU
   core; scans and other background work run at low priority so playback
-  stays smooth. Numbers in [docs/performance.md](docs/performance.md).
+  stays smooth. Side by side with Jellyfin 10.11 on the same library it
+  starts in half the time, idles in a fifth of the memory, rescans an
+  unchanged library in a second instead of 39, and answers sorted
+  library pages in milliseconds instead of seconds. Numbers in
+  [docs/performance.md](docs/performance.md).
 - **An importer** that moves a Jellyfin 10.11 installation over: users
   and their passwords, devices, watched state, favourites, playlists and
   collections ([docs/importing.md](docs/importing.md)).
