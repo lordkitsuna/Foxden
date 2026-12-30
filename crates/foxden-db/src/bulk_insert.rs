@@ -137,12 +137,21 @@ impl BulkInsert {
         item_keyframes::save(&mut self.transaction, batch).await
     }
 
-    /// Moves identity sequences past the rows and commits.
+    /// Moves identity sequences past the rows, gathers the planner's
+    /// statistics and commits.
     ///
     /// # Errors
     /// A statement fails; nothing is changed then.
     pub async fn commit(mut self) -> Result<(), Error> {
         table_import::advance_sequences(&mut self.transaction).await?;
+        // Without statistics PostgreSQL takes the new tables for nearly
+        // empty until autovacuum looks (up to a minute later) and plans
+        // accordingly: the unplayed movies of 2,500 compared each with
+        // every user data row (170 ms against 23). ANALYZE counts this
+        // transaction's own rows, and cannot be prepared.
+        sqlx::raw_sql("ANALYZE")
+            .execute(&mut *self.transaction)
+            .await?;
         self.transaction.commit().await?;
         Ok(())
     }

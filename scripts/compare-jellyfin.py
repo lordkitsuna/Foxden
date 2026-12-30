@@ -17,7 +17,8 @@ time on an otherwise idle machine:
   PlaybackInfo, a direct stream read whole, and an HLS transcode to
   720p H.264 at 3 Mbit/s with every segment fetched as fast as given
   (time to the first segment, to the last, and CPU per second of video);
-- resident memory when idle at the end.
+- resident memory when idle at the end, 15 s and a minute after the
+  last request.
 
 Jellyfin runs in Podman (docker.io/jellyfin/jellyfin:10.11.11) without a
 network: its requests run in the container's network namespace
@@ -376,7 +377,7 @@ def views_of(client):
             if view["Name"] in names}
 
 
-def measure_large(client, meter, user, media, sizes, runs):
+def measure_large(client, meter, user, media, sizes, runs, server):
     options = library_options()
     for name, kind in [("movies", "movies"), ("shows", "tvshows"), ("music", "music")]:
         add_library(client, name, kind, media / name, options)
@@ -392,6 +393,8 @@ def measure_large(client, meter, user, media, sizes, runs):
     with Span(meter) as marking:
         result["user_data_calls"] = mark_user_data(client, user, views)
     result["user_data"] = marking.result()
+    if server == "foxden":
+        result["statistics_wait"] = wait_for_statistics()
     api, _ = LARGE.requests(client, views, user, sizes)
     with Span(meter) as requests:
         result["requests"] = {name: timed(client, runs, path) for name, path in api}
@@ -409,6 +412,23 @@ def measure_large(client, meter, user, media, sizes, runs):
         task = run_task(client, "RefreshLibrary")
     result["rescan"] = rescan.result(peak_rss=round(meter.peak()), task=task)
     return result
+
+
+def wait_for_statistics():
+    """Waits (at most two minutes) until PostgreSQL's autovacuum has
+    analyzed the user data just written, as it has on any server in use:
+    until then the planner takes the table for nearly empty, and the
+    unplayed movies took 170 ms instead of 23. The seconds waited."""
+    started = time.perf_counter()
+    while time.perf_counter() - started < 120:
+        changed = LARGE.psql(
+            "SELECT coalesce(max(n_mod_since_analyze), 0) FROM pg_stat_user_tables WHERE relname = 'user_data'",
+            DATABASE,
+        )
+        if int(changed or 0) < 100:
+            break
+        time.sleep(2)
+    return round(time.perf_counter() - started, 1)
 
 
 def together(client, runs, paths):
@@ -538,9 +558,11 @@ def measure(args):
     sizes = LARGE.Sizes(args.scale)
     # The clips first, alone: their scan is then theirs only.
     result["real"] = measure_real(client, meter, user, work / "real", args.runs)
-    result["large"] = measure_large(client, meter, user, work / "media", sizes, args.runs)
+    result["large"] = measure_large(client, meter, user, work / "media", sizes, args.runs, args.server)
     time.sleep(15)
     result["idle_rss_end"] = round(meter.rss())
+    time.sleep(45)
+    result["idle_rss_late"] = round(meter.rss())
     result["peak_rss"] = round(meter.peak())
     (work / f"{args.server}.json").write_text(json.dumps(result, indent=1))
 
@@ -699,6 +721,7 @@ def report(work):
         row("transcode: CPU per second of video", lambda r: f"{real(r)['transcode']['cpu_per_video_second']:.2f}"),
         row("transcode again: first segment, s", lambda r: f"{real(r)['transcode_again']['first_segment']:.2f}"),
         row("idle memory at the end, MiB", lambda r: str(r["idle_rss_end"])),
+        row("idle memory a minute later, MiB", lambda r: str(r.get("idle_rss_late", "—"))),
         row("peak memory, MiB", lambda r: str(r["peak_rss"])),
     ]
     counts = next(iter(results.values()))["large"]["counts"]

@@ -274,73 +274,74 @@ movies, 102 series of 12,024 episodes, 9,000 tracks on 750 albums, all
 synthetic (NFOs, one tiny valid MKV hard linked, tiny tagged FLACs),
 plus 24 real 60 s 1080p H.264 + AAC clips for the scan's probing,
 trickplay, PlaybackInfo, a direct stream and an HLS transcode to 720p
-at 3 Mbit/s. Ten runs per request. "Before" is 8d65e6a3; "after" is
-0ea2029c, which fixed what the first run found (below). Jellyfin was
-measured once.
+at 3 Mbit/s. Ten runs per request. "Before" is 8d65e6a3; "after" adds
+0ea2029c, which fixed what the first run found (below), and the heap
+trim of ADR 0084. Jellyfin was measured once.
 
 | Measure | Foxden before | Foxden after | Jellyfin |
 |---|---:|---:|---:|
-| startup, s | 3.62 | 2.25 | 5.91 |
-| idle memory after start, MiB | 65 | 66 | 357 |
-| first scan: the scan task, s | 4.9 | 4.1 | 1200.3 |
-| first scan: until all work it queued is done, s | 493.4 | 509.4 | 1200.6 |
-| first scan: CPU s until then | 446.7 (+272.4 PostgreSQL) | 452.5 (+272.4 PostgreSQL) | 1177.7 |
-| peak memory after the first scan, MiB | 483 | 467 | 594 |
+| startup, s | 3.62 | 3.33 | 5.91 |
+| idle memory after start, MiB | 65 | 67 | 357 |
+| first scan: the scan task, s | 4.9 | 5.2 | 1200.3 |
+| first scan: until all work it queued is done, s | 493.4 | 532.0 | 1200.6 |
+| first scan: CPU s until then | 446.7 (+272.4 PostgreSQL) | 452.0 (+266.4 PostgreSQL) | 1177.7 |
+| peak memory after the first scan, MiB | 483 | 450 | 594 |
 | unchanged rescan, s | 1.0 | 1.0 | 39.0 |
 | unchanged rescan, CPU s | 1.4 (+0.7 PostgreSQL) | 1.3 (+0.8 PostgreSQL) | 51.5 |
-| user data marks through the API, s | 42.7 | 33.8 | 36.9 |
-| home screen's five requests at once, median ms | 3558.3 | 121.3 | 4884.0 |
-| the timed requests, CPU s | 2.2 (+51.9 PostgreSQL) | 2.0 (+5.6 PostgreSQL) | 431.2 |
-| real clips: scan task, s | 0.2 | 0.1 | 3.3 |
+| user data marks through the API, s | 42.7 | 41.7 | 36.9 |
+| home screen's five requests at once, median ms | 3558.3 | 121.5 | 4884.0 |
+| the timed requests, CPU s | 2.2 (+51.9 PostgreSQL) | 1.9 (+5.3 PostgreSQL) | 431.2 |
+| real clips: scan task, s | 0.2 | 0.2 | 3.3 |
 | real clips: until all work it queued is done, s | 2.5 | 2.5 | 3.6 |
 | real clips: CPU s until then | 2.9 (+0.3 PostgreSQL) | 2.9 (+0.2 PostgreSQL) | 6.0 |
-| real clips: trickplay, s | 6.5 | 6.5 | 88.4 |
-| real clips: trickplay, CPU s | 10.9 (+0.1 PostgreSQL) | 10.8 (+0.1 PostgreSQL) | 94.5 |
-| poster resized to 300x450, median ms | 6.0 | 3.9 | 6.2 |
-| PlaybackInfo, median ms | 23.1 | 6.2 | 10.5 |
-| direct stream of a 60 s clip, MB/s | 906 | 1071 | 584 |
+| real clips: trickplay, s | 6.5 | 7.5 | 88.4 |
+| real clips: trickplay, CPU s | 10.9 (+0.1 PostgreSQL) | 11.0 (+0.1 PostgreSQL) | 94.5 |
+| poster resized to 300x450, median ms | 6.0 | 3.7 | 6.2 |
+| PlaybackInfo, median ms | 23.1 | 6.0 | 10.5 |
+| direct stream of a 60 s clip, MB/s | 906 | 1134 | 584 |
 | transcode: first segment, s | 0.44 | 0.43 | 0.53 |
-| transcode: all of 60 s, s | 4.0 | 2.5 | 2.6 |
-| transcode: CPU per second of video | 0.37 | 0.37 | 0.39 |
-| transcode again: first segment, s | 0.63 | 0.52 | 0.46 |
-| idle memory at the end, MiB | 643 | 640 | 318 |
-| peak memory, MiB | 691 | 646 | 594 |
+| transcode: all of 60 s, s | 4.0 | 2.4 | 2.6 |
+| transcode: CPU per second of video | 0.37 | 0.36 | 0.39 |
+| transcode again: first segment, s | 0.63 | 0.53 | 0.46 |
+| idle memory at the end, MiB | 643 | 277 | 318 |
+| idle memory a minute later, MiB | — | 334 | — |
+| peak memory, MiB | 691 | 541 | 594 |
 
 | API request, median ms (p95) | Foxden before | Foxden after | Jellyfin |
 |---|---:|---:|---:|
-| views | 17.4 (20.0) | 12.9 (15.0) | 16.8 (33.9) |
-| resume | 9.6 (11.5) | 8.1 (9.6) | 98.0 (102.8) |
-| next up | 56.0 (72.7) | 54.3 (58.5) | 173.3 (203.0) |
-| latest movies | 297.6 (301.2) | 20.3 (20.9) | 169.8 (197.4) |
-| latest shows | 3622.5 (3688.1) | 129.9 (133.7) | 4415.3 (5504.9) |
-| latest music | 32.5 (33.3) | 24.5 (27.4) | 61.3 (66.6) |
-| movies by name, page 1 | 19.3 (21.2) | 15.3 (17.1) | 6267.9 (6950.7) |
-| movies by name, deep page | 19.2 (24.1) | 13.8 (15.2) | 4288.9 (4576.2) |
-| movies by date added | 26.0 (29.4) | 19.9 (20.9) | 4376.5 (5084.7) |
-| movies by rating | 19.0 (20.6) | 13.7 (15.5) | 5084.6 (6457.2) |
-| movies random | 18.7 (21.2) | 13.6 (15.2) | 5763.8 (10570.8) |
-| movies unplayed | 300.2 (311.8) | 17.8 (21.4) | 3444.4 (3702.4) |
-| movies of a genre | 20.6 (22.0) | 15.3 (17.4) | 692.7 (705.4) |
-| movies favourites | 61.2 (65.7) | 13.8 (17.0) | 240.3 (247.7) |
-| movie filters | 23.5 (25.8) | 17.0 (19.3) | 2208.9 (2407.6) |
-| movie filters2 | 9.3 (10.5) | 6.5 (8.7) | 32.4 (36.7) |
-| series list | 50.3 (57.1) | 45.2 (46.1) | 245.9 (263.4) |
-| albums list | 28.6 (30.2) | 20.0 (22.9) | 97.0 (125.6) |
-| album artists | 33.1 (36.0) | 27.5 (30.5) | 160.3 (166.1) |
-| genres | 12.3 (15.1) | 7.8 (9.5) | 25.9 (29.3) |
-| studios | 23.4 (25.9) | 17.8 (19.8) | 35.2 (37.2) |
-| persons | 8.5 (9.4) | 6.7 (7.4) | 51.9 (55.3) |
-| search hints | 10.3 (13.0) | 5.7 (7.8) | 58.5 (60.1) |
-| search items | 14.5 (17.0) | 9.6 (12.7) | 99.3 (104.4) |
-| movie | 12.0 (14.7) | 8.8 (11.5) | 17.6 (18.9) |
-| movie similar | 17.8 (20.1) | 11.4 (13.9) | 27.8 (29.2) |
-| series | 14.2 (15.8) | 10.9 (11.8) | 20.7 (23.2) |
-| seasons | 11.9 (13.7) | 10.0 (12.1) | 29.2 (31.0) |
-| season episodes | 18.4 (23.1) | 11.9 (14.4) | 12.9 (13.9) |
-| album tracks | 15.2 (18.8) | 10.0 (11.2) | 23.1 (27.4) |
-| artist | 12.0 (14.2) | 7.9 (9.6) | 158.0 (258.9) |
-| person | 6.7 (8.9) | 4.6 (5.1) | 40.7 (140.8) |
-| person's items | 14.3 (17.3) | 9.5 (10.5) | 54.1 (59.1) |
+| views | 17.4 (20.0) | 11.6 (12.5) | 16.8 (33.9) |
+| resume | 9.6 (11.5) | 8.7 (10.0) | 98.0 (102.8) |
+| next up | 56.0 (72.7) | 53.8 (57.8) | 173.3 (203.0) |
+| latest movies | 297.6 (301.2) | 20.9 (23.0) | 169.8 (197.4) |
+| latest shows | 3622.5 (3688.1) | 128.3 (134.0) | 4415.3 (5504.9) |
+| latest music | 32.5 (33.3) | 22.4 (25.4) | 61.3 (66.6) |
+| movies by name, page 1 | 19.3 (21.2) | 13.8 (15.6) | 6267.9 (6950.7) |
+| movies by name, deep page | 19.2 (24.1) | 14.1 (16.0) | 4288.9 (4576.2) |
+| movies by date added | 26.0 (29.4) | 20.1 (21.7) | 4376.5 (5084.7) |
+| movies by rating | 19.0 (20.6) | 14.0 (16.6) | 5084.6 (6457.2) |
+| movies random | 18.7 (21.2) | 13.1 (15.7) | 5763.8 (10570.8) |
+| movies unplayed | 300.2 (311.8) | 17.0 (18.7) | 3444.4 (3702.4) |
+| movies of a genre | 20.6 (22.0) | 13.1 (15.4) | 692.7 (705.4) |
+| movies favourites | 61.2 (65.7) | 13.9 (15.4) | 240.3 (247.7) |
+| movie filters | 23.5 (25.8) | 17.2 (19.3) | 2208.9 (2407.6) |
+| movie filters2 | 9.3 (10.5) | 6.0 (7.8) | 32.4 (36.7) |
+| series list | 50.3 (57.1) | 42.2 (45.8) | 245.9 (263.4) |
+| albums list | 28.6 (30.2) | 22.0 (27.6) | 97.0 (125.6) |
+| album artists | 33.1 (36.0) | 28.3 (30.8) | 160.3 (166.1) |
+| genres | 12.3 (15.1) | 8.0 (9.0) | 25.9 (29.3) |
+| studios | 23.4 (25.9) | 20.2 (21.2) | 35.2 (37.2) |
+| persons | 8.5 (9.4) | 6.7 (7.7) | 51.9 (55.3) |
+| search hints | 10.3 (13.0) | 6.1 (7.0) | 58.5 (60.1) |
+| search items | 14.5 (17.0) | 9.2 (9.8) | 99.3 (104.4) |
+| movie | 12.0 (14.7) | 9.5 (11.2) | 17.6 (18.9) |
+| movie similar | 17.8 (20.1) | 10.9 (12.3) | 27.8 (29.2) |
+| series | 14.2 (15.8) | 8.8 (9.5) | 20.7 (23.2) |
+| seasons | 11.9 (13.7) | 9.0 (11.5) | 29.2 (31.0) |
+| season episodes | 18.4 (23.1) | 11.5 (13.5) | 12.9 (13.9) |
+| album tracks | 15.2 (18.8) | 8.5 (9.7) | 23.1 (27.4) |
+| artist | 12.0 (14.2) | 7.7 (8.8) | 158.0 (258.9) |
+| person | 6.7 (8.9) | 4.3 (4.9) | 40.7 (140.8) |
+| person's items | 14.3 (17.3) | 8.9 (10.1) | 54.1 (59.1) |
 
 What the first run found, fixed in 0ea2029c:
 - Latest shows took 3.6 s and latest movies 0.3 s once user data
@@ -356,23 +357,34 @@ What the first run found, fixed in 0ea2029c:
   6 ms, committed without `synchronous_commit`).
 - Stopping a transcode answered after the 1.5 s its files wait before
   deletion; Jellyfin does not await that, nor now does Foxden (the full
-  transcode, stop included, 4.0 s -> 2.5 s).
+  transcode, stop included, 4.0 s -> 2.4 s).
 
 Reading the numbers:
 - Jellyfin's first scan ends when its own scan task does (20 minutes
   here, mostly probing and saving 23,000 items one by one); Foxden's
   scan task takes 4 s and queues its intro detection (ADR 0031, which
   Jellyfin does not have built in) and other follow-up work, which is
-  most of its 509 s and of the PostgreSQL CPU.
+  most of its 532 s and of the PostgreSQL CPU.
 - Writing user data through the API (3,240 marks one request at a time)
   is about even; it is bound by the request and transaction per mark.
-- Foxden's idle memory after the run (640 MiB) is mostly free memory
+- Foxden's idle memory after the run (640 MiB) was mostly free memory
   glibc's malloc keeps in its per-thread arenas after the scan, not live
-  data (Resource use below: 251 MiB with jemalloc after the same kind of
-  rescan; glibc's malloc was kept). Jellyfin's .NET runtime returns more
-  to the system.
+  data. Since ADR 0084 the server hands it back with `malloc_trim` once
+  free memory grew 64 MiB: three runs with it idled at 277 to 317 MiB at
+  the end (283 to 344 a minute later), with peaks of 483 to 583 MiB
+  instead of 646 to 691. The trim ran twice in a whole run (426 -> 231
+  and 584 -> 318 MiB resident); the other measures were as before.
+- "Movies unplayed" measured 18 ms in one run and 169 to 202 ms in the
+  next two, not because of the trim: the requests began right after
+  3,240 user data writes, before autovacuum had analyzed the new
+  `user_data` table, and without statistics the planner took it for 16
+  rows and compared every movie with every row (170 ms; 23 ms once
+  analyzed, about 30 s later). A server in use has its statistics, so
+  the harness now waits for that analysis before its requests (Foxden
+  only; a few seconds), and the Jellyfin importer analyzes before
+  committing, so an imported server starts with them.
 - Startup and other single measurements move by a second or more
-  between runs (3.6 and 2.3 s for the same code); medians of ten runs
+  between runs (2.3 to 4.0 s for the same code); medians of ten runs
   move by a few percent.
 - Synthetic media are small: real files make both scans slower, and
   probing real files dominates (Foxden probes natively, Jellyfin runs
@@ -434,7 +446,9 @@ What the numbers say:
   400 MiB with `MALLOC_ARENA_MAX=2` and 251 MiB with jemalloc
   (`LD_PRELOAD`, which returns freed memory after about ten seconds;
   its peak was 898 MiB against glibc's 825). The user chose to keep
-  glibc's malloc (2026-12-17): no allocator change.
+  glibc's malloc (2026-12-17): no allocator change. Since 2026-12-29
+  glibc's `malloc_trim` returns it (ADR 0084; Foxden against Jellyfin,
+  above).
 
 ## Streamed files (P26.1)
 
