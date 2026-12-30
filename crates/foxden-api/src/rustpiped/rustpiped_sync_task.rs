@@ -1,4 +1,4 @@
-//! `RustpipedSyncTask` (ours, ADR 0010): "Sync rustpiped subscriptions",
+//! `RustpipedSyncTask` (ours, ADR 0010): "Sync Renard subscriptions",
 //! every 15 minutes: each linked user's channels and new videos into
 //! their Subscriptions library (`rustpiped_sync`); and "Check rustpiped
 //! live broadcasts", every 2 minutes, which syncs the users whose live
@@ -25,7 +25,7 @@ pub struct RustpipedSyncTask {
 }
 
 impl RustpipedSyncTask {
-    /// "Sync rustpiped subscriptions".
+    /// "Sync Renard subscriptions".
     #[must_use]
     pub const fn full() -> Self {
         Self {
@@ -33,7 +33,7 @@ impl RustpipedSyncTask {
         }
     }
 
-    /// "Check rustpiped live broadcasts".
+    /// "Check Renard live broadcasts".
     #[must_use]
     pub const fn live() -> Self {
         Self {
@@ -60,15 +60,15 @@ impl ScheduledTask for RustpipedSyncTask {
     // Our own tasks: no translations, so the phrases are the English text.
     fn name_phrase(&self) -> &'static str {
         match self.kind {
-            SyncKind::Full => "Sync rustpiped subscriptions",
-            SyncKind::LiveChanges => "Check rustpiped live broadcasts",
+            SyncKind::Full => "Sync Renard subscriptions",
+            SyncKind::LiveChanges => "Check Renard live broadcasts",
         }
     }
 
     fn description_phrase(&self) -> &'static str {
         match self.kind {
             SyncKind::Full => {
-                "Brings the channels and new videos of each user's rustpiped account into their Subscriptions library."
+                "Brings the channels and new videos of each user's Renard account into their Subscriptions library."
             }
             SyncKind::LiveChanges => {
                 "Adds the broadcasts that went live to each user's Subscriptions library, and removes those that ended."

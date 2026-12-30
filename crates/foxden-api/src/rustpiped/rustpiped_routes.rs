@@ -346,7 +346,7 @@ async fn link(
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("link"))?;
     let key = body.api_key.as_deref().map(str::trim).unwrap_or_default();
     if key.is_empty() {
-        return Err(refused("ApiKey", "The rustpiped API key is required."));
+        return Err(refused("ApiKey", "The Renard API key is required."));
     }
     let address = rustpiped_settings(&state)?.address;
     if address.is_empty() {
