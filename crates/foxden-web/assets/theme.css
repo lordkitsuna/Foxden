@@ -656,6 +656,9 @@ button.np-lyric:hover { opacity: 0.7; }
 .music-end { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 900px) {
   .now-playing { grid-template-columns: 1fr; gap: 20px; padding: 56px 20px 100px; overflow-y: auto; }
+  /* One column scrolls: rows keep their content's height, not a share of the screen. */
+  .now-playing { align-content: start; }
+  .np-main { min-height: auto; }
   .np-side { overflow: visible; }
   .np-lyrics { max-height: 60vh; padding-block: 20vh; }
 }
@@ -674,6 +677,8 @@ button.np-lyric:hover { opacity: 0.7; }
 .card-more:hover { background: rgb(0 0 0 / 0.75); }
 .card-frame:hover .card-more, .card-more:focus-visible, .card-more:has(+ :popover-open) { opacity: 1; }
 @media (hover: none) { .card-more { opacity: 1; } }
+/* The unplayed count or played mark takes the corner: the button goes below it. */
+.card-frame:has(.badge:not(.versions)) .card-more { top: 36px; }
 .card-menu { top: auto; right: auto; position-area: bottom span-left; margin: 6px 0 0; }
 
 /* The songs table (P15.10c): dense rows, sortable headers on library
