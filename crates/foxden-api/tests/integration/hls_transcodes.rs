@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
+use std::time::Instant;
 
 use axum::body;
 use axum::body::Body;
@@ -168,6 +169,11 @@ async fn segments_in_order_and_after_a_seek(pool: PgPool) {
     let (status, _) = fetch(&f, Method::DELETE, stop).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(f.transcodes.active_jobs().is_empty());
+    // The files go 1.5 s after the answer, as in Jellyfin.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while files_of(&folder, &stem) > 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert_eq!(files_of(&folder, &stem), 0, "the playback's files are gone");
 }
 

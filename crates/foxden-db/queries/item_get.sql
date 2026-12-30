@@ -1,6 +1,10 @@
 -- Items with their side-table data (ItemRepository::get), in the order
 -- of $1 (ids without duplicates): numbered once, as array_position per
 -- row costs time quadratic in the ids (half a second for 14k).
+-- Each side table is a lateral subquery kept apart (OFFSET 0): as plain
+-- joins, PostgreSQL searched the orders of eight relations on every run
+-- (1.5 to 2.5 ms of planning, more than running it for one item); one
+-- order leaves 0.3 ms, and the lookups by primary key run as before.
 SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        i.series_id, i.season_id,
        i.is_folder, i.is_virtual, i.is_locked, i.media_type,
@@ -49,11 +53,11 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        f.hidden_sidecars AS "hidden_sidecars?"
 FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted (id, position)
 JOIN items i ON i.id = wanted.id
-LEFT JOIN episodes e ON e.item_id = i.id
-LEFT JOIN series s ON s.item_id = i.id
-LEFT JOIN box_sets b ON b.item_id = i.id
-LEFT JOIN audio_items a ON a.item_id = i.id
-LEFT JOIN item_loudness l ON l.item_id = i.id
-LEFT JOIN item_files f ON f.item_id = i.id
+LEFT JOIN LATERAL (SELECT * FROM episodes x WHERE x.item_id = i.id OFFSET 0) e ON true
+LEFT JOIN LATERAL (SELECT * FROM series x WHERE x.item_id = i.id OFFSET 0) s ON true
+LEFT JOIN LATERAL (SELECT * FROM box_sets x WHERE x.item_id = i.id OFFSET 0) b ON true
+LEFT JOIN LATERAL (SELECT * FROM audio_items x WHERE x.item_id = i.id OFFSET 0) a ON true
+LEFT JOIN LATERAL (SELECT * FROM item_loudness x WHERE x.item_id = i.id OFFSET 0) l ON true
+LEFT JOIN LATERAL (SELECT * FROM item_files x WHERE x.item_id = i.id OFFSET 0) f ON true
 ORDER BY wanted.position
 

@@ -68,6 +68,13 @@ impl<'pool> PlaybackDecisionRepository<'pool> {
         }
         let rows = serde_json::Value::Array(decisions.iter().map(row_json).collect());
         let mut transaction = self.pool.begin().await?;
+        // A record for the dashboard and the safe retry, written on every
+        // PlaybackInfo: the answer does not wait for the disk to flush it
+        // (7 to 14 ms here). A crash loses at most the last fraction of a
+        // second of records, never consistency.
+        sqlx::query!("SET LOCAL synchronous_commit = off")
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             "INSERT INTO playback_decisions (play_session_id, user_id, device_id, item_id,
                  media_source_id, play_method, transcode_reasons, layers, bolder)

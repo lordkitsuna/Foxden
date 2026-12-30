@@ -230,15 +230,26 @@ impl ContentRestrictions {
     /// users with access to every folder; without a user (the public
     /// splashscreen, API keys), those of every owned library. Not
     /// `i.owner_id`, an extra's owning item.
+    ///
+    /// `NOT IN`, not `NOT EXISTS`: PostgreSQL makes the latter an anti
+    /// join, and for a query of one library (`top_parent_id` fixed) it
+    /// then expects the library to match and nearly every row to go, so
+    /// it planned one row and joined user data by scanning it for each
+    /// of 12,000 episodes (latest shows: 3.6 s; now 0.13 s). `NOT IN` is
+    /// computed once and checked per row with a neutral estimate.
     fn push_others_libraries_hidden(&self, sql: &mut QueryBuilder<Postgres>) {
-        sql.push(
-            " AND NOT EXISTS (SELECT 1 FROM libraries owned \
-             WHERE owned.id = i.top_parent_id AND owned.owner_id IS NOT NULL",
-        );
+        sql.push(" AND (i.top_parent_id IS NULL OR i.top_parent_id NOT IN (");
+        self.push_others_libraries(sql);
+        sql.push("))");
+    }
+
+    /// `SELECT` the libraries other users own (all owned ones without a
+    /// user).
+    fn push_others_libraries(&self, sql: &mut QueryBuilder<Postgres>) {
+        sql.push("SELECT owned.id FROM libraries owned WHERE owned.owner_id IS NOT NULL");
         if let Some(user) = self.user_id {
             sql.push(" AND owned.owner_id <> ").push_bind(user);
         }
-        sql.push(")");
     }
 
     /// ` AND` playlists the user may see (ADR 0016) and collections with
@@ -277,12 +288,9 @@ impl ContentRestrictions {
                  WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL) \
                  OR EXISTS (SELECT 1 FROM linked_children lc JOIN items c ON c.id = lc.child_id \
                  WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL \
-                 AND NOT EXISTS (SELECT 1 FROM libraries owned \
-                 WHERE owned.id = c.top_parent_id AND owned.owner_id IS NOT NULL",
+                 AND c.top_parent_id NOT IN (",
             );
-            if let Some(user) = self.user_id {
-                sql.push(" AND owned.owner_id <> ").push_bind(user);
-            }
+            self.push_others_libraries(sql);
             sql.push(")))");
         }
     }

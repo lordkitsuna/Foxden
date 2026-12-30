@@ -316,6 +316,18 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - `array_position($1, id)` to keep a list of ids in order is quadratic:
   half a second for 14k ids. Join `unnest($1) WITH ORDINALITY` and order
   by the position (`item_get.sql`).
+- `NOT EXISTS (SELECT 1 FROM libraries ... WHERE id = i.top_parent_id
+  ...)` in a query of one library (`i.top_parent_id = $n`) becomes an
+  anti join that PostgreSQL expects to drop nearly every row: it then
+  planned one row and joined `user_data` by scanning it for each of
+  12,000 episodes (latest shows, 3.6 s). The few owned libraries are
+  checked with `NOT IN (SELECT ...)`, computed once
+  (`ContentRestrictions::push_others_libraries_hidden`).
+- A query joining many tables is planned anew on each run (sqlx's
+  prepared statements get custom plans for array parameters), and
+  PostgreSQL searches the join orders: eight relations took 1.5 to
+  2.5 ms, more than the run. One-to-one side tables go in `LEFT JOIN
+  LATERAL (... OFFSET 0)`, which fixes the order (`item_get.sql`).
 
 ## User data (`UserDataManager`)
 - `Likes` is not stored on its own in Jellyfin: it reads `Rating >= 6.5`
@@ -1137,6 +1149,9 @@ recurse without limit (a stack overflow aborts the whole server).
   and progress reports, `/Sessions/Playing/Ping`): an HLS job dies 60 s
   after the last one even while segment requests run, as in Jellyfin.
   Progressive check-ins only move a timer that `end_request` started.
+- `DELETE /Videos/ActiveEncodings` answers once ffmpeg has quit; its
+  files go 1.5 s later on their own task (`JobFiles::DeleteLater`), as
+  in Jellyfin, which does not await the kill. Tests wait for them.
 - Stopping writes `q` and waits up to 5 s; ffmpeg takes a noticeable
   while (about half a second for a live x264 test pattern) to quit. Tests
   of timer behaviour assert on the registry (`job_for_session`), which

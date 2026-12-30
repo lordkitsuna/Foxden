@@ -150,6 +150,10 @@ fn spawn_stop(
 pub enum JobFiles {
     /// The playback ends: ffmpeg is asked to quit, then its files go.
     Delete,
+    /// As `Delete`, but the kill returns once ffmpeg has quit: the files
+    /// go after `delete_delay` (1.5 s) on a task of their own, as in
+    /// Jellyfin, whose `DELETE /Videos/ActiveEncodings` answers before.
+    DeleteLater,
     /// Another job takes over the files (a seek's restart, a preset
     /// change): ffmpeg is killed at once and the files stay.
     Keep,
@@ -586,6 +590,12 @@ async fn stop_and_delete(job: &TranscodingJob, files: JobFiles, delay: Duration)
         JobFiles::Delete => {
             job.stop().await;
             delete_partial_stream_files(&job.identity.path, job.identity.kind, delay).await;
+        }
+        JobFiles::DeleteLater => {
+            job.stop().await;
+            let path = job.identity.path.clone();
+            let kind = job.identity.kind;
+            tokio::spawn(async move { delete_partial_stream_files(&path, kind, delay).await });
         }
         JobFiles::Keep => job.kill_now().await,
     }

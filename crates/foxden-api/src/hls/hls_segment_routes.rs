@@ -242,7 +242,7 @@ async fn stop_encoding(
         .kill_jobs(
             device_id.unwrap_or_default(),
             play_session_id,
-            JobFiles::Delete,
+            JobFiles::DeleteLater,
         )
         .await;
     Ok(StatusCode::NO_CONTENT.into_response())

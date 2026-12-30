@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use std::time::Instant;
 
 use axum::http::Method;
 use axum::http::StatusCode;
@@ -111,6 +112,11 @@ async fn reports_and_stops_reach_the_jobs(pool: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(first.has_exited(), "killed before the answer");
     assert!(f.transcodes.job_for_session("one").is_none());
+    // The files go 1.5 s after the answer, as in Jellyfin.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while temp.path().join("one.m3u8").exists() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(!temp.path().join("one.m3u8").exists(), "files deleted");
     assert!(!temp.path().join("one0.ts").exists());
 
