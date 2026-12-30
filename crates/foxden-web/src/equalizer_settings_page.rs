@@ -259,10 +259,22 @@ pub async fn import(
 ) -> Result<Response, PageError> {
     let mut draft = ImportDraft::default();
     let mut file = String::new();
-    while let Ok(Some(field)) = multipart.next_field().await {
+    // A form past the body limit fails part way: said, not imported from
+    // what was read before.
+    let mut unread = false;
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(_) => {
+                unread = true;
+                break;
+            }
+        };
         let name = field.name().unwrap_or_default().to_owned();
         let Ok(bytes) = field.bytes().await else {
-            continue;
+            unread = true;
+            break;
         };
         let value = String::from_utf8_lossy(&bytes).into_owned();
         match name.as_str() {
@@ -271,6 +283,11 @@ pub async fn import(
             "file" => file = value,
             _ => {}
         }
+    }
+    if unread {
+        let text = caller.translations();
+        draft.problems = vec![text.get("FoxdenEqualizerImportUnread").to_owned()];
+        return render(&state, &caller, draft).await;
     }
     if !file.trim().is_empty() {
         draft.text = file;

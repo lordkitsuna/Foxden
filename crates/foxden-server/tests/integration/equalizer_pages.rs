@@ -89,6 +89,18 @@ async fn profiles_are_imported_shown_and_deleted(pool: PgPool) {
         "the name kept: {refused}"
     );
 
+    // A file past the limit, with text pasted too: said, nothing imported.
+    let large = "Filter 1: ON PK Fc 180 Hz Gain -3.1 dB Q 0.53\r\n".repeat(2000);
+    let refused = import(&f, &cookie, "Large", AUTOEQ, &large).await;
+    let refused = web_pages::text(refused).await;
+    assert!(refused.contains("too large for filters"), "{refused}");
+    let large_kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM equalizer_profiles WHERE name = 'Large'")
+            .fetch_one(&pool)
+            .await
+            .expect("counted");
+    assert_eq!(large_kept, 0, "the pasted text is not imported instead");
+
     let id: Uuid = sqlx::query_scalar("SELECT id FROM equalizer_profiles WHERE name = 'Buds'")
         .fetch_one(&pool)
         .await

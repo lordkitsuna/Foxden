@@ -67,6 +67,11 @@ pub struct GapQuestion {
     /// `foxden/Denkeeper/Episodes?episodeId=&season=&first=&last=`,
     /// relative to `<base href>`.
     pub path: String,
+    /// The path asks about part of the gap (the first of several missing
+    /// seasons): when nothing listed stops autoplay, the numbers' warning
+    /// stands.
+    #[serde(default)]
+    pub partial: bool,
     /// The numbers' warning: shown until Denkeeper answers, and when it
     /// cannot (no connection, a series it does not have, a failure).
     pub numbers_warning: String,
@@ -98,7 +103,9 @@ impl GapVerdict {
     pub async fn ask(api: &BrowserApi, question: &GapQuestion) -> Option<Self> {
         match api.get_json::<GapAnswer>(&question.path).await {
             Ok(answer) => {
-                let mut verdict = Self::from_listed(&answer.episodes, &question.words)?;
+                let Some(mut verdict) = Self::from_listed(&answer.episodes, &question.words) else {
+                    return question.partial.then(|| Self::from_numbers(question));
+                };
                 if !answer.can_search {
                     verdict.search_ids.clear();
                 }

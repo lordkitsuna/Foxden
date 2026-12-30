@@ -313,13 +313,17 @@ fn gap_question(episode_id: &str, gap: EpisodeGap, text: Translations) -> GapQue
         } => format!(
             "foxden/Denkeeper/Episodes?episodeId={episode_id}&season={season}&first={first}&last={last}"
         ),
-        EpisodeGap::Season(season) => {
-            format!("foxden/Denkeeper/Episodes?episodeId={episode_id}&season={season}")
+        // Denkeeper is asked about the next season only (all the route
+        // answers); `partial` keeps the numbers' warning for the rest.
+        EpisodeGap::Seasons { first, .. } => {
+            format!("foxden/Denkeeper/Episodes?episodeId={episode_id}&season={first}")
         }
     };
+    let partial = matches!(gap, EpisodeGap::Seasons { first, last } if last > first);
     let label = |key: &'static str| text.get(key).to_owned();
     GapQuestion {
         path,
+        partial,
         numbers_warning: gap.warning(text),
         words: GapWords {
             missing: label("FoxdenMissingEpisodes"),

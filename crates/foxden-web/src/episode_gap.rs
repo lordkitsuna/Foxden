@@ -15,8 +15,8 @@ use crate::translations::Translations;
 pub enum EpisodeGap {
     /// Episodes `first` to `last` of `season`.
     Episodes { season: i32, first: i32, last: i32 },
-    /// A whole season between the two.
-    Season(i32),
+    /// Whole seasons `first` to `last` between the two.
+    Seasons { first: i32, last: i32 },
 }
 
 impl EpisodeGap {
@@ -34,7 +34,10 @@ impl EpisodeGap {
             });
         }
         if next_season > season + 1 {
-            return Some(Self::Season(season + 1));
+            return Some(Self::Seasons {
+                first: season + 1,
+                last: next_season - 1,
+            });
         }
         (next_season == season + 1 && next_first > 1).then_some(Self::Episodes {
             season: next_season,
@@ -56,7 +59,12 @@ impl EpisodeGap {
                 first,
                 last,
             } => format!("S{season}:E{first}-{last}"),
-            Self::Season(season) => text.format("FoxdenSeasonNumber", &season.to_string()),
+            Self::Seasons { first, last } if first == last => {
+                text.format("FoxdenSeasonNumber", &first.to_string())
+            }
+            Self::Seasons { first, last } => {
+                text.format("FoxdenSeasonNumbers", &format!("{first}-{last}"))
+            }
         };
         text.format("FoxdenMissingEpisodes", &missing)
     }
@@ -101,7 +109,12 @@ mod tests {
         );
         assert_eq!(
             EpisodeGap::between(&at(1, 12), &at(3, 1)),
-            Some(EpisodeGap::Season(2))
+            Some(EpisodeGap::Seasons { first: 2, last: 2 })
+        );
+        assert_eq!(
+            EpisodeGap::between(&at(1, 12), &at(4, 1)),
+            Some(EpisodeGap::Seasons { first: 2, last: 3 }),
+            "every season between"
         );
         assert_eq!(EpisodeGap::between(&at(1, 3), &at(0, 1)), None, "a special");
         assert_eq!(EpisodeGap::between(&at(0, 1), &at(1, 3)), None);
@@ -130,8 +143,12 @@ mod tests {
         };
         assert_eq!(some.warning(text), "Not in the library: S2:E1-3");
         assert_eq!(
-            EpisodeGap::Season(2).warning(text),
+            EpisodeGap::Seasons { first: 2, last: 2 }.warning(text),
             "Not in the library: Season 2"
+        );
+        assert_eq!(
+            EpisodeGap::Seasons { first: 2, last: 3 }.warning(text),
+            "Not in the library: Seasons 2-3"
         );
     }
 }
