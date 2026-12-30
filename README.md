@@ -5,8 +5,14 @@ and its web client in Rust. It speaks Jellyfin 10.11's API, so the
 existing Jellyfin apps (Android, Android TV, iOS, Findroid, Swiftfin,
 Kodi, Infuse and the others) connect to it as they would to Jellyfin.
 Behind the API it is its own design: a Linux server for a library that
-an *arr manager (Sonarr, Radarr, Lidarr) keeps, behind a reverse proxy,
-with PostgreSQL for its data.
+an *arr manager keeps (Sonarr, Radarr and Lidarr, or Denkeeper, which
+does all three), behind a reverse proxy, with PostgreSQL for its data.
+
+[Denkeeper](https://github.com/lordkitsuna/Denkeeper), Foxden's sister
+project, replaces Sonarr, Radarr and Lidarr with one program, and is the
+recommended way to manage the metadata Foxden reads: it writes the NFO
+files, artwork and version names Foxden expects. Sonarr, Radarr and
+Lidarr work as well.
 
 > **Status: beta (0.7).** It runs real libraries day to day and its
 > features are in place; expect some rough edges still, and keep your
@@ -88,8 +94,8 @@ Foxden makes choices Jellyfin leaves open. Read these before moving to
 it.
 
 - **An *arr manager owns the media.** Foxden reads the NFO files and
-  artwork that Sonarr, Radarr or Lidarr write next to the media
-  (Kodi/XBMC metadata), and the tags of music files. It has no online
+  artwork that Denkeeper, Sonarr, Radarr or Lidarr write next to the
+  media (Kodi/XBMC metadata), and the tags of music files. It has no online
   metadata providers and no "Identify": matching is the manager's job.
   Files without an NFO still show up, titled from their names.
   [docs/arr-layout.md](docs/arr-layout.md) describes the layout it reads.
@@ -134,7 +140,8 @@ The reasons behind each choice are in [docs/decisions](docs/decisions).
   `IntelVulkanVideo` in `transcoding.toml` (ADR 0074). ANV encodes only
   on the Arc A-series and older.
 - nginx, or another reverse proxy, for access from outside your network.
-- Media laid out by Sonarr, Radarr or Lidarr with Kodi metadata turned on.
+- Media laid out by Denkeeper, or by Sonarr, Radarr or Lidarr with Kodi
+  metadata turned on.
 
 ### The release build
 
