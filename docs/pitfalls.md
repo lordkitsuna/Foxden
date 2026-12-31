@@ -2504,6 +2504,15 @@ recurse without limit (a stack overflow aborts the whole server).
   provider id) takes its user data along, unless another item keeps the
   old key or the user has data in use at the new one (migration 0052,
   P36.6); before, the data was left detached and pruned 90 days on.
+  Keys change for many items at once when an *arr manager rewrites its
+  episode NFOs in a provider's new order (a second season continuing the
+  first, episodes moved up or down by one) while the files keep their
+  names; the NFO's numbers win, as in Jellyfin. The data must move per
+  statement, not per row (migration 0053): moved row by row, an episode
+  whose old key a renumbered neighbour now holds left its data there,
+  and each episode showed the one before's. An old key stays only where
+  an item that kept its key holds it. Jellyfin keeps data with the item
+  id, so its data never moves.
 - Item paths in Jellyfin's own folders (`/config/root/...`,
   `%AppDataPath%/collections`, `%MetadataPath%/People/...`) map to this
   server's program data folder (`JellyfinSource::target_paths`), so the

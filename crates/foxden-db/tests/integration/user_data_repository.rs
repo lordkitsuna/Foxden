@@ -195,3 +195,90 @@ async fn data_follows_an_items_new_key(pool: PgPool) {
             .expect("counted");
     assert_eq!(left, 0, "nothing left behind");
 }
+
+/// Gives items new keys in one statement, as a scan's upsert of a batch
+/// (`queries/item_save.sql`) does.
+async fn rekey(pool: &PgPool, moves: &[(Uuid, &str)]) {
+    let ids: Vec<Uuid> = moves.iter().map(|(id, _)| *id).collect();
+    let keys: Vec<String> = moves.iter().map(|(_, key)| (*key).to_owned()).collect();
+    sqlx::query(
+        "INSERT INTO items (id, kind, name, user_data_key)
+         SELECT id, 'Episode', 'Episode', key FROM unnest($1::uuid[], $2::text[]) AS m(id, key)
+         ON CONFLICT (id) DO UPDATE SET user_data_key = EXCLUDED.user_data_key",
+    )
+    .bind(ids)
+    .bind(keys)
+    .execute(pool)
+    .await
+    .expect("re-keyed");
+}
+
+/// The play count stored at `key` (0 without data).
+async fn played_count(db: &Database, user: Uuid, key: &str) -> i32 {
+    db.user_data()
+        .get(user, key)
+        .await
+        .expect("reads")
+        .map_or(0, |data| data.play_count)
+}
+
+/// The play counts at `keys`, in order.
+async fn counts(db: &Database, user: Uuid, keys: &[&str]) -> Vec<i32> {
+    let mut found = Vec::new();
+    for key in keys {
+        found.push(played_count(db, user, key).await);
+    }
+    found
+}
+
+/// Items saved with episode-like keys, each played a different number of
+/// times (1, 2, ...).
+async fn played_items(pool: &PgPool, db: &Database, user: Uuid, keys: &[&str]) -> Vec<Uuid> {
+    let mut ids = Vec::new();
+    for (n, key) in keys.iter().enumerate() {
+        ids.push(add_item(pool, None, key).await);
+        let mut data = UserItemData::new((*key).to_owned());
+        data.played = true;
+        data.play_count = i32::try_from(n).expect("small") + 1;
+        db.user_data().save(user, &data).await.expect("saves");
+    }
+    ids
+}
+
+/// A second season renumbered as the first's continuation (S02E01 ->
+/// S01E03, an NFO following its provider's new order).
+#[foxden_test_database::test]
+async fn data_follows_a_season_folded_into_the_first(pool: PgPool) {
+    let (db, user) = database_with_user(pool.clone()).await;
+    let old = ["s001001", "s001002", "s002001", "s002002"];
+    let new = ["s001001", "s001002", "s001003", "s001004"];
+    let ids = played_items(&pool, &db, user, &old).await;
+    let moves: Vec<(Uuid, &str)> = ids.iter().copied().zip(new).collect();
+    rekey(&pool, &moves).await;
+    assert_eq!(counts(&db, user, &new).await, vec![1, 2, 3, 4]);
+}
+
+/// Episodes renumbered down by one (E2 -> E1, E3 -> E2): each keeps its
+/// own data, not its neighbour's.
+#[foxden_test_database::test]
+async fn data_follows_episodes_shifted_by_one(pool: PgPool) {
+    let (db, user) = database_with_user(pool.clone()).await;
+    let old = ["e002", "e003", "e004"];
+    let new = ["e001", "e002", "e003"];
+    let ids = played_items(&pool, &db, user, &old).await;
+    let moves: Vec<(Uuid, &str)> = ids.iter().copied().zip(new).collect();
+    rekey(&pool, &moves).await;
+    assert_eq!(counts(&db, user, &new).await, vec![1, 2, 3]);
+}
+
+/// Episodes renumbered up by one into a key an unchanged episode still
+/// holds: that one keeps its data, the moved one's waits detached.
+#[foxden_test_database::test]
+async fn data_stays_where_an_unchanged_item_holds_the_key(pool: PgPool) {
+    let (db, user) = database_with_user(pool.clone()).await;
+    let ids = played_items(&pool, &db, user, &["e001", "e002"]).await;
+    rekey(&pool, &[(ids[1], "e001")]).await;
+    assert_eq!(counts(&db, user, &["e001", "e002"]).await, vec![1, 2]);
+    assert!(!retention_set(&pool, "e001").await, "in use");
+    assert!(retention_set(&pool, "e002").await, "no item holds it");
+}
