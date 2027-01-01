@@ -2909,6 +2909,15 @@ recurse without limit (a stack overflow aborts the whole server).
   this machine. A changed rustpiped address (another origin, or none)
   unlinks every user, as their keys were made for the old instance;
   their libraries stay for when they link again.
+- An audio request for a Renard video (`/Audio/...`, the web player's
+  audio-only mode, P37.1) reads what Renard's own players read in their
+  audio-only mode: the DASH audio representation alone (no video
+  segments are asked of `/x/dash`, so none are fetched from YouTube for
+  it; with SABR, Renard's session still receives video), the HLS audio
+  rendition alone (YouTube live), or the variant without pictures
+  (Twitch's `audio_only`). That source has the audio at index 0 and no
+  video stream. `VariantLimits::audio_only` comes from the job's
+  `is_video_request`.
 - reqwest reads `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` unless the
   builder says `.no_proxy()`; through a proxy the proxy resolves the
   name and the public resolver is never asked. A client with

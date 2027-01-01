@@ -1891,3 +1891,51 @@ async fn a_youtube_stream_plays_live_then_as_its_recording(pool: PgPool) {
     let source = source_of(id).await;
     assert_eq!(source["RunTimeTicks"], 5400 * 10_000_000_i64, "{source}");
 }
+
+/// A video's sound alone (the web player's audio-only mode, P37.1):
+/// only the audio representation is read from rustpiped.
+#[foxden_test_database::test]
+async fn a_videos_sound_alone_reads_no_video(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let fake = fake_rustpiped().await;
+    let segments = tempfile::tempdir().expect("a folder");
+    make_dash_segments(segments.path());
+    *fake.dash.lock().expect("dash") = Some(segments.path().to_owned());
+    let library = link_and_sync(&f, &fake).await;
+    let episodes = items(&f, &library, "Episode").await;
+    let a = episodes
+        .iter()
+        .find(|episode| episode["Name"] == "Video a")
+        .and_then(|episode| episode["Id"].as_str())
+        .expect("video a")
+        .to_owned();
+    let query = "container=opus,mp3,aac&deviceId=d&maxAudioChannels=2&audioCodec=aac\
+                 &transcodingContainer=ts&transcodingProtocol=hls";
+    let lines = playlist_lines(&f, &format!("/Audio/{a}/universal?{query}")).await;
+    let variant = lines
+        .iter()
+        .find(|line| line.starts_with("main.m3u8"))
+        .expect("a variant");
+    let lines = playlist_lines(&f, &format!("/Audio/{a}/{variant}")).await;
+    let segment = lines
+        .iter()
+        .find(|line| line.starts_with("hls1/"))
+        .expect("a segment");
+    let uri = format!("/Audio/{a}/{segment}");
+    assert_eq!(
+        status_with(&f, &uri, Some("erin-token")).await,
+        StatusCode::OK,
+        "{uri}"
+    );
+    let log = fake.dash_log.lock().expect("log").clone();
+    assert!(
+        log.iter().any(|line| line.ends_with(" 140 init")),
+        "the audio is read: {log:?}"
+    );
+    assert!(
+        !log.iter().any(|line| line.contains(" 136 ")),
+        "the video is not: {log:?}"
+    );
+}

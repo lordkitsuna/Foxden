@@ -136,7 +136,14 @@ impl HlsCall {
         request.user_id = info.user_id;
         own_device(&mut request, info);
         let HlsSource { item, mut source } = self.source(&request).await?;
-        static_stream::for_transcoder(&self.state, &item, &mut source, &request).await?;
+        static_stream::for_transcoder(
+            &self.state,
+            &item,
+            &mut source,
+            &request,
+            kind == RequestKind::Video,
+        )
+        .await?;
         let encoders = self.state.encoder_options();
         let build = |request: EncodingRequest| {
             EncodingJob::new(

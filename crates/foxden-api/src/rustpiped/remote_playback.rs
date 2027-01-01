@@ -219,12 +219,16 @@ pub struct VariantLimits {
     pub max_bitrate: Option<i64>,
     pub max_width: Option<u32>,
     pub max_height: Option<u32>,
+    /// An audio request (`/Audio/...`, the web player's audio-only mode):
+    /// no video is read (P37.1).
+    pub audio_only: bool,
 }
 
 impl VariantLimits {
-    /// The limits of a transcoding request.
+    /// The limits of a transcoding request; `is_video_request` as the
+    /// encoding job's (a `/Videos/` route).
     #[must_use]
-    pub fn of_request(request: &EncodingRequest) -> Self {
+    pub fn of_request(request: &EncodingRequest, is_video_request: bool) -> Self {
         let positive = |value: Option<i32>| {
             value
                 .and_then(|value| u32::try_from(value).ok())
@@ -237,6 +241,7 @@ impl VariantLimits {
                 .filter(|bitrate| *bitrate > 0),
             max_width: positive(request.max_width.or(request.width)),
             max_height: positive(request.max_height.or(request.height)),
+            audio_only: !is_video_request,
         }
     }
 
@@ -562,10 +567,43 @@ impl Playlist {
     fn transcode_hls(&self, source: &mut MediaSource, limits: VariantLimits) {
         if let PlaylistForm::Hls { master, .. } = &self.form {
             let variant = variant(master, limits);
-            source.path = Some(variant.playlist.to_string());
             source.container = Some("hls".to_owned());
+            if limits.audio_only && self.describe_sound(source, master, variant) {
+                return;
+            }
+            source.path = Some(variant.playlist.to_string());
             self.describe(source, master, variant, true);
         }
+    }
+
+    /// For an audio request: the sound's own playlist as the only input,
+    /// the audio at 0, as Renard's players read it in audio-only mode
+    /// (YouTube live's rendition, Twitch's `audio_only` variant); false
+    /// when the sound comes only with pictures.
+    fn describe_sound(
+        &self,
+        source: &mut MediaSource,
+        master: &HlsMaster,
+        variant: &HlsVariant,
+    ) -> bool {
+        let rendition = variant
+            .audio_group
+            .as_deref()
+            .and_then(|group| master.audio_of(group));
+        let playlist = match rendition {
+            Some(rendition) => &rendition.playlist,
+            None if !variant.has_video() => &variant.playlist,
+            None => return false,
+        };
+        self.describe(source, master, variant, false);
+        source.path = Some(playlist.to_string());
+        let mut audio = source.streams.pop().expect("described with its audio");
+        audio.index = 0;
+        audio.is_external = false;
+        audio.path = None;
+        source.streams = vec![audio];
+        source.default_audio_stream_index = Some(0);
+        true
     }
 
     /// The source's fields and streams for `variant`: its video at 0,
@@ -642,6 +680,23 @@ fn variant(master: &HlsMaster, limits: VariantLimits) -> &HlsVariant {
     } else {
         videos
     };
+    if limits.audio_only {
+        // A variant without pictures (Twitch's `audio_only`, which
+        // Renard's own players take in audio-only mode), else the
+        // smallest: the sound is the same in each.
+        return master
+            .variants
+            .iter()
+            .filter(|variant| !variant.has_video())
+            .min_by_key(|variant| variant.bandwidth)
+            .or_else(|| {
+                candidates
+                    .iter()
+                    .copied()
+                    .min_by_key(|variant| variant.bandwidth)
+            })
+            .expect("a fetched playlist has a variant");
+    }
     candidates
         .iter()
         .copied()
@@ -654,13 +709,18 @@ fn variant(master: &HlsMaster, limits: VariantLimits) -> &HlsVariant {
 /// The ids of the representations a playback within `limits` uses: the
 /// audio with the most bits (AAC first), and the tallest video that fits
 /// beside it (H.264 first, which most clients take as it is), else the
-/// smallest one.
+/// smallest one; no video for an audio request that has audio.
 fn choose_representations(found: &[DashRepresentation], limits: VariantLimits) -> Vec<String> {
     let is = |found: &DashRepresentation, codec: &str| found.codec.as_deref() == Some(codec);
     let audio = found
         .iter()
         .filter(|found| found.track == DashTrack::Audio && found.codec.is_some())
         .max_by_key(|found| (is(found, "aac"), found.bandwidth));
+    if limits.audio_only
+        && let Some(audio) = audio
+    {
+        return vec![audio.id.clone()];
+    }
     let audio_bitrate = audio.and_then(|audio| audio.bandwidth).unwrap_or(0);
     let videos: Vec<&DashRepresentation> = found
         .iter()
@@ -875,6 +935,50 @@ mod tests {
     }
 
     #[test]
+    fn an_audio_request_reads_the_sound_alone() {
+        let audio_only = VariantLimits {
+            audio_only: true,
+            ..VariantLimits::default()
+        };
+        let mut source = MediaSource::new("id".to_owned());
+        playlist().transcode_hls(&mut source, audio_only);
+        assert_eq!(
+            source.path.as_deref(),
+            Some("https://tube.example/x/hls/a.m3u8"),
+            "the rendition alone"
+        );
+        assert_eq!(source.streams.len(), 1);
+        assert_eq!(source.streams[0].index, 0);
+        assert_eq!(source.streams[0].kind, foxden_core::MediaStreamType::Audio);
+        assert_eq!(source.default_audio_stream_index, Some(0));
+
+        let address = Url::parse("https://tube.example/x/hls/twitch/c.m3u8").expect("url");
+        let text = "#EXTM3U\n\
+            #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS=\"avc1.64001f,mp4a.40.2\"\n\
+            720.m3u8\n\
+            #EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\n\
+            audio_only.m3u8\n";
+        let origin = RustpipedOrigin::from_address("https://tube.example").expect("an address");
+        let muxed = Playlist {
+            form: PlaylistForm::Hls {
+                address: address.clone(),
+                master: HlsMaster::parse(text, &address, &origin).expect("parses"),
+                takes_max_height: false,
+            },
+            subtitles: Vec::new(),
+            is_live: true,
+        };
+        let mut source = MediaSource::new("id".to_owned());
+        muxed.transcode_hls(&mut source, audio_only);
+        assert_eq!(
+            source.path.as_deref(),
+            Some("https://tube.example/x/hls/twitch/audio_only.m3u8"),
+            "the variant without pictures"
+        );
+        assert_eq!(source.streams.len(), 1, "{:?}", source.streams);
+    }
+
+    #[test]
     fn the_transcoder_reads_one_variant_and_the_audio() {
         let mut source = MediaSource::new("id".to_owned());
         let limits = VariantLimits {
@@ -965,6 +1069,27 @@ mod tests {
             super::choose_representations(&vp9_only, VariantLimits::default()),
             ["271"],
             "what there is"
+        );
+    }
+
+    #[test]
+    fn audio_requests_take_no_video() {
+        use foxden_providers::DashTrack::Audio;
+        use foxden_providers::DashTrack::Video;
+        let found = [
+            representation("136", Video, "h264", 1_000_000, Some(720)),
+            representation("140", Audio, "aac", 128_000, None),
+        ];
+        let audio_only = VariantLimits {
+            audio_only: true,
+            ..VariantLimits::default()
+        };
+        assert_eq!(super::choose_representations(&found, audio_only), ["140"]);
+        let video_alone = [representation("136", Video, "h264", 1_000_000, Some(720))];
+        assert_eq!(
+            super::choose_representations(&video_alone, audio_only),
+            ["136"],
+            "a source without audio still plays"
         );
     }
 

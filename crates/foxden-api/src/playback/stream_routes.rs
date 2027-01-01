@@ -216,7 +216,14 @@ async fn progressive(
         live_stream_id: request.live_stream_id.as_deref(),
     };
     let mut source = static_stream::source_of(&call.state, item, choice).await?;
-    static_stream::for_transcoder(&call.state, item, &mut source, &request).await?;
+    static_stream::for_transcoder(
+        &call.state,
+        item,
+        &mut source,
+        &request,
+        kind == StreamKind::Video,
+    )
+    .await?;
     let job = EncodingJob::new(
         request,
         source,

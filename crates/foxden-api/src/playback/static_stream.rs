@@ -121,7 +121,8 @@ fn file_source(item: &Item, file_item: &Item) -> MediaSource {
 }
 
 /// Points a rustpiped video's `source` (from `source_of`) at what the
-/// transcoder reads for `request`: one variant and its audio.
+/// transcoder reads for `request`: one variant and its audio, or the
+/// audio alone when not `is_video_request`.
 ///
 /// # Errors
 /// rustpiped fails.
@@ -130,11 +131,11 @@ pub async fn for_transcoder(
     item: &Item,
     source: &mut MediaSource,
     request: &EncodingRequest,
+    is_video_request: bool,
 ) -> Result<(), ApiError> {
     if let Some(playlist) = remote_playback::playlist(state, item).await? {
-        playlist
-            .transcode(state, source, VariantLimits::of_request(request))
-            .await?;
+        let limits = VariantLimits::of_request(request, is_video_request);
+        playlist.transcode(state, source, limits).await?;
     }
     Ok(())
 }

@@ -163,3 +163,43 @@ async fn universal_transcodes(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{segment}");
     assert_eq!(probe(&bytes, temp.path(), "segment.ts"), "aac,2");
 }
+
+/// A video's sound alone (the web player's audio-only mode, P37.1):
+/// progressive MP3 and HLS AAC with no video stream.
+#[foxden_test_database::test]
+async fn universal_audio_of_a_video_is_its_sound_alone(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let source = common::make_source(temp.path(), 12);
+    common::store_as_heat(&f, &source).await;
+    let base = format!(
+        "/Audio/{}/universal?container=opus,mp3,aac&deviceId=d&maxAudioChannels=2",
+        f.heat.id
+    );
+    let uri = format!("{base}&audioCodec=mp3&transcodingContainer=mp3");
+    let (status, bytes) = fetch(&f, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}");
+    assert_eq!(probe(&bytes, temp.path(), "out.mp3"), "mp3,2");
+
+    let uri = format!("{base}&audioCodec=aac&transcodingContainer=ts&transcodingProtocol=hls");
+    let (status, master) = fetch(&f, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}");
+    let master = String::from_utf8(master).expect("text");
+    assert!(master.contains("CODECS=\"mp4a.40.2\""), "{master}");
+    let variant = master
+        .lines()
+        .find(|line| line.starts_with("main.m3u8"))
+        .expect("a variant");
+    let (status, playlist) = fetch(&f, &format!("/Audio/{}/{variant}", f.heat.id)).await;
+    assert_eq!(status, StatusCode::OK, "{variant}");
+    let playlist = String::from_utf8(playlist).expect("text");
+    let segment = playlist
+        .lines()
+        .find(|line| line.starts_with("hls1/"))
+        .expect("a segment");
+    let (status, bytes) = fetch(&f, &format!("/Audio/{}/{segment}", f.heat.id)).await;
+    assert_eq!(status, StatusCode::OK, "{segment}");
+    assert_eq!(probe(&bytes, temp.path(), "segment.ts"), "aac,2");
+}

@@ -89,7 +89,7 @@ pub(crate) async fn transcode(
     // The source `source_of` would choose, of those loaded already.
     let mut media =
         static_stream::choose_source(sources, request.media_source_id.as_deref(), item.id)?;
-    static_stream::for_transcoder(http.state, item, &mut media, &request).await?;
+    static_stream::for_transcoder(http.state, item, &mut media, &request, false).await?;
     let kind = if hls {
         TranscodingJobKind::Hls
     } else {
