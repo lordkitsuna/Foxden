@@ -360,6 +360,7 @@ fn player_labels(text: &Translations) -> PlayerLabels {
         fullscreen: label("Fullscreen"),
         exit_fullscreen: label("ExitFullscreen"),
         picture_in_picture: label("PictureInPicture"),
+        audio_only: label("FoxdenAudioOnly"),
         audio: label("Audio"),
         subtitles: label("Subtitles"),
         off: label("Off"),

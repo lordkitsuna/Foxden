@@ -5,12 +5,14 @@
 //! pointer;
 //! play/pause, ten seconds back and on, volume, the subtitle, audio,
 //! speed and quality menus, the sleep timer (episodes with a next one; ADR 0038),
-//! picture-in-picture (where the browser offers it) and fullscreen below.
+//! audio only (not in the desktop apps; P37.2), picture-in-picture
+//! (where the browser offers it) and fullscreen below.
 
 use leptos::prelude::*;
 
 use crate::browser_settings;
 use crate::browser_settings::VIDEO_QUALITIES;
+use crate::native_player::NativePlayer;
 use crate::player::ChapterMark;
 use crate::player::Menu;
 use crate::player::Player;
@@ -36,6 +38,10 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
     let picture_in_picture = RwSignal::new(false);
     Effect::new(move || picture_in_picture.set(player.picture_in_picture_available()));
     let pip_label = labels.picture_in_picture.clone();
+    // Not with a desktop app's mpv (known in the browser only).
+    let sound_alone = RwSignal::new(false);
+    Effect::new(move || sound_alone.set(!NativePlayer::is_present()));
+    let audio_only_label = labels.audio_only.clone();
     let sleep = has_next.then(|| {
         view! {
             <span class="osd-sleep" class:osd-active=move || player.sleep.remaining.get().is_some()>
@@ -62,6 +68,15 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
                    <MenuButton player=player menu=Menu::Speed title=labels.speed.clone() icon="speed"/>
                    <MenuButton player=player menu=Menu::Quality title=labels.quality.clone() icon="quality"/>
                    {sleep}
+                   {move || sound_alone.get().then(|| view! {
+                       <button class="osd-button" type="button" data-audio-only=""
+                           class:osd-active=move || player.audio_only.get()
+                           aria-pressed=move || if player.audio_only.get() { "true" } else { "false" }
+                           title=audio_only_label.clone()
+                           on:click=move |_| player.set_audio_only(!player.audio_only.get_untracked())>
+                           <OsdIcon player=player name="headphones"/>
+                       </button>
+                   })}
                    {move || picture_in_picture.get().then(|| view! {
                        <button class="osd-button" type="button" title=pip_label.clone() on:click=move |_| player.toggle_picture_in_picture()>
                            <OsdIcon player=player name="picture-in-picture"/>

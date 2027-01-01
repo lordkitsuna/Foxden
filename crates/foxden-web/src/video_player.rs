@@ -11,6 +11,8 @@ use web_sys::HtmlMediaElement;
 
 use crate::episode_search_run;
 use crate::equalizer_chain;
+use crate::media_session;
+use crate::media_session::MediaSession;
 use crate::playback_report;
 use crate::playback_report::PlaybackEvent;
 use crate::player::EpisodeSearch;
@@ -54,7 +56,14 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         }
     });
     let reports = StoredValue::new(None::<IntervalHandle>);
+    // The system's media controls, and the Android app's notification
+    // and foreground service, which keep playback going off the screen
+    // (P37.2).
+    let controls = StoredValue::new_local(None::<MediaSession>);
     on_cleanup(move || {
+        if controls.try_update_value(Option::take).flatten().is_some() {
+            media_session::clear();
+        }
         if let Some(Some(handle)) = reports.try_get_value() {
             handle.clear();
         }
@@ -72,6 +81,9 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     // timer, and playback when the page was opened to play (the next
     // episode).
     Effect::new(move |_| {
+        controls.set_value(Some(MediaSession::install(move |action| {
+            player.media_action(action);
+        })));
         player.subtitles.restore_settings();
         player.sleep.restore();
         player.load_equalizer();
@@ -101,6 +113,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     };
     view! {
        <div class="player-frame" node_ref=player.frame
+           class:audio-only=move || player.audio_only.get()
            class:osd-idle=move || ready() && !player.controls.get()
            on:pointermove=move |_| player.poke()
        >
@@ -152,12 +165,14 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             playsinline=true
             on:loadedmetadata=move |_| player.loaded()
             on:play=move |_| {
+                media_session::set_playing(true);
                 leptos::task::spawn_local(player.route_audio());
                 player.target.with_value(|target| player.session.played(target));
                 player.sync();
                 player.poke();
             }
             on:pause=move |_| {
+                media_session::set_playing(false);
                 report(PlaybackEvent::Progress { paused: true });
                 player.sync();
                 player.controls.set(true);
@@ -165,6 +180,7 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             on:timeupdate=move |_| {
                 player.target.with_value(|target| player.session.tick(target));
                 player.sync();
+                media_session::set_position(player.position.get_untracked(), player.duration.get_untracked());
                 player.watch();
                 with_element(player, |element| player.group.keep_in_step(element));
             }

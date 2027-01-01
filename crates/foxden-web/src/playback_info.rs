@@ -259,6 +259,36 @@ impl PlaybackPlan {
             .find(|stream| stream.index == index && stream.external_url().is_some())
     }
 
+    /// This plan's sound alone (the audio-only mode, P37.2): the item's
+    /// audio HLS (AAC, stereo) of the same source, play session and
+    /// audio stream, without subtitles; fMP4 segments for our loader
+    /// (`fmp4`), MPEG-TS for the browser's own HLS. The position is
+    /// sought once loaded: HLS segments take no start time.
+    #[must_use]
+    pub fn sound_alone(&self, caller: StreamCaller<'_>, fmp4: bool) -> Self {
+        let container = if fmp4 { "mp4" } else { "ts" };
+        let mut url = format!(
+            "Audio/{}/master.m3u8?mediaSourceId={}&deviceId={}&playSessionId={}\
+             &audioCodec=aac&maxAudioChannels=2&transcodingMaxAudioChannels=2\
+             &segmentContainer={container}&ApiKey={}",
+            caller.item_id,
+            self.media_source_id,
+            caller.device_id,
+            self.play_session_id,
+            caller.api_key
+        );
+        if let Some(index) = self.audio_stream_index {
+            url.push_str(&format!("&audioStreamIndex={index}"));
+        }
+        Self {
+            url,
+            play_method: PlayMethod::Transcode,
+            is_hls: true,
+            subtitle_stream_index: None,
+            ..self.clone()
+        }
+    }
+
     /// The first source's plan: its file when the browser can play or
     /// direct-stream it (`stream.{container}?Static=true`), else its
     /// transcoding URL; none when the server offers neither.
@@ -354,6 +384,34 @@ mod tests {
 
     fn answer(json: &str) -> PlaybackInfoAnswer {
         serde_json::from_str(json).expect("an answer")
+    }
+
+    #[test]
+    fn the_sound_alone_is_the_items_audio_hls() {
+        let answer = answer(
+            r#"{"MediaSources":[{"Id":"abc","Container":"mkv","SupportsDirectPlay":true,
+                "DefaultAudioStreamIndex":2,"DefaultSubtitleStreamIndex":3}],
+                "PlaySessionId":"s1"}"#,
+        );
+        let plan = PlaybackPlan::choose(&answer, CALLER).expect("a plan");
+        let sound = plan.sound_alone(CALLER, true);
+        assert_eq!(
+            sound.url,
+            "Audio/abc/master.m3u8?mediaSourceId=abc&deviceId=dev&playSessionId=s1\
+             &audioCodec=aac&maxAudioChannels=2&transcodingMaxAudioChannels=2\
+             &segmentContainer=mp4&ApiKey=key&audioStreamIndex=2"
+        );
+        assert_eq!(sound.play_method, PlayMethod::Transcode);
+        assert!(sound.is_hls);
+        assert_eq!(
+            (sound.audio_stream_index, sound.subtitle_stream_index),
+            (Some(2), None)
+        );
+        assert!(
+            plan.sound_alone(CALLER, false)
+                .url
+                .contains("segmentContainer=ts")
+        );
     }
 
     #[test]

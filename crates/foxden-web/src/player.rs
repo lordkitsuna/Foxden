@@ -39,7 +39,10 @@ use crate::group_follow::GroupFollow;
 use crate::hls_loader;
 use crate::hls_loader::LoaderError;
 use crate::media_play;
+use crate::media_session;
+use crate::media_session::MediaAction;
 use crate::media_support::MediaSupport;
+use crate::music_queue::QueueEntry;
 use crate::native_group_media::NativeGroupMedia;
 use crate::native_player::NativeEvent;
 use crate::native_player::NativeMedia;
@@ -213,6 +216,8 @@ pub struct PlayerLabels {
     pub fullscreen: String,
     pub exit_fullscreen: String,
     pub picture_in_picture: String,
+    /// "Audio only" (P37.2).
+    pub audio_only: String,
     pub audio: String,
     pub subtitles: String,
     pub off: String,
@@ -333,6 +338,12 @@ pub struct Player {
     /// sound goes through it (an element is routed once, for good).
     equalizer: EqualizerChain,
     audio_routed: StoredValue<bool>,
+    /// The sound alone is played (P37.2): the item's audio HLS, the
+    /// poster in place of the picture.
+    pub audio_only: RwSignal<bool>,
+    /// The subtitle shown before the sound alone, shown again with the
+    /// picture.
+    video_subtitle: StoredValue<Option<i32>>,
 }
 
 impl Player {
@@ -373,6 +384,8 @@ impl Player {
             hide_timer: StoredValue::new(None),
             equalizer: EqualizerChain::new(),
             audio_routed: StoredValue::new(false),
+            audio_only: RwSignal::new(false),
+            video_subtitle: StoredValue::new(None),
         }
     }
 
@@ -536,6 +549,34 @@ impl Player {
         });
     }
 
+    /// Plays the sound alone (`on`) or the video again, from where
+    /// playback is, as the same playback asked for again (P37.2). Not
+    /// with a desktop app's mpv, which plays the file itself.
+    pub fn set_audio_only(self, on: bool) {
+        self.menu.set(None);
+        if on == self.audio_only.get_untracked() || NativePlayer::is_present() {
+            return;
+        }
+        let Some(plan) = self.plan.get_untracked() else {
+            return;
+        };
+        if on {
+            self.video_subtitle.set_value(plan.subtitle_stream_index);
+        }
+        let subtitle = if on {
+            None
+        } else {
+            self.video_subtitle.get_value()
+        };
+        self.audio_only.set(on);
+        self.resume_at.set_value(self.position.get_untracked());
+        self.target.with_value(|target| self.session.stop(target));
+        self.load(StreamChoice {
+            audio: plan.audio_stream_index,
+            subtitle: Some(subtitle.unwrap_or(-1)),
+        });
+    }
+
     /// Asks `PlaybackInfo` for `choice` and plays the answer.
     fn load(self, choice: StreamChoice) {
         let target = self.target.get_value();
@@ -565,7 +606,20 @@ impl Player {
                 limit,
                 transcode_only,
             };
-            let next = match ask_server(&target, profile, asked).await {
+            let answer = ask_server(&target, profile, asked).await;
+            let answer = match answer {
+                Ok(Some(plan)) if !is_native && self.audio_only.get_untracked() => {
+                    let caller = StreamCaller {
+                        media_path: "Videos",
+                        item_id: &target.item_id,
+                        device_id: &target.device_id,
+                        api_key: &target.api_key,
+                    };
+                    Ok(Some(plan.sound_alone(caller, uses_loader(&support))))
+                }
+                answer => answer,
+            };
+            let next = match answer {
                 Ok(Some(plan))
                     if !is_native && plan.is_hls && uses_loader(&support) && !support.mse_fmp4 =>
                 {
@@ -706,6 +760,40 @@ impl Player {
         }
         self.resume_at.set_value(0.0);
         self.sync();
+        media_session::set_metadata(&self.media_entry());
+    }
+
+    /// What the system's media controls show: the title and the poster.
+    fn media_entry(self) -> QueueEntry {
+        self.target.with_value(|target| QueueEntry {
+            id: target.item_id.clone(),
+            name: target.title.clone(),
+            artists: String::new(),
+            album: String::new(),
+            image: target.poster.clone(),
+            seconds: target.run_time_seconds,
+            has_lyrics: None,
+            gain: None,
+            album_id: None,
+        })
+    }
+
+    /// An action of the system's media controls (the lock screen, the
+    /// Android app's notification, a headset's keys).
+    pub fn media_action(self, action: MediaAction) {
+        let paused = self.paused.get_untracked();
+        match action {
+            MediaAction::Play if paused => self.toggle_play(),
+            MediaAction::Pause | MediaAction::Stop if !paused => self.toggle_play(),
+            MediaAction::PlayPause => self.toggle_play(),
+            MediaAction::Previous => self.seek_to(0.0),
+            MediaAction::Next if self.target.with_value(|target| target.next.is_some()) => {
+                self.play_next();
+            }
+            MediaAction::SeekTo(seconds) => self.seek_to(seconds),
+            MediaAction::SeekBy(seconds) => self.seek_by(seconds),
+            MediaAction::Play | MediaAction::Pause | MediaAction::Stop | MediaAction::Next => {}
+        }
     }
 
     /// Copies the media element's state into the OSD's signals.

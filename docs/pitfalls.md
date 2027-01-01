@@ -1701,9 +1701,18 @@ recurse without limit (a stack overflow aborts the whole server).
   `pause`, `playPause`, `previousTrack`, `nextTrack`, `rewind`,
   `fastForward`, `stop`, `seekMs(ms)`), so navigation.js defines that too
   (`media_session.rs`). A `pause` comes when headphones are unplugged:
-  it must not toggle.
+  it must not toggle. The video player reports there too (P37.2), so a
+  video also plays on behind other apps.
   `cargo xtask web-check android-shell` plays the app's part. Clients on the API (Android TV, Findroid,
   Swiftfin, Kodi) need none of this.
+- The video player's "Audio only" (P37.2) asks `PlaybackInfo` again (a
+  new play session, the same source and audio stream) and plays
+  `Audio/{id}/master.m3u8` of that source (`PlaybackPlan::sound_alone`:
+  AAC stereo, fMP4 for our loader, MPEG-TS for native HLS) in the same
+  `<video>`, which shows the poster without a picture. HLS segments
+  refuse `startTimeTicks` (400, as Jellyfin's "StartTimeTicks is not
+  allowed"), so the position is sought after loading
+  (`Player::loaded`), as for video. Not with a desktop app's mpv.
 - Chrome's demuxer (desktop and the Android app's WebView) will not open
   a FLAC file whose PICTURE block has an empty MIME type ("FFmpegDemuxer:
   open context failed", media error 4); ffmpeg only warns ("Could not

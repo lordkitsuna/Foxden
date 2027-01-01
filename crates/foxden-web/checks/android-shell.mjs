@@ -15,7 +15,8 @@
 // button (window.NavigationHelper.goBack(), from its NavigationPlugin)
 // goes back a page, and from the home page closes the app; the player's
 // fullscreen is the app's (NativeShell.enableFullscreen), and back
-// leaves the theatre view first.
+// leaves the theatre view first. A video reports to the app's media
+// notification, and "Audio only" plays its sound alone (P37.2).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { PASSWORD, USER, playAlbum, playVideo } from "./setup.mjs";
@@ -58,7 +59,7 @@ window.nativeShellLoaded = true;`;
 
 export default async function check({ browser, url, server }) {
   const page = await browser.newPage();
-  const seen = { injected: 0, deferred: 0, credentials: [] };
+  const seen = { injected: 0, deferred: 0, credentials: [], audio: [], video: [] };
   await page.addInitScript(NATIVE_INTERFACE);
   await page.intercept(async (request) => {
     const address = new URL(request.url);
@@ -69,6 +70,8 @@ export default async function check({ browser, url, server }) {
     }
     if (BUNDLE.test(path)) seen.deferred++;
     if (path.includes("/native/")) return { body: NATIVE_SHELL, contentType: "text/javascript" };
+    if (/\/audio\/[^/]+\/(master|main)\.m3u8|\/audio\/[^/]+\/hls1\//.test(path)) seen.audio.push(Date.now());
+    if (/\/videos\/[^/]+\/(stream|master\.m3u8|main\.m3u8|hls1\/)/.test(path)) seen.video.push(Date.now());
     if (path.endsWith("sessions/capabilities/full")) {
       const stored = await page.evaluate(() => localStorage.getItem("jellyfin_credentials")).catch(() => null);
       seen.credentials.push(stored);
@@ -131,6 +134,35 @@ export default async function check({ browser, url, server }) {
     const video = document.querySelector("main video.player");
     return Boolean(video && video.currentTime > 1);
   });
+
+  // The video reports to the app's media notification too (its
+  // foreground service keeps a video playing off the screen), and
+  // "Audio only" plays on from the same place with the item's sound
+  // alone: no more video requests, then the picture again (P37.2).
+  const movieId = server.movie.Id.replaceAll("-", "").toLowerCase();
+  await page.waitFor("the notification playing the video", (movieId) =>
+    (window.mediaSessionUpdates || []).some((info) =>
+      String(info.itemId).replaceAll("-", "").toLowerCase() === movieId && !info.isPaused && info.duration > 0), movieId);
+  await page.evaluate(() => document.querySelector(".player-frame").dispatchEvent(new PointerEvent("pointermove", { bubbles: true })));
+  const before = await page.evaluate(() => document.querySelector("main video.player").currentTime);
+  await page.click(".player-frame [data-audio-only]");
+  await page.waitFor("the sound alone playing on", (before) => {
+    const video = document.querySelector("main video.player");
+    return Boolean(document.querySelector(".player-frame.audio-only") && !video.paused && video.currentTime > before + 1);
+  }, before);
+  expect(seen.audio.length > 0, "the item's audio HLS is asked for");
+  const switched = Date.now();
+  await sleep(3000);
+  expect(!seen.video.some((at) => at > switched), "no video is asked for while the sound alone plays");
+  const heard = await page.evaluate(() => document.querySelector("main video.player").currentTime);
+  expect(heard >= before, `the sound goes on from the video's place (${before} -> ${heard})`);
+  await page.evaluate(() => document.querySelector(".player-frame").dispatchEvent(new PointerEvent("pointermove", { bubbles: true })));
+  await page.click(".player-frame [data-audio-only]");
+  await page.waitFor("the picture again, from the same place", (heard) => {
+    const video = document.querySelector("main video.player");
+    return Boolean(!document.querySelector(".player-frame.audio-only") && !video.paused
+      && video.currentTime > heard && video.videoWidth > 0);
+  }, heard);
 
   // Fullscreen goes through the app (landscape, no system bars); the
   // app's back button leaves the playing video's theatre view, and the

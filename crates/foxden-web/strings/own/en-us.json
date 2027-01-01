@@ -12,6 +12,7 @@
  "FoxdenAllowedGroupHint": "Only its members may sign in; empty for anyone the provider knows.",
  "FoxdenAlternate": "Alternate",
  "FoxdenAlternateDvd": "Alternate DVD",
+ "FoxdenAudioOnly": "Audio only",
  "FoxdenBooksNotKept": "This server keeps no books: the library stays empty.",
  "FoxdenBufferedAhead": "Buffered ahead",
  "FoxdenCompatibleWith": "Compatible with",

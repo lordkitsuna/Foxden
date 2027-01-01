@@ -203,3 +203,48 @@ async fn universal_audio_of_a_video_is_its_sound_alone(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{segment}");
     assert_eq!(probe(&bytes, temp.path(), "segment.ts"), "aac,2");
 }
+
+/// The address the web player's audio-only mode asks for (P37.2): the
+/// HLS audio master of a video, fMP4 for its loader, the sound alone.
+#[foxden_test_database::test]
+async fn a_videos_audio_master_plays_its_sound_in_fmp4(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let source = common::make_source(temp.path(), 12);
+    common::store_as_heat(&f, &source).await;
+    let uri = format!(
+        "/Audio/{}/master.m3u8?mediaSourceId={}&deviceId=d&playSessionId=p1\
+         &audioCodec=aac&maxAudioChannels=2&transcodingMaxAudioChannels=2\
+         &segmentContainer=mp4&audioStreamIndex=1",
+        f.heat.id,
+        f.heat.id.as_uuid().simple()
+    );
+    let (status, master) = fetch(&f, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}");
+    let master = String::from_utf8(master).expect("text");
+    let variant = master
+        .lines()
+        .find(|line| line.starts_with("main.m3u8"))
+        .expect("a variant");
+    let (status, playlist) = fetch(&f, &format!("/Audio/{}/{variant}", f.heat.id)).await;
+    assert_eq!(status, StatusCode::OK, "{variant}");
+    let playlist = String::from_utf8(playlist).expect("text");
+    let init = playlist
+        .lines()
+        .find_map(|line| line.strip_prefix("#EXT-X-MAP:URI=\""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("an init segment");
+    let segment = playlist
+        .lines()
+        .find(|line| line.starts_with("hls1/"))
+        .expect("a segment");
+    let (status, head) = fetch(&f, &format!("/Audio/{}/{init}", f.heat.id)).await;
+    assert_eq!(status, StatusCode::OK, "{init}");
+    let (status, body) = fetch(&f, &format!("/Audio/{}/{segment}", f.heat.id)).await;
+    assert_eq!(status, StatusCode::OK, "{segment}");
+    let mut whole = head;
+    whole.extend_from_slice(&body);
+    assert_eq!(probe(&whole, temp.path(), "segment.mp4"), "aac,2");
+}
