@@ -8,6 +8,8 @@
 use leptos::ev;
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
+use web_sys::wasm_bindgen::JsCast;
+use web_sys::wasm_bindgen::closure::Closure;
 
 use crate::episode_search_run;
 use crate::equalizer_chain;
@@ -15,6 +17,7 @@ use crate::media_session;
 use crate::media_session::MediaSession;
 use crate::playback_report;
 use crate::playback_report::PlaybackEvent;
+use crate::player;
 use crate::player::EpisodeSearch;
 use crate::player::PlaybackTarget;
 use crate::player::Player;
@@ -60,7 +63,18 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     // and foreground service, which keep playback going off the screen
     // (P37.2).
     let controls = StoredValue::new_local(None::<MediaSession>);
+    // The page leaving the screen and coming back (P37.3); on the
+    // document, where `visibilitychange` fires.
+    let visibility = StoredValue::new_local(None::<Closure<dyn FnMut()>>);
     on_cleanup(move || {
+        if let Some(Some(listener)) = visibility.try_update_value(Option::take)
+            && let Some(document) = web_sys::window().and_then(|window| window.document())
+        {
+            drop(document.remove_event_listener_with_callback(
+                "visibilitychange",
+                listener.as_ref().unchecked_ref(),
+            ));
+        }
         if controls.try_update_value(Option::take).flatten().is_some() {
             media_session::clear();
         }
@@ -84,6 +98,20 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         controls.set_value(Some(MediaSession::install(move |action| {
             player.media_action(action);
         })));
+        let listener = Closure::<dyn FnMut()>::new(move || {
+            if player::page_visible() {
+                player.page_shown();
+            } else {
+                player.page_hidden();
+            }
+        });
+        if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+            drop(document.add_event_listener_with_callback(
+                "visibilitychange",
+                listener.as_ref().unchecked_ref(),
+            ));
+        }
+        visibility.set_value(Some(listener));
         player.subtitles.restore_settings();
         player.sleep.restore();
         player.load_equalizer();
@@ -125,6 +153,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
                <PlayerOsd player=player/>
                <SkipButton player=player/>
                <UpNextCard player=player/>
+               <AudioOnlyCard player=player/>
                <PlayerStats player=player/>
            </Show>
            {move || message().map(|text| {
@@ -234,6 +263,28 @@ fn StartButtons(player: Player) -> impl IntoView {
                 </svg>
             </button>
             <button type="button" hidden=true data-start-over="" on:click=move |_| player.start(StartAt::Beginning)></button>
+        </Show>
+    }
+}
+
+/// Back on the screen after the page left it while a video played
+/// (P37.3): the sound alone played on; the video again, or not.
+#[component]
+fn AudioOnlyCard(player: Player) -> impl IntoView {
+    let labels = player.target.with_value(|target| target.labels.clone());
+    view! {
+        <Show when=move || player.away.asking.get()>
+            <aside class="up-next audio-only-card" role="status" on:click=|event| event.stop_propagation()>
+                <div class="up-next-text">
+                    <p class="up-next-title">{labels.audio_only_playing.clone()}</p>
+                    <div class="up-next-actions">
+                        <button class="button" type="button" data-back-to-video=""
+                            on:click=move |_| player.set_audio_only(false)>{labels.back_to_video.clone()}</button>
+                        <button class="button secondary" type="button" data-keep-listening=""
+                            on:click=move |_| player.away.settle()>{labels.keep_listening.clone()}</button>
+                    </div>
+                </div>
+            </aside>
         </Show>
     }
 }

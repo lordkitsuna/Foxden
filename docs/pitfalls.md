@@ -1713,6 +1713,14 @@ recurse without limit (a stack overflow aborts the whole server).
   refuse `startTimeTicks` (400, as Jellyfin's "StartTimeTicks is not
   allowed"), so the position is sought after loading
   (`Player::loaded`), as for video. Not with a desktop app's mpv.
+  When the page leaves the screen (`visibilitychange` on the document)
+  while a video plays, the player switches to the sound alone by itself
+  (P37.3; not paused, in a SyncPlay group or picture-in-picture), since
+  phones stop a video element in the background sooner than its sound;
+  back on the screen a card offers the video. An episode that plays next
+  by itself keeps the sound alone (`audio_only_switch::carry`, held in
+  the wasm module, which stays loaded across navigation.js's page
+  swaps); nothing is kept per show or device (the user's choice).
 - Chrome's demuxer (desktop and the Android app's WebView) will not open
   a FLAC file whose PICTURE block has an empty MIME type ("FFmpegDemuxer:
   open context failed", media error 4); ffmpeg only warns ("Could not

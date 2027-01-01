@@ -9,6 +9,7 @@
 mod app_fullscreen;
 mod ass_canvas;
 mod ass_overlay;
+mod audio_only_switch;
 mod base_url;
 mod browser_api;
 mod browser_cookie;

@@ -126,6 +126,7 @@ web-sys = { workspace = true, features = [
     "TimeRanges",
     "Url",
     "VideoPlaybackQuality",
+    "VisibilityState",
     "WebSocket",
     "VttCue",
     "Window",

@@ -21,6 +21,8 @@ use web_sys::wasm_bindgen::JsValue;
 
 use crate::app_fullscreen;
 use crate::app_fullscreen::APP_FULLSCREEN;
+use crate::audio_only_switch;
+use crate::audio_only_switch::AudioOnlySwitch;
 use crate::base_url;
 use crate::browser_api::BrowserApi;
 use crate::browser_settings;
@@ -218,6 +220,11 @@ pub struct PlayerLabels {
     pub picture_in_picture: String,
     /// "Audio only" (P37.2).
     pub audio_only: String,
+    /// The card after the page left the screen (P37.3): "Playing audio
+    /// only", "Back to video", "Keep listening".
+    pub audio_only_playing: String,
+    pub back_to_video: String,
+    pub keep_listening: String,
     pub audio: String,
     pub subtitles: String,
     pub off: String,
@@ -342,8 +349,11 @@ pub struct Player {
     /// poster in place of the picture.
     pub audio_only: RwSignal<bool>,
     /// The subtitle shown before the sound alone, shown again with the
-    /// picture.
-    video_subtitle: StoredValue<Option<i32>>,
+    /// picture (`None` until the button's first press: the server's
+    /// default).
+    video_subtitle: StoredValue<Option<Option<i32>>>,
+    /// The sound alone while the page is off the screen (P37.3).
+    pub away: AudioOnlySwitch,
 }
 
 impl Player {
@@ -386,6 +396,7 @@ impl Player {
             audio_routed: StoredValue::new(false),
             audio_only: RwSignal::new(false),
             video_subtitle: StoredValue::new(None),
+            away: AudioOnlySwitch::new(),
         }
     }
 
@@ -554,27 +565,60 @@ impl Player {
     /// with a desktop app's mpv, which plays the file itself.
     pub fn set_audio_only(self, on: bool) {
         self.menu.set(None);
+        self.away.settle();
+        self.switch_audio_only(on);
+    }
+
+    /// `set_audio_only` without settling why.
+    fn switch_audio_only(self, on: bool) {
         if on == self.audio_only.get_untracked() || NativePlayer::is_present() {
             return;
         }
         let Some(plan) = self.plan.get_untracked() else {
             return;
         };
-        if on {
-            self.video_subtitle.set_value(plan.subtitle_stream_index);
-        }
         let subtitle = if on {
-            None
+            self.video_subtitle
+                .set_value(Some(plan.subtitle_stream_index));
+            Some(-1)
         } else {
-            self.video_subtitle.get_value()
+            self.video_subtitle
+                .get_value()
+                .map(|shown| shown.unwrap_or(-1))
         };
         self.audio_only.set(on);
         self.resume_at.set_value(self.position.get_untracked());
         self.target.with_value(|target| self.session.stop(target));
         self.load(StreamChoice {
             audio: plan.audio_stream_index,
-            subtitle: Some(subtitle.unwrap_or(-1)),
+            subtitle,
         });
+    }
+
+    /// The page left the screen (`visibilitychange`, P37.3): a video
+    /// playing goes on as its sound alone, which phones let play in the
+    /// background. Not paused, in a SyncPlay group, in a picture-in-
+    /// picture window or with a desktop app's mpv.
+    pub fn page_hidden(self) {
+        let playing = self.state.get_untracked() == PlayerState::Ready
+            && !self.paused.get_untracked()
+            && !self.audio_only.get_untracked();
+        if !playing || self.group.is_active() || in_picture_in_picture() {
+            return;
+        }
+        if NativePlayer::is_present() {
+            return;
+        }
+        self.away.went_away();
+        self.switch_audio_only(true);
+    }
+
+    /// The page is on the screen again: the card offers the video, when
+    /// leaving started the sound alone.
+    pub fn page_shown(self) {
+        if self.audio_only.get_untracked() {
+            self.away.came_back();
+        }
     }
 
     /// Asks `PlaybackInfo` for `choice` and plays the answer.
@@ -987,6 +1031,9 @@ impl Player {
         let Some(next) = self.target.with_value(|target| target.next.clone()) else {
             return;
         };
+        if self.audio_only.get_untracked() {
+            audio_only_switch::carry(&next.href, self.away);
+        }
         self.target.with_value(|target| self.session.stop(target));
         self.with_native(NativePlayer::stop);
         self.generation
@@ -1078,6 +1125,15 @@ impl Player {
                 .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
             drop(main.remove_attribute("data-autoplay"));
             let item_id = self.target.with_value(|target| target.item_id.clone());
+            if let Some(away) = audio_only_switch::take(&item_id) {
+                self.audio_only.set(true);
+                if away {
+                    self.away.went_away();
+                    if page_visible() {
+                        self.away.came_back();
+                    }
+                }
+            }
             match sync_play_link::take_pending() {
                 Some(pending) if pending.item_id == item_id => {
                     self.start_in_group(pending.position)
@@ -1502,6 +1558,24 @@ enum StreamKind {
 
 /// Whether a popover (the shortcut list, a menu) is open: keys are its
 /// own then, and Escape closes it.
+/// Whether the player's video is in a picture-in-picture window
+/// (`document.pictureInPictureElement`).
+fn in_picture_in_picture() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| {
+            Reflect::get(&document, &JsValue::from_str("pictureInPictureElement")).ok()
+        })
+        .is_some_and(|element| element.is_truthy())
+}
+
+/// Whether the page is on the screen (`document.visibilityState`).
+pub fn page_visible() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .is_none_or(|document| document.visibility_state() == web_sys::VisibilityState::Visible)
+}
+
 fn popover_open() -> bool {
     web_sys::window()
         .and_then(|window| window.document())

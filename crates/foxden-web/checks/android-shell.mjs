@@ -16,7 +16,8 @@
 // goes back a page, and from the home page closes the app; the player's
 // fullscreen is the app's (NativeShell.enableFullscreen), and back
 // leaves the theatre view first. A video reports to the app's media
-// notification, and "Audio only" plays its sound alone (P37.2).
+// notification, and "Audio only" plays its sound alone (P37.2), also by
+// itself when the app leaves the screen (P37.3).
 import { expect } from "./expect.mjs";
 import { sleep } from "./browser.mjs";
 import { PASSWORD, USER, playAlbum, playVideo } from "./setup.mjs";
@@ -163,6 +164,29 @@ export default async function check({ browser, url, server }) {
     return Boolean(!document.querySelector(".player-frame.audio-only") && !video.paused
       && video.currentTime > heard && video.videoWidth > 0);
   }, heard);
+
+  // Leaving the app while the video plays goes on with its sound alone
+  // (which Android lets play off the screen); back in the app, a card
+  // offers the video again (P37.3).
+  const visibility = (state) => page.evaluateWithoutGesture((state) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => state === "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+  await visibility("hidden");
+  await page.waitFor("the sound alone off the screen", () => {
+    const video = document.querySelector("main video.player");
+    return Boolean(document.querySelector(".player-frame.audio-only") && !video.paused && video.currentTime > 0);
+  });
+  expect(await page.evaluate(() => !document.querySelector("[data-back-to-video]")), "no card while off the screen");
+  await visibility("visible");
+  await page.waitFor("the card offering the video", () => Boolean(document.querySelector("[data-back-to-video]")));
+  await page.click("[data-back-to-video]");
+  await page.waitFor("the picture again from the card", () => {
+    const video = document.querySelector("main video.player");
+    return Boolean(!document.querySelector(".player-frame.audio-only") && !document.querySelector("[data-back-to-video]")
+      && !video.paused && video.videoWidth > 0);
+  });
 
   // Fullscreen goes through the app (landscape, no system bars); the
   // app's back button leaves the playing video's theatre view, and the
