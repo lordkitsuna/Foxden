@@ -14,7 +14,7 @@ recommended way to manage the metadata Foxden reads: it writes the NFO
 files, artwork and version names Foxden expects. Sonarr, Radarr and
 Lidarr work as well.
 
-> **Status: beta (0.7).** It runs real libraries day to day and its
+> **Status: beta (0.8).** It runs real libraries day to day and its
 > features are in place; expect some rough edges still, and keep your
 > Jellyfin installation until you are happy.
 > Importing one leaves it untouched.
@@ -51,8 +51,10 @@ Lidarr work as well.
 - **A new web client.** It is rendered on the server and stays close to
   jellyfin-web's layout. It has its own video and music players (a
   queue, crossfade, gapless albums, listening together), SyncPlay,
-  spoiler protection, a sleep timer that counts episodes, and
-  a way to drop a series from Continue Watching and Next Up.
+  spoiler protection, a sleep timer that counts episodes, an audio
+  only mode (the server sends the sound alone; a video left playing
+  behind other apps on a phone carries on as audio), and a way to drop
+  a series from Continue Watching and Next Up.
 - **Sign-in through LDAP or OpenID Connect**, built in.
 - **Guest links:** share a title with someone who has no account.
 - **YouTube and Twitch subscriptions as a library.** Link an account on
@@ -156,10 +158,10 @@ distributions, build from source (below) until the portable builds
 planned for the next releases.
 
 ```sh
-tar xf foxden-0.7.0-beta-x86_64-linux.tar.gz
-sudo install -m 755 foxden-0.7.0-beta/foxden /usr/local/bin/foxden
+tar xf foxden-0.8.0-beta-x86_64-linux.tar.gz
+sudo install -m 755 foxden-0.8.0-beta/foxden /usr/local/bin/foxden
 sudo mkdir -p /usr/local/share/foxden
-sudo cp -r foxden-0.7.0-beta/web /usr/local/share/foxden/web
+sudo cp -r foxden-0.8.0-beta/web /usr/local/share/foxden/web
 ```
 
 On Arch Linux, `packaging/arch` builds a package from a checkout
